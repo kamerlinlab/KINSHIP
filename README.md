@@ -479,10 +479,10 @@ python example_combined_usage.py
 | Feature | KIN | KIF | KINSHIP |
 |---------|-----|-----|---------|
 | Architecture | Functional | Functional | Object-oriented |
-| Contact detection | External (PyContact) | External (PyContact) | Built-in (MDAnalysis) |
-| Interaction types | 4 | 4 | 6 |
+| Contact detection | Built-in (MDAnalysis) | External (PyContact) | Built-in (MDAnalysis) |
+| Interaction types | 6 | 4 | 6 |
 | Scoring | Binary | Continuous | Both |
-| Target values | File-based | File-based | MDAnalysis integration |
+| Target values | - | File-based | MDAnalysis integration |
 | Statistical methods | - | Correlation, MI, ML | Correlation, MI |
 | Serialization | CSV | CSV | JSON, Pickle, HDF5 |
 
@@ -506,17 +506,6 @@ If you use KINSHIP in your research, please cite:
 
 ## License
 
-This software is published under a GNU General Public License v2.0.
-
 ## Contributing
 
 Contributions are welcome! Please feel free to submit issues or pull requests.
-
-## Authors
-
-- Dariia Yehorova (dyehorova3@gatech.edu)
-- Rory M. Crean (rory.crean@kemi.uu.se)
-
-## Acknowledgments
-
-This package unifies and builds upon the excellent work done in the original KIN and KIF packages by the Kamerlin Lab.
