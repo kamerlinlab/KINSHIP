@@ -12,17 +12,17 @@ KINSHIP provides a class-based system for analyzing non-covalent interaction net
 
 ## Key Features
 
-✨ **Object-Oriented Design**: Clean class hierarchy with `InteractionNetwork` base class and specialized `KINNetwork` and `KIFNetwork` subclasses
+**Object-Oriented Design**: Clean class hierarchy with `InteractionNetwork` base class and specialized `KINNetwork` and `KIFNetwork` subclasses
 
-🔧 **Flexible Usage**: Choose to use KIN capabilities, KIF capabilities, or both through the unified `KINSHIPNetwork` interface
+**Flexible Usage**: Choose to use KIN capabilities, KIF capabilities, or both through the unified `KINSHIPNetwork` interface
 
-📊 **Comprehensive Analysis**:
+**Comprehensive Analysis**:
 - Conserved interaction detection across protein families (KIN)
 - Statistical importance scoring for conformational changes (KIF)
 - Network similarity matrices and clustering
 - Per-residue importance calculations
 
-🎨 **Visualization Support**: Generate PyMOL and ChimeraX scripts to visualize results on 3D structures
+**Visualization Support**: Generate PyMOL and ChimeraX scripts to visualize results on 3D structures
 
 ## Installation
 
