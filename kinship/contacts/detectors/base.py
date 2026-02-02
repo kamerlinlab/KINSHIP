@@ -1,0 +1,130 @@
+"""Base class for interaction detectors."""
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from typing import Optional, List, Dict, Any, Tuple
+from MDAnalysis import Universe
+
+from kinship.contacts.interaction_types import InteractionType
+
+
+@dataclass
+class DetectedInteraction:
+    """Container for a detected interaction.
+    
+    Attributes:
+        res1_name: Residue 1 name (e.g., 'ALA').
+        res1_num: Residue 1 number.
+        res2_name: Residue 2 name (e.g., 'GLY').
+        res2_num: Residue 2 number.
+        interaction_type: Type of interaction detected.
+        res1_part: Part of residue 1 involved ('mc', 'sc', or 'wc').
+        res2_part: Part of residue 2 involved ('mc', 'sc', or 'wc').
+        distance: Representative distance (e.g., minimum distance).
+        chain1: Chain ID for residue 1 (optional).
+        chain2: Chain ID for residue 2 (optional).
+        metadata: Additional information about the interaction.
+    """
+    
+    res1_name: str
+    res1_num: int
+    res2_name: str
+    res2_num: int
+    interaction_type: InteractionType
+    res1_part: str = "sc"
+    res2_part: str = "sc"
+    distance: float = 0.0
+    occupancy: float = 1.0  # Fraction of frames where interaction is present
+    chain1: str = ""
+    chain2: str = ""
+    metadata: Dict[str, Any] = field(default_factory=dict)
+    
+    def to_string(self) -> str:
+        """Convert to KIN-style string format."""
+        return (
+            f"{self.res1_name}{self.res1_num} {self.res2_name}{self.res2_num} "
+            f"{self.interaction_type.to_string()} {self.res1_part}-{self.res2_part}"
+        )
+    
+    def to_label(self) -> str:
+        """Convert to KIF-style column label."""
+        type_map = {
+            InteractionType.SALT_BRIDGE: "Saltbr",
+            InteractionType.HBOND: "Hbond",
+            InteractionType.HYDROPHOBIC: "Hydrophobic",
+            InteractionType.PI_PI: "PiPi",
+            InteractionType.CATION_PI: "CationPi",
+            InteractionType.VDW: "Other",
+        }
+        type_str = type_map.get(self.interaction_type, "Other")
+        return f"{self.res1_num}{self.res1_name} {self.res2_num}{self.res2_name} {type_str}"
+    
+    @property
+    def residue_pair(self) -> Tuple[int, int]:
+        """Return sorted residue pair tuple."""
+        return (min(self.res1_num, self.res2_num), max(self.res1_num, self.res2_num))
+    
+    def __hash__(self):
+        return hash((self.res1_num, self.res2_num, self.interaction_type, 
+                     self.res1_part, self.res2_part))
+    
+    def __eq__(self, other):
+        if not isinstance(other, DetectedInteraction):
+            return False
+        return (self.res1_num == other.res1_num and 
+                self.res2_num == other.res2_num and
+                self.interaction_type == other.interaction_type and
+                self.res1_part == other.res1_part and
+                self.res2_part == other.res2_part)
+
+
+class InteractionDetector(ABC):
+    """Abstract base class for interaction detectors.
+    
+    Each detector is responsible for identifying a specific type of
+    non-covalent interaction between residue pairs.
+    """
+    
+    @property
+    @abstractmethod
+    def interaction_type(self) -> InteractionType:
+        """The type of interaction this detector identifies."""
+        pass
+    
+    @property
+    @abstractmethod
+    def default_cutoff(self) -> float:
+        """Default distance cutoff for this interaction type."""
+        pass
+    
+    @abstractmethod
+    def detect(
+        self,
+        res1_num: int,
+        res2_num: int,
+        universe: Universe,
+    ) -> Optional[List[DetectedInteraction]]:
+        """
+        Detect if an interaction exists between two residues.
+        
+        Args:
+            res1_num: First residue number (1-indexed).
+            res2_num: Second residue number (1-indexed).
+            universe: MDAnalysis Universe object.
+            
+        Returns:
+            List of DetectedInteraction objects if interaction(s) found,
+            None otherwise.
+        """
+        pass
+    
+    def _get_residue_name(self, res_num: int, universe: Universe) -> str:
+        """Get residue name by residue number.
+        
+        Uses MDAnalysis selection to find the residue by its actual resid,
+        not by array index.
+        """
+        residue = universe.select_atoms(f"resid {res_num}").residues
+        if len(residue) == 0:
+            raise ValueError(f"Residue number {res_num} not found in structure")
+        return residue[0].resname

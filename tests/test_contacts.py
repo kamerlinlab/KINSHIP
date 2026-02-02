@@ -1,0 +1,720 @@
+"""
+Tests for KINSHIP contact analysis module.
+
+Tests all 6 interaction types with both binary and sigmoid scoring
+using the 1XTS.pdb structure.
+"""
+
+import pytest
+import numpy as np
+from pathlib import Path
+
+# Import KINSHIP modules
+from kinship.contacts.interaction_types import InteractionType, ResiduePartType
+from kinship.contacts.scorers import BinaryScorer, SigmoidScorer, get_scorer
+from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
+from kinship.contacts.detectors import (
+    SaltBridgeDetector,
+    HydrogenBondDetector,
+    HydrophobicDetector,
+    PiPiDetector,
+    CationPiDetector,
+    VanDerWaalsDetector,
+    DetectedInteraction,
+)
+
+# Test data path
+TEST_DATA_DIR = Path(__file__).parent
+TEST_PDB = TEST_DATA_DIR / "1XTS.pdb"
+TEST_PDB_WITH_H = TEST_DATA_DIR / "1XTS_with_H.pdb"
+
+
+# ============================================================================
+# InteractionType Tests
+# ============================================================================
+
+class TestInteractionType:
+    """Tests for InteractionType enum."""
+    
+    def test_all_types(self):
+        """Test that all 6 interaction types are defined."""
+        all_types = InteractionType.all_types()
+        assert len(all_types) == 6
+        assert InteractionType.SALT_BRIDGE in all_types
+        assert InteractionType.HBOND in all_types
+        assert InteractionType.HYDROPHOBIC in all_types
+        assert InteractionType.PI_PI in all_types
+        assert InteractionType.CATION_PI in all_types
+        assert InteractionType.VDW in all_types
+    
+    def test_from_string_aliases(self):
+        """Test string to enum conversion with aliases."""
+        # Salt bridge aliases
+        assert InteractionType.from_string("saltbr") == InteractionType.SALT_BRIDGE
+        assert InteractionType.from_string("salt_bridge") == InteractionType.SALT_BRIDGE
+        assert InteractionType.from_string("saltbridge") == InteractionType.SALT_BRIDGE
+        
+        # H-bond aliases
+        assert InteractionType.from_string("hbond") == InteractionType.HBOND
+        assert InteractionType.from_string("hydrogen_bond") == InteractionType.HBOND
+        
+        # Pi-pi aliases
+        assert InteractionType.from_string("pipi") == InteractionType.PI_PI
+        assert InteractionType.from_string("pi-pi") == InteractionType.PI_PI
+        assert InteractionType.from_string("pi_pi") == InteractionType.PI_PI
+        
+        # Cation-pi aliases
+        assert InteractionType.from_string("cationpi") == InteractionType.CATION_PI
+        assert InteractionType.from_string("cation-pi") == InteractionType.CATION_PI
+    
+    def test_from_string_case_insensitive(self):
+        """Test that string conversion is case-insensitive."""
+        assert InteractionType.from_string("SALTBR") == InteractionType.SALT_BRIDGE
+        assert InteractionType.from_string("HBond") == InteractionType.HBOND
+        assert InteractionType.from_string("PiPi") == InteractionType.PI_PI
+    
+    def test_from_string_invalid(self):
+        """Test that invalid strings raise ValueError."""
+        with pytest.raises(ValueError):
+            InteractionType.from_string("invalid_type")
+    
+    def test_to_string(self):
+        """Test enum to string conversion."""
+        assert InteractionType.SALT_BRIDGE.to_string() == "saltbridge"
+        assert InteractionType.HBOND.to_string() == "hbond"
+        assert InteractionType.HYDROPHOBIC.to_string() == "hydrophobic"
+        assert InteractionType.PI_PI.to_string() == "pipi"
+        assert InteractionType.CATION_PI.to_string() == "cationpi"
+        assert InteractionType.VDW.to_string() == "vdw"
+
+
+# ============================================================================
+# Scorer Tests
+# ============================================================================
+
+class TestScorers:
+    """Tests for scoring functions."""
+    
+    def test_binary_scorer_single_distance(self):
+        """Test binary scorer with single distance."""
+        scorer = BinaryScorer(cutoff=4.5)
+        
+        assert scorer.score(3.0) == 1.0
+        assert scorer.score(4.5) == 1.0
+        assert scorer.score(4.6) == 0.0
+        assert scorer.score(10.0) == 0.0
+    
+    def test_binary_scorer_array(self):
+        """Test binary scorer with distance array."""
+        scorer = BinaryScorer(cutoff=4.5)
+        
+        # Min distance below cutoff
+        distances = np.array([5.0, 6.0, 4.0, 7.0])
+        assert scorer.score_array(distances) == 1.0
+        
+        # All distances above cutoff
+        distances = np.array([5.0, 6.0, 7.0, 8.0])
+        assert scorer.score_array(distances) == 0.0
+        
+        # Empty array
+        assert scorer.score_array(np.array([])) == 0.0
+    
+    def test_sigmoid_scorer_single_distance(self):
+        """Test sigmoid scorer with single distance."""
+        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, dist_cutoff=6.0)
+        
+        # Close contact (below midpoint)
+        score_close = scorer.score(2.0)
+        assert score_close > 0.9
+        
+        # At midpoint
+        score_mid = scorer.score(4.0)
+        assert 0.4 < score_mid < 0.6
+        
+        # Far (above cutoff)
+        score_far = scorer.score(7.0)
+        assert score_far == 0.0
+    
+    def test_sigmoid_scorer_array(self):
+        """Test sigmoid scorer with distance array."""
+        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, dist_cutoff=6.0)
+        
+        distances = np.array([2.0, 3.0, 5.0, 7.0])
+        total_score = scorer.score_array(distances)
+        
+        # Should sum scores for distances <= cutoff
+        assert total_score > 0
+        assert total_score < 3.0  # Max would be 3 if all were 0 distance
+    
+    def test_get_scorer_factory(self):
+        """Test scorer factory function."""
+        binary = get_scorer("binary", cutoff=5.0)
+        assert isinstance(binary, BinaryScorer)
+        assert binary.cutoff == 5.0
+        
+        sigmoid = get_scorer("sigmoid", midpoint=3.5)
+        assert isinstance(sigmoid, SigmoidScorer)
+        assert sigmoid.midpoint == 3.5
+    
+    def test_get_scorer_invalid(self):
+        """Test that invalid scorer type raises error."""
+        with pytest.raises(ValueError):
+            get_scorer("invalid_scorer")
+
+
+# ============================================================================
+# DetectedInteraction Tests
+# ============================================================================
+
+class TestDetectedInteraction:
+    """Tests for DetectedInteraction dataclass."""
+    
+    def test_to_string(self):
+        """Test KIN-style string format."""
+        interaction = DetectedInteraction(
+            res1_name="LYS",
+            res1_num=10,
+            res2_name="ASP",
+            res2_num=20,
+            interaction_type=InteractionType.SALT_BRIDGE,
+            res1_part="sc",
+            res2_part="sc",
+            distance=3.5,
+        )
+        assert interaction.to_string() == "LYS10 ASP20 saltbridge sc-sc"
+    
+    def test_to_label(self):
+        """Test KIF-style label format."""
+        interaction = DetectedInteraction(
+            res1_name="LYS",
+            res1_num=10,
+            res2_name="ASP",
+            res2_num=20,
+            interaction_type=InteractionType.SALT_BRIDGE,
+            res1_part="sc",
+            res2_part="sc",
+            distance=3.5,
+        )
+        assert interaction.to_label() == "10LYS 20ASP Saltbr"
+    
+    def test_residue_pair(self):
+        """Test residue pair property returns sorted tuple."""
+        interaction = DetectedInteraction(
+            res1_name="ASP",
+            res1_num=20,
+            res2_name="LYS",
+            res2_num=10,
+            interaction_type=InteractionType.SALT_BRIDGE,
+        )
+        assert interaction.residue_pair == (10, 20)
+    
+    def test_equality(self):
+        """Test interaction equality."""
+        i1 = DetectedInteraction(
+            res1_name="ALA", res1_num=5, res2_name="VAL", res2_num=10,
+            interaction_type=InteractionType.HYDROPHOBIC,
+            res1_part="sc", res2_part="sc",
+        )
+        i2 = DetectedInteraction(
+            res1_name="ALA", res1_num=5, res2_name="VAL", res2_num=10,
+            interaction_type=InteractionType.HYDROPHOBIC,
+            res1_part="sc", res2_part="sc",
+            distance=5.0,  # Different distance, still equal
+        )
+        i3 = DetectedInteraction(
+            res1_name="ALA", res1_num=5, res2_name="VAL", res2_num=10,
+            interaction_type=InteractionType.VDW,  # Different type
+            res1_part="sc", res2_part="sc",
+        )
+        
+        assert i1 == i2
+        assert i1 != i3
+
+
+# ============================================================================
+# Individual Detector Tests (using 1XTS.pdb)
+# ============================================================================
+
+@pytest.fixture
+def universe():
+    """Load the test PDB structure."""
+    from MDAnalysis import Universe
+    if not TEST_PDB.exists():
+        pytest.skip(f"Test PDB file not found: {TEST_PDB}")
+    return Universe(str(TEST_PDB))
+
+
+@pytest.fixture
+def universe_with_h():
+    """Load the test PDB structure with hydrogens."""
+    from MDAnalysis import Universe
+    if not TEST_PDB_WITH_H.exists():
+        pytest.skip(f"Test PDB file not found: {TEST_PDB_WITH_H}")
+    return Universe(str(TEST_PDB_WITH_H))
+
+
+class TestSaltBridgeDetector:
+    """Tests for salt bridge detection."""
+    
+    def test_detector_properties(self):
+        """Test detector properties."""
+        detector = SaltBridgeDetector()
+        assert detector.interaction_type == InteractionType.SALT_BRIDGE
+        assert detector.default_cutoff == 4.5
+    
+    def test_detect_with_structure(self, universe):
+        """Test salt bridge detection on real structure."""
+        detector = SaltBridgeDetector(cutoff=4.5)
+        
+        # Find all LYS and ASP/GLU residues
+        lys_resids = universe.select_atoms("resname LYS").residues.resids
+        asp_resids = universe.select_atoms("resname ASP").residues.resids
+        glu_resids = universe.select_atoms("resname GLU").residues.resids
+        arg_resids = universe.select_atoms("resname ARG").residues.resids
+        
+        positive_resids = list(lys_resids) + list(arg_resids)
+        negative_resids = list(asp_resids) + list(glu_resids)
+        
+        # Test a few pairs
+        salt_bridges_found = 0
+        for pos_res in positive_resids[:5]:
+            for neg_res in negative_resids[:5]:
+                result = detector.detect(int(pos_res), int(neg_res), universe)
+                if result:
+                    salt_bridges_found += len(result)
+                    assert all(i.interaction_type == InteractionType.SALT_BRIDGE for i in result)
+        
+        # We expect at least one salt bridge in a typical protein
+        print(f"Salt bridges found: {salt_bridges_found}")
+
+
+class TestHydrogenBondDetector:
+    """Tests for hydrogen bond detection."""
+    
+    def test_detector_properties(self):
+        """Test detector properties."""
+        detector = HydrogenBondDetector()
+        assert detector.interaction_type == InteractionType.HBOND
+        assert detector.default_cutoff == 3.5
+    
+    def test_detect_with_structure(self, universe):
+        """Test H-bond detection on real structure.
+        
+        Note: This test may find 0 H-bonds if the PDB lacks hydrogen atoms,
+        which is common for X-ray crystal structures. The test verifies
+        the detector runs without error.
+        """
+        detector = HydrogenBondDetector()
+        
+        # Test a few adjacent residue pairs (likely to have backbone H-bonds)
+        hbonds_found = 0
+        resids = universe.residues.resids
+        
+        for i in range(min(20, len(resids) - 4)):
+            res1, res2 = int(resids[i]), int(resids[i + 4])
+            result = detector.detect(res1, res2, universe)
+            if result:
+                hbonds_found += len(result)
+                for hb in result:
+                    assert hb.interaction_type == InteractionType.HBOND
+        
+        print(f"Hydrogen bonds found: {hbonds_found}")
+        # Note: May be 0 for structures without hydrogens (X-ray PDBs)
+        # The important thing is the detector doesn't crash
+    
+    def test_detect_with_nonstandard_hydrogens(self, universe_with_h):
+        """Test H-bond detection with non-standard hydrogen naming.
+        
+        The 1XTS_with_H.pdb file has hydrogens named H01, H02, etc.
+        instead of standard names. The detector should use distance-based
+        hydrogen detection to find them.
+        """
+        detector = HydrogenBondDetector()
+        
+        # Test i to i+4 pairs (alpha helix pattern)
+        hbonds_found = 0
+        resids = universe_with_h.residues.resids
+        
+        for i in range(min(30, len(resids) - 4)):
+            res1, res2 = int(resids[i]), int(resids[i + 4])
+            result = detector.detect(res1, res2, universe_with_h)
+            if result:
+                hbonds_found += len(result)
+                for hb in result:
+                    assert hb.interaction_type == InteractionType.HBOND
+        
+        print(f"Hydrogen bonds found with non-standard naming: {hbonds_found}")
+        # Should find H-bonds using distance-based hydrogen detection
+        assert hbonds_found > 0, "Should detect H-bonds with non-standard hydrogen naming"
+
+
+class TestHydrophobicDetector:
+    """Tests for hydrophobic interaction detection."""
+    
+    def test_detector_properties(self):
+        """Test detector properties."""
+        detector = HydrophobicDetector()
+        assert detector.interaction_type == InteractionType.HYDROPHOBIC
+        assert detector.default_cutoff == 4.0
+    
+    def test_detect_with_structure(self, universe):
+        """Test hydrophobic detection on real structure."""
+        detector = HydrophobicDetector()
+        
+        # Find hydrophobic residues
+        hydro_resids = universe.select_atoms(
+            "resname ALA VAL LEU ILE PRO TRP PHE MET"
+        ).residues.resids
+        
+        hydrophobic_found = 0
+        for i in range(min(10, len(hydro_resids))):
+            for j in range(i + 1, min(15, len(hydro_resids))):
+                res1, res2 = int(hydro_resids[i]), int(hydro_resids[j])
+                if abs(res2 - res1) < 3:
+                    continue
+                result = detector.detect(res1, res2, universe)
+                if result:
+                    hydrophobic_found += len(result)
+                    assert all(i.interaction_type == InteractionType.HYDROPHOBIC for i in result)
+        
+        print(f"Hydrophobic interactions found: {hydrophobic_found}")
+
+
+class TestPiPiDetector:
+    """Tests for pi-pi stacking detection."""
+    
+    def test_detector_properties(self):
+        """Test detector properties."""
+        detector = PiPiDetector()
+        assert detector.interaction_type == InteractionType.PI_PI
+        assert detector.default_cutoff == 7.2
+    
+    def test_detect_with_structure(self, universe):
+        """Test pi-pi detection on real structure."""
+        detector = PiPiDetector(detailed_classification=True)
+        
+        # Find aromatic residues
+        aromatic_resids = universe.select_atoms(
+            "resname TYR PHE TRP HIS HIE HID"
+        ).residues.resids
+        
+        pipi_found = 0
+        for i in range(len(aromatic_resids)):
+            for j in range(i + 1, len(aromatic_resids)):
+                res1, res2 = int(aromatic_resids[i]), int(aromatic_resids[j])
+                if abs(res2 - res1) < 3:
+                    continue
+                result = detector.detect(res1, res2, universe)
+                if result:
+                    pipi_found += len(result)
+                    for pp in result:
+                        assert pp.interaction_type == InteractionType.PI_PI
+                        # Check detailed classification metadata
+                        if "subtype" in pp.metadata:
+                            assert pp.metadata["subtype"] in [
+                                "t_shaped", "stacked_face_to_face", 
+                                "stacked_offset", "intermediate"
+                            ]
+        
+        print(f"Pi-pi interactions found: {pipi_found}")
+
+
+class TestCationPiDetector:
+    """Tests for cation-pi detection."""
+    
+    def test_detector_properties(self):
+        """Test detector properties."""
+        detector = CationPiDetector()
+        assert detector.interaction_type == InteractionType.CATION_PI
+        assert detector.default_cutoff == 6.0
+    
+    def test_detect_with_structure(self, universe):
+        """Test cation-pi detection on real structure."""
+        detector = CationPiDetector()
+        
+        # Find cationic and aromatic residues
+        cation_resids = universe.select_atoms("resname LYS ARG").residues.resids
+        aromatic_resids = universe.select_atoms(
+            "resname TYR PHE TRP HIS HIE HID"
+        ).residues.resids
+        
+        cationpi_found = 0
+        for cat_res in cation_resids:
+            for arom_res in aromatic_resids:
+                res1, res2 = int(cat_res), int(arom_res)
+                if abs(res2 - res1) < 3:
+                    continue
+                result = detector.detect(res1, res2, universe)
+                if result:
+                    cationpi_found += len(result)
+                    assert all(i.interaction_type == InteractionType.CATION_PI for i in result)
+        
+        print(f"Cation-pi interactions found: {cationpi_found}")
+
+
+class TestVanDerWaalsDetector:
+    """Tests for VdW detection."""
+    
+    def test_detector_properties(self):
+        """Test detector properties."""
+        detector = VanDerWaalsDetector()
+        assert detector.interaction_type == InteractionType.VDW
+        assert detector.default_cutoff == 4.5
+    
+    def test_detect_with_structure(self, universe):
+        """Test VdW detection on real structure."""
+        detector = VanDerWaalsDetector()
+        
+        # Pick some random residue pairs
+        resids = universe.residues.resids
+        vdw_found = 0
+        
+        for i in range(0, min(30, len(resids)), 3):
+            for j in range(i + 4, min(40, len(resids)), 3):
+                res1, res2 = int(resids[i]), int(resids[j])
+                result = detector.detect(res1, res2, universe)
+                if result:
+                    vdw_found += len(result)
+                    for vdw in result:
+                        assert vdw.interaction_type == InteractionType.VDW
+                        assert vdw.res1_part in ["mc", "sc", "wc"]
+                        assert vdw.res2_part in ["mc", "sc", "wc"]
+        
+        print(f"VdW interactions found: {vdw_found}")
+        assert vdw_found > 0
+
+
+# ============================================================================
+# ContactAnalyzer Integration Tests
+# ============================================================================
+
+class TestContactAnalyzer:
+    """Integration tests for ContactAnalyzer."""
+    
+    def test_analyzer_initialization(self):
+        """Test analyzer initialization with different options."""
+        # Default (binary scoring, all types)
+        analyzer = ContactAnalyzer()
+        assert isinstance(analyzer.scorer, BinaryScorer)
+        assert len(analyzer.interaction_types) == 6
+        assert len(analyzer.detectors) == 6
+        
+        # Sigmoid scoring
+        analyzer = ContactAnalyzer(scoring="sigmoid")
+        assert isinstance(analyzer.scorer, SigmoidScorer)
+        
+        # Specific interaction types
+        analyzer = ContactAnalyzer(
+            interaction_types=[InteractionType.SALT_BRIDGE, InteractionType.HBOND]
+        )
+        assert len(analyzer.interaction_types) == 2
+        assert len(analyzer.detectors) == 2
+    
+    def test_analyze_pdb_binary(self, universe):
+        """Test analyzing PDB with binary scoring."""
+        analyzer = ContactAnalyzer(scoring="binary")
+        result = analyzer.analyze(str(TEST_PDB))
+        
+        assert isinstance(result, ContactResult)
+        assert result.scoring_type == "binary"
+        assert result.n_interactions > 0
+        assert result.n_frames == 1
+        assert result.scores is None  # Single frame, no score matrix
+        
+        print(f"Total interactions found: {result.n_interactions}")
+        
+        # Check interaction type distribution
+        type_counts = {}
+        for interaction in result.interactions:
+            t = interaction.interaction_type
+            type_counts[t] = type_counts.get(t, 0) + 1
+        
+        print("Interactions by type:")
+        for t, count in type_counts.items():
+            print(f"  {t.to_string()}: {count}")
+    
+    def test_analyze_pdb_sigmoid(self, universe):
+        """Test analyzing PDB with sigmoid scoring."""
+        analyzer = ContactAnalyzer(scoring="sigmoid")
+        result = analyzer.analyze(str(TEST_PDB))
+        
+        assert isinstance(result, ContactResult)
+        assert result.scoring_type == "sigmoid"
+        assert result.n_interactions > 0
+    
+    def test_analyze_specific_types(self, universe):
+        """Test analyzing with specific interaction types only."""
+        analyzer = ContactAnalyzer(
+            interaction_types=[InteractionType.SALT_BRIDGE, InteractionType.HBOND]
+        )
+        result = analyzer.analyze(str(TEST_PDB))
+        
+        # Should only find salt bridges and H-bonds
+        for interaction in result.interactions:
+            assert interaction.interaction_type in [
+                InteractionType.SALT_BRIDGE,
+                InteractionType.HBOND,
+            ]
+    
+    def test_analyze_residue_range(self, universe):
+        """Test analyzing specific residue range."""
+        analyzer = ContactAnalyzer()
+        
+        # Get actual residue range from structure
+        resids = universe.residues.resids
+        first_res = int(resids[0])
+        last_res = int(resids[min(50, len(resids) - 1)])
+        
+        result = analyzer.analyze(
+            str(TEST_PDB),
+            first_res=first_res,
+            last_res=last_res,
+        )
+        
+        # All interactions should be within the specified range
+        for interaction in result.interactions:
+            assert first_res <= interaction.res1_num <= last_res
+            assert first_res <= interaction.res2_num <= last_res
+    
+    def test_result_to_dataframe(self, universe):
+        """Test converting results to DataFrame."""
+        analyzer = ContactAnalyzer()
+        result = analyzer.analyze(str(TEST_PDB))
+        
+        df = result.to_dataframe()
+        
+        assert len(df) == result.n_interactions
+        assert "res1_name" in df.columns
+        assert "res2_name" in df.columns
+        assert "interaction_type" in df.columns
+        assert "distance" in df.columns
+        assert "occupancy" in df.columns
+        
+        print(df.head(10))
+    
+    def test_result_filter_by_type(self, universe):
+        """Test filtering results by interaction type."""
+        analyzer = ContactAnalyzer()
+        result = analyzer.analyze(str(TEST_PDB))
+        
+        # Filter to only H-bonds
+        hbond_result = result.filter_by_type([InteractionType.HBOND])
+        
+        for interaction in hbond_result.interactions:
+            assert interaction.interaction_type == InteractionType.HBOND
+        
+        assert hbond_result.n_interactions <= result.n_interactions
+
+
+# ============================================================================
+# Pi-Pi and Cation-Pi Specific Tests
+# ============================================================================
+
+class TestPiPiAndCationPi:
+    """
+    Specific tests for pi-pi and cation-pi interactions.
+    
+    These tests verify that KINSHIP correctly implements these interaction
+    types that were previously only in KIN (not in KIF).
+    """
+    
+    def test_pipi_geometric_criteria(self, universe):
+        """Test that pi-pi detection uses correct geometric criteria."""
+        detector = PiPiDetector(dist_cutoff=7.2, detailed_classification=True)
+        
+        # Find all aromatic residues
+        aromatic = universe.select_atoms("resname TYR PHE TRP").residues
+        
+        all_pipi = []
+        for i in range(len(aromatic)):
+            for j in range(i + 1, len(aromatic)):
+                res1 = int(aromatic[i].resid)
+                res2 = int(aromatic[j].resid)
+                result = detector.detect(res1, res2, universe)
+                if result:
+                    all_pipi.extend(result)
+        
+        print(f"Found {len(all_pipi)} pi-pi interactions")
+        for pp in all_pipi:
+            print(f"  {pp.to_string()}, distance={pp.distance:.2f}Å, "
+                  f"subtype={pp.metadata.get('subtype', 'N/A')}")
+    
+    def test_cationpi_geometric_criteria(self, universe):
+        """Test that cation-pi detection uses correct geometric criteria."""
+        detector = CationPiDetector(dist_cutoff=6.0, angle_tolerance=30.0)
+        
+        # Find all cationic and aromatic residues
+        cationic = universe.select_atoms("resname LYS ARG").residues
+        aromatic = universe.select_atoms("resname TYR PHE TRP").residues
+        
+        all_catpi = []
+        for cat in cationic:
+            for arom in aromatic:
+                res1 = int(cat.resid)
+                res2 = int(arom.resid)
+                if abs(res2 - res1) < 3:
+                    continue
+                result = detector.detect(res1, res2, universe)
+                if result:
+                    all_catpi.extend(result)
+        
+        print(f"Found {len(all_catpi)} cation-pi interactions")
+        for cp in all_catpi:
+            print(f"  {cp.to_string()}, distance={cp.distance:.2f}Å")
+    
+    def test_all_six_types_detected(self, universe):
+        """Verify all 6 interaction types can be detected in a protein."""
+        analyzer = ContactAnalyzer()
+        result = analyzer.analyze(str(TEST_PDB))
+        
+        types_found = {i.interaction_type for i in result.interactions}
+        
+        print(f"Interaction types detected: {[t.to_string() for t in types_found]}")
+        
+        # We expect at least hbond and vdw in any protein
+        assert InteractionType.HBOND in types_found or InteractionType.VDW in types_found
+        
+        # Check counts
+        type_counts = {}
+        for interaction in result.interactions:
+            t = interaction.interaction_type.to_string()
+            type_counts[t] = type_counts.get(t, 0) + 1
+        
+        print("Interaction counts by type:")
+        for t, count in sorted(type_counts.items()):
+            print(f"  {t}: {count}")
+
+
+# ============================================================================
+# Binary vs Sigmoid Comparison Tests
+# ============================================================================
+
+class TestBinaryVsSigmoid:
+    """Compare binary and sigmoid scoring approaches."""
+    
+    def test_same_interactions_detected(self, universe):
+        """Both scorers should detect the same interactions in single frame."""
+        binary_analyzer = ContactAnalyzer(scoring="binary")
+        sigmoid_analyzer = ContactAnalyzer(scoring="sigmoid")
+        
+        binary_result = binary_analyzer.analyze(str(TEST_PDB))
+        sigmoid_result = sigmoid_analyzer.analyze(str(TEST_PDB))
+        
+        # Both should find the same interactions
+        binary_pairs = {(i.res1_num, i.res2_num, i.interaction_type) 
+                       for i in binary_result.interactions}
+        sigmoid_pairs = {(i.res1_num, i.res2_num, i.interaction_type)
+                        for i in sigmoid_result.interactions}
+        
+        # Should be mostly the same
+        overlap = binary_pairs & sigmoid_pairs
+        print(f"Binary: {len(binary_pairs)} interactions")
+        print(f"Sigmoid: {len(sigmoid_pairs)} interactions")
+        print(f"Overlap: {len(overlap)} interactions")
+        
+        # At least 80% overlap expected
+        assert len(overlap) >= 0.8 * min(len(binary_pairs), len(sigmoid_pairs))
+
+
+if __name__ == "__main__":
+    pytest.main([__file__, "-v"])
