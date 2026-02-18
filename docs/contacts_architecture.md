@@ -19,8 +19,7 @@ The KINSHIP contacts module provides a unified framework for detecting and scori
 │  ┌───────────────────────────────────────────────────────────────────────────┐  │
 │  │  Main entry point for contact analysis                                     │  │
 │  │                                                                            │  │
-│  │  • analyze(structure) → ContactResult                                      │  │
-│  │  • analyze_trajectory(topology, trajectory) → ContactResult                │  │
+│  │  • analyze(topology, trajectory=None) → ContactResult                      │  │
 │  │  • Coordinates detectors and scorers                                       │  │
 │  └───────────────────────────────────────────────────────────────────────────┘  │
 │                          │                    │                                  │
@@ -397,10 +396,10 @@ X = df[["distance", "occupancy"]]
 ### Trajectory Analysis
 ```python
 # Analyze MD trajectory
-result = analyzer.analyze_trajectory(
-    topology="protein.pdb",
-    trajectory="trajectory.dcd",
-    step=10  # Every 10th frame
+result = analyzer.analyze(
+    "protein.pdb",
+    "trajectory.dcd",
+    stride=10  # Every 10th frame
 )
 
 # Filter by occupancy (fraction of frames)
@@ -410,7 +409,7 @@ persistent = result.filter_by_occupancy(min_occupancy=0.5)
 ### Save and Load (HPC Workflow)
 ```python
 # Save results after analysis (on HPC cluster)
-result = analyzer.analyze_trajectory("protein.pdb", "traj.dcd")
+result = analyzer.analyze("protein.pdb", "traj.dcd")
 result.save("contacts.h5")  # HDF5: compressed, efficient
 
 # Load results later (on local machine)

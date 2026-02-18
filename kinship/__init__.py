@@ -23,6 +23,31 @@ from kinship.contacts import (
 from kinship.analysis import (
     RegressionAnalyzer,
     analyze_regression,
+    ClassificationAnalyzer,
+    analyze_classification,
+)
+
+# Visualization module
+from kinship.visualization import (
+    export_network_to_pymol,
+    export_conserved_network_to_pymol,
+    export_full_network_to_pymol,
+    subtract_networks,
+    add_networks,
+    intersect_networks,
+    NetworkOperationResult,
+)
+
+# KIN shared network analysis
+from kinship.kin import SharedNetworkAnalyzer, SharedNetworkResult
+
+# Ligand interaction analysis (AP-Net)
+from kinship.ligand import (
+    APNetPredictor,
+    LigandInteractionAnalyzer,
+    LigandInteractionResult,
+    InteractionClassifier,
+    SAPTComponents,
 )
 
 __version__ = "0.1.0"
@@ -42,4 +67,23 @@ __all__ = [
     # Analysis
     "RegressionAnalyzer",
     "analyze_regression",
+    "ClassificationAnalyzer",
+    "analyze_classification",
+    # Visualization & Network operations
+    "export_network_to_pymol",
+    "export_conserved_network_to_pymol",
+    "export_full_network_to_pymol",
+    "subtract_networks",
+    "add_networks",
+    "intersect_networks",
+    "NetworkOperationResult",
+    # Shared network analysis
+    "SharedNetworkAnalyzer",
+    "SharedNetworkResult",
+    # Ligand interaction analysis (AP-Net)
+    "APNetPredictor",
+    "LigandInteractionAnalyzer",
+    "LigandInteractionResult",
+    "InteractionClassifier",
+    "SAPTComponents",
 ]

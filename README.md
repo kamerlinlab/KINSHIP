@@ -4,39 +4,64 @@ KINSHIP is a unified Python package that combines the capabilities of [KIN (Key 
 
 ## Overview
 
-KINSHIP provides a class-based system for analyzing non-covalent interaction networks in proteins with two complementary approaches:
+KINSHIP provides a comprehensive system for analyzing non-covalent interaction networks in proteins with complementary approaches:
 
-- **Contact Analysis**: Detect 6 types of molecular interactions with binary or continuous scoring
-- **KIN Analysis**: Identify evolutionarily conserved interactions across protein families
-- **KIF Analysis**: Identify key interactions that regulate conformational changes
-- **Regression Analysis**: Statistical methods to correlate interactions with collective variables
+| Analysis Type | Description | Origin |
+|--------------|-------------|--------|
+| **Contact Analysis** | Detect 6 types of molecular interactions with binary or continuous scoring | Core |
+| **Shared Network (KIN)** | Identify evolutionarily conserved interactions across protein families using MSA-based alignment | KIN |
+| **Regression Analysis (KIF)** | Identify key interactions correlated with continuous collective variables | KIF |
+| **Classification Analysis (KIF)** | Identify interactions that discriminate between conformational states | KIF |
+| **Ligand Analysis** | Protein-ligand interactions with AP-Net SAPT0 energy decomposition | Extended |
+| **Network Operations** | Set operations (union, intersection, difference) on contact networks | Extended |
 
 ## Key Features
 
-**Object-Oriented Design**: Clean class hierarchy with `InteractionNetwork` base class and specialized `KINNetwork` and `KIFNetwork` subclasses
+### Comprehensive Contact Detection
+- **6 interaction types**: salt bridges, hydrogen bonds, hydrophobic, π-π stacking, cation-π, van der Waals
+- **Binary scoring**: Presence/absence (KIN-style)
+- **Sigmoid scoring**: Distance-based continuous (KIF-style)
+- **Full trajectory support** with MDAnalysis
 
-**Comprehensive Contact Detection**: 
-- 6 interaction types: salt bridges, hydrogen bonds, hydrophobic, π-π stacking, cation-π, van der Waals
-- Binary (presence/absence) or sigmoid (distance-based continuous) scoring
-- Full trajectory support with MDAnalysis
+### KIN-style Conservation Analysis
+- **MSA-based alignment**: MUSCLE integration for sequence alignment
+- **Multi-structure comparison**: Analyze contacts across homologous proteins
+- **Conservation metrics**: Quantify interaction conservation across families
+- **Network categories**: Conserved network, unique contacts, missing contacts
 
-**Statistical Analysis**:
-- Linear (Pearson) correlation between contacts and collective variables
-- Mutual information for non-linear relationships
-- No separate target files needed - extract CVs directly from trajectories
+### KIF-style Statistical Analysis
+- **Regression analysis**: Pearson correlation and mutual information with collective variables
+- **Classification analysis**: Jensen-Shannon distance to discriminate conformational states
+- **Built-in CV extraction**: RMSD, distances, angles, dihedrals, radius of gyration
 
-**Visualization Support**: Generate PyMOL and ChimeraX scripts to visualize results on 3D structures
+### Network Operations
+- **Subtraction**: Find contacts in A but not in B (unique contacts)
+- **Union**: Combine contacts from multiple networks
+- **Intersection**: Find contacts common to all networks
+- **Symmetric difference**: Contacts unique to either network
+
+### Ligand Interaction Analysis
+- **AP-Net integration**: SAPT0 energy decomposition for protein-ligand contacts
+- **Energy components**: Electrostatic, exchange, induction, dispersion
+- **Automatic classification**: Hydrogen bonds, π-stacking, hydrophobic, etc.
+
+### Visualization
+- **PyMOL scripts**: Network visualization with proper coloring
+- **Conservation-weighted edges**: Visualize conservation scores
+- **SAPT-based coloring**: Color ligand contacts by energy components
 
 ## Installation
 
 ### Requirements
-- Python 3.10 or higher
+- Python 3.10+
 - MDAnalysis, NumPy, Pandas, SciPy, scikit-learn, NetworkX
+- MUSCLE (for MSA alignment)
+- Optional: AP-Net (for ligand analysis)
 
 ### Install from source
 
 ```bash
-git clone https://github.com/DYehorova/KINSHIP.git
+git clone https://github.com/kamerlinlab/KINSHIP.git
 cd KINSHIP
 pip install -e .
 ```
@@ -45,12 +70,10 @@ pip install -e .
 
 ### Example 1: Contact Analysis (Single Structure)
 
-Analyze non-covalent interactions in a PDB file:
-
 ```python
 from kinship.contacts import ContactAnalyzer, InteractionType
 
-# Create analyzer with binary scoring (contact present/absent)
+# Create analyzer with binary scoring
 analyzer = ContactAnalyzer(scoring="binary")
 
 # Analyze a single structure
@@ -62,230 +85,186 @@ print(f"Detected {result.n_interactions} interactions")
 hbonds = result.filter_by_type([InteractionType.HBOND])
 print(f"Hydrogen bonds: {hbonds.n_interactions}")
 
-# Convert to DataFrame for easy viewing
+# Convert to DataFrame
 df = result.to_dataframe()
-print(df.head())
-
-# Save results
-from kinship.contacts import serialization
-serialization.to_json(result, "contacts.json")
 ```
 
-### Example 2: Trajectory Analysis with Continuous Scoring
-
-Analyze an MD trajectory with sigmoid (continuous) scoring:
+### Example 2: Trajectory Analysis
 
 ```python
 from kinship.contacts import ContactAnalyzer
 
-# Create analyzer with sigmoid scoring (distance-based continuous scores)
+# Sigmoid scoring for continuous scores
 analyzer = ContactAnalyzer(scoring="sigmoid")
 
 # Analyze trajectory
-result = analyzer.analyze_trajectory(
-    topology="protein.prmtop",
-    trajectory="trajectory.dcd",
-    start=0,
-    stop=1000,
-    step=10  # Every 10th frame
+result = analyzer.analyze(
+    "protein.prmtop",
+    "trajectory.dcd",
+    stride=10  # Every 10th frame
 )
 
-print(f"Analyzed {result.n_frames} frames")
-print(f"Total unique contacts: {result.n_interactions}")
-
-# Filter by occupancy (fraction of frames where contact exists)
+# Filter by occupancy
 high_occupancy = result.filter_by_occupancy(min_occupancy=0.5)
 print(f"Contacts with >50% occupancy: {high_occupancy.n_interactions}")
-
-# Get occupancy for each contact
-occupancies = result.get_occupancies()
-
-# Save for later analysis
-from kinship.contacts import serialization
-serialization.to_hdf5(result, "trajectory_contacts.h5")
 ```
 
-### Example 3: Regression Analysis (Correlating Contacts with CVs)
+### Example 3: Shared Network Analysis (KIN-style)
 
-Identify interactions that correlate with conformational changes:
+Identify evolutionarily conserved contacts across homologous proteins:
+
+```python
+from kinship.kin import SharedNetworkAnalyzer
+
+# Create analyzer
+analyzer = SharedNetworkAnalyzer(scoring="binary")
+
+# Analyze multiple structures
+result = analyzer.analyze(
+    pdb_files=["protein1.pdb", "protein2.pdb", "protein3.pdb"],
+    min_structures=2,  # Contact in ≥2 structures = "shared"
+    chain="A",
+)
+
+# Get highly conserved contacts (present in all structures)
+conserved = result.get_highly_conserved(min_fraction=1.0)
+print(f"Fully conserved contacts: {len(conserved)}")
+
+# Get contacts shared in ≥80% of structures
+shared_80 = result.get_highly_conserved(min_fraction=0.8)
+
+# Export conserved network to PyMOL
+result.to_pymol("protein1", "conserved.pml", mode="conserved")
+
+# Export full network with conservation-weighted edges
+result.to_pymol("protein1", "full_network.pml", mode="full")
+
+# View summary
+print(result.summary())
+```
+
+### Example 4: Regression Analysis (KIF-style)
+
+Identify interactions correlated with conformational changes:
 
 ```python
 from kinship.contacts import ContactAnalyzer
 from kinship.analysis import RegressionAnalyzer
-from kinship.analysis.collective_variables import extract_rmsd, extract_distance
+from kinship.analysis.collective_variables import extract_rmsd
 
-# Step 1: Analyze trajectory contacts
+# Analyze trajectory
 analyzer = ContactAnalyzer(scoring="sigmoid")
-result = analyzer.analyze_trajectory("protein.prmtop", "trajectory.dcd")
+result = analyzer.analyze("protein.prmtop", "trajectory.dcd")
 
-# Step 2: Extract collective variable directly from trajectory
-# No separate file needed!
-rmsd = extract_rmsd(
-    analyzer.universe, 
-    selection="protein and name CA"
-)
+# Extract collective variable
+rmsd = extract_rmsd(analyzer.universe, selection="protein and name CA")
 
-# Or extract a distance between domains
-distance = extract_distance(
-    analyzer.universe,
-    selection1="resid 1-50 and name CA",
-    selection2="resid 100-150 and name CA"
-)
-
-# Step 3: Statistical analysis
+# Statistical analysis
 reg = RegressionAnalyzer(result, target_values=rmsd)
-
-# Calculate linear (Pearson) correlations
 correlations = reg.calc_linear_correlation()
-
-# Calculate mutual information (captures non-linear relationships)
 mi = reg.calc_mutual_information()
 
-# Get top interactions by correlation
+# Get top interactions
 top_10 = reg.get_top_interactions(n=10, method="correlation")
 print("\nTop 10 interactions correlated with RMSD:")
 for name, score in top_10:
     print(f"  {name}: r = {score:+.4f}")
 
-# Export full results
-reg.to_csv("regression_results.csv")
-
-# Print summary
 reg.summarize()
 ```
 
-### Example 4: Loading Legacy KIN/KIF Files
+### Example 5: Classification Analysis (KIF-style)
 
-Load contact files from the original KIN and KIF packages:
-
-```python
-from kinship.contacts.legacy_loaders import load_legacy, load_kin_pdb, load_kif
-
-# Auto-detect format
-result = load_legacy("contacts.csv")  # Works with KIN_PDB, KIN_MD, or KIF formats
-
-# Or load specific format
-kin_result = load_kin_pdb("kin_contacts.txt")
-kif_result = load_kif("kif_contacts.csv")
-
-# Convert to network for further analysis
-network = result.to_network(name="Loaded Network")
-print(network.summarize())
-```
-
-### Example 5: Network Analysis
-
-Convert contacts to a network for graph-based analysis:
+Identify interactions that discriminate between conformational states:
 
 ```python
 from kinship.contacts import ContactAnalyzer
+from kinship.analysis import ClassificationAnalyzer
 
-# Analyze structure
-analyzer = ContactAnalyzer()
-result = analyzer.analyze("protein.pdb")
+# Analyze trajectories for each conformational state
+analyzer = ContactAnalyzer(scoring="sigmoid")
+state_A = analyzer.analyze("stateA.gro", "stateA.xtc")
+state_B = analyzer.analyze("stateB.gro", "stateB.xtc")
 
-# Convert to network
-network = result.to_network(name="ProteinNetwork")
-
-# Get summary
-summary = network.analyze()
-print(f"Residues: {summary['n_residues']}")
-print(f"Interactions: {summary['n_interactions']}")
-
-# Find interaction partners for a residue
-partners = network.get_partners("SER-50-A")
-print(f"SER-50-A interacts with: {partners}")
-
-# Convert to NetworkX for advanced analysis
-import networkx as nx
-G = network.to_networkx()
-
-# Calculate centrality
-centrality = nx.betweenness_centrality(G)
-top_residues = sorted(centrality.items(), key=lambda x: x[1], reverse=True)[:5]
-print("Most central residues:", top_residues)
-```
-
-### Example 6: Collective Variable Extraction
-
-Extract various collective variables from trajectories:
-
-```python
-from MDAnalysis import Universe
-from kinship.analysis.collective_variables import (
-    extract_rmsd,
-    extract_distance,
-    extract_angle,
-    extract_dihedral,
-    extract_radius_of_gyration,
-    extract_custom,
-    normalize_cv
+# Classification analysis
+classifier = ClassificationAnalyzer(
+    results={"StateA": state_A, "StateB": state_B},
+    class_names=["StateA", "StateB"]
 )
 
-u = Universe("topology.prmtop", "trajectory.dcd")
+# Calculate Jensen-Shannon distance (measures distribution divergence)
+js_distances = classifier.calc_js_distances()
 
-# RMSD to first frame
-rmsd = extract_rmsd(u, selection="protein and name CA")
+# Calculate mutual information
+mi = classifier.calc_mutual_information()
 
-# Distance between two selections
-dist = extract_distance(u, "resid 50 and name CA", "resid 150 and name CA")
+# Get top discriminating interactions
+top_10 = classifier.get_top_interactions(n=10, method="js_distance")
+print("\nTop 10 state-discriminating interactions:")
+for name, score in top_10:
+    print(f"  {name}: JS={score:.4f}")
 
-# Angle between three points
-angle = extract_angle(u, "resid 10", "resid 50", "resid 90")
+# Get per-class statistics for a contact
+stats = classifier.get_class_statistics("GLU-50:LYS-100:SB")
+for state, data in stats.items():
+    print(f"  {state}: mean={data['mean']:.3f}, occupancy={data['occupancy']:.1%}")
 
-# Dihedral angle
-phi = extract_dihedral(
-    u,
-    "resid 49 and name C",
-    "resid 50 and name N",
-    "resid 50 and name CA",
-    "resid 50 and name C"
-)
-
-# Radius of gyration (compactness)
-rog = extract_radius_of_gyration(u, selection="protein")
-
-# Custom CV with user-defined function
-def z_position(universe):
-    return universe.select_atoms("protein").center_of_mass()[2]
-
-z_com = extract_custom(u, z_position)
-
-# Normalize any CV
-rmsd_normalized = normalize_cv(rmsd, method="minmax")  # Scale to [0, 1]
+classifier.summarize()
 ```
 
-### Example 3: Combined KIN + KIF Analysis
+### Example 6: Network Operations
+
+Compare and combine contact networks:
 
 ```python
-from kinship import KINSHIPNetwork, Interaction
+from kinship.visualization import (
+    subtract_networks,
+    add_networks,
+    intersect_networks,
+)
 
-# Create network with both capabilities
-network = KINSHIPNetwork(name="MyProtein", use_kin=True, use_kif=True)
+# Find contacts unique to protein A (A - B)
+unique_to_A = subtract_networks(result_a, result_b, name_a="ProtA", name_b="ProtB")
+print(f"Contacts unique to A: {unique_to_A.n_contacts}")
 
-# Add structures for KIN analysis
-network.add_structure("1ABC", structure1_interactions)
-network.add_structure("2DEF", structure2_interactions)
+# Find contacts common to A, B, and C (intersection)
+common = intersect_networks(result_a, result_b, result_c)
+print(f"Common contacts: {common.n_contacts}")
 
-# Add trajectory data for KIF analysis
-network.set_target_type("continuous")
-for frame_idx in range(n_frames):
-    network.add_frame_interactions(frame_interactions[frame_idx], target_values[frame_idx])
+# Combine all contacts (union)
+all_contacts = add_networks(result_a, result_b, result_c)
+print(f"Total unique contacts: {all_contacts.n_contacts}")
 
-# Perform combined analysis
-results = network.analyze()
+# Get detailed breakdown
+print(unique_to_A.summary())
+```
 
-# Compare conserved vs functionally important interactions
-conserved = network.find_conserved_interactions()
-top_important = network.get_top_interactions(n=20)
+### Example 7: Ligand Interaction Analysis
 
-# Generate visualizations for both
-network.visualize("output.py", analysis_type="both")
+Analyze protein-ligand interactions with SAPT0 energy decomposition:
+
+```python
+from kinship.ligand import LigandInteractionAnalyzer
+
+# Create analyzer
+lig_analyzer = LigandInteractionAnalyzer()
+
+# Analyze protein-ligand complex
+lig_result = lig_analyzer.analyze(
+    pdb_file="complex.pdb",
+    ligand_resname="LIG",
+    distance_cutoff=4.5,
+)
+
+# View interactions with energy breakdown
+for interaction in lig_result.interactions:
+    print(f"{interaction.protein_residue} - {interaction.ligand_atom}")
+    print(f"  Type: {interaction.interaction_type}")
+    print(f"  Electrostatic: {interaction.sapt.electrostatic:.2f} kcal/mol")
+    print(f"  Dispersion: {interaction.sapt.dispersion:.2f} kcal/mol")
 ```
 
 ## Architecture
-
-KINSHIP uses a modular architecture with specialized components:
 
 ```
 kinship/
@@ -299,36 +278,32 @@ kinship/
 │   └── serialization      # JSON, Pickle, HDF5 I/O
 │
 ├── analysis/              # Statistical analysis
-│   ├── RegressionAnalyzer # Correlation & mutual information
-│   └── collective_variables  # CV extraction utilities
-│
-├── core/                  # Core network classes
-│   ├── InteractionNetwork # Abstract base class
-│   ├── SimpleInteractionNetwork
-│   └── KINSHIPNetwork     # Unified interface
+│   ├── RegressionAnalyzer # KIF-style correlation analysis
+│   ├── ClassificationAnalyzer # KIF-style state discrimination
+│   └── collective_variables # CV extraction utilities
 │
 ├── kin/                   # KIN-specific analysis
-│   └── KINNetwork         # Conserved network analysis
+│   ├── SharedNetworkAnalyzer # Conservation analysis
+│   └── SharedNetworkResult   # Results with MSA mapping
 │
-└── kif/                   # KIF-specific analysis
-    └── KIFNetwork         # Conformational change analysis
+├── alignment/             # Sequence alignment
+│   ├── MSAAligner         # MUSCLE interface
+│   └── ResidueMapper      # MSA position mapping
+│
+├── ligand/                # Ligand interaction analysis
+│   ├── APNetPredictor     # AP-Net SAPT0 predictions
+│   ├── LigandInteractionAnalyzer
+│   └── InteractionClassifier
+│
+├── visualization/         # Output generation
+│   ├── pymol_export       # PyMOL script generation
+│   └── network_operations # Set operations on networks
+│
+└── core/                  # Core network classes
+    ├── InteractionNetwork # Abstract base class
+    ├── KINNetwork         # Conserved network analysis
+    └── KIFNetwork         # Conformational analysis
 ```
-
-### Core Classes
-
-**Contact Analysis:**
-- **`ContactAnalyzer`**: Main class for detecting interactions from structures/trajectories
-- **`ContactResult`**: Container for analysis results with filtering and export methods
-- **`InteractionType`**: Enum with SALT_BRIDGE, HBOND, HYDROPHOBIC, PI_PI, CATION_PI, VDW
-
-**Statistical Analysis:**
-- **`RegressionAnalyzer`**: Calculate correlation and mutual information between contacts and CVs
-
-**Network Classes:**
-- **`InteractionNetwork`**: Abstract base class with common functionality
-- **`KINNetwork`**: Specialized class for conserved interaction analysis
-- **`KIFNetwork`**: Specialized class for conformational change analysis
-- **`KINSHIPNetwork`**: Unified class combining KIN and KIF capabilities
 
 ## API Reference
 
@@ -341,65 +316,69 @@ analyzer = ContactAnalyzer(
     scoring="binary",        # "binary" or "sigmoid"
     interaction_types=None,  # List of InteractionType, or None for all
     min_seq_separation=3,    # Minimum residue separation
-    max_ca_distance=20.0,    # Pre-filter by CA distance
 )
 
-# Single structure
 result = analyzer.analyze("structure.pdb")
-
-# Trajectory
-result = analyzer.analyze_trajectory(
-    topology="topology.prmtop",
-    trajectory="trajectory.dcd",
-    start=0,          # First frame
-    stop=None,        # Last frame (None = end)
-    step=1,           # Frame stride
-    selection="protein"
-)
+result = analyzer.analyze("top.prmtop", "traj.dcd", stride=10)
 ```
 
-### ContactResult
+### SharedNetworkAnalyzer (KIN)
 
 ```python
-# Properties
-result.n_interactions      # Number of unique interactions
-result.n_frames            # Number of frames analyzed
-result.interactions        # List of DetectedInteraction objects
-result.scores              # DataFrame of scores (frames × interactions)
+from kinship.kin import SharedNetworkAnalyzer
 
-# Methods
-result.get_occupancies()   # Dict of interaction → occupancy
-result.filter_by_occupancy(min_occupancy=0.5)
-result.filter_by_type([InteractionType.HBOND, InteractionType.SALT_BRIDGE])
-result.to_dataframe()      # Summary DataFrame
-result.to_network()        # Convert to InteractionNetwork
-result.to_kif_network(target_values)  # Convert to KIFNetwork
+analyzer = SharedNetworkAnalyzer(scoring="binary", muscle_exe="muscle")
+result = analyzer.analyze(
+    pdb_files=["prot1.pdb", "prot2.pdb"],
+    min_structures=2,
+    chain="A",
+)
+
+# Results
+conserved = result.get_highly_conserved(min_fraction=0.8)
+df = result.to_dataframe()
+result.to_pymol("prot1", "network.pml", mode="conserved")
 ```
 
-### RegressionAnalyzer
+### RegressionAnalyzer (KIF)
 
 ```python
 from kinship.analysis import RegressionAnalyzer
 
-reg = RegressionAnalyzer(
-    contact_result=result,
-    target_values=rmsd,      # 1D numpy array, one per frame
-    scale_features=True,     # MinMax scale features
-    out_dir="output/"        # Optional output directory
+reg = RegressionAnalyzer(contact_result, target_values=rmsd)
+correlations = reg.calc_linear_correlation()
+mi = reg.calc_mutual_information()
+top_10 = reg.get_top_interactions(n=10, method="correlation")
+reg.summarize()
+```
+
+### ClassificationAnalyzer (KIF)
+
+```python
+from kinship.analysis import ClassificationAnalyzer
+
+classifier = ClassificationAnalyzer(
+    results={"A": result_a, "B": result_b},
+    class_names=["A", "B"]
+)
+js = classifier.calc_js_distances()
+mi = classifier.calc_mutual_information()
+top_10 = classifier.get_top_interactions(n=10, method="js_distance")
+classifier.summarize()
+```
+
+### Network Operations
+
+```python
+from kinship.visualization import (
+    subtract_networks,
+    add_networks,
+    intersect_networks,
 )
 
-# Calculate statistics
-correlations = reg.calc_linear_correlation()  # Pearson correlation
-mi = reg.calc_mutual_information()            # Mutual information
-
-# Get ranked interactions
-top_10 = reg.get_top_interactions(n=10, method="correlation")
-bottom_10 = reg.get_bottom_interactions(n=10, method="correlation")
-
-# Export
-reg.to_dataframe()
-reg.to_csv("results.csv")
-reg.summarize()
+unique = subtract_networks(result_a, result_b)  # A - B
+common = intersect_networks(result_a, result_b)  # A ∩ B
+combined = add_networks(result_a, result_b)  # A ∪ B
 ```
 
 ### Collective Variables
@@ -412,34 +391,12 @@ from kinship.analysis.collective_variables import (
     extract_dihedral,
     extract_radius_of_gyration,
     extract_custom,
-    normalize_cv
+    normalize_cv,
 )
 
-# All functions return numpy arrays with one value per frame
 rmsd = extract_rmsd(universe, selection="protein and name CA")
-dist = extract_distance(universe, sel1, sel2)
-angle = extract_angle(universe, sel1, sel2, sel3)
-dihedral = extract_dihedral(universe, sel1, sel2, sel3, sel4)
-rog = extract_radius_of_gyration(universe, selection="protein")
-
-# Custom CV
-custom = extract_custom(universe, lambda u: u.atoms.center_of_mass()[2])
-
-# Normalize
-normalized = normalize_cv(values, method="minmax")  # or "zscore"
-```
-
-### Legacy File Loading
-
-```python
-from kinship.contacts.legacy_loaders import (
-    load_legacy,     # Auto-detect format
-    load_kin_pdb,    # KIN PDB contact format
-    load_kin_md,     # KIN MD contact format
-    load_kif,        # KIF continuous score format
-)
-
-result = load_legacy("contacts.csv")  # Auto-detects format
+dist = extract_distance(universe, "resid 10", "resid 100")
+rog = extract_radius_of_gyration(universe)
 ```
 
 ### Serialization
@@ -447,31 +404,12 @@ result = load_legacy("contacts.csv")  # Auto-detects format
 ```python
 from kinship.contacts import serialization
 
-# Save
+# Save/Load
 serialization.to_json(result, "contacts.json")
-serialization.to_pickle(result, "contacts.pkl")
 serialization.to_hdf5(result, "contacts.h5")  # Best for large trajectories
 
-# Load
 result = serialization.from_json("contacts.json")
-result = serialization.from_pickle("contacts.pkl")
 result = serialization.from_hdf5("contacts.h5")
-```
-
-## Examples
-
-See the `examples/` directory for complete working examples:
-
-- `example_kin_usage.py`: KIN analysis workflow
-- `example_kif_usage.py`: KIF analysis workflow
-- `example_combined_usage.py`: Combined KIN + KIF workflow
-- `example_legacy_loading.py`: Loading legacy format files
-
-Run an example:
-
-```bash
-cd examples
-python example_combined_usage.py
 ```
 
 ## Comparison with Original Packages
@@ -483,29 +421,20 @@ python example_combined_usage.py
 | Interaction types | 6 | 4 | 6 |
 | Scoring | Binary | Continuous | Both |
 | Target values | - | File-based | MDAnalysis integration |
-| Statistical methods | - | Correlation, MI, ML | Correlation, MI |
+| Regression analysis | - | Correlation, MI | ✓ Correlation, MI |
+| Classification analysis | - | JS distance, MI | ✓ JS distance, MI |
+| MSA-based conservation | ✓ | - | ✓ |
+| Network operations | Manual | Manual | ✓ Built-in |
+| Ligand analysis | - | - | ✓ AP-Net SAPT0 |
 | Serialization | CSV | CSV | JSON, Pickle, HDF5 |
-
-### Advantages of KINSHIP
-1. **No external dependencies for contact detection** - Uses MDAnalysis directly
-2. **Unified interface** for both analysis types
-3. **Object-oriented design** for easier extension
-4. **Built-in CV extraction** - No separate target files needed
-5. **Multiple serialization formats** including HDF5 for large datasets
-6. **6 interaction types** vs 4 in original packages
 
 ## Citation
 
 If you use KINSHIP in your research, please cite:
 
 **For KIN functionality:**
-- Yehorova, D., Crean, R. M., Kasson, P. M., & Kamerlin, S. C. L. "Key Interaction Networks: Identifying Evolutionarily Conserved Non-Covalent Interaction Networks Across Protein Families"
+> Yehorova, D., Crean, R. M., Kasson, P. M., & Kamerlin, S. C. L. "Key Interaction Networks: Identifying Evolutionarily Conserved Non-Covalent Interaction Networks Across Protein Families"
 
 **For KIF functionality:**
-- Crean, R. M., et al. "Key Interactions Finder (KIF): A program to identify the key molecular interactions that regulate protein conformational changes"
+> Crean, R. M., et al. "Key Interactions Finder (KIF): A program to identify the key molecular interactions that regulate protein conformational changes"
 
-## License
-
-## Contributing
-
-Contributions are welcome! Please feel free to submit issues or pull requests.

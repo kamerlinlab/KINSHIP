@@ -344,6 +344,7 @@ def load_kif(filepath: Union[str, Path]) -> ContactResult:
     return ContactResult(
         interactions=interactions,
         scores=scores_df,
+        scoring_type='continuous',
         metadata=metadata,
     )
 

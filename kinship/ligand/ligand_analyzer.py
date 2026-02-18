@@ -1,0 +1,669 @@
+"""
+Ligand interaction analyzer for protein-ligand contact analysis.
+
+This module provides the main interface for analyzing protein-ligand
+interactions using AP-Net SAPT0 energy decomposition.
+"""
+
+import numpy as np
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple, Union, Any
+from pathlib import Path
+from collections import defaultdict
+
+from kinship.core.interaction_network import Interaction, InteractionNetwork
+from kinship.contacts.interaction_types import InteractionType
+from kinship.ligand.apnet_predictor import APNetPredictor, MoleculeData, AtomPairEnergy
+from kinship.ligand.interaction_classifier import (
+    InteractionClassifier, 
+    SAPTComponents,
+    classify_interaction,
+)
+
+
+@dataclass
+class ResidueInteraction:
+    """
+    Interaction between ligand and a protein residue.
+    
+    This aggregates atom-pair energies to the residue level.
+    """
+    residue_id: str  # "ResName-ResNum-Chain"
+    interaction_type: InteractionType
+    total_energy: float  # Sum of atom-pair energies (kcal/mol)
+    elst: float
+    exch: float
+    ind: float
+    disp: float
+    n_atom_pairs: int  # Number of contributing atom pairs
+    atom_pairs: List[Tuple[int, int]] = field(default_factory=list)  # (ligand_idx, protein_idx)
+    distance: float = 0.0  # Minimum distance
+    
+    @property
+    def energy_per_pair(self) -> float:
+        """Average energy per atom pair."""
+        if self.n_atom_pairs == 0:
+            return 0.0
+        return self.total_energy / self.n_atom_pairs
+
+
+@dataclass
+class LigandInteractionResult:
+    """
+    Result of ligand interaction analysis.
+    
+    Contains both detailed atom-pair level and aggregated residue-level results.
+    """
+    ligand_name: str
+    protein_name: str
+    
+    # Residue-level interactions
+    residue_interactions: List[ResidueInteraction]
+    
+    # Total energies
+    total_elst: float
+    total_exch: float
+    total_ind: float
+    total_disp: float
+    
+    # Raw atom-pair data (optional, for detailed analysis)
+    atom_pair_energies: Optional[List[AtomPairEnergy]] = None
+    
+    # Metadata
+    metadata: Dict[str, Any] = field(default_factory=dict)
+    
+    @property
+    def total_energy(self) -> float:
+        """Total interaction energy."""
+        return self.total_elst + self.total_exch + self.total_ind + self.total_disp
+    
+    def get_interactions_by_type(
+        self, 
+        interaction_type: InteractionType
+    ) -> List[ResidueInteraction]:
+        """Get all interactions of a specific type."""
+        return [i for i in self.residue_interactions 
+                if i.interaction_type == interaction_type]
+    
+    def get_top_interactions(
+        self, 
+        n: int = 10, 
+        by: str = 'total_energy'
+    ) -> List[ResidueInteraction]:
+        """Get top N interactions sorted by energy (most attractive first)."""
+        return sorted(self.residue_interactions, 
+                     key=lambda x: getattr(x, by))[:n]
+    
+    def to_interaction_network(
+        self,
+        ligand_residue_id: str = "LIG-1-L",
+        min_energy: float = -0.5,
+        mode: str = "binary",
+    ) -> "InteractionNetwork":
+        """
+        Convert to KINSHIP InteractionNetwork format.
+        
+        Args:
+            ligand_residue_id: Residue ID to use for ligand
+            min_energy: Minimum energy threshold for inclusion
+            mode: "binary" (frequency=1 if present) or "continuous" (frequency=normalized energy)
+            
+        Returns:
+            InteractionNetwork object compatible with other KINSHIP modules
+        """
+        from kinship.core.interaction_network import InteractionNetwork, Interaction
+        
+        # Create a simple concrete network class
+        class LigandNetwork(InteractionNetwork):
+            """Network for ligand interactions."""
+            def analyze(self, *args, **kwargs):
+                """Ligand networks are pre-analyzed."""
+                pass
+            
+            def visualize(self, *args, **kwargs):
+                """Use visualization module for plotting."""
+                pass
+        
+        network = LigandNetwork(name=f"{self.ligand_name}_{self.protein_name}")
+        
+        # Find max energy for normalization
+        if mode == "continuous":
+            min_e = min(i.total_energy for i in self.residue_interactions)
+            if min_e >= 0:
+                min_e = -1.0  # Avoid division by zero
+        
+        for res_int in self.residue_interactions:
+            if res_int.total_energy > min_energy:
+                continue  # Skip weak interactions
+            
+            # Calculate frequency based on mode
+            if mode == "binary":
+                frequency = 1.0
+            else:
+                # Normalize energy to 0-1 range (more negative = higher frequency)
+                frequency = min(1.0, abs(res_int.total_energy) / abs(min_e))
+            
+            interaction = Interaction(
+                residue1=ligand_residue_id,
+                residue2=res_int.residue_id,
+                interaction_type=res_int.interaction_type.to_string(),
+                distance=res_int.distance,
+                frequency=frequency,
+                energy=res_int.total_energy,
+                metadata={
+                    'elst': res_int.elst,
+                    'exch': res_int.exch,
+                    'ind': res_int.ind,
+                    'disp': res_int.disp,
+                    'n_atom_pairs': res_int.n_atom_pairs,
+                }
+            )
+            network.add_interaction(interaction)
+        
+        return network
+    
+    def summary(self) -> str:
+        """Generate a text summary of the analysis."""
+        lines = [
+            f"Ligand Interaction Analysis: {self.ligand_name} - {self.protein_name}",
+            "=" * 60,
+            f"Total Energy: {self.total_energy:.2f} kcal/mol",
+            f"  Electrostatic: {self.total_elst:.2f} kcal/mol",
+            f"  Exchange:      {self.total_exch:.2f} kcal/mol",
+            f"  Induction:     {self.total_ind:.2f} kcal/mol",
+            f"  Dispersion:    {self.total_disp:.2f} kcal/mol",
+            "",
+            f"Residue Interactions: {len(self.residue_interactions)}",
+        ]
+        
+        # Count by type
+        type_counts = defaultdict(int)
+        for ri in self.residue_interactions:
+            type_counts[ri.interaction_type] += 1
+        
+        for itype, count in sorted(type_counts.items(), key=lambda x: -x[1]):
+            lines.append(f"  {itype.to_string():15s}: {count}")
+        
+        lines.extend([
+            "",
+            "Top 10 Interactions:",
+            "-" * 60,
+        ])
+        
+        for ri in self.get_top_interactions(10):
+            lines.append(
+                f"  {ri.residue_id:15s} {ri.interaction_type.to_string():12s} "
+                f"{ri.total_energy:7.2f} kcal/mol ({ri.n_atom_pairs} pairs)"
+            )
+        
+        return "\n".join(lines)
+    
+    def to_contact_result(
+        self,
+        ligand_resnum: int = 9999,
+        ligand_chain: str = "L",
+        min_energy: float = -0.5,
+    ) -> "ContactResult":
+        """
+        Convert to ContactResult format for integration with KIN/KIF analysis.
+        
+        This enables using protein-ligand contacts in:
+        - SharedNetworkAnalyzer (conservation analysis)
+        - RegressionAnalyzer (correlation with CVs)
+        - ClassificationAnalyzer (state discrimination)
+        - Network operations (subtract, union, intersection)
+        
+        Args:
+            ligand_resnum: Residue number to assign to ligand (default: 9999).
+            ligand_chain: Chain ID for ligand (default: "L").
+            min_energy: Minimum energy threshold for inclusion (kcal/mol).
+                       More negative = stronger interaction.
+                       
+        Returns:
+            ContactResult with ligand interactions as DetectedInteraction objects.
+            
+        Example:
+            >>> lig_result = ligand_analyzer.analyze("complex.pdb", "LIG")
+            >>> contact_result = lig_result.to_contact_result()
+            >>> # Now can merge with protein contacts
+            >>> merged = pp_result.merge(contact_result)
+            >>> # Or use directly in classification
+            >>> classifier = ClassificationAnalyzer({"bound": contact_result, ...})
+        """
+        from kinship.contacts.contact_analyzer import ContactResult
+        from kinship.contacts.detectors.base import DetectedInteraction
+        
+        interactions = []
+        
+        for res_int in self.residue_interactions:
+            # Skip weak interactions
+            if res_int.total_energy > min_energy:
+                continue
+            
+            # Parse residue ID: "ResName-ResNum-Chain"
+            parts = res_int.residue_id.split("-")
+            if len(parts) >= 3:
+                res_name = parts[0]
+                res_num = int(parts[1])
+                chain = parts[2]
+            elif len(parts) == 2:
+                res_name = parts[0]
+                res_num = int(parts[1])
+                chain = "A"
+            else:
+                res_name = res_int.residue_id
+                res_num = 0
+                chain = "A"
+            
+            # Create DetectedInteraction
+            interaction = DetectedInteraction(
+                res1_name=self.ligand_name,
+                res1_num=ligand_resnum,
+                res2_name=res_name,
+                res2_num=res_num,
+                interaction_type=res_int.interaction_type,
+                res1_part="wc",  # whole residue for ligand
+                res2_part="sc",  # usually side chain for protein
+                distance=res_int.distance,
+                chain1=ligand_chain,
+                chain2=chain,
+                metadata={
+                    'total_energy': res_int.total_energy,
+                    'elst': res_int.elst,
+                    'exch': res_int.exch,
+                    'ind': res_int.ind,
+                    'disp': res_int.disp,
+                    'n_atom_pairs': res_int.n_atom_pairs,
+                    'source': 'ligand_analysis',
+                }
+            )
+            interactions.append(interaction)
+        
+        return ContactResult(
+            interactions=interactions,
+            scores=None,  # Single frame
+            scoring_type="binary",
+            source_file=self.metadata.get('source_file', ''),
+            metadata={
+                'ligand_name': self.ligand_name,
+                'protein_name': self.protein_name,
+                'total_energy': self.total_energy,
+                'n_residue_interactions': len(self.residue_interactions),
+                'source': 'ligand_analysis',
+            }
+        )
+
+
+class LigandInteractionAnalyzer:
+    """
+    Main analyzer for protein-ligand interactions using AP-Net.
+    
+    This class provides methods to:
+    1. Extract ligand and protein atoms from structure files
+    2. Predict atom-pair interaction energies using AP-Net
+    3. Classify interactions by type based on SAPT components
+    4. Aggregate atom-pair energies to residue-level interactions
+    
+    Example:
+        >>> analyzer = LigandInteractionAnalyzer(apnet_model_dir="/path/to/AP-Net/models")
+        >>> result = analyzer.analyze_pdb("complex.pdb", ligand_resname="LIG")
+        >>> print(result.summary())
+        >>> network = result.to_interaction_network()
+    """
+    
+    def __init__(
+        self,
+        apnet_model_dir: Union[str, Path],
+        classifier: Optional[InteractionClassifier] = None,
+        distance_cutoff: float = 8.0,
+        energy_threshold: float = -0.1,
+    ):
+        """
+        Initialize the analyzer.
+        
+        Args:
+            apnet_model_dir: Path to AP-Net models directory
+            classifier: Custom interaction classifier (uses default if None)
+            distance_cutoff: Maximum distance for interactions (Å)
+            energy_threshold: Minimum |energy| to consider as interaction
+        """
+        self.predictor = APNetPredictor(
+            model_dir=apnet_model_dir,
+            cutoff=distance_cutoff,
+        )
+        self.classifier = classifier or InteractionClassifier(
+            energy_threshold=energy_threshold,
+            distance_cutoff=distance_cutoff,
+        )
+        self.distance_cutoff = distance_cutoff
+        self.energy_threshold = energy_threshold
+    
+    def _parse_pdb(
+        self,
+        pdb_path: Union[str, Path],
+        ligand_resname: str,
+        protein_chain: Optional[str] = None,
+        binding_site_radius: float = 10.0,
+    ) -> Tuple[MoleculeData, MoleculeData, Dict[int, str]]:
+        """
+        Parse PDB file to extract ligand and binding site atoms.
+        
+        Returns:
+            Tuple of (ligand_data, protein_data, protein_atom_to_residue_map)
+        """
+        try:
+            from Bio.PDB import PDBParser
+        except ImportError:
+            raise ImportError(
+                "BioPython is required for PDB parsing. "
+                "Install with: pip install biopython"
+            )
+        
+        # Element to atomic number mapping
+        ELEMENT_TO_Z = {'H': 1, 'C': 6, 'N': 7, 'O': 8, 'F': 9, 'S': 16}
+        
+        parser = PDBParser(QUIET=True)
+        structure = parser.get_structure('complex', str(pdb_path))
+        model = structure[0]
+        
+        # Extract ligand atoms
+        ligand_coords = []
+        ligand_z = []
+        ligand_names = []
+        ligand_center = None
+        
+        for chain in model:
+            for residue in chain:
+                if residue.resname.strip() == ligand_resname:
+                    for atom in residue:
+                        elem = atom.element.strip().upper()
+                        if elem in ELEMENT_TO_Z:
+                            ligand_coords.append(atom.coord)
+                            ligand_z.append(ELEMENT_TO_Z[elem])
+                            ligand_names.append(atom.name)
+        
+        if not ligand_coords:
+            raise ValueError(f"No ligand atoms found with resname '{ligand_resname}'")
+        
+        ligand_coords = np.array(ligand_coords)
+        ligand_z = np.array(ligand_z)
+        ligand_center = np.mean(ligand_coords, axis=0)
+        
+        # Extract protein binding site atoms (within radius of ligand)
+        protein_coords = []
+        protein_z = []
+        protein_names = []
+        protein_residue_ids = []
+        atom_to_residue = {}  # Map protein atom index to residue ID
+        
+        for chain in model:
+            if protein_chain and chain.id != protein_chain:
+                continue
+            for residue in chain:
+                if residue.resname.strip() == ligand_resname:
+                    continue  # Skip ligand
+                if not residue.id[0].strip() == '':  # Skip heteroatoms other than ligand
+                    continue
+                    
+                resname = residue.resname.strip()
+                resnum = residue.id[1]
+                chain_id = chain.id
+                residue_id = f"{resname}-{resnum}-{chain_id}"
+                
+                for atom in residue:
+                    elem = atom.element.strip().upper()
+                    if elem not in ELEMENT_TO_Z:
+                        continue
+                    
+                    # Check if within binding site
+                    dist_to_ligand = np.min(np.linalg.norm(
+                        ligand_coords - atom.coord, axis=1
+                    ))
+                    
+                    if dist_to_ligand <= binding_site_radius:
+                        atom_idx = len(protein_coords)
+                        protein_coords.append(atom.coord)
+                        protein_z.append(ELEMENT_TO_Z[elem])
+                        protein_names.append(atom.name)
+                        protein_residue_ids.append(residue_id)
+                        atom_to_residue[atom_idx] = residue_id
+        
+        if not protein_coords:
+            raise ValueError(
+                f"No protein atoms found within {binding_site_radius}Å of ligand"
+            )
+        
+        protein_coords = np.array(protein_coords)
+        protein_z = np.array(protein_z)
+        
+        ligand_data = MoleculeData(
+            coordinates=ligand_coords,
+            atomic_numbers=ligand_z,
+            atom_names=ligand_names,
+        )
+        
+        protein_data = MoleculeData(
+            coordinates=protein_coords,
+            atomic_numbers=protein_z,
+            atom_names=protein_names,
+            residue_ids=protein_residue_ids,
+        )
+        
+        return ligand_data, protein_data, atom_to_residue
+    
+    def analyze_pdb(
+        self,
+        pdb_path: Union[str, Path],
+        ligand_resname: str,
+        protein_chain: Optional[str] = None,
+        binding_site_radius: float = 10.0,
+        ligand_name: Optional[str] = None,
+        protein_name: Optional[str] = None,
+        keep_atom_pairs: bool = False,
+    ) -> LigandInteractionResult:
+        """
+        Analyze protein-ligand interactions from a PDB file.
+        
+        Args:
+            pdb_path: Path to PDB file containing protein-ligand complex
+            ligand_resname: Residue name of the ligand (e.g., "LIG", "ATP")
+            protein_chain: Optional chain ID to restrict analysis
+            binding_site_radius: Radius around ligand to include protein atoms
+            ligand_name: Name for the ligand (defaults to resname)
+            protein_name: Name for the protein (defaults to filename)
+            keep_atom_pairs: Whether to store raw atom-pair energies
+            
+        Returns:
+            LigandInteractionResult with all interactions
+        """
+        pdb_path = Path(pdb_path)
+        ligand_name = ligand_name or ligand_resname
+        protein_name = protein_name or pdb_path.stem
+        
+        # Parse structure
+        ligand_data, protein_data, atom_to_residue = self._parse_pdb(
+            pdb_path, ligand_resname, protein_chain, binding_site_radius
+        )
+        
+        # Predict atom-pair energies
+        pair_energies = self.predictor.predict_pairwise_energies(
+            ligand_data, protein_data
+        )
+        
+        # Aggregate to residue level
+        residue_interactions = self._aggregate_to_residues(
+            pair_energies, 
+            atom_to_residue,
+            protein_data.residue_ids,
+        )
+        
+        # Calculate totals
+        total_elst = sum(p.elst for p in pair_energies)
+        total_exch = sum(p.exch for p in pair_energies)
+        total_ind = sum(p.ind for p in pair_energies)
+        total_disp = sum(p.disp for p in pair_energies)
+        
+        return LigandInteractionResult(
+            ligand_name=ligand_name,
+            protein_name=protein_name,
+            residue_interactions=residue_interactions,
+            total_elst=total_elst,
+            total_exch=total_exch,
+            total_ind=total_ind,
+            total_disp=total_disp,
+            atom_pair_energies=pair_energies if keep_atom_pairs else None,
+            metadata={
+                'pdb_path': str(pdb_path),
+                'ligand_resname': ligand_resname,
+                'binding_site_radius': binding_site_radius,
+                'n_ligand_atoms': len(ligand_data.atomic_numbers),
+                'n_protein_atoms': len(protein_data.atomic_numbers),
+            }
+        )
+    
+    def analyze_molecules(
+        self,
+        ligand: MoleculeData,
+        protein: MoleculeData,
+        atom_to_residue: Dict[int, str],
+        ligand_name: str = "ligand",
+        protein_name: str = "protein",
+        keep_atom_pairs: bool = False,
+    ) -> LigandInteractionResult:
+        """
+        Analyze interactions between pre-parsed molecules.
+        
+        This method is useful when you have coordinates from other sources
+        (e.g., MD trajectories, docking results).
+        
+        Args:
+            ligand: Ligand molecule data
+            protein: Protein binding site data
+            atom_to_residue: Mapping from protein atom index to residue ID
+            ligand_name: Name identifier for the ligand
+            protein_name: Name identifier for the protein
+            keep_atom_pairs: Whether to store raw atom-pair energies
+            
+        Returns:
+            LigandInteractionResult
+        """
+        # Predict atom-pair energies
+        pair_energies = self.predictor.predict_pairwise_energies(ligand, protein)
+        
+        # Aggregate to residue level
+        residue_interactions = self._aggregate_to_residues(
+            pair_energies,
+            atom_to_residue,
+            protein.residue_ids,
+        )
+        
+        # Calculate totals
+        total_elst = sum(p.elst for p in pair_energies)
+        total_exch = sum(p.exch for p in pair_energies)
+        total_ind = sum(p.ind for p in pair_energies)
+        total_disp = sum(p.disp for p in pair_energies)
+        
+        return LigandInteractionResult(
+            ligand_name=ligand_name,
+            protein_name=protein_name,
+            residue_interactions=residue_interactions,
+            total_elst=total_elst,
+            total_exch=total_exch,
+            total_ind=total_ind,
+            total_disp=total_disp,
+            atom_pair_energies=pair_energies if keep_atom_pairs else None,
+            metadata={
+                'n_ligand_atoms': len(ligand.atomic_numbers),
+                'n_protein_atoms': len(protein.atomic_numbers),
+            }
+        )
+    
+    def _aggregate_to_residues(
+        self,
+        pair_energies: List[AtomPairEnergy],
+        atom_to_residue: Dict[int, str],
+        residue_ids: List[str],
+    ) -> List[ResidueInteraction]:
+        """
+        Aggregate atom-pair energies to residue-level interactions.
+        """
+        # Group by residue
+        residue_data = defaultdict(lambda: {
+            'elst': 0.0, 'exch': 0.0, 'ind': 0.0, 'disp': 0.0,
+            'pairs': [], 'distances': [], 'elements_a': [], 'elements_b': []
+        })
+        
+        for pair in pair_energies:
+            residue_id = atom_to_residue.get(pair.atom_idx_b)
+            if residue_id is None and residue_ids:
+                residue_id = residue_ids[pair.atom_idx_b]
+            if residue_id is None:
+                continue
+            
+            data = residue_data[residue_id]
+            data['elst'] += pair.elst
+            data['exch'] += pair.exch
+            data['ind'] += pair.ind
+            data['disp'] += pair.disp
+            data['pairs'].append((pair.atom_idx_a, pair.atom_idx_b))
+            data['distances'].append(pair.distance)
+            data['elements_a'].append(pair.element_a)
+            data['elements_b'].append(pair.element_b)
+        
+        # Create ResidueInteraction objects
+        interactions = []
+        for residue_id, data in residue_data.items():
+            total_energy = data['elst'] + data['exch'] + data['ind'] + data['disp']
+            
+            # Skip very weak interactions
+            if total_energy > self.energy_threshold:
+                continue
+            
+            # Classify based on dominant pair (smallest energy)
+            sapt = SAPTComponents(
+                elst=data['elst'],
+                exch=data['exch'],
+                ind=data['ind'],
+                disp=data['disp'],
+            )
+            
+            # Use most common element pair for classification
+            # Find the strongest contributing pair
+            pair_totals = [
+                data['elst'] + data['exch'] + data['ind'] + data['disp']
+            ]
+            
+            # Simple classification based on aggregated SAPT
+            if len(data['elements_a']) > 0:
+                # Get most frequent element pair
+                elem_a = max(set(data['elements_a']), key=data['elements_a'].count)
+                elem_b = max(set(data['elements_b']), key=data['elements_b'].count)
+            else:
+                elem_a, elem_b = 'C', 'C'
+            
+            min_dist = min(data['distances']) if data['distances'] else 999.0
+            
+            interaction_type = self.classifier.classify_simple(
+                sapt, elem_a, elem_b, min_dist
+            )
+            
+            if interaction_type is None:
+                interaction_type = InteractionType.VDW
+            
+            interactions.append(ResidueInteraction(
+                residue_id=residue_id,
+                interaction_type=interaction_type,
+                total_energy=total_energy,
+                elst=data['elst'],
+                exch=data['exch'],
+                ind=data['ind'],
+                disp=data['disp'],
+                n_atom_pairs=len(data['pairs']),
+                atom_pairs=data['pairs'],
+                distance=min_dist,
+            ))
+        
+        # Sort by energy (most attractive first)
+        interactions.sort(key=lambda x: x.total_energy)
+        
+        return interactions

@@ -7,10 +7,12 @@ Provides unified interface for contact analysis with both discrete and continuou
 from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Set, Tuple, Union, TYPE_CHECKING
 from pathlib import Path
+import warnings
 import numpy as np
 import pandas as pd
 from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
+from MDAnalysis.analysis.hydrogenbonds.hbond_analysis import HydrogenBondAnalysis as HBA
 
 if TYPE_CHECKING:
     from kinship.contacts import serialization
@@ -29,6 +31,16 @@ from kinship.contacts.detectors.vdw import VanDerWaalsDetector
 # Pre-filtering constants
 MAX_CA_DIST = 20.0  # Maximum CA-CA distance to consider
 MIN_SEQ_SEPARATION = 3  # Minimum sequence separation between residues
+MAX_HEAVY_DIST = 6.0  # Max heavy atom distance for contact scoring
+
+# Amino acid definitions for interaction type classification
+POSITIVE_SB_RESIDUES = ("LYS", "ARG")
+NEGATIVE_SB_RESIDUES = ("GLU", "ASP")
+HYDROPHOBIC_RESIDUES = ("ALA", "VAL", "LEU", "ILE", "PRO", "PHE", "CYS", "CYM", "MET", "TRP")
+
+# Aromatic residues for pi-pi and cation-pi detection
+AROMATIC_RESIDUES = ("TYR", "PHE", "TRP", "HIS", "HIE", "HID", "HSD", "HSE", "HSP")
+CATIONIC_RESIDUES = ("LYS", "ARG")
 
 
 @dataclass
@@ -71,20 +83,104 @@ class ContactResult:
         
         For binary scoring: fraction of frames where interaction is present.
         For sigmoid scoring: fraction of frames where score > 0.
+        For continuous scoring: returns mean score values.
         
         Returns:
-            Dictionary mapping interaction labels to occupancies.
+            Dictionary mapping interaction labels to occupancies/scores.
         """
         if self.scores is None:
             return {i.to_string(): 1.0 for i in self.interactions}
         
         occupancies = {}
         for col in self.scores.columns:
-            if self.scoring_type == "binary":
+            if self.scoring_type == "continuous":
+                # For KIF continuous scores, return the mean score directly
+                occupancies[col] = float(self.scores[col].mean())
+            elif self.scoring_type == "binary":
                 occupancies[col] = (self.scores[col] > 0).mean()
             else:
+                # sigmoid or other scoring types
                 occupancies[col] = (self.scores[col] > 0).mean()
         return occupancies
+    
+    def get_scores_for_contact(
+        self,
+        res1_num: Optional[int] = None,
+        res2_num: Optional[int] = None,
+        res1_name: Optional[str] = None,
+        res2_name: Optional[str] = None,
+        interaction_type: Optional[str] = None,
+    ) -> Optional[pd.Series]:
+        """
+        Get per-frame scores for a specific contact.
+        
+        Search for a contact by residue numbers and/or names. Returns the
+        scores across all frames for that contact.
+        
+        Args:
+            res1_num: Residue number of first residue.
+            res2_num: Residue number of second residue.
+            res1_name: Three-letter name of first residue (e.g., 'TRP').
+            res2_name: Three-letter name of second residue (e.g., 'ARG').
+            interaction_type: Type of interaction (e.g., 'hbond', 'hydrophobic').
+        
+        Returns:
+            pandas Series with scores per frame, or None if contact not found.
+            
+        Examples:
+            >>> result = load_kif("contacts.csv")
+            >>> # Get scores by residue numbers
+            >>> scores = result.get_scores_for_contact(res1_num=3, res2_num=6)
+            >>> # Get scores by residue names and numbers
+            >>> scores = result.get_scores_for_contact(res1_name='TRP', res1_num=3,
+            ...                                        res2_name='ARG', res2_num=6)
+            >>> # With interaction type filter
+            >>> scores = result.get_scores_for_contact(res1_num=3, res2_num=6,
+            ...                                        interaction_type='hbond')
+        """
+        if self.scores is None or self.scores.empty:
+            return None
+        
+        for idx, interaction in enumerate(self.interactions):
+            # Check residue numbers
+            if res1_num is not None and interaction.res1_num != res1_num:
+                continue
+            if res2_num is not None and interaction.res2_num != res2_num:
+                continue
+            
+            # Check residue names (case-insensitive)
+            if res1_name is not None and interaction.res1_name.upper() != res1_name.upper():
+                continue
+            if res2_name is not None and interaction.res2_name.upper() != res2_name.upper():
+                continue
+            
+            # Check interaction type
+            if interaction_type is not None:
+                if interaction.interaction_type.to_string().lower() != interaction_type.lower():
+                    continue
+            
+            # Found matching contact - return scores
+            if idx < len(self.scores.columns):
+                return self.scores.iloc[:, idx]
+        
+        # Try reverse order (res2 <-> res1)
+        for idx, interaction in enumerate(self.interactions):
+            if res1_num is not None and interaction.res2_num != res1_num:
+                continue
+            if res2_num is not None and interaction.res1_num != res2_num:
+                continue
+            if res1_name is not None and interaction.res2_name.upper() != res1_name.upper():
+                continue
+            if res2_name is not None and interaction.res1_name.upper() != res2_name.upper():
+                continue
+            if interaction_type is not None:
+                if interaction.interaction_type.to_string().lower() != interaction_type.lower():
+                    continue
+            
+            if idx < len(self.scores.columns):
+                return self.scores.iloc[:, idx]
+        
+        return None
     
     def filter_by_occupancy(self, min_occupancy: float = 0.5) -> "ContactResult":
         """Filter interactions by minimum occupancy."""
@@ -136,13 +232,111 @@ class ContactResult:
             metadata=self.metadata,
         )
     
+    def merge(
+        self,
+        other: "ContactResult",
+        name: str = "merged",
+    ) -> "ContactResult":
+        """
+        Merge two ContactResults into one.
+        
+        This is useful for combining protein-protein and protein-ligand contacts
+        to create a unified contact network for KIN/KIF analysis.
+        
+        Args:
+            other: Another ContactResult to merge with this one.
+            name: Name for the merged result.
+            
+        Returns:
+            New ContactResult containing interactions from both inputs.
+            
+        Example:
+            >>> # Analyze protein-protein contacts
+            >>> pp_result = analyzer.analyze("complex.pdb")
+            >>> # Analyze protein-ligand contacts
+            >>> pl_result = ligand_analyzer.analyze("complex.pdb", "LIG").to_contact_result()
+            >>> # Merge for unified analysis
+            >>> merged = pp_result.merge(pl_result)
+            >>> # Now use in KIN/KIF analysis
+            >>> classifier = ClassificationAnalyzer({"bound": merged, "apo": apo_result})
+        """
+        # Merge interactions
+        merged_interactions = list(self.interactions) + list(other.interactions)
+        
+        # Merge scores DataFrames if both have them
+        merged_scores = None
+        if self.scores is not None and other.scores is not None:
+            # Check if same number of frames
+            if len(self.scores) == len(other.scores):
+                merged_scores = pd.concat([self.scores, other.scores], axis=1)
+            else:
+                warnings.warn(
+                    f"Cannot merge scores: different number of frames "
+                    f"({len(self.scores)} vs {len(other.scores)}). "
+                    "Scores will be None in merged result."
+                )
+        elif self.scores is not None:
+            merged_scores = self.scores.copy()
+        elif other.scores is not None:
+            merged_scores = other.scores.copy()
+        
+        # Merge metadata
+        merged_metadata = {
+            'merged_from': [
+                self.metadata.get('source', self.source_file),
+                other.metadata.get('source', other.source_file),
+            ],
+            'n_interactions_source1': self.n_interactions,
+            'n_interactions_source2': other.n_interactions,
+            **self.metadata,
+        }
+        
+        return ContactResult(
+            interactions=merged_interactions,
+            scores=merged_scores,
+            scoring_type=self.scoring_type,
+            source_file=name,
+            metadata=merged_metadata,
+        )
+    
     def to_dataframe(self) -> pd.DataFrame:
-        """Convert interactions to a summary DataFrame."""
+        """
+        Convert interactions to a summary DataFrame.
+        
+        Returns DataFrame with columns:
+            - contact_id: Unique contact identifier (format: RES1NUM-RES2NUM_type)
+            - res1_name, res1_num, res2_name, res2_num: Residue info
+            - interaction_type: Type of interaction (hbond, hydrophobic, etc.)
+            - res1_part, res2_part: Residue parts involved (mc/sc)
+            - distance: Contact distance
+            - occupancy: For binary scoring - fraction of frames present
+                        For continuous scoring - mean score value
+        """
         data = []
         occupancies = self.get_occupancies()
         
-        for interaction in self.interactions:
+        for idx, interaction in enumerate(self.interactions):
+            # Create consistent contact_id for comparison
+            contact_id = (
+                f"{interaction.res1_name}{interaction.res1_num}-"
+                f"{interaction.res2_name}{interaction.res2_num}_"
+                f"{interaction.interaction_type.to_string()}"
+            )
+            
+            # Try multiple key formats for occupancy lookup
+            # Format 1: interaction.to_string() (standard format)
+            # Format 2: DataFrame column format (used by legacy loaders)
+            occ_key = interaction.to_string()
+            occ = occupancies.get(occ_key)
+            if occ is None and self.scores is not None and idx < len(self.scores.columns):
+                # Fall back to column-name based lookup
+                col_key = self.scores.columns[idx]
+                occ = occupancies.get(col_key, 1.0)
+            elif occ is None:
+                occ = 1.0
+                
             data.append({
+                "contact_id": contact_id,
                 "res1_name": interaction.res1_name,
                 "res1_num": interaction.res1_num,
                 "res2_name": interaction.res2_name,
@@ -151,7 +345,7 @@ class ContactResult:
                 "res1_part": interaction.res1_part,
                 "res2_part": interaction.res2_part,
                 "distance": interaction.distance,
-                "occupancy": occupancies.get(interaction.to_string(), 1.0),
+                "occupancy": occ,
             })
         
         return pd.DataFrame(data)
@@ -437,6 +631,8 @@ class ContactAnalyzer:
         trajectory: Optional[str] = None,
         first_res: Optional[int] = None,
         last_res: Optional[int] = None,
+        stride: int = 1,
+        fast: bool = True,
     ) -> ContactResult:
         """
         Analyze contacts in a structure or trajectory.
@@ -446,6 +642,12 @@ class ContactAnalyzer:
             trajectory: Optional path to trajectory file (XTC, DCD, etc.).
             first_res: First residue to analyze (default: first in structure).
             last_res: Last residue to analyze (default: last in structure).
+            stride: Analyze every Nth frame (default: 1 = all frames).
+            fast: Use fast vectorized analysis for trajectories (default: True).
+                  The fast method computes H-bonds once upfront and uses
+                  vectorized distance calculations. Much faster for large
+                  trajectories but detects fewer interaction types
+                  (salt bridge, hbond, hydrophobic, other).
             
         Returns:
             ContactResult containing detected interactions and scores.
@@ -473,9 +675,14 @@ class ContactAnalyzer:
             )
         else:
             # Multi-frame analysis
-            return self._analyze_trajectory(
-                universe, first_res, last_res, topology
-            )
+            if fast:
+                return self._analyze_trajectory_fast(
+                    universe, first_res, last_res, topology, stride
+                )
+            else:
+                return self._analyze_trajectory(
+                    universe, first_res, last_res, topology, stride
+                )
     
     def _analyze_single_frame(
         self,
@@ -512,14 +719,17 @@ class ContactAnalyzer:
         first_res: int,
         last_res: int,
         source_file: str,
+        stride: int = 1,
     ) -> ContactResult:
-        """Analyze multiple frames in a trajectory."""
+        """Analyze multiple frames in a trajectory (slow, detailed method)."""
         n_frames = len(universe.trajectory)
         
         # Storage for all frame results
         all_interactions_by_frame: List[List[DetectedInteraction]] = []
         
-        for ts in universe.trajectory:
+        for idx, ts in enumerate(universe.trajectory):
+            if idx % stride != 0:
+                continue
             residue_pairs = self._get_candidate_pairs(universe, first_res, last_res)
             frame_interactions = []
             
@@ -561,8 +771,347 @@ class ContactAnalyzer:
                 "first_res": first_res,
                 "last_res": last_res,
                 "n_frames": n_frames,
+                "stride": stride,
+                "frames_analyzed": len(all_interactions_by_frame),
             },
         )
+    
+    def _analyze_trajectory_fast(
+        self,
+        universe: Universe,
+        first_res: int,
+        last_res: int,
+        source_file: str,
+        stride: int = 1,
+    ) -> ContactResult:
+        """
+        Fast vectorized trajectory analysis (KIF-style).
+        
+        This method is much faster than the detailed method because:
+        1. H-bond analysis is run once upfront for the entire trajectory
+        2. Heavy atom distances are calculated vectorized per frame
+        3. Contact scoring uses the PyContact sigmoid function
+        4. Pi-pi and cation-pi are detected only for relevant residue pairs
+        
+        Interaction types detected: salt bridge, hbond, hydrophobic, pi-pi, cation-pi, vdw.
+        """
+        n_frames = len(universe.trajectory)
+        trajectory_length = (n_frames + stride - 1) // stride
+        
+        # Get the maximum residue in the protein
+        biggest_protein_res = max(universe.select_atoms("name CA").resids)
+        biggest_res = min(last_res, biggest_protein_res)
+        
+        # Select all heavy atoms
+        all_heavy_atoms_sele = f"not name H* and resid {first_res}-{biggest_res}"
+        all_heavy_atoms = universe.select_atoms(all_heavy_atoms_sele)
+        
+        if len(all_heavy_atoms) == 0:
+            return ContactResult(
+                interactions=[],
+                scores=pd.DataFrame(),
+                scoring_type=self.scorer.name,
+                source_file=source_file,
+                metadata={"first_res": first_res, "last_res": last_res, "n_frames": 0},
+            )
+        
+        # Build residue name lookup
+        residue_names = {}
+        for res in universe.residues:
+            residue_names[res.resid] = res.resname.capitalize()
+        
+        # Build residue ranges (which atoms belong to which residue)
+        residue_ranges = {}
+        for res_num in range(first_res, biggest_res + 1):
+            residue_range = np.where(all_heavy_atoms.atoms.resids == res_num)[0]
+            if len(residue_range) > 0:
+                residue_ranges[res_num] = residue_range
+        
+        # Pre-identify aromatic and cationic residues for pi-pi and cation-pi detection
+        aromatic_residues = set()
+        cationic_residues = set()
+        for res_num, res_name in residue_names.items():
+            if first_res <= res_num <= biggest_res:
+                res_upper = res_name.upper()
+                if res_upper in AROMATIC_RESIDUES:
+                    aromatic_residues.add(res_num)
+                if res_upper in CATIONIC_RESIDUES:
+                    cationic_residues.add(res_num)
+        
+        # Pre-compute candidate pi-pi pairs (both aromatic)
+        pipi_candidate_pairs = set()
+        for r1 in aromatic_residues:
+            for r2 in aromatic_residues:
+                if r2 > r1 and abs(r2 - r1) >= self.min_sequence_separation:
+                    pipi_candidate_pairs.add((r1, r2))
+        
+        # Pre-compute candidate cation-pi pairs (one cationic, one aromatic)
+        catpi_candidate_pairs = set()
+        for cat in cationic_residues:
+            for aro in aromatic_residues:
+                if abs(aro - cat) >= self.min_sequence_separation:
+                    pair = (min(cat, aro), max(cat, aro))
+                    catpi_candidate_pairs.add(pair)
+        
+        print(f"Found {len(aromatic_residues)} aromatic residues, {len(cationic_residues)} cationic residues")
+        print(f"Pi-pi candidate pairs: {len(pipi_candidate_pairs)}, Cation-pi candidate pairs: {len(catpi_candidate_pairs)}")
+        
+        # Run H-bond analysis upfront for entire trajectory
+        print("Running H-bond analysis on trajectory...")
+        hbond_pairs = self._determine_hbond_pairs_fast(universe, stride)
+        print(f"Found {len(hbond_pairs)} H-bond pairs")
+        
+        # Initialize pi-pi and cation-pi detectors
+        pipi_detector = self.detectors.get(InteractionType.PI_PI)
+        catpi_detector = self.detectors.get(InteractionType.CATION_PI)
+        
+        # Storage for pi-pi and cation-pi detections (binary per frame)
+        pipi_detections: Dict[Tuple[int, int], np.ndarray] = {}
+        catpi_detections: Dict[Tuple[int, int], np.ndarray] = {}
+        
+        # Process each frame
+        print(f"Analyzing contacts across {trajectory_length} frames...")
+        all_contact_scores: Dict[Tuple[int, int], np.ndarray] = {}
+        trajectory_of_zeros = np.zeros(trajectory_length)
+        
+        frame_idx = 0
+        for idx, ts in enumerate(universe.trajectory):
+            if idx % stride != 0:
+                continue
+            
+            # Calculate all heavy atom distances for this frame (vectorized)
+            heavy_atom_dists = distance_array(
+                all_heavy_atoms.positions,
+                all_heavy_atoms.positions,
+            )
+            
+            # Check all residue pairs for distance-based contacts
+            for res1 in range(first_res, last_res + 1):
+                if res1 not in residue_ranges:
+                    continue
+                res1_range = residue_ranges[res1]
+                res_dists = heavy_atom_dists[res1_range]
+                
+                for res2 in range(res1 + self.min_sequence_separation, biggest_res + 1):
+                    if res2 not in residue_ranges:
+                        continue
+                    res2_range = residue_ranges[res2]
+                    res_res_dists = res_dists[:, res2_range]
+                    
+                    # Skip if minimum distance > cutoff (no contact)
+                    if res_res_dists.min() > MAX_HEAVY_DIST:
+                        continue
+                    
+                    # Score the contact using PyContact sigmoid
+                    contact_score = self._score_residue_contact(res_res_dists)
+                    
+                    if (res1, res2) not in all_contact_scores:
+                        all_contact_scores[(res1, res2)] = trajectory_of_zeros.copy()
+                    all_contact_scores[(res1, res2)][frame_idx] = contact_score
+            
+            # Detect pi-pi interactions for candidate pairs (geometric check)
+            if pipi_detector and pipi_candidate_pairs:
+                for (r1, r2) in pipi_candidate_pairs:
+                    result = pipi_detector.detect(r1, r2, universe)
+                    if result:
+                        if (r1, r2) not in pipi_detections:
+                            pipi_detections[(r1, r2)] = trajectory_of_zeros.copy()
+                        pipi_detections[(r1, r2)][frame_idx] = 1.0
+            
+            # Detect cation-pi interactions for candidate pairs (geometric check)
+            if catpi_detector and catpi_candidate_pairs:
+                for (r1, r2) in catpi_candidate_pairs:
+                    result = catpi_detector.detect(r1, r2, universe)
+                    if result:
+                        if (r1, r2) not in catpi_detections:
+                            catpi_detections[(r1, r2)] = trajectory_of_zeros.copy()
+                        catpi_detections[(r1, r2)][frame_idx] = 1.0
+            
+            frame_idx += 1
+            if frame_idx % 100 == 0:
+                print(f"  Processed {frame_idx}/{trajectory_length} frames...")
+        
+        # Convert to labeled contacts with interaction types
+        print("Determining interaction types...")
+        contact_labels_scores = {}
+        interactions = []
+        
+        # Track which pairs have pi-pi or cation-pi interactions
+        pipi_pairs = set(pipi_detections.keys())
+        catpi_pairs = set(catpi_detections.keys())
+        
+        for (res1, res2), contact_scores in all_contact_scores.items():
+            # Filter out negligible interactions
+            avg_score = contact_scores.mean()
+            if avg_score < 0.1:
+                continue
+            
+            res1_name = residue_names.get(res1, "UNK")
+            res2_name = residue_names.get(res2, "UNK")
+            
+            # Determine interaction type (check pi-pi and cation-pi first)
+            if (res1, res2) in pipi_pairs:
+                int_type = InteractionType.PI_PI
+            elif (res1, res2) in catpi_pairs:
+                int_type = InteractionType.CATION_PI
+            else:
+                int_type = self._determine_interaction_type_fast(
+                    res1, res2, res1_name, res2_name, hbond_pairs
+                )
+            
+            # Create contact label
+            contact_label = f"{res1}{res1_name}-{res2}{res2_name}_{int_type.to_string()}"
+            contact_labels_scores[contact_label] = contact_scores
+            
+            # Create DetectedInteraction object
+            interaction = DetectedInteraction(
+                res1_name=res1_name,
+                res1_num=res1,
+                res2_name=res2_name,
+                res2_num=res2,
+                interaction_type=int_type,
+            )
+            interactions.append(interaction)
+        
+        # Add any pi-pi or cation-pi interactions that weren't caught by distance scoring
+        # (in case they have low sigmoid scores but valid geometric interactions)
+        for (res1, res2), detection_scores in pipi_detections.items():
+            if (res1, res2) not in all_contact_scores or all_contact_scores[(res1, res2)].mean() < 0.1:
+                if detection_scores.mean() >= 0.1:  # At least 10% occupancy
+                    res1_name = residue_names.get(res1, "UNK")
+                    res2_name = residue_names.get(res2, "UNK")
+                    contact_label = f"{res1}{res1_name}-{res2}{res2_name}_pipi"
+                    contact_labels_scores[contact_label] = detection_scores
+                    interaction = DetectedInteraction(
+                        res1_name=res1_name,
+                        res1_num=res1,
+                        res2_name=res2_name,
+                        res2_num=res2,
+                        interaction_type=InteractionType.PI_PI,
+                    )
+                    interactions.append(interaction)
+        
+        for (res1, res2), detection_scores in catpi_detections.items():
+            if (res1, res2) not in all_contact_scores or all_contact_scores[(res1, res2)].mean() < 0.1:
+                if detection_scores.mean() >= 0.1:  # At least 10% occupancy
+                    res1_name = residue_names.get(res1, "UNK")
+                    res2_name = residue_names.get(res2, "UNK")
+                    contact_label = f"{res1}{res1_name}-{res2}{res2_name}_cationpi"
+                    contact_labels_scores[contact_label] = detection_scores
+                    interaction = DetectedInteraction(
+                        res1_name=res1_name,
+                        res1_num=res1,
+                        res2_name=res2_name,
+                        res2_num=res2,
+                        interaction_type=InteractionType.CATION_PI,
+                    )
+                    interactions.append(interaction)
+        
+        scores_df = pd.DataFrame(contact_labels_scores)
+        print(f"Found {len(interactions)} contacts (including {len(pipi_pairs)} pi-pi, {len(catpi_pairs)} cation-pi)")
+        
+        return ContactResult(
+            interactions=interactions,
+            scores=scores_df,
+            scoring_type=self.scorer.name,
+            source_file=source_file,
+            metadata={
+                "first_res": first_res,
+                "last_res": last_res,
+                "n_frames": n_frames,
+                "stride": stride,
+                "frames_analyzed": trajectory_length,
+                "method": "fast",
+                "pipi_pairs_detected": len(pipi_pairs),
+                "catpi_pairs_detected": len(catpi_pairs),
+            },
+        )
+    
+    def _determine_hbond_pairs_fast(
+        self, 
+        universe: Universe, 
+        stride: int = 1
+    ) -> Set[Tuple[int, int]]:
+        """
+        Run hydrogen bonding analysis on trajectory to find H-bond pairs.
+        
+        Returns set of (res1, res2) tuples that form H-bonds at any point.
+        """
+        try:
+            hbonds = HBA(universe=universe)
+            hbonds.hydrogens_sel = hbonds.guess_hydrogens("protein")
+            hbonds.acceptors_sel = hbonds.guess_acceptors("protein")
+            
+            # Create frame indices for stride
+            frame_indices = list(range(0, len(universe.trajectory), stride))
+            hbonds.run(frames=frame_indices)
+            
+            hbond_results = hbonds.results.hbonds
+            
+            hbond_pairs: Set[Tuple[int, int]] = set()
+            for observation in hbond_results:
+                donor_atom = int(observation[1])
+                acceptor_atom = int(observation[3])
+                
+                donor_resid = universe.atoms[donor_atom].resid
+                acceptor_resid = universe.atoms[acceptor_atom].resid
+                
+                # Store as sorted tuple for consistent lookup
+                pair = (min(donor_resid, acceptor_resid), max(donor_resid, acceptor_resid))
+                hbond_pairs.add(pair)
+            
+            return hbond_pairs
+        except Exception as e:
+            warnings.warn(f"H-bond analysis failed: {e}. Continuing without H-bond detection.")
+            return set()
+    
+    def _determine_interaction_type_fast(
+        self,
+        res1_id: int,
+        res2_id: int,
+        res1_name: str,
+        res2_name: str,
+        hbond_pairs: Set[Tuple[int, int]],
+    ) -> InteractionType:
+        """Determine interaction type for a residue pair (fast method)."""
+        res1_upper = res1_name.upper()
+        res2_upper = res2_name.upper()
+        
+        # Salt bridge recognition
+        if (res1_upper in POSITIVE_SB_RESIDUES and res2_upper in NEGATIVE_SB_RESIDUES) or \
+           (res1_upper in NEGATIVE_SB_RESIDUES and res2_upper in POSITIVE_SB_RESIDUES):
+            return InteractionType.SALT_BRIDGE
+        
+        # Hydrogen bond recognition
+        pair = (min(res1_id, res2_id), max(res1_id, res2_id))
+        if pair in hbond_pairs:
+            return InteractionType.HBOND
+        
+        # Hydrophobic recognition
+        if res1_upper in HYDROPHOBIC_RESIDUES and res2_upper in HYDROPHOBIC_RESIDUES:
+            return InteractionType.HYDROPHOBIC
+        
+        # Default to VDW/Other
+        return InteractionType.VDW
+    
+    def _score_residue_contact(
+        self, 
+        res_res_dists: np.ndarray, 
+        dist_cut: float = 6.0
+    ) -> float:
+        """
+        Score the "strength" of a pair of residues based on their atomic distances.
+        
+        Uses the PyContact sigmoid scoring function.
+        """
+        # Vectorized sigmoid calculation
+        mask = res_res_dists <= dist_cut
+        if not mask.any():
+            return 0.0
+        
+        valid_dists = res_res_dists[mask]
+        scores = 1.0 / (1.0 + np.exp(5.0 * (valid_dists - 4.0)))
+        return round(scores.sum(), 4)
     
     def _get_candidate_pairs(
         self,
@@ -654,3 +1203,108 @@ class ContactAnalyzer:
             for interaction in frame_interactions:
                 unique.add(interaction)
         return unique
+    
+    def analyze_complex(
+        self,
+        topology: str,
+        ligand_resname: str,
+        trajectory: Optional[str] = None,
+        ligand_analyzer: Optional["LigandInteractionAnalyzer"] = None,
+        apnet_model_dir: Optional[str] = None,
+        ligand_resnum: int = 9999,
+        min_ligand_energy: float = -0.5,
+        **kwargs,
+    ) -> ContactResult:
+        """
+        Analyze both protein-protein and protein-ligand contacts in a complex.
+        
+        This method creates a unified ContactResult containing both PP and PL
+        interactions, enabling KIN/KIF analysis on the complete interaction
+        network including ligand contacts.
+        
+        Args:
+            topology: Path to topology/structure file (PDB, GRO, etc.).
+            ligand_resname: Residue name of the ligand (e.g., "LIG", "ATP").
+            trajectory: Optional path to trajectory file.
+            ligand_analyzer: Pre-configured LigandInteractionAnalyzer.
+                            If None, will create one using apnet_model_dir.
+            apnet_model_dir: Path to AP-Net models (required if ligand_analyzer is None).
+            ligand_resnum: Residue number to assign to ligand for contact labeling.
+            min_ligand_energy: Minimum energy threshold for ligand contacts.
+            **kwargs: Additional arguments passed to analyze().
+            
+        Returns:
+            ContactResult with both PP and PL contacts merged.
+            
+        Example:
+            >>> # Analyze bound complex
+            >>> analyzer = ContactAnalyzer(scoring="sigmoid")
+            >>> bound = analyzer.analyze_complex(
+            ...     "complex.pdb",
+            ...     ligand_resname="LIG",
+            ...     apnet_model_dir="/path/to/apnet/models"
+            ... )
+            >>> 
+            >>> # Analyze apo structure
+            >>> apo = analyzer.analyze("apo.pdb")
+            >>> 
+            >>> # Classification: what contacts distinguish bound vs apo?
+            >>> from kinship.analysis import ClassificationAnalyzer
+            >>> classifier = ClassificationAnalyzer(
+            ...     results={"bound": bound, "apo": apo},
+            ...     class_names=["bound", "apo"]
+            ... )
+            >>> top_discriminating = classifier.get_top_interactions(10)
+            >>> # This can identify key ligand contacts!
+            
+        Note:
+            For trajectory analysis, ligand contacts are currently analyzed
+            only for the first frame. Full trajectory ligand analysis is
+            planned for a future release.
+        """
+        # Analyze protein-protein contacts
+        pp_result = self.analyze(topology, trajectory, **kwargs)
+        
+        # Create or validate ligand analyzer
+        if ligand_analyzer is None:
+            if apnet_model_dir is None:
+                raise ValueError(
+                    "Either ligand_analyzer or apnet_model_dir must be provided "
+                    "for ligand contact analysis."
+                )
+            from kinship.ligand import LigandInteractionAnalyzer
+            ligand_analyzer = LigandInteractionAnalyzer(
+                apnet_model_dir=apnet_model_dir,
+            )
+        
+        # Analyze protein-ligand contacts
+        try:
+            lig_result = ligand_analyzer.analyze_pdb(
+                topology,
+                ligand_resname=ligand_resname,
+            )
+            
+            # Convert to ContactResult format
+            pl_result = lig_result.to_contact_result(
+                ligand_resnum=ligand_resnum,
+                min_energy=min_ligand_energy,
+            )
+            
+            # Merge PP and PL contacts
+            merged = pp_result.merge(pl_result, name=f"{topology}_complex")
+            merged.metadata['ligand_resname'] = ligand_resname
+            merged.metadata['ligand_total_energy'] = lig_result.total_energy
+            merged.metadata['n_ligand_contacts'] = pl_result.n_interactions
+            
+            print(f"Merged {pp_result.n_interactions} PP contacts with "
+                  f"{pl_result.n_interactions} PL contacts")
+            
+            return merged
+            
+        except Exception as e:
+            warnings.warn(
+                f"Ligand analysis failed: {e}. "
+                f"Returning protein-only contacts."
+            )
+            return pp_result
+

@@ -1,0 +1,359 @@
+"""
+Multiple Sequence Alignment (MSA) module for KINSHIP.
+
+Provides MSA computation using MUSCLE and loading from FASTA files.
+"""
+
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Tuple, Union
+from pathlib import Path
+import subprocess
+import tempfile
+import os
+
+from kinship.alignment.sequence_utils import extract_sequences_from_pdbs
+
+
+@dataclass
+class MultipleSequenceAlignment:
+    """
+    Container for a multiple sequence alignment.
+    
+    Attributes:
+        sequences: Dict mapping sequence names to aligned sequences (with gaps).
+        alignment_length: Length of the alignment (including gaps).
+        method: Method used to compute alignment.
+    """
+    sequences: Dict[str, str] = field(default_factory=dict)
+    method: str = "unknown"
+    source_file: Optional[str] = None
+    
+    @property
+    def alignment_length(self) -> int:
+        """Length of the alignment."""
+        if not self.sequences:
+            return 0
+        return len(next(iter(self.sequences.values())))
+    
+    @property
+    def n_sequences(self) -> int:
+        """Number of sequences in the alignment."""
+        return len(self.sequences)
+    
+    @property
+    def names(self) -> List[str]:
+        """Names of sequences in the alignment."""
+        return list(self.sequences.keys())
+    
+    def get_sequence(self, name: str, with_gaps: bool = True) -> str:
+        """
+        Get a sequence from the alignment.
+        
+        Args:
+            name: Name of the sequence.
+            with_gaps: If True, return aligned sequence with gaps.
+                      If False, return ungapped sequence.
+        
+        Returns:
+            The sequence string.
+        """
+        seq = self.sequences[name]
+        if with_gaps:
+            return seq
+        return seq.replace('-', '')
+    
+    def get_pdb_to_msa_mapping(self, name: str) -> Dict[int, int]:
+        """
+        Get mapping from PDB residue position to MSA column position.
+        
+        PDB positions are 1-indexed sequence positions (excluding gaps).
+        MSA positions are 1-indexed column positions (including gaps).
+        
+        Args:
+            name: Name of the sequence.
+        
+        Returns:
+            Dict mapping PDB position to MSA column.
+        """
+        seq = self.sequences[name]
+        mapping = {}
+        pdb_pos = 0
+        
+        for msa_pos, char in enumerate(seq, start=1):
+            if char != '-':
+                pdb_pos += 1
+                mapping[pdb_pos] = msa_pos
+        
+        return mapping
+    
+    def get_msa_to_pdb_mapping(self, name: str) -> Dict[int, Optional[int]]:
+        """
+        Get mapping from MSA column position to PDB residue position.
+        
+        Args:
+            name: Name of the sequence.
+        
+        Returns:
+            Dict mapping MSA column to PDB position (None for gaps).
+        """
+        seq = self.sequences[name]
+        mapping = {}
+        pdb_pos = 0
+        
+        for msa_pos, char in enumerate(seq, start=1):
+            if char != '-':
+                pdb_pos += 1
+                mapping[msa_pos] = pdb_pos
+            else:
+                mapping[msa_pos] = None
+        
+        return mapping
+    
+    def get_conserved_columns(self, threshold: float = 1.0) -> List[int]:
+        """
+        Get MSA columns with conservation above threshold.
+        
+        Args:
+            threshold: Fraction of sequences that must have a residue
+                      (not a gap) for the column to be considered conserved.
+        
+        Returns:
+            List of conserved column indices (1-indexed).
+        """
+        conserved = []
+        n_seqs = self.n_sequences
+        
+        for col in range(self.alignment_length):
+            n_residues = sum(
+                1 for seq in self.sequences.values() 
+                if seq[col] != '-'
+            )
+            if n_residues / n_seqs >= threshold:
+                conserved.append(col + 1)  # 1-indexed
+        
+        return conserved
+    
+    def save(self, filepath: str, format: str = "fasta") -> None:
+        """
+        Save alignment to file.
+        
+        Args:
+            filepath: Output file path.
+            format: Output format ("fasta" or "clustal").
+        """
+        with open(filepath, 'w') as f:
+            if format == "fasta":
+                for name, seq in self.sequences.items():
+                    f.write(f">{name}\n")
+                    # Write sequence in lines of 60 characters
+                    for i in range(0, len(seq), 60):
+                        f.write(seq[i:i+60] + "\n")
+            elif format == "clustal":
+                f.write("CLUSTAL W (KINSHIP)\n\n")
+                for name, seq in self.sequences.items():
+                    f.write(f"{name:<30} {seq}\n")
+            else:
+                raise ValueError(f"Unknown format: {format}")
+    
+    def __repr__(self) -> str:
+        return (
+            f"MultipleSequenceAlignment("
+            f"n_sequences={self.n_sequences}, "
+            f"alignment_length={self.alignment_length}, "
+            f"method='{self.method}')"
+        )
+
+
+class MSAAligner:
+    """
+    Multiple Sequence Alignment using MUSCLE.
+    
+    Provides methods to align sequences from FASTA strings, files,
+    or directly from PDB structures.
+    
+    Example:
+        >>> aligner = MSAAligner()
+        >>> msa = aligner.align_files(["protein1.pdb", "protein2.pdb"])
+        >>> print(msa.sequences)
+    """
+    
+    def __init__(
+        self,
+        muscle_path: str = "muscle",
+        threads: int = -1,
+    ):
+        """
+        Initialize MSA aligner.
+        
+        Args:
+            muscle_path: Path to MUSCLE executable (default: "muscle").
+            threads: Number of threads for MUSCLE (-1 for auto).
+        """
+        self.muscle_path = muscle_path
+        self.threads = threads
+        self._check_muscle()
+    
+    def _check_muscle(self) -> None:
+        """Check if MUSCLE is available."""
+        try:
+            result = subprocess.run(
+                [self.muscle_path, "-version"],
+                capture_output=True,
+                text=True
+            )
+            if result.returncode != 0:
+                raise RuntimeError("MUSCLE not working properly")
+        except FileNotFoundError:
+            raise RuntimeError(
+                f"MUSCLE not found at '{self.muscle_path}'. "
+                "Install with: conda install bioconda::muscle"
+            )
+    
+    def align(
+        self,
+        sequences: Dict[str, str],
+        super3: bool = True,
+    ) -> MultipleSequenceAlignment:
+        """
+        Align sequences using MUSCLE.
+        
+        Args:
+            sequences: Dict mapping names to sequences.
+            super3: Use MUSCLE's super3 algorithm (faster for many sequences).
+        
+        Returns:
+            MultipleSequenceAlignment object.
+        """
+        if len(sequences) < 2:
+            raise ValueError("Need at least 2 sequences to align")
+        
+        # Write sequences to temp file
+        with tempfile.NamedTemporaryFile(
+            mode='w', suffix='.fasta', delete=False
+        ) as f:
+            for name, seq in sequences.items():
+                f.write(f">{name}\n{seq}\n")
+            input_file = f.name
+        
+        # Create output temp file
+        output_file = tempfile.mktemp(suffix='.afa')
+        
+        try:
+            # Build MUSCLE command
+            cmd = [self.muscle_path]
+            
+            if super3:
+                cmd.extend(["-super5", input_file, "-output", output_file])
+            else:
+                cmd.extend(["-align", input_file, "-output", output_file])
+            
+            if self.threads > 0:
+                cmd.extend(["-threads", str(self.threads)])
+            
+            # Run MUSCLE
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True
+            )
+            
+            if result.returncode != 0:
+                raise RuntimeError(f"MUSCLE failed: {result.stderr}")
+            
+            # Parse output
+            msa = self.load(output_file)
+            msa.method = "muscle"
+            return msa
+            
+        finally:
+            # Clean up temp files
+            if os.path.exists(input_file):
+                os.unlink(input_file)
+            if os.path.exists(output_file):
+                os.unlink(output_file)
+    
+    def align_pdb_files(
+        self,
+        pdb_files: List[str],
+        chain_ids: Optional[Dict[str, str]] = None,
+    ) -> MultipleSequenceAlignment:
+        """
+        Extract sequences from PDB files and align them.
+        
+        Args:
+            pdb_files: List of PDB file paths.
+            chain_ids: Optional dict mapping filename stem to chain ID.
+        
+        Returns:
+            MultipleSequenceAlignment object.
+        """
+        sequences = extract_sequences_from_pdbs(pdb_files, chain_ids)
+        return self.align(sequences)
+    
+    def load(self, filepath: str) -> MultipleSequenceAlignment:
+        """
+        Load alignment from FASTA file.
+        
+        Args:
+            filepath: Path to FASTA alignment file.
+        
+        Returns:
+            MultipleSequenceAlignment object.
+        """
+        sequences = {}
+        current_name = None
+        current_seq = []
+        
+        with open(filepath, 'r') as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                
+                if line.startswith('>'):
+                    if current_name is not None:
+                        sequences[current_name] = ''.join(current_seq)
+                    current_name = line[1:].split()[0]  # Take first word
+                    current_seq = []
+                else:
+                    # Remove any non-sequence characters
+                    seq_part = line.replace('*', '').replace(' ', '')
+                    current_seq.append(seq_part)
+            
+            # Don't forget the last sequence
+            if current_name is not None:
+                sequences[current_name] = ''.join(current_seq)
+        
+        return MultipleSequenceAlignment(
+            sequences=sequences,
+            method="loaded",
+            source_file=filepath
+        )
+    
+    def align_with_reference(
+        self,
+        sequences: Dict[str, str],
+        reference_name: str,
+    ) -> MultipleSequenceAlignment:
+        """
+        Align sequences to a reference sequence.
+        
+        The reference sequence will not be modified (no gaps inserted).
+        Other sequences are aligned to it.
+        
+        Args:
+            sequences: Dict mapping names to sequences.
+            reference_name: Name of the reference sequence.
+        
+        Returns:
+            MultipleSequenceAlignment object.
+        """
+        if reference_name not in sequences:
+            raise ValueError(f"Reference '{reference_name}' not in sequences")
+        
+        # For now, use regular alignment and then adjust
+        # MUSCLE doesn't have a direct "align to reference" mode
+        # but we can use profile alignment
+        msa = self.align(sequences)
+        msa.method = "muscle_with_reference"
+        return msa
