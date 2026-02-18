@@ -9,7 +9,7 @@ from pathlib import Path
 from kinship.contacts import load_kin_pdb, load_kif, ContactResult
 from kinship.contacts.detectors.base import DetectedInteraction
 from kinship.contacts.interaction_types import InteractionType
-from kinship.core.simple_network import SimpleInteractionNetwork
+from kinship.core.interaction_network import InteractionNetwork
 from kinship.kif.kif_network import KIFNetwork
 
 
@@ -62,7 +62,7 @@ class TestToNetwork:
         """Test basic conversion to network."""
         network = sample_result.to_network()
         
-        assert isinstance(network, SimpleInteractionNetwork)
+        assert isinstance(network, InteractionNetwork)
         assert len(network.interactions) == 3
         assert len(network.get_residues()) == 6
     
@@ -279,10 +279,9 @@ class TestNetworkXConversion:
         """Test conversion to NetworkX graph."""
         pytest.importorskip("networkx")
         
-        from kinship.core.simple_network import SimpleInteractionNetwork
-        from kinship.core.interaction_network import Interaction
+        from kinship.core.interaction_network import InteractionNetwork, Interaction
         
-        network = SimpleInteractionNetwork(name="test")
+        network = InteractionNetwork(name="test")
         network.add_interaction(Interaction(
             residue1="ALA-1-A",
             residue2="GLY-5-A",

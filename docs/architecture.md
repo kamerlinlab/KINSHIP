@@ -39,9 +39,37 @@ kinship/
 │   └── network_operations # Set operations on networks
 │
 └── core/                  # Core data structures
-    ├── InteractionNetwork # Abstract base class
-    ├── KINNetwork         # Conservation analysis network
-    └── KIFNetwork         # Trajectory analysis network
+    ├── InteractionNetwork # Concrete base class for networks
+    ├── KINSHIPNetwork     # Extended network with scoring/visualization
+    ├── KINNetwork         # Conservation analysis (inherits KINSHIPNetwork)
+    └── KIFNetwork         # Trajectory analysis (inherits KINSHIPNetwork)
+```
+
+## Class Hierarchy
+
+```
+InteractionNetwork (concrete base)
+    │   • Basic interaction storage
+    │   • add_interaction(), get_interactions()
+    │   • to_dataframe(), analyze()
+    │   • to_networkx()
+    │
+    └── KINSHIPNetwork
+            │   • Score tracking (binary/continuous)
+            │   • visualize() - PyMOL/ChimeraX output
+            │   • compare_to(), merge_with()
+            │
+            ├── KINNetwork
+            │       • Conservation analysis across structures
+            │       • add_structure()
+            │       • find_conserved_interactions()
+            │       • get_similarity_matrix()
+            │
+            └── KIFNetwork
+                    • Importance analysis across trajectory frames
+                    • add_frame_interactions()
+                    • calculate_importance_scores()
+                    • get_top_interactions()
 ```
 
 ## Data Flow

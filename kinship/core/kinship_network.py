@@ -1,304 +1,266 @@
-"""Unified network class combining KIN and KIF capabilities."""
+"""Extended network class with scoring and visualization capabilities."""
 
-from typing import List, Dict, Optional, Any, Union
+from typing import List, Dict, Optional, Any, Tuple, Union, Callable
 import numpy as np
 import pandas as pd
 
 from kinship.core.interaction_network import InteractionNetwork, Interaction
-from kinship.kin.kin_network import KINNetwork
-from kinship.kif.kif_network import KIFNetwork
 
 
-class KINSHIPNetwork:
+class KINSHIPNetwork(InteractionNetwork):
     """
-    Unified network class that combines KIN and KIF capabilities.
+    Extended network class with scoring and visualization capabilities.
     
-    This class provides a unified interface for analyzing protein interaction
-    networks using both conserved network analysis (KIN) and conformational
-    change analysis (KIF) approaches.
+    This class extends InteractionNetwork with:
+    - Score tracking for interactions (continuous or binary)
+    - Visualization output (PyMOL, ChimeraX)
+    - Network comparison and merging operations
     
-    Users can choose to use either KIN capabilities, KIF capabilities, or both
-    on the same dataset.
+    KINSHIPNetwork serves as the base for specialized analysis:
+    - KINNetwork: Conservation analysis across structures
+    - KIFNetwork: Importance analysis across trajectory frames
     
     Attributes:
         name (str): Name of the network
-        kin_network (KINNetwork): KIN analysis component
-        kif_network (KIFNetwork): KIF analysis component
-        use_kin (bool): Whether to use KIN capabilities
-        use_kif (bool): Whether to use KIF capabilities
+        interactions (List[Interaction]): List of interactions
+        scores (pd.DataFrame): Per-frame/structure scores for interactions
+        scoring_type (str): Type of scoring ('binary' or 'continuous')
+    
+    Example:
+        >>> network = KINSHIPNetwork("analysis")
+        >>> network.add_interaction(interaction)
+        >>> network.visualize("output.py", format="pymol")
     """
     
-    def __init__(self, 
-                 name: str = "KINSHIPNetwork",
-                 use_kin: bool = True,
-                 use_kif: bool = True):
+    def __init__(self, name: str = "KINSHIPNetwork"):
         """
         Initialize a KINSHIPNetwork.
         
         Args:
             name: Name identifier for this network
-            use_kin: Enable KIN (conserved network) analysis
-            use_kif: Enable KIF (conformational change) analysis
         """
-        if not use_kin and not use_kif:
-            raise ValueError("At least one of use_kin or use_kif must be True")
+        super().__init__(name)
+        self.scores: Optional[pd.DataFrame] = None
+        self.scoring_type: str = "binary"  # 'binary' or 'continuous'
+    
+    def set_scores(self, scores: pd.DataFrame, scoring_type: str = "binary") -> None:
+        """
+        Set interaction scores from a DataFrame.
         
-        self.name = name
-        self.use_kin = use_kin
-        self.use_kif = use_kif
+        Args:
+            scores: DataFrame with interaction scores (rows=frames, cols=interactions)
+            scoring_type: Type of scoring ('binary' or 'continuous')
+        """
+        if scoring_type not in ['binary', 'continuous']:
+            raise ValueError("scoring_type must be 'binary' or 'continuous'")
+        self.scores = scores
+        self.scoring_type = scoring_type
+    
+    def get_occupancies(self) -> Dict[str, float]:
+        """
+        Get occupancy (frequency) for each interaction.
         
-        # Initialize sub-networks based on configuration
-        self.kin_network: Optional[KINNetwork] = None
-        self.kif_network: Optional[KIFNetwork] = None
+        For binary scoring: fraction of frames where interaction is present
+        For continuous scoring: mean score across frames
         
-        if use_kin:
-            self.kin_network = KINNetwork(name=f"{name}_KIN")
+        Returns:
+            Dictionary mapping interaction label to occupancy value
+        """
+        if self.scores is None:
+            # Fall back to interaction frequencies
+            return {
+                f"{i.residue1}-{i.residue2}-{i.interaction_type}": i.frequency 
+                for i in self.interactions
+            }
         
-        if use_kif:
-            self.kif_network = KIFNetwork(name=f"{name}_KIF")
+        if self.scoring_type == 'continuous':
+            return self.scores.mean().to_dict()
+        else:
+            return (self.scores > 0).mean().to_dict()
+    
+    def compare_to(self, other: 'KINSHIPNetwork') -> Dict[str, Any]:
+        """
+        Compare this network to another network.
         
-        self.metadata: Dict[str, Any] = {
-            'use_kin': use_kin,
-            'use_kif': use_kif,
+        Args:
+            other: Another KINSHIPNetwork to compare
+        
+        Returns:
+            Dictionary with comparison results:
+            - shared: Interactions in both networks
+            - unique_self: Interactions only in this network
+            - unique_other: Interactions only in the other network
+            - jaccard: Jaccard similarity coefficient
+        """
+        self_keys = {i.to_key() for i in self.interactions}
+        other_keys = {i.to_key() for i in other.interactions}
+        
+        shared = self_keys & other_keys
+        unique_self = self_keys - other_keys
+        unique_other = other_keys - self_keys
+        
+        union = len(self_keys | other_keys)
+        jaccard = len(shared) / union if union > 0 else 0.0
+        
+        return {
+            'shared': list(shared),
+            'unique_self': list(unique_self),
+            'unique_other': list(unique_other),
+            'n_shared': len(shared),
+            'n_unique_self': len(unique_self),
+            'n_unique_other': len(unique_other),
+            'jaccard': jaccard,
         }
     
-    # KIN-specific methods
-    
-    def add_structure(self, 
-                     structure_id: str, 
-                     interactions: List[Interaction]) -> None:
+    def merge_with(self, other: 'KINSHIPNetwork', name: Optional[str] = None) -> 'KINSHIPNetwork':
         """
-        Add a structure for KIN analysis.
+        Merge this network with another, combining unique interactions.
         
         Args:
-            structure_id: Identifier for the structure
-            interactions: List of interactions in this structure
-        
-        Raises:
-            RuntimeError: If KIN is not enabled
-        """
-        if not self.use_kin or self.kin_network is None:
-            raise RuntimeError("KIN analysis is not enabled for this network")
-        
-        self.kin_network.add_structure(structure_id, interactions)
-    
-    def find_conserved_interactions(self, 
-                                   min_conservation: Optional[float] = None) -> List[Interaction]:
-        """
-        Find conserved interactions across structures (KIN).
-        
-        Args:
-            min_conservation: Minimum conservation threshold
+            other: Another network to merge with
+            name: Name for the merged network
         
         Returns:
-            List of conserved interactions
-        
-        Raises:
-            RuntimeError: If KIN is not enabled
+            New KINSHIPNetwork containing interactions from both
         """
-        if not self.use_kin or self.kin_network is None:
-            raise RuntimeError("KIN analysis is not enabled for this network")
+        merged_name = name or f"{self.name}+{other.name}"
+        merged = self.__class__(name=merged_name)
         
-        return self.kin_network.find_conserved_interactions(min_conservation)
+        # Add interactions from both, avoiding duplicates
+        seen_keys = set()
+        for interaction in self.interactions:
+            key = interaction.to_key()
+            if key not in seen_keys:
+                merged.add_interaction(interaction)
+                seen_keys.add(key)
+        
+        for interaction in other.interactions:
+            key = interaction.to_key()
+            if key not in seen_keys:
+                merged.add_interaction(interaction)
+                seen_keys.add(key)
+        
+        return merged
     
-    def find_missing_interactions(self, 
-                                 target_structure: str,
-                                 min_conservation: Optional[float] = None) -> List[Interaction]:
+    def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
         """
-        Find missing conserved interactions in a structure (KIN).
+        Generate visualization script for the network.
         
         Args:
-            target_structure: Structure to check
-            min_conservation: Minimum conservation threshold
-        
-        Returns:
-            List of missing interactions
-        
-        Raises:
-            RuntimeError: If KIN is not enabled
+            output_path: Path to save visualization script
+            format: Output format ('pymol' or 'chimerax')
+            **kwargs: Additional parameters:
+                - color_by: 'type', 'frequency', or 'score'
+                - min_frequency: Minimum frequency threshold
         """
-        if not self.use_kin or self.kin_network is None:
-            raise RuntimeError("KIN analysis is not enabled for this network")
-        
-        return self.kin_network.find_missing_interactions(target_structure, min_conservation)
+        if format.lower() == "pymol":
+            self._generate_pymol_script(output_path, **kwargs)
+        elif format.lower() == "chimerax":
+            self._generate_chimerax_script(output_path, **kwargs)
+        else:
+            raise ValueError(f"Unsupported format: {format}. Use 'pymol' or 'chimerax'")
     
-    def get_similarity_matrix(self) -> pd.DataFrame:
-        """
-        Get structure similarity matrix (KIN).
+    def _generate_pymol_script(self, output_path: str, **kwargs) -> None:
+        """Generate PyMOL visualization script."""
+        min_frequency = kwargs.get('min_frequency', 0.0)
+        color_by = kwargs.get('color_by', 'type')
         
-        Returns:
-            DataFrame with pairwise similarities
+        interactions = self.get_interactions(min_frequency=min_frequency)
         
-        Raises:
-            RuntimeError: If KIN is not enabled
-        """
-        if not self.use_kin or self.kin_network is None:
-            raise RuntimeError("KIN analysis is not enabled for this network")
+        # Interaction type colors
+        type_colors = {
+            'hydrogen_bond': 'cyan',
+            'hbond': 'cyan',
+            'salt_bridge': 'red',
+            'saltbridge': 'red',
+            'hydrophobic': 'orange',
+            'pi_stacking': 'magenta',
+            'pipi': 'magenta',
+            'cation_pi': 'purple',
+            'cationpi': 'purple',
+            'vdw': 'gray',
+        }
         
-        return self.kin_network.get_similarity_matrix()
+        with open(output_path, 'w') as f:
+            f.write("# PyMOL script for interaction network\n")
+            f.write(f"# Generated by KINSHIP {self.__class__.__name__}\n")
+            f.write(f"# Network: {self.name}\n\n")
+            f.write("from pymol import cmd\n\n")
+            
+            f.write("# Show interactions\n")
+            for i, interaction in enumerate(interactions):
+                parts1 = interaction.residue1.split('-')
+                parts2 = interaction.residue2.split('-')
+                
+                if len(parts1) >= 3 and len(parts2) >= 3:
+                    res1_num, chain1 = parts1[1], parts1[2]
+                    res2_num, chain2 = parts2[1], parts2[2]
+                    
+                    int_type = interaction.interaction_type.lower()
+                    color = type_colors.get(int_type, 'white')
+                    
+                    f.write(f"# {interaction.interaction_type} ({interaction.frequency:.2f})\n")
+                    f.write(f"cmd.distance('int_{i+1}', "
+                           f"'resi {res1_num} and chain {chain1} and name CA', "
+                           f"'resi {res2_num} and chain {chain2} and name CA')\n")
+                    f.write(f"cmd.color('{color}', 'int_{i+1}')\n")
+            
+            f.write("\n# Display settings\n")
+            f.write("cmd.hide('labels')\n")
+            f.write("cmd.set('dash_gap', 0.2)\n")
+            f.write("cmd.set('dash_width', 2.0)\n")
     
-    # KIF-specific methods
-    
-    def add_frame_interactions(self, 
-                              frame_interactions: List[Interaction],
-                              target_value: Any) -> None:
-        """
-        Add frame interactions for KIF analysis.
+    def _generate_chimerax_script(self, output_path: str, **kwargs) -> None:
+        """Generate ChimeraX visualization script."""
+        min_frequency = kwargs.get('min_frequency', 0.0)
         
-        Args:
-            frame_interactions: Interactions in this frame
-            target_value: Target variable value
+        interactions = self.get_interactions(min_frequency=min_frequency)
         
-        Raises:
-            RuntimeError: If KIF is not enabled
-        """
-        if not self.use_kif or self.kif_network is None:
-            raise RuntimeError("KIF analysis is not enabled for this network")
-        
-        self.kif_network.add_frame_interactions(frame_interactions, target_value)
-    
-    def set_target_type(self, target_type: str) -> None:
-        """
-        Set target variable type for KIF analysis.
-        
-        Args:
-            target_type: Either 'continuous' or 'categorical'
-        
-        Raises:
-            RuntimeError: If KIF is not enabled
-        """
-        if not self.use_kif or self.kif_network is None:
-            raise RuntimeError("KIF analysis is not enabled for this network")
-        
-        self.kif_network.set_target_type(target_type)
-    
-    def calculate_importance_scores(self, method: str = "correlation") -> Dict[str, float]:
-        """
-        Calculate interaction importance scores (KIF).
-        
-        Args:
-            method: Statistical method to use
-        
-        Returns:
-            Dictionary of importance scores
-        
-        Raises:
-            RuntimeError: If KIF is not enabled
-        """
-        if not self.use_kif or self.kif_network is None:
-            raise RuntimeError("KIF analysis is not enabled for this network")
-        
-        return self.kif_network.calculate_importance_scores(method)
-    
-    def calculate_residue_importance(self) -> Dict[str, float]:
-        """
-        Calculate per-residue importance (KIF).
-        
-        Returns:
-            Dictionary of residue importance scores
-        
-        Raises:
-            RuntimeError: If KIF is not enabled
-        """
-        if not self.use_kif or self.kif_network is None:
-            raise RuntimeError("KIF analysis is not enabled for this network")
-        
-        return self.kif_network.calculate_residue_importance()
-    
-    def get_top_interactions(self, n: int = 10) -> List:
-        """
-        Get top N important interactions (KIF).
-        
-        Args:
-            n: Number of interactions to return
-        
-        Returns:
-            List of (interaction_id, score) tuples
-        
-        Raises:
-            RuntimeError: If KIF is not enabled
-        """
-        if not self.use_kif or self.kif_network is None:
-            raise RuntimeError("KIF analysis is not enabled for this network")
-        
-        return self.kif_network.get_top_interactions(n)
-    
-    # Combined analysis methods
+        with open(output_path, 'w') as f:
+            f.write("# ChimeraX script for interaction network\n")
+            f.write(f"# Generated by KINSHIP {self.__class__.__name__}\n")
+            f.write(f"# Network: {self.name}\n\n")
+            
+            f.write("# Show interactions\n")
+            for i, interaction in enumerate(interactions):
+                parts1 = interaction.residue1.split('-')
+                parts2 = interaction.residue2.split('-')
+                
+                if len(parts1) >= 3 and len(parts2) >= 3:
+                    res1_num, chain1 = parts1[1], parts1[2]
+                    res2_num, chain2 = parts2[1], parts2[2]
+                    
+                    f.write(f"# {interaction.interaction_type} ({interaction.frequency:.2f})\n")
+                    f.write(f"distance int_{i+1} "
+                           f":{res1_num}.{chain1}@CA :{res2_num}.{chain2}@CA\n")
+            
+            f.write("\n# Display settings\n")
+            f.write("hide atoms\n")
+            f.write("show cartoons\n")
     
     def analyze(self) -> Dict[str, Any]:
         """
-        Perform analysis using enabled methods.
+        Perform analysis on the network.
         
         Returns:
-            Dictionary with analysis results from enabled methods
+            Dictionary with analysis results including base stats
+            and occupancies if scores are available.
         """
-        results = {
-            'name': self.name,
-            'use_kin': self.use_kin,
-            'use_kif': self.use_kif,
-        }
+        # Get base analysis from parent
+        results = super().analyze()
         
-        if self.use_kin and self.kin_network is not None:
-            results['kin_analysis'] = self.kin_network.analyze()
-        
-        if self.use_kif and self.kif_network is not None:
-            results['kif_analysis'] = self.kif_network.analyze()
+        # Add occupancy data if available
+        if self.scores is not None:
+            results['scoring_type'] = self.scoring_type
+            results['n_frames'] = len(self.scores)
+            results['occupancies'] = self.get_occupancies()
         
         return results
     
-    def visualize(self, 
-                 output_path: str,
-                 analysis_type: str = "both",
-                 format: str = "pymol",
-                 **kwargs) -> None:
-        """
-        Generate visualization for the network.
-        
-        Args:
-            output_path: Base path for output files
-            analysis_type: Which analysis to visualize ('kin', 'kif', or 'both')
-            format: Output format ('pymol' or 'chimerax')
-            **kwargs: Additional visualization parameters
-        """
-        if analysis_type in ["kin", "both"] and self.use_kin and self.kin_network is not None:
-            kin_path = output_path.replace('.py', '_kin.py') if '.py' in output_path else f"{output_path}_kin.py"
-            self.kin_network.visualize(kin_path, format=format, **kwargs)
-        
-        if analysis_type in ["kif", "both"] and self.use_kif and self.kif_network is not None:
-            kif_path = output_path.replace('.py', '_kif.py') if '.py' in output_path else f"{output_path}_kif.py"
-            self.kif_network.visualize(kif_path, format=format, **kwargs)
-    
-    def get_network(self, network_type: str) -> Union[KINNetwork, KIFNetwork]:
-        """
-        Get specific network component.
-        
-        Args:
-            network_type: Either 'kin' or 'kif'
-        
-        Returns:
-            Requested network component
-        
-        Raises:
-            ValueError: If network type is invalid or not enabled
-        """
-        if network_type.lower() == 'kin':
-            if not self.use_kin or self.kin_network is None:
-                raise ValueError("KIN network is not enabled")
-            return self.kin_network
-        elif network_type.lower() == 'kif':
-            if not self.use_kif or self.kif_network is None:
-                raise ValueError("KIF network is not enabled")
-            return self.kif_network
-        else:
-            raise ValueError(f"Invalid network type: {network_type}. Must be 'kin' or 'kif'")
-    
     def __repr__(self) -> str:
         """String representation of the network."""
-        components = []
-        if self.use_kin:
-            components.append("KIN")
-        if self.use_kif:
-            components.append("KIF")
-        
-        return (f"KINSHIPNetwork(name='{self.name}', "
-                f"components={'+'.join(components)})")
+        score_info = ""
+        if self.scores is not None:
+            score_info = f", frames={len(self.scores)}"
+        return (f"{self.__class__.__name__}(name='{self.name}', "
+                f"interactions={len(self.interactions)}{score_info})")

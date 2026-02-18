@@ -1,6 +1,5 @@
 """Base class for interaction networks."""
 
-from abc import ABC, abstractmethod
 from typing import List, Dict, Optional, Tuple, Any
 import numpy as np
 import pandas as pd
@@ -30,20 +29,29 @@ class Interaction:
         return (self.residue1 == other.residue1 and 
                 self.residue2 == other.residue2 and 
                 self.interaction_type == other.interaction_type)
+    
+    def to_key(self) -> Tuple[str, str, str]:
+        """Return a hashable key tuple for this interaction."""
+        return (self.residue1, self.residue2, self.interaction_type)
 
 
-class InteractionNetwork(ABC):
+class InteractionNetwork:
     """
     Base class for protein interaction networks.
     
-    This class provides a common interface for analyzing protein interaction
-    networks, whether for conserved interactions (KIN) or conformational
-    changes (KIF).
+    This class provides a concrete implementation for storing and querying
+    protein interaction networks. It serves as the foundation for specialized
+    network classes (KINSHIPNetwork, KINNetwork, KIFNetwork).
     
     Attributes:
         name (str): Name of the network
         interactions (List[Interaction]): List of interactions in the network
         metadata (Dict): Additional metadata about the network
+    
+    Example:
+        >>> network = InteractionNetwork("my_network")
+        >>> network.add_interaction(interaction)
+        >>> df = network.to_dataframe()
     """
     
     def __init__(self, name: str = "InteractionNetwork"):
@@ -136,6 +144,37 @@ class InteractionNetwork(ABC):
             residues.add(interaction.residue2)
         return sorted(list(residues))
     
+    def get_residue_contacts(self, residue: str) -> List[Interaction]:
+        """
+        Get all interactions involving a specific residue.
+        
+        Args:
+            residue: Residue identifier (e.g., "ALA-1-A")
+            
+        Returns:
+            List of interactions involving this residue
+        """
+        return [i for i in self.interactions 
+                if i.residue1 == residue or i.residue2 == residue]
+    
+    def get_contact_partners(self, residue: str) -> List[str]:
+        """
+        Get all residues that contact a specific residue.
+        
+        Args:
+            residue: Residue identifier (e.g., "ALA-1-A")
+            
+        Returns:
+            List of partner residue identifiers
+        """
+        partners = []
+        for interaction in self.interactions:
+            if interaction.residue1 == residue:
+                partners.append(interaction.residue2)
+            elif interaction.residue2 == residue:
+                partners.append(interaction.residue1)
+        return partners
+    
     def get_interaction_count(self) -> int:
         """
         Get total number of interactions in the network.
@@ -161,27 +200,83 @@ class InteractionNetwork(ABC):
         filtered_network.metadata = self.metadata.copy()
         return filtered_network
     
-    @abstractmethod
     def analyze(self) -> Dict[str, Any]:
         """
-        Perform analysis on the interaction network.
+        Perform basic analysis on the interaction network.
         
         Returns:
-            Dictionary containing analysis results
+            Dictionary containing:
+            - n_interactions: Total number of interactions
+            - n_residues: Number of unique residues
+            - interaction_types: Count per interaction type
+            - mean_frequency: Average interaction frequency
+            - connectivity: Average connections per residue
         """
-        pass
-    
-    @abstractmethod
-    def visualize(self, output_path: str, **kwargs) -> None:
-        """
-        Generate visualization of the network.
+        if not self.interactions:
+            return {
+                'n_interactions': 0,
+                'n_residues': 0,
+                'interaction_types': {},
+                'mean_frequency': 0.0,
+                'connectivity': 0.0,
+            }
         
-        Args:
-            output_path: Path to save visualization output
-            **kwargs: Additional visualization parameters
-        """
-        pass
+        # Count interaction types
+        type_counts: Dict[str, int] = {}
+        for interaction in self.interactions:
+            t = interaction.interaction_type
+            type_counts[t] = type_counts.get(t, 0) + 1
+        
+        # Calculate connectivity
+        residues = self.get_residues()
+        connectivity = len(self.interactions) * 2 / len(residues) if residues else 0
+        
+        # Mean frequency
+        mean_freq = sum(i.frequency for i in self.interactions) / len(self.interactions)
+        
+        return {
+            'n_interactions': len(self.interactions),
+            'n_residues': len(residues),
+            'interaction_types': type_counts,
+            'mean_frequency': mean_freq,
+            'connectivity': connectivity,
+        }
     
+    def to_networkx(self):
+        """
+        Convert to a NetworkX graph for advanced analysis.
+        
+        Returns:
+            NetworkX Graph object with residues as nodes and interactions as edges.
+            
+        Raises:
+            ImportError: If networkx is not installed.
+        """
+        try:
+            import networkx as nx
+        except ImportError:
+            raise ImportError("NetworkX is required for this feature. Install with: pip install networkx")
+        
+        G = nx.Graph()
+        
+        # Add nodes (residues)
+        for residue in self.get_residues():
+            G.add_node(residue)
+        
+        # Add edges (interactions)
+        for interaction in self.interactions:
+            G.add_edge(
+                interaction.residue1,
+                interaction.residue2,
+                interaction_type=interaction.interaction_type,
+                distance=interaction.distance,
+                frequency=interaction.frequency,
+                weight=interaction.frequency,  # Also include as weight for graph algorithms
+                energy=interaction.energy,
+            )
+        
+        return G
+
     def __repr__(self) -> str:
         """String representation of the network."""
         return (f"{self.__class__.__name__}(name='{self.name}', "

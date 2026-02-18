@@ -372,13 +372,12 @@ class ContactResult:
             >>> print(f"Residues: {len(network.get_residues())}")
             >>> print(f"Interactions: {len(network)}")
         """
-        from kinship.core.interaction_network import Interaction
-        from kinship.core.simple_network import SimpleInteractionNetwork
+        from kinship.core.interaction_network import InteractionNetwork, Interaction
         
         if name is None:
             name = Path(self.source_file).stem if self.source_file else "ContactNetwork"
         
-        network = SimpleInteractionNetwork(name=name)
+        network = InteractionNetwork(name=name)
         occupancies = self.get_occupancies()
         
         for interaction in self.interactions:

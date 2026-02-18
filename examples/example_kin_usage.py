@@ -2,7 +2,7 @@
 Example usage of KINSHIP for KIN analysis (conserved networks).
 
 This example demonstrates how to:
-1. Create a KINSHIPNetwork configured for KIN analysis
+1. Create a KINNetwork for conservation analysis
 2. Add interactions from multiple structures
 3. Find conserved interactions across structures
 4. Identify missing interactions in a target structure
@@ -10,7 +10,7 @@ This example demonstrates how to:
 """
 
 import numpy as np
-from kinship import KINSHIPNetwork, Interaction
+from kinship import KINNetwork, Interaction
 
 def main():
     print("=" * 60)
@@ -18,13 +18,9 @@ def main():
     print("=" * 60)
     print()
     
-    # Create a KINSHIPNetwork configured for KIN analysis only
-    print("1. Creating KINSHIPNetwork for KIN analysis...")
-    network = KINSHIPNetwork(
-        name="BetaLactamase_KIN",
-        use_kin=True,
-        use_kif=False
-    )
+    # Create a KINNetwork for conservation analysis
+    print("1. Creating KINNetwork for conservation analysis...")
+    network = KINNetwork(name="BetaLactamase_KIN")
     print(f"   Created: {network}")
     print()
     
@@ -93,14 +89,14 @@ def main():
     print("6. Performing complete KIN analysis...")
     results = network.analyze()
     print(f"   Analysis complete:")
-    print(f"   - Number of structures: {results['kin_analysis']['num_structures']}")
-    print(f"   - Total interactions: {results['kin_analysis']['total_interactions']}")
-    print(f"   - Conserved interactions: {results['kin_analysis']['num_conserved']}")
+    print(f"   - Number of structures: {results['num_structures']}")
+    print(f"   - Total interactions: {results['n_interactions']}")
+    print(f"   - Conserved interactions: {results['num_conserved']}")
     print()
     
     # Generate visualization
     print("7. Generating PyMOL visualization script...")
-    network.visualize("output_kin_visualization.py", analysis_type="kin", format="pymol")
+    network.visualize("output_kin_visualization.py", format="pymol")
     print("   Saved to: output_kin_visualization.py")
     print()
     

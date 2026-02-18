@@ -2,7 +2,7 @@
 Example usage of KINSHIP for KIF analysis (conformational changes).
 
 This example demonstrates how to:
-1. Create a KINSHIPNetwork configured for KIF analysis
+1. Create a KIFNetwork for trajectory analysis
 2. Add frame-by-frame interactions with target values
 3. Calculate importance scores for interactions
 4. Identify key residues regulating conformational change
@@ -10,7 +10,7 @@ This example demonstrates how to:
 """
 
 import numpy as np
-from kinship import KINSHIPNetwork, Interaction
+from kinship import KIFNetwork, Interaction
 
 def main():
     print("=" * 60)
@@ -18,13 +18,9 @@ def main():
     print("=" * 60)
     print()
     
-    # Create a KINSHIPNetwork configured for KIF analysis only
-    print("1. Creating KINSHIPNetwork for KIF analysis...")
-    network = KINSHIPNetwork(
-        name="PTP1B_KIF",
-        use_kin=False,
-        use_kif=True
-    )
+    # Create a KIFNetwork for trajectory analysis
+    print("1. Creating KIFNetwork for trajectory analysis...")
+    network = KIFNetwork(name="PTP1B_KIF")
     print(f"   Created: {network}")
     print()
     
@@ -114,15 +110,14 @@ def main():
     print("7. Performing complete KIF analysis...")
     results = network.analyze()
     print(f"   Analysis complete:")
-    print(f"   - Number of frames: {results['kif_analysis']['num_frames']}")
-    print(f"   - Unique interactions: {results['kif_analysis']['num_unique_interactions']}")
-    print(f"   - Target type: {results['kif_analysis']['target_type']}")
+    print(f"   - Number of frames: {results['num_frames']}")
+    print(f"   - Unique interactions: {results['num_unique_interactions']}")
+    print(f"   - Target type: {results['target_type']}")
     print()
     
     # Generate visualization
     print("8. Generating PyMOL visualization script...")
-    network.visualize("output_kif_visualization.py", analysis_type="kif", 
-                     format="pymol", top_n=10)
+    network.visualize("output_kif_visualization.py", format="pymol", top_n=10)
     print("   Saved to: output_kif_visualization.py")
     print()
     
