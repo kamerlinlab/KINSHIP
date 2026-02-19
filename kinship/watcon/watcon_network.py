@@ -88,10 +88,19 @@ class WatConNetwork(InteractionNetwork):
             interaction: Interaction object whose residues will be categorized
         """
         for residue in [interaction.residue1, interaction.residue2]:
+            # Extract residue name from format: "HOH-0-A" or "GLY-10-B"
+            parts = residue.split('-')
+            if len(parts) < 2:
+                logger.warning(f"Invalid residue format: {residue}")
+                continue
+            
+            resname = parts[0].upper()
+            
             categorized = False
             for molecule_type, residue_names in self._molecule_type_map.items():
-                if residue.resname.upper() in residue_names:
-                    self._residue_tracking[molecule_type].add(residue.resid)
+                if resname in residue_names:
+                    # Store the full residue identifier, not just the number
+                    self._residue_tracking[molecule_type].add(residue)
                     categorized = True
                     break
             
@@ -99,7 +108,7 @@ class WatConNetwork(InteractionNetwork):
                 # Default to 'other' if no match found
                 if 'other' not in self._residue_tracking:
                     self._residue_tracking['other'] = set()
-                self._residue_tracking['other'].add(residue.resid)  
+                self._residue_tracking['other'].add(residue)
 
 
     def _classify_residue(self, resname: str) -> str:
@@ -156,7 +165,7 @@ class WatConNetwork(InteractionNetwork):
                         filtered.append(interaction)
         return filtered
     
-    def get_water_water_interaction(self, 
+    def get_water_water_interactions(self, 
                                     interaction_type: Optional[str] = None, 
                                     min_frequency: float = 0.0) -> List[Interaction]:
         """Get water-water interactions with optional filters."""
@@ -209,6 +218,27 @@ class WatConNetwork(InteractionNetwork):
         
         return filtered
     
+    def _get_all_molecule_residues(self) -> Set[str]:
+        """
+        Get all registered residue names across all molecule types.
+        
+        Returns:
+            Set of all registered residue names (e.g., {'HOH', 'LIG', 'NA', 'CL'})
+        """
+        all_residues = set()
+        for residue_names in self._molecule_type_map.values():
+            all_residues.update(residue_names)
+        return all_residues
+
+    def get_registered_molecule_types(self) -> Dict[str, Set[str]]:
+        """
+        Get all registered molecule types and their residue names.
+        
+        Returns:
+            Dict mapping molecule type name to set of residue names
+            Example: {'water': {'HOH', 'WAT'}, 'ligand': {'LIG'}}
+        """
+        return self._molecule_type_map.copy()
 
     def get_interactions(self, interaction_type: Optional[str] = None,
                          min_frequency: float = 0.0) -> List[Interaction]:
