@@ -1,8 +1,9 @@
 """WatCon-specific network analysis for conformational changes."""
 
 from typing import List, Dict, Optional, Any, Tuple, Set
-
+import logging
 from kinship.core.interaction_network import Interaction, InteractionNetwork
+logger = logging.getLogger(__name__)
 
 class WatConNetwork(InteractionNetwork):
     """
