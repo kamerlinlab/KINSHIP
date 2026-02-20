@@ -382,9 +382,21 @@ class WatConAnalyzer(ContactAnalyzer):
             if protein_key not in water_contacts_by_protein:
                 water_contacts_by_protein[protein_key] = []
             
+            if res1_name in water_names:
+                water_resname = contact.res1_name
+                water_resnum  = contact.res1_num
+                water_chain   = self._get_chain_from_residue(contact.res1_num)
+            else:
+                water_resname = contact.res2_name
+                water_resnum  = contact.res2_num
+                water_chain   = self._get_chain_from_residue(contact.res2_num)
+
             water_contacts_by_protein[protein_key].append({
                 'contact': water_contact,
                 'distance': water_contact.distance,
+                'water_resname': water_resname,
+                'water_resnum': water_resnum,
+                'water_chain': water_chain,
             })
         
         # Cluster waters per protein contact
@@ -393,6 +405,8 @@ class WatConAnalyzer(ContactAnalyzer):
             clusters = self._cluster_water_positions(water_list, cluster_cutoff)
             
             for cluster_id, cluster_contacts in enumerate(clusters):
+                if len(cluster_contacts) <= 1:
+                    continue
                 # Representative water for this cluster
                 rep_contact = min(cluster_contacts, key=lambda x: x['distance'])['contact']
                 
@@ -405,7 +419,12 @@ class WatConAnalyzer(ContactAnalyzer):
                 
                 protein_chain = protein_key[2]
                 
-                water_name = rep_contact.res1_name.upper() if rep_contact else 'HOH'
+                rep_data = min(cluster_contacts, key=lambda x: x['distance'])
+
+                water_name = rep_data['water_resname'].upper()
+                water_chain = rep_data['water_chain']
+
+                water_name = 'CLUS' #Label as cluster
                 water_num = cluster_id
                 
                 res1_id = f"{water_name}-{water_num}-{water_chain}"

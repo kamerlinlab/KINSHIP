@@ -23,7 +23,7 @@ result_network = analyzer.analyze_trajectory(
     protein_selection="protein",
     contact_cutoff=3.0,
     stride=1,
-    water_site_clustering=False,
+    water_site_clustering=True,
     water_site_cutoff=1.0
     )
 
