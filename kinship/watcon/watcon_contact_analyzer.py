@@ -5,6 +5,8 @@ from typing import List, Tuple, Optional
 import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
+from scipy.spatial import cKDTree
+
 
 logger = logging.getLogger(__name__)
 
@@ -19,7 +21,7 @@ class Contact:
                  res2_name: str,
                  distance: float,
                  frequency: float,
-                 interaction_type: str = "CONTACT",
+                 interaction_type: str = "WATERCONTACT",
                  energy: Optional[float] = None):
         self.res1_num = res1_num
         self.res2_num = res2_num
@@ -53,8 +55,7 @@ class WatConContactAnalyzer:
     def analyze(self,
                 topology: str,
                 trajectory: Optional[str] = None,
-                first_res: int = 1,
-                last_res: int = 100,
+                residues: np.ndarray = None,
                 stride: int = 1,
                 contact_cutoff: float = 3.5,
                 water_names: Optional[set] = None) -> ContactResult:
@@ -78,7 +79,7 @@ class WatConContactAnalyzer:
             water_names = {'HOH', 'WAT', 'SOL', 'TIP3', 'H2O', 'SPC', 'TIP4'}
         
         logger.info(f"WatConContactAnalyzer: Analyzing {topology}")
-        logger.debug(f"  Residues: {first_res}-{last_res}, stride: {stride}")
+        logger.debug(f"  Residues: {residues}, stride: {stride}")
         logger.debug(f"  Contact cutoff: {contact_cutoff} Å")
         logger.debug(f"  Water names: {water_names}")
         
@@ -90,7 +91,7 @@ class WatConContactAnalyzer:
             raise
         
         # Get candidate pairs
-        candidate_pairs = self._get_candidate_pairs(universe, first_res, last_res, water_names)
+        candidate_pairs = self._get_candidate_pairs(universe, residues, water_names)
         logger.info(f"Found {len(candidate_pairs)} candidate residue pairs")
         
         # Compute contacts
@@ -110,8 +111,7 @@ class WatConContactAnalyzer:
     
     def _get_candidate_pairs(self,
                             universe: Universe,
-                            first_res: int,
-                            last_res: int,
+                            residues: np.ndarray,
                             water_names: set) -> List[Tuple[int, int]]:
         """
         Get candidate residue pairs based on heavy atom distance pre-filtering.
@@ -131,15 +131,17 @@ class WatConContactAnalyzer:
         
         # Select all heavy atoms (not just CA)
         try:
+            resids = "resid " + " ".join(map(str, residues.resids))
             heavy_atoms = universe.select_atoms(
-                f"not name H* and resid {first_res}:{last_res}"
+                f"not name H* and {resids}"
             )
+
         except Exception as e:
             logger.error(f"Failed to select heavy atoms: {e}")
             return []
         
         if len(heavy_atoms) == 0:
-            logger.warning(f"No heavy atoms found in residues {first_res}:{last_res}")
+            logger.warning(f"No heavy atoms found in residues {resids}")
             return []
         
         logger.debug(f"Selected {len(heavy_atoms)} heavy atoms")
@@ -153,7 +155,7 @@ class WatConContactAnalyzer:
         # Get residue info
         atom_resids = heavy_atoms.resids
         atom_resnames = heavy_atoms.resnames
-        
+
         # Find pairs within distance cutoff
         pairs = set()
         n_atoms = len(atom_resids)
@@ -221,6 +223,7 @@ class WatConContactAnalyzer:
             return []
         
         # Iterate through trajectory
+        """""
         frame_count = 0
         contact_frames = 0
         min_distance = float('inf')
@@ -239,6 +242,35 @@ class WatConContactAnalyzer:
                     if dist <= contact_cutoff:
                         contact_frames += 1
                         break  # Found contact for this frame
+        """
+        # Iterate through trajectory
+        frame_count = 0
+        contact_frames = 0
+        min_distance = float('inf')
+
+        for ts in universe.trajectory[::stride]:
+            frame_count += 1
+
+            # Extract coordinates as numpy arrays
+            coords1 = res1_atoms.positions
+            coords2 = res2_atoms.positions
+
+            # Build KDTree for one residue
+            tree = cKDTree(coords2)
+
+            # Query nearest neighbor in res2 for each atom in res1
+            distances, _ = tree.query(coords1, k=1)
+
+            # Frame minimum distance
+            frame_min = distances.min()
+
+            # Update global minimum
+            if frame_min < min_distance:
+                min_distance = frame_min
+
+            # Check contact
+            if frame_min <= contact_cutoff:
+                contact_frames += 1
         
         # Create contact object if any frames had contact
         if contact_frames > 0:
@@ -251,7 +283,7 @@ class WatConContactAnalyzer:
                 res2_name=res2_name,
                 distance=min_distance,
                 frequency=frequency,
-                interaction_type="CONTACT",
+                interaction_type="WATERCONTACT",
                 energy=None
             )
             return [contact]

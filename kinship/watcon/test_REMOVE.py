@@ -9,15 +9,18 @@ logging.basicConfig(
     format='%(levelname)-8s | %(name)s | %(message)s'
 )
 
-pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/waters.pdb'
+pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt.gro'
+traj_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt.trr'
 
+#pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/waters.pdb'
+#pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/peptide_water_ion.pdb'
 network = WatConNetwork(name='test_waters')
 analyzer = WatConAnalyzer(network=network)
 
 result_network = analyzer.analyze_trajectory(
     pdb_file,
-    None,
-    protein_selection="protein or resname HOH",
+    traj_file,
+    protein_selection="protein",
     contact_cutoff=3.0,
     stride=1,
     water_site_clustering=False,

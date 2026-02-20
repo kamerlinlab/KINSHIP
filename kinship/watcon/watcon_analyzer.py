@@ -50,27 +50,28 @@ class WatConAnalyzer(ContactAnalyzer):
         logger.info("Starting trajectory analysis with water-aware contact detection")
         
         universe = Universe(topology, trajectory) if trajectory else Universe(topology)
-        selected_atoms = universe.select_atoms(protein_selection)
+        selected_atoms = universe.select_atoms(f'sphzone 5.0 {protein_selection}')
+
         
         if len(selected_atoms) == 0:
             raise ValueError(f"No atoms selected with: {protein_selection}")
         
         residues = selected_atoms.residues
-        first_res = residues[0].resnum if len(residues) > 0 else 1
-        last_res = residues[-1].resnum if len(residues) > 0 else 1
+        #first_res = residues[0].resnum if len(residues) > 0 else 1
+        #last_res = residues[-1].resnum if len(residues) > 0 else 1
         
         chains_to_analyze = self._determine_chains_to_analyze(selected_atoms)
         
         # Get water names from network
         water_names = self.network._molecule_type_map.get('water', set())
-        
+
         # Use WatConContactAnalyzer for contact detection
         logger.debug("Running WatConContactAnalyzer.analyze()...")
+
         contact_result = self.contact_analyzer.analyze(
             topology=topology,
             trajectory=trajectory,
-            first_res=first_res,
-            last_res=last_res,
+            residues=residues,
             stride=stride,
             contact_cutoff=contact_cutoff,
             water_names=water_names
@@ -78,6 +79,7 @@ class WatConAnalyzer(ContactAnalyzer):
         
         logger.debug(f"Found {len(contact_result.interactions)} total contacts")
         
+
         # Extract water interactions
         water_interactions = self._extract_water_interactions(
             contact_result,
@@ -217,7 +219,7 @@ class WatConAnalyzer(ContactAnalyzer):
                         f"({len(resids)} residues)")
             
     def _extract_water_interactions(self,
-                                    contact_result,
+                                    contact_result: ContactAnalyzer.ContactResult,
                                     chains_to_analyze: Set[str],
                                     clustering_enabled: bool = True,
                                     cluster_cutoff: float=2.0) -> List[Interaction]:
@@ -236,6 +238,7 @@ class WatConAnalyzer(ContactAnalyzer):
 
         """
 
+    
         water_interactions = []
         water_names = self.network._molecule_type_map.get('water', set())
         all_registered = self.network._get_all_molecule_residues()
@@ -277,7 +280,7 @@ class WatConAnalyzer(ContactAnalyzer):
         for contact in contact_result.interactions:
             res1_name = contact.res1_name.upper()
             res2_name = contact.res2_name.upper()
-
+        
             is_water_or_mol1 = (res1_name in water_names or res1_name in all_registered)
             is_water_or_mol2 = (res2_name in water_names or res2_name in all_registered)
 
