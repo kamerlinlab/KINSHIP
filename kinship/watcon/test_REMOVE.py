@@ -1,4 +1,5 @@
-from kinship.watcon.watcon_analyzer import WatConAnalyzer
+#from kinship.watcon.watcon_analyzer import WatConAnalyzer
+from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.watcon.watcon_network import WatConNetwork
 from MDAnalysis import Universe
 from pathlib import Path
@@ -10,24 +11,30 @@ logging.basicConfig(
 )
 
 pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt.gro'
-traj_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt.trr'
+traj_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt_trunc.dcd'
 
 #pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/waters.pdb'
 #pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/peptide_water_ion.pdb'
 network = WatConNetwork(name='test_waters')
-analyzer = WatConAnalyzer(network=network)
+#analyzer = WatConAnalyzer(network=network)
+analyzer = ContactAnalyzer(scoring='binary', min_sequence_separation=5, max_ca_distance=8.0)
 
-result_network = analyzer.analyze_trajectory(
+'''
+result_network = analyzer._analyze_trajectory(
     pdb_file,
     traj_file,
     protein_selection="protein",
     contact_cutoff=3.0,
     stride=1,
-    water_site_clustering=True,
+    water_site_clustering=False,
     water_site_cutoff=1.0
     )
-
+'''
+result = analyzer.analyze(pdb_file, traj_file, ca_only=False, fast=False, water_names={'WAT', 'HOH', 'H2O', 'SOL', 'TIP3', 'TIP4', 'TIP5'})
+df = result.to_dataframe()
+print(df)
 # Summary statistics
+"""
 analysis = result_network.analyze()
 print("\nNetwork Statistics:")
 for key, value in analysis.items():
@@ -60,3 +67,4 @@ for i, interaction in enumerate(result_network.interactions, 1):
         print(f"    Metadata:")
         for key, val in interaction.metadata.items():
             print(f"      - {key}: {val}")
+"""

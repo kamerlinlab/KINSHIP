@@ -3,6 +3,7 @@ Main contact analyzer for KINSHIP.
 
 Provides unified interface for contact analysis with both discrete and continuous scoring.
 """
+import logging
 
 from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Set, Tuple, Union, TYPE_CHECKING
@@ -13,6 +14,8 @@ import pandas as pd
 from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 from MDAnalysis.analysis.hydrogenbonds.hbond_analysis import HydrogenBondAnalysis as HBA
+
+from scipy.spatial import cKDTree
 
 if TYPE_CHECKING:
     from kinship.contacts import serialization
@@ -28,16 +31,18 @@ from kinship.contacts.detectors.cation_pi import CationPiDetector
 from kinship.contacts.detectors.vdw import VanDerWaalsDetector
 
 
+logger = logging.getLogger(__name__)
+
 # Pre-filtering constants
 MAX_CA_DIST = 20.0  # Maximum CA-CA distance to consider
 MIN_SEQ_SEPARATION = 3  # Minimum sequence separation between residues
 MAX_HEAVY_DIST = 6.0  # Max heavy atom distance for contact scoring
 
 # Amino acid definitions for interaction type classification
-POSITIVE_SB_RESIDUES = ("LYS", "ARG")
-NEGATIVE_SB_RESIDUES = ("GLU", "ASP")
+POSITIVE_SB_RESIDUES = ("LYS", "ARG", "HIP")
+NEGATIVE_SB_RESIDUES = ("GLU", "ASP", "CYM")
 HYDROPHOBIC_RESIDUES = ("ALA", "VAL", "LEU", "ILE", "PRO", "PHE", "CYS", "CYM", "MET", "TRP")
-
+POLAR_RESIDUES  = ("SER", "THR", "ASN", "GLN", "CYS", "HIS", "HIE", "HID") #Leave room for custom residues?
 # Aromatic residues for pi-pi and cation-pi detection
 AROMATIC_RESIDUES = ("TYR", "PHE", "TRP", "HIS", "HIE", "HID", "HSD", "HSE", "HSP")
 CATIONIC_RESIDUES = ("LYS", "ARG")
@@ -577,7 +582,8 @@ class ContactAnalyzer:
         scoring: Union[str, Scorer] = "binary",
         interaction_types: Optional[List[InteractionType]] = None,
         min_sequence_separation: int = MIN_SEQ_SEPARATION,
-        max_ca_distance: float = MAX_CA_DIST,
+        max_ca_distance: float = MAX_CA_DIST, 
+        ca_only: bool = True,
         **scorer_kwargs,
     ):
         """
@@ -632,6 +638,8 @@ class ContactAnalyzer:
         last_res: Optional[int] = None,
         stride: int = 1,
         fast: bool = True,
+        ca_only: bool = True,
+        water_names: Optional[Dict[str, str]] = None,
     ) -> ContactResult:
         """
         Analyze contacts in a structure or trajectory.
@@ -670,7 +678,7 @@ class ContactAnalyzer:
         if n_frames == 1:
             # Single frame analysis
             return self._analyze_single_frame(
-                universe, first_res, last_res, topology
+                universe, first_res, last_res, topology, water_names, ca_only
             )
         else:
             # Multi-frame analysis
@@ -680,7 +688,7 @@ class ContactAnalyzer:
                 )
             else:
                 return self._analyze_trajectory(
-                    universe, first_res, last_res, topology, stride
+                    universe, first_res, last_res, topology, stride, water_names, ca_only
                 )
     
     def _analyze_single_frame(
@@ -689,17 +697,31 @@ class ContactAnalyzer:
         first_res: int,
         last_res: int,
         source_file: str,
+        water_names: dict = None,
+        ca_only: bool = True,
+        solvate_protein: bool = False,
+        solvate_radius: float = 8.0
     ) -> ContactResult:
         """Analyze a single frame/structure."""
+
+        if solvate_protein:
+            available_residues = universe.select_atoms(f"sphzone {solvate_radius} protein").residues.resids
+        else:
+            available_residues = range(first_res, last_res+1)
+
         # Get candidate residue pairs
-        residue_pairs = self._get_candidate_pairs(universe, first_res, last_res)
+        residue_pairs = self._get_candidate_pairs(universe, available_residues, ca_only, water_names)
         
         # Detect interactions
         all_interactions = []
-        for res1, res2 in residue_pairs:
-            interactions = self._detect_interactions(res1, res2, universe)
+        for res1, res2, label in residue_pairs:
+            if label == "WAT":
+                interactions = self._detect_water_interactions(res1, res2, universe)
+            else:
+                interactions = self._detect_interactions(res1, res2, universe)
             all_interactions.extend(interactions)
         
+        logger.debug(f"Num interactions {len(all_interactions)}")
         return ContactResult(
             interactions=all_interactions,
             scores=None,
@@ -719,25 +741,41 @@ class ContactAnalyzer:
         last_res: int,
         source_file: str,
         stride: int = 1,
+        water_names: dict = None,
+        ca_only: bool = True,
+        solvate_protein: bool = True,
+        solvate_radius: float = 8.0
     ) -> ContactResult:
         """Analyze multiple frames in a trajectory (slow, detailed method)."""
         n_frames = len(universe.trajectory)
         
+
+
         # Storage for all frame results
         all_interactions_by_frame: List[List[DetectedInteraction]] = []
         
         for idx, ts in enumerate(universe.trajectory):
             if idx % stride != 0:
                 continue
-            residue_pairs = self._get_candidate_pairs(universe, first_res, last_res)
+
+            if solvate_protein:
+                available_residues = universe.select_atoms(f"sphzone {solvate_radius} protein", updating=True).residues.resids #This needs to be inside the loop to make sure it updates
+            else:
+                available_residues = range(first_res, last_res+1)
+            residue_pairs = self._get_candidate_pairs(universe, available_residues, ca_only, water_names)
+
+            logger.debug(f"residue pairs for frame {idx}: {len(residue_pairs)}")
             frame_interactions = []
-            
-            for res1, res2 in residue_pairs:
-                interactions = self._detect_interactions(res1, res2, universe)
+            for res1, res2, label in residue_pairs:
+                if label == "WAT":
+                    interactions = self._detect_water_interactions(res1, res2, universe)
+                else:
+                    interactions = self._detect_interactions(res1, res2, universe)
                 frame_interactions.extend(interactions)
             
+            
             all_interactions_by_frame.append(frame_interactions)
-        
+            logger.debug(f"Num interactions {len(frame_interactions)}")
         # Combine interactions from all frames
         unique_interactions = self._get_unique_interactions(all_interactions_by_frame)
         
@@ -782,6 +820,8 @@ class ContactAnalyzer:
         last_res: int,
         source_file: str,
         stride: int = 1,
+        solvate_protein: bool = True,
+        solvate_radius: float = 8.0
     ) -> ContactResult:
         """
         Fast vectorized trajectory analysis (KIF-style).
@@ -797,6 +837,7 @@ class ContactAnalyzer:
         n_frames = len(universe.trajectory)
         trajectory_length = (n_frames + stride - 1) // stride
         
+        '''
         # Get the maximum residue in the protein
         biggest_protein_res = max(universe.select_atoms("name CA").resids)
         biggest_res = min(last_res, biggest_protein_res)
@@ -804,6 +845,16 @@ class ContactAnalyzer:
         # Select all heavy atoms
         all_heavy_atoms_sele = f"not name H* and resid {first_res}-{biggest_res}"
         all_heavy_atoms = universe.select_atoms(all_heavy_atoms_sele)
+        '''
+
+         # Get the maximum residue in the protein
+        biggest_protein_res = max(universe.select_atoms("name CA").resids)
+        biggest_res = min(last_res, biggest_protein_res)
+
+        if solvate_protein:
+            all_heavy_atoms = universe.select_atoms(f"not name H* and (sphzone {solvate_radius} protein)")
+        else:
+            all_heavy_atoms = universe.select_atoms(f"not name H* and resid {first_res}-{last_res}")
         
         if len(all_heavy_atoms) == 0:
             return ContactResult(
@@ -852,13 +903,13 @@ class ContactAnalyzer:
                     pair = (min(cat, aro), max(cat, aro))
                     catpi_candidate_pairs.add(pair)
         
-        print(f"Found {len(aromatic_residues)} aromatic residues, {len(cationic_residues)} cationic residues")
-        print(f"Pi-pi candidate pairs: {len(pipi_candidate_pairs)}, Cation-pi candidate pairs: {len(catpi_candidate_pairs)}")
+        logger.info(f"Found {len(aromatic_residues)} aromatic residues, {len(cationic_residues)} cationic residues")
+        logger.info(f"Pi-pi candidate pairs: {len(pipi_candidate_pairs)}, Cation-pi candidate pairs: {len(catpi_candidate_pairs)}")
         
         # Run H-bond analysis upfront for entire trajectory
-        print("Running H-bond analysis on trajectory...")
+        logger.info("Running H-bond analysis on trajectory...")
         hbond_pairs = self._determine_hbond_pairs_fast(universe, stride)
-        print(f"Found {len(hbond_pairs)} H-bond pairs")
+        logger.info(f"Found {len(hbond_pairs)} H-bond pairs")
         
         # Initialize pi-pi and cation-pi detectors
         pipi_detector = self.detectors.get(InteractionType.PI_PI)
@@ -1115,42 +1166,60 @@ class ContactAnalyzer:
     def _get_candidate_pairs(
         self,
         universe: Universe,
-        first_res: int,
-        last_res: int,
+        residues: list,
+        ca_only: bool,
+        water_names: dict
     ) -> List[Tuple[int, int]]:
         """Get candidate residue pairs based on CA distance pre-filtering."""
-        # Select CA atoms
-        ca_atoms = universe.select_atoms(
-            f"name CA and resid {first_res}:{last_res}"
-        )
-        
-        if len(ca_atoms) == 0:
+
+        selection = f"resid {' '.join(map(str, residues))}"
+        if ca_only:
+            # Select CA atoms
+            ag_atoms = universe.select_atoms(
+                f"name CA and {selection}"
+            )
+        else:
+            # Select all heavy atoms
+            ag_atoms = universe.select_atoms(
+                f"not name H* and {selection}"
+            )
+
+        if len(ag_atoms) == 0:
             return []
-        
-        # Calculate CA-CA distances
-        ca_dists = distance_array(ca_atoms.positions, ca_atoms.positions)
+        logger.debug(f"Selected {len(ag_atoms)} atoms for candidate pair analysis")
+
+        # Calculate atom distances
+        ag_dists = distance_array(ag_atoms.positions, ag_atoms.positions)
         
         # Get residue numbers
-        ca_resids = ca_atoms.resids
-        
+        ag_resids = ag_atoms.resids
+        ag_resnames = ag_atoms.resnames
+
         # Find pairs within distance cutoff and sequence separation
         pairs = []
-        n_residues = len(ca_resids)
+        n_residues = len(ag_resids)
         
         for i in range(n_residues):
             for j in range(i + 1, n_residues):
-                res1, res2 = int(ca_resids[i]), int(ca_resids[j])
+                if ag_resids[i] == ag_resids[j]: # Make sure not the same residue
+                    continue
+                res1, res2 = int(ag_resids[i]), int(ag_resids[j])
                 
                 # Check sequence separation
                 if abs(res2 - res1) < self.min_sequence_separation:
                     continue
                 
                 # Check CA distance
-                if ca_dists[i, j] > self.max_ca_distance:
+                if ag_dists[i, j] > self.max_ca_distance:
                     continue
+
+                if ag_resnames[i] in water_names or ag_resnames[j] in water_names: #Label water interactions to make sure that only HBonds are calculated
+                    label='WAT'
+                else:
+                    label='PROT'
+                pair = (min(res1, res2), max(res1, res2), label)
                 
-                pairs.append((res1, res2))
-        
+                pairs.append(pair)
         return pairs
     
     def _detect_interactions(
@@ -1192,6 +1261,35 @@ class ContactAnalyzer:
         
         return interactions
     
+    def _detect_water_interactions(
+            self,
+            res1_num: int,  
+            res2_num: int,
+            universe: Universe,) -> List[DetectedInteraction]:
+        """
+        Compute contacts between two residues across trajectory.
+        
+        Args:
+            universe: MDAnalysis Universe
+            res1_num: First residue number
+            res2_num: Second residue number
+            
+        Returns:
+            List of Contact objects (0 or 1 contact per pair)
+        """
+        interactions = []
+        if InteractionType.HBOND not in self.detectors:
+            return []
+        
+        detector = self.detectors[InteractionType.HBOND]
+        result = detector.detect(res1_num, res2_num, universe)
+
+        if result:
+            interactions.extend(result)
+
+        return interactions
+
+
     def _get_unique_interactions(
         self,
         all_frame_interactions: List[List[DetectedInteraction]],

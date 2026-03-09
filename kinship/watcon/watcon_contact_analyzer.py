@@ -223,27 +223,6 @@ class WatConContactAnalyzer:
             return []
         
         # Iterate through trajectory
-        """""
-        frame_count = 0
-        contact_frames = 0
-        min_distance = float('inf')
-        
-        for ts in universe.trajectory[::stride]:
-            frame_count += 1
-            
-            # Calculate minimum distance between all atom pairs
-            for atom1 in res1_atoms:
-                for atom2 in res2_atoms:
-                    dist = np.linalg.norm(atom1.position - atom2.position)
-                    if dist < min_distance:
-                        min_distance = dist
-                    
-                    # Check if contact within cutoff
-                    if dist <= contact_cutoff:
-                        contact_frames += 1
-                        break  # Found contact for this frame
-        """
-        # Iterate through trajectory
         frame_count = 0
         contact_frames = 0
         min_distance = float('inf')
