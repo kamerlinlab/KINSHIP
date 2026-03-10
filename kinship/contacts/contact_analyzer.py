@@ -229,8 +229,7 @@ class ContactResult:
                 if col in filtered_labels
             ]
             filtered_scores = self.scores[cols_to_keep]
-        print(self.scores.columns)
-        print(filtered_labels)
+
         return ContactResult(
             interactions=filtered_interactions,
             scores=filtered_scores,
@@ -841,19 +840,113 @@ class ContactAnalyzer:
         
         Interaction types detected: salt bridge, hbond, hydrophobic, pi-pi, cation-pi, vdw.
 
+        We can/should parallelize using joblib?
+
         """
+
+        def get_residue_ranges(universe, first_res):
+            """Compute residue ranges"""
+            # Build residue name lookup
+            residue_names = {}
+            for res in universe.residues:
+                residue_names[res.resid] = res.resname.capitalize()
+            
+            # Build residue ranges (which atoms belong to which residue)
+            protein_resids = protein_heavy.resids
+            residue_ranges = {}
+            for res_num in range(first_res, biggest_res + 1):
+                res_idx = np.where(protein_resids == res_num)[0]
+                if len(res_idx) > 0:
+                    residue_ranges[res_num] = res_idx
+            
+            # Pre-identify aromatic and cationic residues for pi-pi and cation-pi detection
+            aromatic_residues = set()
+            cationic_residues = set()
+            for res_num, res_name in residue_names.items():
+                if first_res <= res_num <= biggest_res:
+                    res_upper = res_name.upper()
+                    if res_upper in AROMATIC_RESIDUES:
+                        aromatic_residues.add(res_num)
+                    if res_upper in CATIONIC_RESIDUES:
+                        cationic_residues.add(res_num)
+            
+            # Pre-compute candidate pi-pi pairs (both aromatic)
+            pipi_candidate_pairs = set()
+            for r1 in aromatic_residues:
+                for r2 in aromatic_residues:
+                    if r2 > r1 and abs(r2 - r1) >= self.min_sequence_separation:
+                        pipi_candidate_pairs.add((r1, r2))
+            
+            # Pre-compute candidate cation-pi pairs (one cationic, one aromatic)
+            catpi_candidate_pairs = set()
+            for cat in cationic_residues:
+                for aro in aromatic_residues:
+                    if abs(aro - cat) >= self.min_sequence_separation:
+                        pair = (min(cat, aro), max(cat, aro))
+                        catpi_candidate_pairs.add(pair)
+
+            return residue_names, residue_ranges, aromatic_residues, cationic_residues, pipi_candidate_pairs, catpi_candidate_pairs
+
+        def process_frame_scores(res_arr, frame_residue_ranges, heavy_atom_dists, frame_idx):
+            """Calculate all contact scores"""
+            for res1 in res_arr:
+                if res1 not in frame_residue_ranges:
+                    continue
+                res1_range = frame_residue_ranges[res1]
+                res_dists = heavy_atom_dists[res1_range]
+                
+                for res2 in res_arr:
+                    if abs(res2-res1) < self.min_sequence_separation :
+                        continue
+                    if res2 not in frame_residue_ranges:
+                        continue
+                    res2_range = frame_residue_ranges[res2]
+                    res_res_dists = res_dists[:, res2_range]
+                    
+                    # Skip if minimum distance > cutoff (no contact)
+                    if res_res_dists.min() > MAX_HEAVY_DIST:
+                        continue
+                    # Score the contact using PyContact sigmoid
+                    contact_score = self._score_residue_contact(res_res_dists)
+                    pair = (min(res1, res2), max(res1, res2))
+
+                    if pair not in all_contact_scores:
+                        all_contact_scores[pair] = trajectory_of_zeros.copy()
+                        all_contact_min_dists[pair] = trajectory_of_zeros.copy()
+
+                    all_contact_scores[pair][frame_idx] = contact_score
+                    all_contact_min_dists[pair][frame_idx] = res_res_dists.min()
+            return all_contact_scores, all_contact_min_dists
+        
+        def process_geometric_checks(universe, 
+                                     trajectory_of_zeros,
+                                     pipi_candidate_pairs, 
+                                     pipi_detector,
+                                     catpi_candidate_pairs,
+                                     catpi_detector):
+            """Detect pi-pi interactions for candidate pairs (geometric check)"""
+            if pipi_detector and pipi_candidate_pairs:
+                for (r1, r2) in pipi_candidate_pairs:
+                    result = pipi_detector.detect(r1, r2, universe) #This will add distances and occupancies
+                    if result:
+                        if (r1, r2) not in pipi_detections:
+                            pipi_detections[(r1, r2)] = trajectory_of_zeros.copy()
+                        pipi_detections[(r1, r2)][frame_idx] = 1.0
+            
+            # Detect cation-pi interactions for candidate pairs (geometric check)
+            if catpi_detector and catpi_candidate_pairs:
+                for (r1, r2) in catpi_candidate_pairs:
+                    result = catpi_detector.detect(r1, r2, universe) #This will add distances and occupancies
+                    if result:
+                        if (r1, r2) not in catpi_detections:
+                            catpi_detections[(r1, r2)] = trajectory_of_zeros.copy()
+                        catpi_detections[(r1, r2)][frame_idx] = 1.0
+            return pipi_detections, catpi_detections
+            
+
         n_frames = len(universe.trajectory)
         trajectory_length = (n_frames + stride - 1) // stride
         
-        '''
-        # Get the maximum residue in the protein
-        biggest_protein_res = max(universe.select_atoms("name CA").resids)
-        biggest_res = min(last_res, biggest_protein_res)
-        
-        # Select all heavy atoms
-        all_heavy_atoms_sele = f"not name H* and resid {first_res}-{biggest_res}"
-        all_heavy_atoms = universe.select_atoms(all_heavy_atoms_sele)
-        '''
 
          # Get the maximum residue in the protein
         biggest_protein_res = max(universe.select_atoms("name CA").resids)
@@ -861,6 +954,7 @@ class ContactAnalyzer:
 
         # I don't understand why we are doing this instead of using the given last_res
         protein_heavy = universe.select_atoms(f"not name H* and resid {first_res}-{biggest_res}")
+
 
         if include_waters:
             if solvate_protein:
@@ -871,7 +965,7 @@ class ContactAnalyzer:
             else:
                 water_heavy = universe.select_atoms(f"resname {' '.join([f for f in water_names])} and not name H*")
 
-        
+        # No qualifying atoms
         if len(protein_heavy) and len(water_heavy) == 0:
             return ContactResult(
                 interactions=[],
@@ -881,45 +975,9 @@ class ContactAnalyzer:
                 metadata={"first_res": first_res, "last_res": last_res, "n_frames": 0},
             )
         
-        # Build residue name lookup
-        residue_names = {}
-        for res in universe.residues:
-            residue_names[res.resid] = res.resname.capitalize()
-        
-        # Build residue ranges (which atoms belong to which residue)
-        protein_resids = protein_heavy.resids
-        residue_ranges = {}
-        for res_num in range(first_res, biggest_res + 1):
-            res_idx = np.where(protein_resids == res_num)[0]
-            if len(res_idx) > 0:
-                residue_ranges[res_num] = res_idx
-        
-        # Pre-identify aromatic and cationic residues for pi-pi and cation-pi detection
-        aromatic_residues = set()
-        cationic_residues = set()
-        for res_num, res_name in residue_names.items():
-            if first_res <= res_num <= biggest_res:
-                res_upper = res_name.upper()
-                if res_upper in AROMATIC_RESIDUES:
-                    aromatic_residues.add(res_num)
-                if res_upper in CATIONIC_RESIDUES:
-                    cationic_residues.add(res_num)
-        
-        # Pre-compute candidate pi-pi pairs (both aromatic)
-        pipi_candidate_pairs = set()
-        for r1 in aromatic_residues:
-            for r2 in aromatic_residues:
-                if r2 > r1 and abs(r2 - r1) >= self.min_sequence_separation:
-                    pipi_candidate_pairs.add((r1, r2))
-        
-        # Pre-compute candidate cation-pi pairs (one cationic, one aromatic)
-        catpi_candidate_pairs = set()
-        for cat in cationic_residues:
-            for aro in aromatic_residues:
-                if abs(aro - cat) >= self.min_sequence_separation:
-                    pair = (min(cat, aro), max(cat, aro))
-                    catpi_candidate_pairs.add(pair)
-        
+
+        residue_names, residue_ranges, aromatic_residues, cationic_residues, pipi_candidate_pairs, catpi_candidate_pairs = get_residue_ranges(universe, first_res)
+
         logger.info(f"Found {len(aromatic_residues)} aromatic residues, {len(cationic_residues)} cationic residues")
         logger.info(f"Pi-pi candidate pairs: {len(pipi_candidate_pairs)}, Cation-pi candidate pairs: {len(catpi_candidate_pairs)}")
         
@@ -928,8 +986,7 @@ class ContactAnalyzer:
         hbond_map = self._determine_hbond_pairs_fast(universe, stride)
 
 
-
-        # Optionally, include waters
+        # Optionally, include waters. This maybe should be combined into _determine_hbond_pairs_fast, but keeping separate for now
         if include_waters:
             logger.info("Running water-region H-bond analysis...")
             water_hbond_map = self._determine_water_region_hbond_pairs(
@@ -956,14 +1013,14 @@ class ContactAnalyzer:
 
         trajectory_of_zeros = np.zeros(trajectory_length)
 
-
+        #Loop through trajectory and add interactions
         frame_idx = 0
-        for idx, ts in enumerate(universe.trajectory):
+        for idx, _ in enumerate(universe.trajectory):
 
             if idx % stride != 0:
                 continue
 
-
+            
             if include_waters:
                 # water_heavy is updating — re-evaluate positions and resids each frame
                 water_positions = water_heavy.positions      # snapshot this frame
@@ -993,52 +1050,9 @@ class ContactAnalyzer:
                        # Check all residue pairs for distance-based contacts
 
             #Get scores
-            for res1 in res_arr:
-                if res1 not in frame_residue_ranges:
-                    continue
-                res1_range = frame_residue_ranges[res1]
-                res_dists = heavy_atom_dists[res1_range]
-                
-                for res2 in res_arr:
-                    if abs(res2-res1) < self.min_sequence_separation :
-                        continue
-                    if res2 not in frame_residue_ranges:
-                        continue
-                    res2_range = frame_residue_ranges[res2]
-                    res_res_dists = res_dists[:, res2_range]
-                    
-                    # Skip if minimum distance > cutoff (no contact)
-                    if res_res_dists.min() > MAX_HEAVY_DIST:
-                        continue
-                    # Score the contact using PyContact sigmoid
-                    contact_score = self._score_residue_contact(res_res_dists)
-                    pair = (min(res1, res2), max(res1, res2))
-
-                    if pair not in all_contact_scores:
-                        all_contact_scores[pair] = trajectory_of_zeros.copy()
-                        all_contact_min_dists[pair] = trajectory_of_zeros.copy()
-
-                    all_contact_scores[pair][frame_idx] = contact_score
-                    all_contact_min_dists[pair][frame_idx] = res_res_dists.min()
-
-
-            # Detect pi-pi interactions for candidate pairs (geometric check)
-            if pipi_detector and pipi_candidate_pairs:
-                for (r1, r2) in pipi_candidate_pairs:
-                    result = pipi_detector.detect(r1, r2, universe) #This will add distances and occupancies
-                    if result:
-                        if (r1, r2) not in pipi_detections:
-                            pipi_detections[(r1, r2)] = trajectory_of_zeros.copy()
-                        pipi_detections[(r1, r2)][frame_idx] = 1.0
-            
-            # Detect cation-pi interactions for candidate pairs (geometric check)
-            if catpi_detector and catpi_candidate_pairs:
-                for (r1, r2) in catpi_candidate_pairs:
-                    result = catpi_detector.detect(r1, r2, universe) #This will add distances and occupancies
-                    if result:
-                        if (r1, r2) not in catpi_detections:
-                            catpi_detections[(r1, r2)] = trajectory_of_zeros.copy()
-                        catpi_detections[(r1, r2)][frame_idx] = 1.0
+            all_contact_scores, all_contact_min_dists = process_frame_scores(res_arr, frame_residue_ranges, heavy_atom_dists, frame_idx)
+            #Detect pi-pi and cat-pi pairs
+            pipi_detections, catpi_detections = process_geometric_checks(universe, trajectory_of_zeros, pipi_candidate_pairs, pipi_detector, catpi_candidate_pairs, catpi_detector)
             
             frame_idx += 1
             if frame_idx % 100 == 0:
@@ -1077,7 +1091,7 @@ class ContactAnalyzer:
                 res1_part, res2_part = hbond_map[pair]
             else:
                 res1_part, res2_part = 'sc', 'sc'
-                
+
             # Create contact label
             contact_label = f"{res1_name.upper()}{res1} {res2_name.upper()}{res2} {int_type.to_string()} {res1_part}-{res2_part}"
             contact_labels_scores[contact_label] = contact_scores

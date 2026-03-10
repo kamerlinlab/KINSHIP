@@ -19,6 +19,7 @@ class KINSHIPNetwork(InteractionNetwork):
     KINSHIPNetwork serves as the base for specialized analysis:
     - KINNetwork: Conservation analysis across structures
     - KIFNetwork: Importance analysis across trajectory frames
+    - WatConNetwork: Water/Solvent analysis across structures
     
     Attributes:
         name (str): Name of the network

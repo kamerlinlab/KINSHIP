@@ -19,19 +19,10 @@ network = WatConNetwork(name='test_waters')
 #analyzer = WatConAnalyzer(network=network)
 analyzer = ContactAnalyzer(scoring='binary', min_sequence_separation=5, max_ca_distance=8.0)
 
-'''
-result_network = analyzer._analyze_trajectory(
-    pdb_file,
-    traj_file,
-    protein_selection="protein",
-    contact_cutoff=3.0,
-    stride=1,
-    water_site_clustering=False,
-    water_site_cutoff=1.0
-    )
-'''
-result = analyzer.analyze(pdb_file, traj_file, ca_only=False, include_waters=True, fast=True, solvate_protein=True, solvate_radius=8.0, water_names={'WAT', 'HOH', 'H2O', 'SOL', 'TIP3', 'TIP4', 'TIP5'})
-#df = result.to_dataframe()
+result = analyzer.analyze(pdb_file, traj_file, ca_only=False, include_waters=True, fast=False, solvate_protein=True, solvate_radius=8.0, water_names={'WAT', 'HOH', 'H2O', 'SOL', 'TIP3', 'TIP4', 'TIP5'})
+
+
+# df = result.to_dataframe()
 df = result.to_dataframe()
 result_filtered = result.filter_by_type([InteractionType.HBOND])
 df = result_filtered.to_dataframe()
