@@ -32,10 +32,12 @@ result_network = analyzer._analyze_trajectory(
 '''
 result = analyzer.analyze(pdb_file, traj_file, ca_only=False, include_waters=True, fast=True, solvate_protein=True, solvate_radius=8.0, water_names={'WAT', 'HOH', 'H2O', 'SOL', 'TIP3', 'TIP4', 'TIP5'})
 #df = result.to_dataframe()
-result_filtered = result.filter_by_type([InteractionType.HBOND])
 df = result.to_dataframe()
-df.to_csv('/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/test_fast.csv')
+result_filtered = result.filter_by_type([InteractionType.HBOND])
+df = result_filtered.to_dataframe()
 print(df)
+#print(df[df['occupancy']!=1.0])
+df.to_csv('/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/test_fast.csv')
 # Summary statistics
 """
 analysis = result_network.analyze()

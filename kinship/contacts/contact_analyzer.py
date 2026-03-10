@@ -98,6 +98,7 @@ class ContactResult:
         
         occupancies = {}
         for col in self.scores.columns:
+
             if self.scoring_type == "continuous":
                 # For KIF continuous scores, return the mean score directly
                 occupancies[col] = float(self.scores[col].mean())
@@ -228,7 +229,8 @@ class ContactResult:
                 if col in filtered_labels
             ]
             filtered_scores = self.scores[cols_to_keep]
-        
+        print(self.scores.columns)
+        print(filtered_labels)
         return ContactResult(
             interactions=filtered_interactions,
             scores=filtered_scores,
@@ -319,7 +321,7 @@ class ContactResult:
         """
         data = []
         occupancies = self.get_occupancies()
-        
+
         for idx, interaction in enumerate(self.interactions):
             # Create consistent contact_id for comparison
             contact_id = (
@@ -339,7 +341,7 @@ class ContactResult:
                 occ = occupancies.get(col_key, 1.0)
             elif occ is None:
                 occ = 1.0
-                
+            
             data.append({
                 "contact_id": contact_id,
                 "res1_name": interaction.res1_name,
@@ -801,7 +803,7 @@ class ContactAnalyzer:
                 scores_data[label].append(1.0 if found else 0.0)
         
         scores_df = pd.DataFrame(scores_data)
-        
+
         return ContactResult(
             interactions=list(unique_interactions),
             scores=scores_df,
@@ -923,18 +925,20 @@ class ContactAnalyzer:
         
         # Run H-bond analysis upfront for entire trajectory
         logger.info("Running H-bond analysis on trajectory...")
-        hbond_pairs = self._determine_hbond_pairs_fast(universe, stride)
+        hbond_map = self._determine_hbond_pairs_fast(universe, stride)
+
 
 
         # Optionally, include waters
         if include_waters:
             logger.info("Running water-region H-bond analysis...")
-            water_hbond_pairs = self._determine_water_region_hbond_pairs(
+            water_hbond_map = self._determine_water_region_hbond_pairs(
                 universe, water_names, solvate_protein, stride=stride, solvate_radius=solvate_radius
             )
             # Merge water-involving H-bonds into main set
-            hbond_pairs.update(water_hbond_pairs)
+            hbond_map.update(water_hbond_map)
     
+        hbond_pairs = hbond_map.keys()
         logger.info(f"Found {len(hbond_pairs)} H-bond pairs")
 
         # Initialize pi-pi and cation-pi detectors
@@ -1008,12 +1012,15 @@ class ContactAnalyzer:
                         continue
                     # Score the contact using PyContact sigmoid
                     contact_score = self._score_residue_contact(res_res_dists)
-                    
-                    if (res1, res2) not in all_contact_scores:
-                        all_contact_scores[(res1, res2)] = trajectory_of_zeros.copy()
-                        all_contact_min_dists[(res1, res2)] = trajectory_of_zeros.copy()
-                    all_contact_scores[(res1, res2)][frame_idx] = contact_score
-                    all_contact_min_dists[(res1, res2)][frame_idx] = res_res_dists.min() 
+                    pair = (min(res1, res2), max(res1, res2))
+
+                    if pair not in all_contact_scores:
+                        all_contact_scores[pair] = trajectory_of_zeros.copy()
+                        all_contact_min_dists[pair] = trajectory_of_zeros.copy()
+
+                    all_contact_scores[pair][frame_idx] = contact_score
+                    all_contact_min_dists[pair][frame_idx] = res_res_dists.min()
+
 
             # Detect pi-pi interactions for candidate pairs (geometric check)
             if pipi_detector and pipi_candidate_pairs:
@@ -1045,7 +1052,6 @@ class ContactAnalyzer:
         # Track which pairs have pi-pi or cation-pi interactions
         pipi_pairs = set(pipi_detections.keys())
         catpi_pairs = set(catpi_detections.keys())
-        
         for (res1, res2), contact_scores in all_contact_scores.items():
 
             # Filter out negligible interactions
@@ -1066,21 +1072,28 @@ class ContactAnalyzer:
                     res1, res2, res1_name, res2_name, hbond_pairs
                 )
             
+            if int_type == InteractionType.HBOND:
+                pair = (min(res1, res2), max(res1, res2))
+                res1_part, res2_part = hbond_map[pair]
+            else:
+                res1_part, res2_part = 'sc', 'sc'
+                
             # Create contact label
-            contact_label = f"{res1}{res1_name.upper()}-{res2}{res2_name.upper()}_{int_type.to_string()}"
+            contact_label = f"{res1_name.upper()}{res1} {res2_name.upper()}{res2} {int_type.to_string()} {res1_part}-{res2_part}"
             contact_labels_scores[contact_label] = contact_scores
             
             distances_cur = all_contact_min_dists[(res1, res2)]
             min_dist = distances_cur[distances_cur > 0].min()   
-            occupancy = (contact_labels_scores[contact_label] > 0).sum() / trajectory_length 
+
             # Create DetectedInteraction object
             interaction = DetectedInteraction(
                 res1_name=res1_name.upper(),
                 res1_num=res1,
                 res2_name=res2_name.upper(),
                 res2_num=res2,
+                res1_part=res1_part,
+                res2_part=res2_part,
                 distance=min_dist, 
-                occupancy=occupancy,
                 interaction_type=int_type,
             )
             interactions.append(interaction)
@@ -1096,14 +1109,12 @@ class ContactAnalyzer:
                     contact_labels_scores[contact_label] = detection_scores
                     distances_cur = all_contact_min_dists[(res1, res2)]
                     min_dist = distances_cur[distances_cur > 0].min()
-                    occupancy = (contact_labels_scores[contact_label] > 0).sum() / trajectory_length 
                     interaction = DetectedInteraction(
                         res1_name=res1_name.upper(),
                         res1_num=res1,
                         res2_name=res2_name.upper(),
                         res2_num=res2,
                         distance=min_dist,
-                        occupancy=occupancy,
                         interaction_type=InteractionType.PI_PI,
                     )
                     interactions.append(interaction)
@@ -1117,25 +1128,22 @@ class ContactAnalyzer:
                     contact_labels_scores[contact_label] = detection_scores
                     distances_cur = all_contact_min_dists[(res1, res2)]
                     min_dist = distances_cur[distances_cur > 0].min()   
-                    occupancy = (contact_labels_scores[contact_label] > 0).sum() / trajectory_length 
                     interaction = DetectedInteraction(
                         res1_name=res1_name.upper(),
                         res1_num=res1,
                         res2_name=res2_name.upper(),
                         res2_num=res2,
                         distance=min_dist,
-                        occupancy=occupancy,
                         interaction_type=InteractionType.CATION_PI,
                     )
                     interactions.append(interaction)
-        
         scores_df = pd.DataFrame(contact_labels_scores)
         print(f"Found {len(interactions)} contacts (including {len(pipi_pairs)} pi-pi, {len(catpi_pairs)} cation-pi)")
-        
+
         return ContactResult(
             interactions=interactions,
             scores=scores_df,
-            scoring_type=self.scorer.name,
+            scoring_type=self.scorer,
             source_file=source_file,
             metadata={
                 "first_res": first_res,
@@ -1173,19 +1181,28 @@ class ContactAnalyzer:
         
         hbond_results = hbonds.results.hbonds
         
-        hbond_pairs: Set[Tuple[int, int]] = set()
+        hbond_map: Dict[Tuple[int, int], Tuple[str, str]] = {}
         for observation in hbond_results:
+
             donor_atom = int(observation[1])
             acceptor_atom = int(observation[3])
-            
+
             donor_resid = universe.atoms[donor_atom].resid
             acceptor_resid = universe.atoms[acceptor_atom].resid
-            
+            donor_name = universe.atoms[donor_atom].name
+            acceptor_name = universe.atoms[acceptor_atom].name
+            donor_part = "mc" if donor_name == "N" else "sc"
+            acceptor_part = "mc" if acceptor_name in ["O", "OXT"] else "sc"   
             # Store as sorted tuple for consistent lookup
-            pair = (min(donor_resid, acceptor_resid), max(donor_resid, acceptor_resid))
-            hbond_pairs.add(pair)
+            pair, parts = zip(*sorted([(donor_resid, donor_part),(acceptor_resid, acceptor_part)]))
+            pair, parts = zip(*sorted([
+                (donor_resid, donor_part),
+                (acceptor_resid, acceptor_part)
+            ]))
 
-        return hbond_pairs
+            hbond_map[pair] = parts
+
+        return hbond_map
         #except Exception as e:
         #    warnings.warn(f"H-bond analysis failed: {e}. Continuing without H-bond detection.")
         #    return set()
@@ -1227,16 +1244,23 @@ class ContactAnalyzer:
 
         hbond_results = hbonds.results.hbonds
 
-        hbond_pairs: Set[Tuple[int, int]] = set()
+        hbond_map: Dict[Tuple[int, int], Tuple[str, str]] = {}
 
         for obs in hbond_results:
             donor_resid = universe.atoms[int(obs[1])].resid
             acceptor_resid = universe.atoms[int(obs[3])].resid
+            donor_atom = universe.atoms[int(obs[1])].name
+            acceptor_atom = universe.atoms[int(obs[3])].name
+            donor_part = "mc" if donor_atom == "N" else "sc"
+            acceptor_part = "mc" if acceptor_atom in ["O", "OXT"] else "sc"
             # Store sorted tuples for consistent lookup
-            pair = (min(donor_resid, acceptor_resid), max(donor_resid, acceptor_resid))
-            hbond_pairs.add(pair)
+            pair, parts = zip(*sorted([
+                (donor_resid, donor_part),
+                (acceptor_resid, acceptor_part)
+            ]))
 
-        return hbond_pairs
+            hbond_map[pair] = parts
+        return hbond_map
 
         #except Exception as e:
         #    warnings.warn(f"Water-region H-bond analysis failed: {e}. Continuing without water H-bond detection.")
