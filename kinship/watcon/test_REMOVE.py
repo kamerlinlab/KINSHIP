@@ -10,7 +10,7 @@ logging.basicConfig(
     format='%(levelname)-8s | %(name)s | %(message)s'
 )
 
-pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt.gro'
+pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt_reallyfixed.pqr'
 traj_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt_trunc.dcd'
 
 #pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/waters.pdb'
@@ -30,7 +30,7 @@ result_network = analyzer._analyze_trajectory(
     water_site_cutoff=1.0
     )
 '''
-result = analyzer.analyze(pdb_file, traj_file, ca_only=False, fast=False, water_names={'WAT', 'HOH', 'H2O', 'SOL', 'TIP3', 'TIP4', 'TIP5'})
+result = analyzer.analyze(pdb_file, traj_file, ca_only=False, include_waters=True, fast=True, solvate_protein=True, solvate_radius=8.0, water_names={'WAT', 'HOH', 'H2O', 'SOL', 'TIP3', 'TIP4', 'TIP5'})
 df = result.to_dataframe()
 print(df)
 # Summary statistics

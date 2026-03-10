@@ -639,6 +639,9 @@ class ContactAnalyzer:
         stride: int = 1,
         fast: bool = True,
         ca_only: bool = True,
+        include_waters: bool = False,
+        solvate_protein: bool = True,
+        solvate_radius: float = 8.0,
         water_names: Optional[Dict[str, str]] = None,
     ) -> ContactResult:
         """
@@ -684,11 +687,11 @@ class ContactAnalyzer:
             # Multi-frame analysis
             if fast:
                 return self._analyze_trajectory_fast(
-                    universe, first_res, last_res, topology, stride
+                    universe, first_res, last_res, topology, stride, include_waters, solvate_protein, solvate_radius, water_names
                 )
             else:
                 return self._analyze_trajectory(
-                    universe, first_res, last_res, topology, stride, water_names, ca_only
+                    universe, first_res, last_res, topology, stride, water_names, ca_only, solvate_protein, solvate_radius, water_names
                 )
     
     def _analyze_single_frame(
@@ -820,8 +823,10 @@ class ContactAnalyzer:
         last_res: int,
         source_file: str,
         stride: int = 1,
+        include_waters: bool = False,
         solvate_protein: bool = True,
-        solvate_radius: float = 8.0
+        solvate_radius: float = 8.0,
+        water_names: dict = None
     ) -> ContactResult:
         """
         Fast vectorized trajectory analysis (KIF-style).
@@ -851,12 +856,19 @@ class ContactAnalyzer:
         biggest_protein_res = max(universe.select_atoms("name CA").resids)
         biggest_res = min(last_res, biggest_protein_res)
 
-        if solvate_protein:
-            all_heavy_atoms = universe.select_atoms(f"not name H* and (sphzone {solvate_radius} protein)")
-        else:
-            all_heavy_atoms = universe.select_atoms(f"not name H* and resid {first_res}-{last_res}")
+        protein_heavy = universe.select_atoms(f"not name H* and resid {first_res}-{biggest_res}")
+
+        if include_waters:
+            if solvate_protein:
+                water_heavy = universe.select_atoms(
+                    f"resname {' '.join([f for f in water_names])} and not name H* and sphzone {solvate_radius} protein",
+                    updating=True
+                )
+            else:
+                water_heavy = universe.select_atoms(f"resname {' '.join([f for f in water_names])} and not name H*")
+
         
-        if len(all_heavy_atoms) == 0:
+        if len(protein_heavy) and len(water_heavy) == 0:
             return ContactResult(
                 interactions=[],
                 scores=pd.DataFrame(),
@@ -871,11 +883,12 @@ class ContactAnalyzer:
             residue_names[res.resid] = res.resname.capitalize()
         
         # Build residue ranges (which atoms belong to which residue)
+        protein_resids = protein_heavy.resids
         residue_ranges = {}
         for res_num in range(first_res, biggest_res + 1):
-            residue_range = np.where(all_heavy_atoms.atoms.resids == res_num)[0]
-            if len(residue_range) > 0:
-                residue_ranges[res_num] = residue_range
+            res_idx = np.where(protein_resids == res_num)[0]
+            if len(res_idx) > 0:
+                residue_ranges[res_num] = res_idx
         
         # Pre-identify aromatic and cationic residues for pi-pi and cation-pi detection
         aromatic_residues = set()
@@ -909,8 +922,19 @@ class ContactAnalyzer:
         # Run H-bond analysis upfront for entire trajectory
         logger.info("Running H-bond analysis on trajectory...")
         hbond_pairs = self._determine_hbond_pairs_fast(universe, stride)
+
+
+        # Optionally, include waters
+        if include_waters:
+            logger.info("Running water-region H-bond analysis...")
+            water_hbond_pairs = self._determine_water_region_hbond_pairs(
+                universe, water_names, stride=stride, solvate_radius=solvate_radius
+            )
+            # Merge water-involving H-bonds into main set
+            hbond_pairs.update(water_hbond_pairs)
+    
         logger.info(f"Found {len(hbond_pairs)} H-bond pairs")
-        
+
         # Initialize pi-pi and cation-pi detectors
         pipi_detector = self.detectors.get(InteractionType.PI_PI)
         catpi_detector = self.detectors.get(InteractionType.CATION_PI)
@@ -926,32 +950,55 @@ class ContactAnalyzer:
         
         frame_idx = 0
         for idx, ts in enumerate(universe.trajectory):
+
             if idx % stride != 0:
                 continue
-            
+
+
+            if include_waters:
+                # water_heavy is updating — re-evaluate positions and resids each frame
+                water_positions = water_heavy.positions      # snapshot this frame
+                water_resids_frame = water_heavy.resids      # snapshot this frame
+                protein_offset = len(protein_heavy)
+
+                # Rebuild water ranges each frame with current offset
+                frame_residue_ranges = dict(residue_ranges)  # copy protein ranges
+                for res_num in np.unique(water_resids_frame):
+                    res_idx = np.where(water_resids_frame == res_num)[0] + protein_offset
+                    frame_residue_ranges[res_num] = res_idx
+
+                all_heavy_positions = np.vstack((protein_heavy.positions, water_positions))
+                res_arr = np.unique(np.concatenate((protein_heavy.resids, water_resids_frame)))
+
+            else:
+                frame_residue_ranges = residue_ranges
+                all_heavy_positions = protein_heavy.positions
+                res_arr = np.unique(protein_heavy.resids)
             # Calculate all heavy atom distances for this frame (vectorized)
+
             heavy_atom_dists = distance_array(
-                all_heavy_atoms.positions,
-                all_heavy_atoms.positions,
+                all_heavy_positions,
+                all_heavy_positions,
             )
-            
-            # Check all residue pairs for distance-based contacts
-            for res1 in range(first_res, last_res + 1):
-                if res1 not in residue_ranges:
+            res_arr = np.unique(np.concatenate((protein_heavy.resids, water_heavy.resids)))
+                       # Check all residue pairs for distance-based contacts
+            for res1 in res_arr:
+                if res1 not in frame_residue_ranges:
                     continue
-                res1_range = residue_ranges[res1]
+                res1_range = frame_residue_ranges[res1]
                 res_dists = heavy_atom_dists[res1_range]
                 
-                for res2 in range(res1 + self.min_sequence_separation, biggest_res + 1):
-                    if res2 not in residue_ranges:
+                for res2 in res_arr:
+                    if abs(res2-res1) < self.min_sequence_separation :
                         continue
-                    res2_range = residue_ranges[res2]
+                    if res2 not in frame_residue_ranges:
+                        continue
+                    res2_range = frame_residue_ranges[res2]
                     res_res_dists = res_dists[:, res2_range]
                     
                     # Skip if minimum distance > cutoff (no contact)
                     if res_res_dists.min() > MAX_HEAVY_DIST:
                         continue
-                    
                     # Score the contact using PyContact sigmoid
                     contact_score = self._score_residue_contact(res_res_dists)
                     
@@ -991,6 +1038,7 @@ class ContactAnalyzer:
         catpi_pairs = set(catpi_detections.keys())
         
         for (res1, res2), contact_scores in all_contact_scores.items():
+
             # Filter out negligible interactions
             avg_score = contact_scores.mean()
             if avg_score < 0.1:
@@ -1087,34 +1135,84 @@ class ContactAnalyzer:
         
         Returns set of (res1, res2) tuples that form H-bonds at any point.
         """
-        try:
-            hbonds = HBA(universe=universe)
-            hbonds.hydrogens_sel = hbonds.guess_hydrogens("protein")
-            hbonds.acceptors_sel = hbonds.guess_acceptors("protein")
-            
-            # Create frame indices for stride
-            frame_indices = list(range(0, len(universe.trajectory), stride))
-            hbonds.run(frames=frame_indices)
-            
-            hbond_results = hbonds.results.hbonds
-            
-            hbond_pairs: Set[Tuple[int, int]] = set()
-            for observation in hbond_results:
-                donor_atom = int(observation[1])
-                acceptor_atom = int(observation[3])
-                
-                donor_resid = universe.atoms[donor_atom].resid
-                acceptor_resid = universe.atoms[acceptor_atom].resid
-                
-                # Store as sorted tuple for consistent lookup
-                pair = (min(donor_resid, acceptor_resid), max(donor_resid, acceptor_resid))
-                hbond_pairs.add(pair)
-            
-            return hbond_pairs
-        except Exception as e:
-            warnings.warn(f"H-bond analysis failed: {e}. Continuing without H-bond detection.")
-            return set()
+        universe.atoms.guess_bonds()
+
+        hbonds = HBA(universe=universe)
+
+        hbonds.hydrogens_sel = hbonds.guess_hydrogens("protein") #Need to fix so that there is only protein selection again
+        hbonds.acceptors_sel = hbonds.guess_acceptors("protein")
     
+        # Create frame indices for stride
+        frame_indices = list(range(0, len(universe.trajectory), stride))
+        hbonds.run(frames=frame_indices)
+        
+        hbond_results = hbonds.results.hbonds
+        
+        hbond_pairs: Set[Tuple[int, int]] = set()
+        for observation in hbond_results:
+            donor_atom = int(observation[1])
+            acceptor_atom = int(observation[3])
+            
+            donor_resid = universe.atoms[donor_atom].resid
+            acceptor_resid = universe.atoms[acceptor_atom].resid
+            
+            # Store as sorted tuple for consistent lookup
+            pair = (min(donor_resid, acceptor_resid), max(donor_resid, acceptor_resid))
+            hbond_pairs.add(pair)
+
+        return hbond_pairs
+        #except Exception as e:
+        #    warnings.warn(f"H-bond analysis failed: {e}. Continuing without H-bond detection.")
+        #    return set()
+    
+    def _determine_water_region_hbond_pairs(
+        self,
+        universe: Universe,
+        water_names: set,
+        stride: int = 1,
+        solvate_radius: float = 8.0,
+    ) -> Set[Tuple[int, int]]:
+        """
+        Detect H-bonds involving waters near the protein.
+        
+        Includes:
+            - Protein–water
+            - Water–water
+        
+        Only considers waters within `solvate_radius` of the protein.
+        
+        Returns:
+            Set of (res1, res2) residue ID tuples forming H-bonds.
+        """
+
+        hbonds = HBA(universe=universe)
+
+        # Restrict to protein + nearby waters
+        selection = f"(protein or (resname {' '.join([f for f in water_names])} and sphzone {solvate_radius} protein))"
+
+        hbonds.hydrogens_sel = hbonds.guess_hydrogens(selection)
+        hbonds.acceptors_sel = hbonds.guess_acceptors(selection)
+
+        frame_indices = list(range(0, len(universe.trajectory), stride))
+        hbonds.run(frames=frame_indices)
+
+        hbond_results = hbonds.results.hbonds
+
+        hbond_pairs: Set[Tuple[int, int]] = set()
+
+        for obs in hbond_results:
+            donor_resid = universe.atoms[int(obs[1])].resid
+            acceptor_resid = universe.atoms[int(obs[3])].resid
+            # Store sorted tuples for consistent lookup
+            pair = (min(donor_resid, acceptor_resid), max(donor_resid, acceptor_resid))
+            hbond_pairs.add(pair)
+
+        return hbond_pairs
+
+        #except Exception as e:
+        #    warnings.warn(f"Water-region H-bond analysis failed: {e}. Continuing without water H-bond detection.")
+        #    return set()
+
     def _determine_interaction_type_fast(
         self,
         res1_id: int,
