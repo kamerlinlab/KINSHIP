@@ -838,6 +838,7 @@ class ContactAnalyzer:
         4. Pi-pi and cation-pi are detected only for relevant residue pairs
         
         Interaction types detected: salt bridge, hbond, hydrophobic, pi-pi, cation-pi, vdw.
+
         """
         n_frames = len(universe.trajectory)
         trajectory_length = (n_frames + stride - 1) // stride
@@ -856,6 +857,7 @@ class ContactAnalyzer:
         biggest_protein_res = max(universe.select_atoms("name CA").resids)
         biggest_res = min(last_res, biggest_protein_res)
 
+        # I don't understand why we are doing this instead of using the given last_res
         protein_heavy = universe.select_atoms(f"not name H* and resid {first_res}-{biggest_res}")
 
         if include_waters:
@@ -928,7 +930,7 @@ class ContactAnalyzer:
         if include_waters:
             logger.info("Running water-region H-bond analysis...")
             water_hbond_pairs = self._determine_water_region_hbond_pairs(
-                universe, water_names, stride=stride, solvate_radius=solvate_radius
+                universe, water_names, solvate_protein, stride=stride, solvate_radius=solvate_radius
             )
             # Merge water-involving H-bonds into main set
             hbond_pairs.update(water_hbond_pairs)
@@ -946,8 +948,11 @@ class ContactAnalyzer:
         # Process each frame
         print(f"Analyzing contacts across {trajectory_length} frames...")
         all_contact_scores: Dict[Tuple[int, int], np.ndarray] = {}
+        all_contact_min_dists: Dict[Tuple[int, int], np.ndarray] = {}  
+
         trajectory_of_zeros = np.zeros(trajectory_length)
-        
+
+
         frame_idx = 0
         for idx, ts in enumerate(universe.trajectory):
 
@@ -982,6 +987,8 @@ class ContactAnalyzer:
             )
             res_arr = np.unique(np.concatenate((protein_heavy.resids, water_heavy.resids)))
                        # Check all residue pairs for distance-based contacts
+
+            #Get scores
             for res1 in res_arr:
                 if res1 not in frame_residue_ranges:
                     continue
@@ -1004,12 +1011,14 @@ class ContactAnalyzer:
                     
                     if (res1, res2) not in all_contact_scores:
                         all_contact_scores[(res1, res2)] = trajectory_of_zeros.copy()
+                        all_contact_min_dists[(res1, res2)] = trajectory_of_zeros.copy()
                     all_contact_scores[(res1, res2)][frame_idx] = contact_score
-            
+                    all_contact_min_dists[(res1, res2)][frame_idx] = res_res_dists.min() 
+
             # Detect pi-pi interactions for candidate pairs (geometric check)
             if pipi_detector and pipi_candidate_pairs:
                 for (r1, r2) in pipi_candidate_pairs:
-                    result = pipi_detector.detect(r1, r2, universe)
+                    result = pipi_detector.detect(r1, r2, universe) #This will add distances and occupancies
                     if result:
                         if (r1, r2) not in pipi_detections:
                             pipi_detections[(r1, r2)] = trajectory_of_zeros.copy()
@@ -1018,7 +1027,7 @@ class ContactAnalyzer:
             # Detect cation-pi interactions for candidate pairs (geometric check)
             if catpi_detector and catpi_candidate_pairs:
                 for (r1, r2) in catpi_candidate_pairs:
-                    result = catpi_detector.detect(r1, r2, universe)
+                    result = catpi_detector.detect(r1, r2, universe) #This will add distances and occupancies
                     if result:
                         if (r1, r2) not in catpi_detections:
                             catpi_detections[(r1, r2)] = trajectory_of_zeros.copy()
@@ -1058,15 +1067,20 @@ class ContactAnalyzer:
                 )
             
             # Create contact label
-            contact_label = f"{res1}{res1_name}-{res2}{res2_name}_{int_type.to_string()}"
+            contact_label = f"{res1}{res1_name.upper()}-{res2}{res2_name.upper()}_{int_type.to_string()}"
             contact_labels_scores[contact_label] = contact_scores
             
+            distances_cur = all_contact_min_dists[(res1, res2)]
+            min_dist = distances_cur[distances_cur > 0].min()   
+            occupancy = (contact_labels_scores[contact_label] > 0).sum() / trajectory_length 
             # Create DetectedInteraction object
             interaction = DetectedInteraction(
-                res1_name=res1_name,
+                res1_name=res1_name.upper(),
                 res1_num=res1,
-                res2_name=res2_name,
+                res2_name=res2_name.upper(),
                 res2_num=res2,
+                distance=min_dist, 
+                occupancy=occupancy,
                 interaction_type=int_type,
             )
             interactions.append(interaction)
@@ -1078,13 +1092,18 @@ class ContactAnalyzer:
                 if detection_scores.mean() >= 0.1:  # At least 10% occupancy
                     res1_name = residue_names.get(res1, "UNK")
                     res2_name = residue_names.get(res2, "UNK")
-                    contact_label = f"{res1}{res1_name}-{res2}{res2_name}_pipi"
+                    contact_label = f"{res1}{res1_name.upper()}-{res2}{res2_name.upper()}_pipi"
                     contact_labels_scores[contact_label] = detection_scores
+                    distances_cur = all_contact_min_dists[(res1, res2)]
+                    min_dist = distances_cur[distances_cur > 0].min()
+                    occupancy = (contact_labels_scores[contact_label] > 0).sum() / trajectory_length 
                     interaction = DetectedInteraction(
-                        res1_name=res1_name,
+                        res1_name=res1_name.upper(),
                         res1_num=res1,
-                        res2_name=res2_name,
+                        res2_name=res2_name.upper(),
                         res2_num=res2,
+                        distance=min_dist,
+                        occupancy=occupancy,
                         interaction_type=InteractionType.PI_PI,
                     )
                     interactions.append(interaction)
@@ -1094,13 +1113,18 @@ class ContactAnalyzer:
                 if detection_scores.mean() >= 0.1:  # At least 10% occupancy
                     res1_name = residue_names.get(res1, "UNK")
                     res2_name = residue_names.get(res2, "UNK")
-                    contact_label = f"{res1}{res1_name}-{res2}{res2_name}_cationpi"
+                    contact_label = f"{res1}{res1_name.upper()}-{res2}{res2_name.upper()}_cationpi"
                     contact_labels_scores[contact_label] = detection_scores
+                    distances_cur = all_contact_min_dists[(res1, res2)]
+                    min_dist = distances_cur[distances_cur > 0].min()   
+                    occupancy = (contact_labels_scores[contact_label] > 0).sum() / trajectory_length 
                     interaction = DetectedInteraction(
-                        res1_name=res1_name,
+                        res1_name=res1_name.upper(),
                         res1_num=res1,
-                        res2_name=res2_name,
+                        res2_name=res2_name.upper(),
                         res2_num=res2,
+                        distance=min_dist,
+                        occupancy=occupancy,
                         interaction_type=InteractionType.CATION_PI,
                     )
                     interactions.append(interaction)
@@ -1135,11 +1159,12 @@ class ContactAnalyzer:
         
         Returns set of (res1, res2) tuples that form H-bonds at any point.
         """
-        universe.atoms.guess_bonds()
+
+        universe.atoms.guess_bonds() # We need this if bond information isn't present, which it isn't always
 
         hbonds = HBA(universe=universe)
 
-        hbonds.hydrogens_sel = hbonds.guess_hydrogens("protein") #Need to fix so that there is only protein selection again
+        hbonds.hydrogens_sel = hbonds.guess_hydrogens("protein") #This should be able to include more custom residues
         hbonds.acceptors_sel = hbonds.guess_acceptors("protein")
     
         # Create frame indices for stride
@@ -1169,6 +1194,7 @@ class ContactAnalyzer:
         self,
         universe: Universe,
         water_names: set,
+        solvate_protein: bool,
         stride: int = 1,
         solvate_radius: float = 8.0,
     ) -> Set[Tuple[int, int]]:
@@ -1188,7 +1214,10 @@ class ContactAnalyzer:
         hbonds = HBA(universe=universe)
 
         # Restrict to protein + nearby waters
-        selection = f"(protein or (resname {' '.join([f for f in water_names])} and sphzone {solvate_radius} protein))"
+        if solvate_protein:
+            selection = f"(protein or (resname {' '.join([f for f in water_names])} and sphzone {solvate_radius} protein))"
+        else:
+            selection = f"(protein or (resname {' '.join([f for f in water_names])})"
 
         hbonds.hydrogens_sel = hbonds.guess_hydrogens(selection)
         hbonds.acceptors_sel = hbonds.guess_acceptors(selection)
@@ -1310,7 +1339,6 @@ class ContactAnalyzer:
                 # Check CA distance
                 if ag_dists[i, j] > self.max_ca_distance:
                     continue
-
                 if ag_resnames[i] in water_names or ag_resnames[j] in water_names: #Label water interactions to make sure that only HBonds are calculated
                     label='WAT'
                 else:

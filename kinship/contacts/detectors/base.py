@@ -21,6 +21,7 @@ class DetectedInteraction:
         res1_part: Part of residue 1 involved ('mc', 'sc', or 'wc').
         res2_part: Part of residue 2 involved ('mc', 'sc', or 'wc').
         distance: Representative distance (e.g., minimum distance).
+        occupancy: Fraction of trajectory frames where interaction is present.
         chain1: Chain ID for residue 1 (optional).
         chain2: Chain ID for residue 2 (optional).
         metadata: Additional information about the interaction.
