@@ -413,6 +413,66 @@ class ContactResult:
         
         return network
     
+    def to_watcon_network(self, name: Optional[str] = None) -> "WatConNetwork":
+        """
+        Convert ContactResult to an WatConNetwork for further analysis.
+        
+        Creates an WatConnNetwork object that can be used for:
+        - Graph-based analysis (shortest paths, centrality, etc.)
+        - Network comparison across structures
+        - Community detection
+        - Visualization
+        
+        Args:
+            name: Optional name for the network. Defaults to source file basename.
+            
+        Returns:
+            WatConNetwork populated with the detected interactions.
+        
+        NOTE: Right now this is exactly the same as to_network, but pointing to the WatConNetwork class specfically
+
+        Example:
+            >>> result = analyzer.analyze("protein.pdb")
+            >>> network = result.to_watcon_network()
+            >>> print(f"Residues: {len(network.get_residues())}")
+            >>> print(f"Interactions: {len(network)}")
+        """
+        from kinship.watcon.watcon_network import WatConNetwork
+        from kinship.core.interaction_network import Interaction
+
+        if name is None:
+            name = Path(self.source_file).stem if self.source_file else "ContactNetwork"
+        
+        network = WatConNetwork(name=name)
+        occupancies = self.get_occupancies()
+        
+        for interaction in self.interactions:
+            # Create residue identifiers in network format
+            chain1 = getattr(interaction, 'chain1', 'A') or 'A'
+            chain2 = getattr(interaction, 'chain2', 'A') or 'A'
+            
+            res1_id = f"{interaction.res1_name}-{interaction.res1_num}-{chain1}"
+            res2_id = f"{interaction.res2_name}-{interaction.res2_num}-{chain2}"
+            
+            net_interaction = Interaction(
+                residue1=res1_id,
+                residue2=res2_id,
+                interaction_type=interaction.interaction_type.to_string(),
+                distance=interaction.distance,
+                frequency=occupancies.get(interaction.to_string(), 1.0),
+                metadata={
+                    'res1_part': interaction.res1_part,
+                    'res2_part': interaction.res2_part,
+                }
+            )
+            network.add_interaction(net_interaction)
+        
+        network.metadata['source_file'] = self.source_file
+        network.metadata['scoring_type'] = self.scoring_type
+        network.metadata['n_frames'] = self.n_frames
+        
+        return network
+    
     def to_kif_network(
         self, 
         target_values: Optional[np.ndarray] = None,
@@ -584,7 +644,6 @@ class ContactAnalyzer:
         interaction_types: Optional[List[InteractionType]] = None,
         min_sequence_separation: int = MIN_SEQ_SEPARATION,
         max_ca_distance: float = MAX_CA_DIST, 
-        ca_only: bool = True,
         **scorer_kwargs,
     ):
         """
@@ -694,7 +753,92 @@ class ContactAnalyzer:
                 return self._analyze_trajectory(
                     universe, first_res, last_res, topology, stride, water_names, ca_only, solvate_protein, solvate_radius
                 )
+            
+    def _compute_water_density_sites(universe, water_name, water_oxygen, output_name) -> np.ndarray:
+        """
+        Calculate density of water positions, output density file, calculate hotspots from densities, and output PDB file corresponding to cluster hotspots.
+
+        Parameters
+        ----------
+        universe: MDAnalysis universe objecgt
+        active_region_definition : str
+            MDAnalysis selection language to define active site
+        active_region_COM : bool
+            Indicate whether to use center of mass for active site definition
+        custom_selection : str
+            MDAnalysis selection language to include custom residues in protein definition
+        distance : float
+            Distance around active_site_definition
+        water_name : str
+            Resname for water
+        water_oxygen : str
+            Atom name for water oxygens
+        output_name : str
+            Basename for output file (will automatically be given the .dx extension)
+        
+        Returns
+        -------
+        array-like
+            Coordinates of density hotspots
+        """
+        from MDAnalysis.analysis import align, density
+        from gridData import Grid
+        import scipy.ndimage as ndimage
+        import subprocess
+
+        
+        align.AlignTraj(universe, universe, select='name CA', filename='tmp.dcd', in_memory=False).run()
+
+        u = universe.load_new('tmp.dcd')
+
+        ag = u.select_atoms(f'protein') #Make more general later
+        ag.write(f'{output_name}.pdb')
+
+        ow = u.select_atoms(f"(resname {water_name} and name {water_oxygen}) and (sphzone 8.0 protein)")
+
+        logger.info(f'Using {len(ow)} water molecules for density analysis')
+        D = density.DensityAnalysis(ow, delta=1.0)
+        D.run()
+        D.results.density.convert_density('TIP3P')
+        D.density.export(f"density.dx", type='double')
+
+        grid = Grid("density.dx")
+        data = grid.grid
+        origin = np.array(grid.origin)
+        delta = np.array(grid.delta)
+
+        neighborhood = np.ones((3,3,3))
+        local_max = (data == ndimage.maximum_filter(data, footprint=neighborhood))
+        hotspot_indices = np.argwhere(local_max & (data > 1.5))
+        
+        hotspot_coords = np.array([origin + idx * delta for idx in hotspot_indices])
+        subprocess.run(["rm", "tmp.dcd"], check=True)
+        return hotspot_coords
     
+    def _assign_waters_to_sites(water_positions, site_centroids, cutoff):
+        """
+        Assign water positions to cluster centers by distance
+
+        Returns a dict mapping water_index -> list of site_indices within cutoff.
+        Waters with no site within cutoff are excluded from the result.
+        """
+        if len(site_centroids) == 0:
+            return {}
+        
+        # distance_array expects 2D inputs: (n, 3) and (m, 3)
+        water_positions = np.atleast_2d(water_positions)
+        site_centroids = np.atleast_2d(site_centroids)
+        
+        dists = distance_array(water_positions, site_centroids)  # shape (n_waters, n_sites)
+        
+        assignments = {}
+        for water_idx, water_dists in enumerate(dists):
+            site_indices = np.where(water_dists < cutoff)[0]
+            if len(site_indices) > 0:
+                assignments[water_idx] = site_indices.tolist()
+        
+        return assignments
+
     def _analyze_single_frame(
         self,
         universe: Universe,
