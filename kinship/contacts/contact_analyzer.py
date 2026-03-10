@@ -691,7 +691,7 @@ class ContactAnalyzer:
                 )
             else:
                 return self._analyze_trajectory(
-                    universe, first_res, last_res, topology, stride, water_names, ca_only, solvate_protein, solvate_radius, water_names
+                    universe, first_res, last_res, topology, stride, water_names, ca_only, solvate_protein, solvate_radius
                 )
     
     def _analyze_single_frame(
@@ -747,7 +747,7 @@ class ContactAnalyzer:
         water_names: dict = None,
         ca_only: bool = True,
         solvate_protein: bool = True,
-        solvate_radius: float = 8.0
+        solvate_radius: float = 8.0, 
     ) -> ContactResult:
         """Analyze multiple frames in a trajectory (slow, detailed method)."""
         n_frames = len(universe.trajectory)

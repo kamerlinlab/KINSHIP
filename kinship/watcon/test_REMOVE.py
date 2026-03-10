@@ -1,5 +1,5 @@
 #from kinship.watcon.watcon_analyzer import WatConAnalyzer
-from kinship.contacts.contact_analyzer import ContactAnalyzer
+from kinship.contacts.contact_analyzer import ContactAnalyzer, InteractionType
 from kinship.watcon.watcon_network import WatConNetwork
 from MDAnalysis import Universe
 from pathlib import Path
@@ -30,8 +30,10 @@ result_network = analyzer._analyze_trajectory(
     water_site_cutoff=1.0
     )
 '''
-result = analyzer.analyze(pdb_file, traj_file, ca_only=False, include_waters=True, fast=True, solvate_protein=True, solvate_radius=8.0, water_names={'WAT', 'HOH', 'H2O', 'SOL', 'TIP3', 'TIP4', 'TIP5'})
-df = result.to_dataframe()
+result = analyzer.analyze(pdb_file, traj_file, ca_only=False, include_waters=True, fast=False, solvate_protein=True, solvate_radius=8.0, water_names={'WAT', 'HOH', 'H2O', 'SOL', 'TIP3', 'TIP4', 'TIP5'})
+#df = result.to_dataframe()
+result_filtered = result.filter_by_type([InteractionType.HBOND])
+df = result_filtered.to_dataframe()
 print(df)
 # Summary statistics
 """
