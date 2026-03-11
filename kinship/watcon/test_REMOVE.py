@@ -11,7 +11,7 @@ logging.basicConfig(
 )
 
 pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt_reallyfixed.pqr'
-traj_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt_trunc.dcd'
+traj_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt.trr'
 
 #pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/waters.pdb'
 #pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/peptide_water_ion.pdb'
@@ -19,13 +19,13 @@ network = WatConNetwork(name='test_waters')
 #analyzer = WatConAnalyzer(network=network)
 analyzer = ContactAnalyzer(scoring='binary', min_sequence_separation=5, max_ca_distance=8.0)
 
-result = analyzer.analyze(pdb_file, traj_file, ca_only=False, include_waters=True, fast=True, solvate_protein=True, solvate_radius=8.0, water_names={'WAT', 'HOH', 'H2O', 'SOL', 'TIP3', 'TIP4', 'TIP5'})
+result = analyzer.analyze(pdb_file, traj_file, ca_only=False, include_waters=True, water_mode='clustered', fast=True, solvate_protein=True, solvate_radius=8.0, water_names={'WAT', 'HOH', 'H2O', 'SOL', 'TIP3', 'TIP4', 'TIP5'})
 
 
 # df = result.to_dataframe()
 df = result.to_dataframe()
-result_filtered = result.filter_by_type([InteractionType.HBOND])
-df = result_filtered.to_dataframe()
+#result_filtered = result.filter_by_type([InteractionType.HBOND])
+#df = result_filtered.to_dataframe()
 print(df)
 
 watcon = result.to_watcon_network()

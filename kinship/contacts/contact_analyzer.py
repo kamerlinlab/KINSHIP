@@ -700,6 +700,7 @@ class ContactAnalyzer:
         fast: bool = True,
         ca_only: bool = True,
         include_waters: bool = False,
+        water_mode: str = 'individual',
         solvate_protein: bool = True,
         solvate_radius: float = 8.0,
         water_names: Optional[Dict[str, str]] = None,
@@ -727,6 +728,9 @@ class ContactAnalyzer:
             universe = Universe(topology, trajectory)
         else:
             universe = Universe(topology)
+
+        if water_mode not in ['clustered', 'individual']:
+            raise ValueError("water_mode selection is invalid. Valid options are 'clustered' or 'individual'.")
         
         # Determine residue range
         all_resids = universe.residues.resids
@@ -747,30 +751,26 @@ class ContactAnalyzer:
             # Multi-frame analysis
             if fast:
                 return self._analyze_trajectory_fast(
-                    universe, first_res, last_res, topology, stride, include_waters, solvate_protein, solvate_radius, water_names
+                    universe, first_res, last_res, topology, stride, include_waters, water_mode, solvate_protein, solvate_radius, water_names
                 )
             else:
                 return self._analyze_trajectory(
-                    universe, first_res, last_res, topology, stride, water_names, ca_only, solvate_protein, solvate_radius
+                    universe, first_res, last_res, topology, stride, water_names, water_mode, ca_only, solvate_protein, solvate_radius
                 )
             
-    def _compute_water_density_sites(universe, water_name, water_oxygen, output_name) -> np.ndarray:
+    def _compute_water_density_sites(self,
+                                     universe: Universe,
+                                     source_file: str, 
+                                     water_names: set[str], 
+                                     output_name: str = 'density_clusters') -> np.ndarray:
         """
         Calculate density of water positions, output density file, calculate hotspots from densities, and output PDB file corresponding to cluster hotspots.
 
         Parameters
         ----------
-        universe: MDAnalysis universe objecgt
-        active_region_definition : str
-            MDAnalysis selection language to define active site
-        active_region_COM : bool
-            Indicate whether to use center of mass for active site definition
-        custom_selection : str
-            MDAnalysis selection language to include custom residues in protein definition
-        distance : float
-            Distance around active_site_definition
+        universe: MDAnalysis universe object
         water_name : str
-            Resname for water
+            Resnames for water
         water_oxygen : str
             Atom name for water oxygens
         output_name : str
@@ -781,20 +781,23 @@ class ContactAnalyzer:
         array-like
             Coordinates of density hotspots
         """
+        import MDAnalysis as mda
         from MDAnalysis.analysis import align, density
         from gridData import Grid
         import scipy.ndimage as ndimage
         import subprocess
 
-        
-        align.AlignTraj(universe, universe, select='name CA', filename='tmp.dcd', in_memory=False).run()
+        avg = align.AverageStructure(universe, universe, select='name CA').run()
+        avg_universe = avg.results.universe
+        align.AlignTraj(universe, avg_universe, select='name CA', filename='tmp.dcd', in_memory=False).run()
 
-        u = universe.load_new('tmp.dcd')
+        u = mda.Universe(source_file, 'tmp.dcd')
+        #u = universe.load_new('tmp.dcd')
 
         ag = u.select_atoms(f'protein') #Make more general later
-        ag.write(f'{output_name}.pdb')
+        ag.write(f'{output_name}_aligned.pdb') #Change this to a user-given path
 
-        ow = u.select_atoms(f"(resname {water_name} and name {water_oxygen}) and (sphzone 8.0 protein)")
+        ow = u.select_atoms(f"(resname {' '.join([f for f in water_names])} and name O*) and (sphzone 12.0 protein)")
 
         logger.info(f'Using {len(ow)} water molecules for density analysis')
         D = density.DensityAnalysis(ow, delta=1.0)
@@ -812,10 +815,14 @@ class ContactAnalyzer:
         hotspot_indices = np.argwhere(local_max & (data > 1.5))
         
         hotspot_coords = np.array([origin + idx * delta for idx in hotspot_indices])
-        subprocess.run(["rm", "tmp.dcd"], check=True)
+        with open(f"{output_name}.pdb", 'w') as FILE: #Change this to a user-given path
+            for i, (x,y,z) in enumerate(hotspot_coords, start=1):
+                FILE.write(f"ATOM{i+100:5d}  O   HOH     ATOM{i+100:5d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           O  \n")
+
+        subprocess.run(["rm", "tmp.dcd"], check=True) #Remove temporary dcd
         return hotspot_coords
     
-    def _assign_waters_to_sites(water_positions, site_centroids, cutoff):
+    def _assign_waters_to_sites(self, water_positions, site_centroids, cutoff):
         """
         Assign water positions to cluster centers by distance
 
@@ -838,6 +845,34 @@ class ContactAnalyzer:
                 assignments[water_idx] = site_indices.tolist()
         
         return assignments
+    
+    def _build_individual_water_ranges(self, residue_ranges, water_resids_frame, protein_offset):
+        """Build frame residue ranges for waters"""
+        frame_residue_ranges = dict(residue_ranges)  # copy protein ranges
+        for res_num in np.unique(water_resids_frame):
+            res_idx = np.where(water_resids_frame == res_num)[0] + protein_offset
+            frame_residue_ranges[res_num] = res_idx
+        return frame_residue_ranges
+    
+    def _build_clustered_water_ranges(self, residue_ranges, water_positions, water_resids_frame, 
+                                   protein_offset, site_centroids, cutoff, WATER_SITE_OFFSET):
+        """Build frame residue ranges grouping waters by density site"""
+        frame_residue_ranges = dict(residue_ranges)  # copy protein ranges
+        assignments = self._assign_waters_to_sites(water_positions, site_centroids, cutoff)
+        
+        site_atom_buckets = {}
+        for water_idx, site_indices in assignments.items():
+            atom_indices = np.where(water_resids_frame == water_resids_frame[water_idx])[0] + protein_offset
+            for site_id in site_indices:
+                mapped_id = WATER_SITE_OFFSET + site_id
+                if mapped_id not in site_atom_buckets:
+                    site_atom_buckets[mapped_id] = []
+                site_atom_buckets[mapped_id].extend(atom_indices.tolist())
+        
+        for mapped_id, atom_indices in site_atom_buckets.items():
+            frame_residue_ranges[mapped_id] = np.array(atom_indices)
+        
+        return frame_residue_ranges
 
     def _analyze_single_frame(
         self,
@@ -890,6 +925,7 @@ class ContactAnalyzer:
         source_file: str,
         stride: int = 1,
         water_names: dict = None,
+        water_mode: str = 'individual',
         ca_only: bool = True,
         solvate_protein: bool = True,
         solvate_radius: float = 8.0, 
@@ -969,6 +1005,7 @@ class ContactAnalyzer:
         source_file: str,
         stride: int = 1,
         include_waters: bool = False,
+        water_mode: str = 'individual',
         solvate_protein: bool = True,
         solvate_radius: float = 8.0,
         water_names: dict = None
@@ -986,7 +1023,10 @@ class ContactAnalyzer:
 
         We can/should parallelize using joblib?
 
+
         """
+        cutoff = 1.0 #Hardcoded water distance clustering cutoff. Modify to be reasonable and user-tunable
+        CLUSTER_HBOND_DIST = 3.5 #Hardcoded cluster-cluster hbond distance. Modify to be reasonable and user-tunable 
 
         def get_residue_ranges(universe, first_res):
             """Compute residue ranges"""
@@ -1031,7 +1071,7 @@ class ContactAnalyzer:
 
             return residue_names, residue_ranges, aromatic_residues, cationic_residues, pipi_candidate_pairs, catpi_candidate_pairs
 
-        def process_frame_scores(res_arr, frame_residue_ranges, heavy_atom_dists, frame_idx):
+        def process_frame_scores(res_arr, frame_residue_ranges, heavy_atom_dists, protein_resids, frame_idx):
             """Calculate all contact scores"""
             for res1 in res_arr:
                 if res1 not in frame_residue_ranges:
@@ -1040,8 +1080,9 @@ class ContactAnalyzer:
                 res_dists = heavy_atom_dists[res1_range]
                 
                 for res2 in res_arr:
-                    if abs(res2-res1) < self.min_sequence_separation :
-                        continue
+                    if res1 in protein_resids and res2 in protein_resids:
+                        if abs(res2-res1) < self.min_sequence_separation :
+                            continue
                     if res2 not in frame_residue_ranges:
                         continue
                     res2_range = frame_residue_ranges[res2]
@@ -1119,6 +1160,11 @@ class ContactAnalyzer:
                 metadata={"first_res": first_res, "last_res": last_res, "n_frames": 0},
             )
         
+        if include_waters and water_mode == "clustered":
+            logger.info("Computing water density sites...")
+            site_centroids = self._compute_water_density_sites(universe, source_file, water_names)
+            logger.info(f"Found {len(site_centroids)} water density sites")
+            WATER_SITE_OFFSET = 100000
 
         residue_names, residue_ranges, aromatic_residues, cationic_residues, pipi_candidate_pairs, catpi_candidate_pairs = get_residue_ranges(universe, first_res)
 
@@ -1155,6 +1201,12 @@ class ContactAnalyzer:
         all_contact_scores: Dict[Tuple[int, int], np.ndarray] = {}
         all_contact_min_dists: Dict[Tuple[int, int], np.ndarray] = {}  
 
+
+        # Clustered water storage — populated per frame from individual water contacts
+        clustered_contact_scores: Dict[Tuple[int, int], np.ndarray] = {}
+        clustered_contact_min_dists: Dict[Tuple[int, int], np.ndarray] = {}
+        clustered_pair_to_water_resids: Dict[Tuple[int, int], Set[int]] = {}
+
         trajectory_of_zeros = np.zeros(trajectory_length)
 
         #Loop through trajectory and add interactions
@@ -1164,7 +1216,24 @@ class ContactAnalyzer:
             if idx % stride != 0:
                 continue
 
-            
+            if include_waters:
+                water_positions = water_heavy.positions
+                water_resids_frame = water_heavy.resids
+                protein_offset = len(protein_heavy)
+
+                # Always use individual ranges for the core scoring
+                frame_residue_ranges = self._build_individual_water_ranges(
+                    residue_ranges, water_resids_frame, protein_offset
+                )
+                all_heavy_positions = np.vstack((protein_heavy.positions, water_positions))
+                res_arr = np.unique(np.concatenate((protein_heavy.resids, water_resids_frame)))
+
+            else:
+                frame_residue_ranges = residue_ranges
+                all_heavy_positions = protein_heavy.positions
+                res_arr = np.unique(protein_heavy.resids)
+            # Calculate all heavy atom distances for this frame (vectorized)
+            """
             if include_waters:
                 # water_heavy is updating — re-evaluate positions and resids each frame
                 water_positions = water_heavy.positions      # snapshot this frame
@@ -1179,29 +1248,69 @@ class ContactAnalyzer:
 
                 all_heavy_positions = np.vstack((protein_heavy.positions, water_positions))
                 res_arr = np.unique(np.concatenate((protein_heavy.resids, water_resids_frame)))
-
-            else:
-                frame_residue_ranges = residue_ranges
-                all_heavy_positions = protein_heavy.positions
-                res_arr = np.unique(protein_heavy.resids)
-            # Calculate all heavy atom distances for this frame (vectorized)
-
+            """
             heavy_atom_dists = distance_array(
                 all_heavy_positions,
                 all_heavy_positions,
             )
-            res_arr = np.unique(np.concatenate((protein_heavy.resids, water_heavy.resids)))
+            protein_resids = protein_heavy.resids
+            res_arr = np.unique(np.concatenate((protein_resids, water_heavy.resids)))
                        # Check all residue pairs for distance-based contacts
 
             #Get scores
-            all_contact_scores, all_contact_min_dists = process_frame_scores(res_arr, frame_residue_ranges, heavy_atom_dists, frame_idx)
+            all_contact_scores, all_contact_min_dists = process_frame_scores(res_arr, frame_residue_ranges, heavy_atom_dists, protein_resids, frame_idx)
             #Detect pi-pi and cat-pi pairs
             pipi_detections, catpi_detections = process_geometric_checks(universe, trajectory_of_zeros, pipi_candidate_pairs, pipi_detector, catpi_candidate_pairs, catpi_detector)
-            
+
+            # After scoring, remap water contacts to cluster sites for this frame
+            if include_waters and water_mode == "clustered":
+                assignments = self._assign_waters_to_sites(water_positions, site_centroids, cutoff)
+
+                # Build reverse lookup: water_resid -> site_ids for this frame
+                water_idx_to_resid = {i: water_resids_frame[i] for i in range(len(water_resids_frame))}
+
+                for water_idx, site_ids in assignments.items():
+                    water_resid = water_idx_to_resid[water_idx]
+                    for site_id in site_ids:
+                        mapped_id = WATER_SITE_OFFSET + site_id
+
+                        # Find contacts this water was involved in this frame
+                        for (r1, r2), scores in all_contact_scores.items():
+                            if r1 != water_resid and r2 != water_resid:
+                                continue
+                            if scores[frame_idx] == 0:
+                                continue
+                            protein_res = r2 if r1 == water_resid else r1
+                            cluster_pair = (min(protein_res, mapped_id), max(protein_res, mapped_id))
+
+                            if cluster_pair not in clustered_contact_scores:
+                                clustered_contact_scores[cluster_pair] = trajectory_of_zeros.copy()
+                                clustered_contact_min_dists[cluster_pair] = trajectory_of_zeros.copy()
+                                clustered_pair_to_water_resids[cluster_pair] = set()
+
+                            clustered_contact_scores[cluster_pair][frame_idx] = scores[frame_idx]
+                            clustered_contact_min_dists[cluster_pair][frame_idx] = all_contact_min_dists[(r1, r2)][frame_idx]
+                            clustered_pair_to_water_resids[cluster_pair].add(water_resid)
             frame_idx += 1
             if frame_idx % 100 == 0:
                 print(f"  Processed {frame_idx}/{trajectory_length} frames...")
         
+
+        # Use clustered scores for result building if in clustered mode,
+        # otherwise use the raw individual scores
+        if include_waters and water_mode == "clustered":
+            scores_for_result = clustered_contact_scores
+            dists_for_result = clustered_contact_min_dists
+            # Populate residue_names for cluster site IDs
+            for (r1, r2) in clustered_contact_scores:
+                if r1 >= WATER_SITE_OFFSET:
+                    residue_names[r1] = "Clu"
+                if r2 >= WATER_SITE_OFFSET:
+                    residue_names[r2] = "Clu"
+        else:
+            scores_for_result = all_contact_scores
+            dists_for_result = all_contact_min_dists
+
         # Convert to labeled contacts with interaction types
         print("Determining interaction types...")
         contact_labels_scores = {}
@@ -1210,8 +1319,23 @@ class ContactAnalyzer:
         # Track which pairs have pi-pi or cation-pi interactions
         pipi_pairs = set(pipi_detections.keys())
         catpi_pairs = set(catpi_detections.keys())
-        for (res1, res2), contact_scores in all_contact_scores.items():
 
+        if water_mode == 'clustered':
+            for site_key in [k for k in all_contact_scores if k[0] >= WATER_SITE_OFFSET or k[1] >= WATER_SITE_OFFSET]:
+                r1, r2 = site_key
+                if r1 >= WATER_SITE_OFFSET:
+                    residue_names[r1] = "CLU" #Identify cluster
+                if r2 >= WATER_SITE_OFFSET:
+                    residue_names[r2] = "CLU"
+
+        for (res1, res2), contact_scores in scores_for_result.items():
+
+            # Skip water-water interactions (individual water to cluster)
+            is_water1 = res1 not in protein_resids
+            is_water2 = res2 not in protein_resids
+            if is_water1 and is_water2:
+                continue
+             #for (res1, res2), contact_scores in all_contact_scores.items():
             # Filter out negligible interactions
             avg_score = contact_scores.mean()
             if avg_score < 0.1:
@@ -1225,14 +1349,40 @@ class ContactAnalyzer:
                 int_type = InteractionType.PI_PI
             elif (res1, res2) in catpi_pairs:
                 int_type = InteractionType.CATION_PI
+            elif res1 >= WATER_SITE_OFFSET or res2 >= WATER_SITE_OFFSET:
+                # Check if any contributing water resids formed hbonds with the protein residue
+                protein_res = res2 if res1 >= WATER_SITE_OFFSET else res1
+                water_resids_for_pair = clustered_pair_to_water_resids.get((res1, res2), set())
+                is_hbond = any(
+                    (min(w, protein_res), max(w, protein_res)) in hbond_pairs
+                    for w in water_resids_for_pair
+                )
+                int_type = InteractionType.HBOND if is_hbond else InteractionType.VDW
             else:
                 int_type = self._determine_interaction_type_fast(
                     res1, res2, res1_name, res2_name, hbond_pairs
                 )
             
             if int_type == InteractionType.HBOND:
-                pair = (min(res1, res2), max(res1, res2))
-                res1_part, res2_part = hbond_map[pair]
+                if res1 >= WATER_SITE_OFFSET or res2 >= WATER_SITE_OFFSET:
+                    # Find a real water resid that contributed to this cluster pair
+                    # and use its hbond parts for the protein residue side
+                    protein_res = res2 if res1 >= WATER_SITE_OFFSET else res1
+                    water_resids_for_pair = clustered_pair_to_water_resids.get((res1, res2), set())
+                    res1_part, res2_part = 'sc', 'sc'  
+                    for w in water_resids_for_pair:
+                        real_pair = (min(w, protein_res), max(w, protein_res))
+                        if real_pair in hbond_map:
+                            parts = hbond_map[real_pair]
+                            # Assign parts correctly depending on ordering
+                            if protein_res < w:
+                                res1_part, res2_part = parts[0], 'sc'
+                            else:
+                                res1_part, res2_part = 'sc', parts[1]
+                            break
+                else:
+                    pair = (min(res1, res2), max(res1, res2))
+                    res1_part, res2_part = hbond_map.get(pair, ('sc', 'sc'))
             else:
                 res1_part, res2_part = 'sc', 'sc'
 
@@ -1240,7 +1390,8 @@ class ContactAnalyzer:
             contact_label = f"{res1_name.upper()}{res1} {res2_name.upper()}{res2} {int_type.to_string()} {res1_part}-{res2_part}"
             contact_labels_scores[contact_label] = contact_scores
             
-            distances_cur = all_contact_min_dists[(res1, res2)]
+            #distances_cur = all_contact_min_dists[(res1, res2)]
+            distances_cur = dists_for_result[(res1, res2)]
             min_dist = distances_cur[distances_cur > 0].min()   
 
             # Create DetectedInteraction object
@@ -1295,6 +1446,37 @@ class ContactAnalyzer:
                         interaction_type=InteractionType.CATION_PI,
                     )
                     interactions.append(interaction)
+
+
+        if include_waters and water_mode == "clustered":
+            print("Determining cluster-cluster interactions...")
+            site_ids = [k for k in residue_names if k >= WATER_SITE_OFFSET]
+            
+            for i, site1 in enumerate(site_ids):
+                for site2 in site_ids[i+1:]:
+                    c1 = site_centroids[site1 - WATER_SITE_OFFSET]
+                    c2 = site_centroids[site2 - WATER_SITE_OFFSET]
+                    dist = np.linalg.norm(c1 - c2)
+                    
+                    if dist > CLUSTER_HBOND_DIST:
+                        continue
+                    
+                    contact_label = f"CLU{site1}-CLU{site2}-hbond-sc-sc"
+                    # NaN array same length as other score arrays
+                    contact_labels_scores[contact_label] = np.full(trajectory_length, np.nan)
+                    
+                    interaction = DetectedInteraction(
+                        res1_name="CLU",
+                        res1_num=site1,
+                        res2_name="CLU",
+                        res2_num=site2,
+                        res1_part='sc',
+                        res2_part='sc',
+                        distance=dist,
+                        interaction_type=InteractionType.HBOND,
+                    )
+                    interactions.append(interaction)
+                    
         scores_df = pd.DataFrame(contact_labels_scores)
         print(f"Found {len(interactions)} contacts (including {len(pipi_pairs)} pi-pi, {len(catpi_pairs)} cation-pi)")
 
