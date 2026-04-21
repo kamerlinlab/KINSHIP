@@ -29,7 +29,7 @@ from kinship.contacts.detectors.hydrophobic import HydrophobicDetector
 from kinship.contacts.detectors.pi_pi import PiPiDetector
 from kinship.contacts.detectors.cation_pi import CationPiDetector
 from kinship.contacts.detectors.vdw import VanDerWaalsDetector
-
+from kinship.watcon import watcon_clustering
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,7 @@ POLAR_RESIDUES  = ("SER", "THR", "ASN", "GLN", "CYS", "HIS", "HIE", "HID") #Leav
 AROMATIC_RESIDUES = ("TYR", "PHE", "TRP", "HIS", "HIE", "HID", "HSD", "HSE", "HSP")
 CATIONIC_RESIDUES = ("LYS", "ARG")
 
-
+DEFAULT_WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O"}
 @dataclass
 class ContactResult:
     """
@@ -703,7 +703,7 @@ class ContactAnalyzer:
         water_mode: str = 'individual',
         solvate_protein: bool = True,
         solvate_radius: float = 8.0,
-        water_names: Optional[Dict[str, str]] = None,
+        water_names: Optional[Dict[str, str]] = DEFAULT_WATER_NAMES,
     ) -> ContactResult:
         """
         Analyze contacts in a structure or trajectory.
@@ -757,7 +757,8 @@ class ContactAnalyzer:
                 return self._analyze_trajectory(
                     universe, first_res, last_res, topology, stride, water_names, water_mode, ca_only, solvate_protein, solvate_radius
                 )
-            
+    '''    
+    DELETE EVERYTHING HERE AFTER TESTING 
     def _compute_water_density_sites(self,
                                      universe: Universe,
                                      source_file: str, 
@@ -845,7 +846,7 @@ class ContactAnalyzer:
                 assignments[water_idx] = site_indices.tolist()
         
         return assignments
-    
+    '''
     def _build_individual_water_ranges(self, residue_ranges, water_resids_frame, protein_offset):
         """Build frame residue ranges for waters"""
         frame_residue_ranges = dict(residue_ranges)  # copy protein ranges
@@ -858,7 +859,7 @@ class ContactAnalyzer:
                                    protein_offset, site_centroids, cutoff, WATER_SITE_OFFSET):
         """Build frame residue ranges grouping waters by density site"""
         frame_residue_ranges = dict(residue_ranges)  # copy protein ranges
-        assignments = self._assign_waters_to_sites(water_positions, site_centroids, cutoff)
+        assignments = watcon_clustering.assign_waters_to_sites(water_positions, site_centroids, cutoff)
         
         site_atom_buckets = {}
         for water_idx, site_indices in assignments.items():
@@ -1021,7 +1022,7 @@ class ContactAnalyzer:
         
         Interaction types detected: salt bridge, hbond, hydrophobic, pi-pi, cation-pi, vdw.
 
-        We can/should parallelize using joblib?
+        We can/should parallelize using joblib
 
 
         """
@@ -1162,7 +1163,7 @@ class ContactAnalyzer:
         
         if include_waters and water_mode == "clustered":
             logger.info("Computing water density sites...")
-            site_centroids = self._compute_water_density_sites(universe, source_file, water_names)
+            site_centroids = watcon_clustering.compute_water_density_sites(universe, source_file, water_names)
             logger.info(f"Found {len(site_centroids)} water density sites")
             WATER_SITE_OFFSET = 100000
 
@@ -1264,7 +1265,7 @@ class ContactAnalyzer:
 
             # After scoring, remap water contacts to cluster sites for this frame
             if include_waters and water_mode == "clustered":
-                assignments = self._assign_waters_to_sites(water_positions, site_centroids, cutoff)
+                assignments = watcon_clustering.assign_waters_to_sites(water_positions, site_centroids, cutoff)
 
                 # Build reverse lookup: water_resid -> site_ids for this frame
                 water_idx_to_resid = {i: water_resids_frame[i] for i in range(len(water_resids_frame))}

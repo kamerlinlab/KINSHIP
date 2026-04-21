@@ -13,7 +13,6 @@ class InteractionType(Enum):
     PI_PI = auto()
     CATION_PI = auto()
     VDW = auto()
-    WATERCONTACT = auto()
     
     @classmethod
     def all_types(cls) -> Set["InteractionType"]:

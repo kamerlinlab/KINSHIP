@@ -15,7 +15,7 @@ traj_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt.trr'
 
 #pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/waters.pdb'
 #pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/peptide_water_ion.pdb'
-network = WatConNetwork(name='test_waters')
+
 #analyzer = WatConAnalyzer(network=network)
 analyzer = ContactAnalyzer(scoring='binary', min_sequence_separation=5, max_ca_distance=8.0)
 

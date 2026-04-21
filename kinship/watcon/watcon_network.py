@@ -12,12 +12,12 @@ class WatConNetwork(KINSHIPNetwork):
     """
     Network for analyzing water-mediated interactions across trajectories and protein families.
 
-    This calss extends KINSHIPNetwork with ideas originally introduced with the WatCon 
+    This class extends KINSHIPNetwork with ideas originally introduced with the WatCon 
     tool.
 
     Key features:
     - Water conservation analysis across structures
-    - Calculate interaction scores involving water molecule
+    - Calculate interaction scores involving water molecules
     - Compare water networks across protein structures
     - Modified scoring and network comparison from KINSHIP networks to more 
       effectively account for water
@@ -53,6 +53,30 @@ class WatConNetwork(KINSHIPNetwork):
         """
         self.structures[structure_id] = interactions
         self.add_interactions(interactions)
+
+    def find_conserved_interactions(self, min_conservation: Optional[float] = None) -> List[Interaction]:
+        """
+        Identify interactions conserved across multiple structures, ambivalent to water names (uses clustered positions)
+        """
+
+        if min_conservation is None:
+            min_conservation = self.conserved_threshold
+
+        if not self.structures:
+            return []
+        
+        interaction_counts: Dict[tuple, int] = Counter()
+        interaction_examples: Dict[tuple, Interaction] = {}
+
+        #KIN way of doing this, needs to be changed for ambiguous water
+        for structure_id, interactions in self.structures.items():
+            seen_in_structure: Set[tuple] = set()
+            for interaction in interactions:
+                key = interaction.to_key()
+                if key not in seen_in_structure:
+                    interaction_counts[key] += 1
+                    interaction_examples[key] = interaction
+                    seen_in_structure.add(key)
 
     def analyze(self) -> Dict[str, Any]:
         """
