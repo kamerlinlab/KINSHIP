@@ -7,6 +7,8 @@ from collections import Counter
 
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.core.interaction_network import Interaction
+from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
+
 
 class WatConNetwork(KINSHIPNetwork):
     """
@@ -31,7 +33,7 @@ class WatConNetwork(KINSHIPNetwork):
         ... (add things here)
     """
 
-    def __init__(self, name: str = "WatConNetwork"):
+    def __init__(self, name: str = "WatConNetwork", contact_analyzer_config: Dict=None):
         """
         Initialize a WatConNetwork
 
@@ -41,17 +43,33 @@ class WatConNetwork(KINSHIPNetwork):
 
         super().__init__(name)
         self.structures: Dict[str, List[Interaction]] = {}
+        self.contact_analyzer = ContactAnalyzer(**(contact_analyzer_config or {}))
         self.conserved_threshold: float = 0.5 # Fraction needed for conservation
-    
-    def add_structure(self, structure_id: str, interactions: List[Interaction]) -> None:
-        """
-        Add interactions from a specific structure
+        self.contact_results: Dict[str, ContactResult] = {}
 
-        Args:
-            structure_id: Identifier for the structure
-            interactions: List of interactions
+    def add_structure(self, structure_id: str, 
+                      interactions: List[Interaction]=None, 
+                      topology: str=None,
+                      trajectory: Optional[str] = None,
+                      **analyze_kwargs) -> None:
         """
-        self.structures[structure_id] = interactions
+        Add interactions from a specific structure either by providing interactions directly or by analyzing a structure with ContactAnalyzer.  
+        
+        Args:
+            structure_id: Identifier for the structure (e.g., PDB ID)
+            interactions: List of interactions in this structure
+            topology: Topology file for analysis
+            trajectory: Trajectory file for analysis (optional)
+            **analyze_kwargs: Additional arguments for ContactAnalyzer.analyze()
+        """
+        if interactions is not None:
+            self.structures[structure_id] = interactions
+        elif topology is not None:
+            result = self.contact_analyzer.analyze(topology, trajectory, include_waters=True, **analyze_kwargs)
+            interactions = result.interactions
+            self.structures[structure_id] = interactions
+
+        # Update global interaction list
         self.add_interactions(interactions)
 
     def find_conserved_interactions(self, min_conservation: Optional[float] = None) -> List[Interaction]:
@@ -78,6 +96,12 @@ class WatConNetwork(KINSHIPNetwork):
                     interaction_examples[key] = interaction
                     seen_in_structure.add(key)
 
+    def find_conserved_water_sites(self, min_conservation: Optional[float] = None):
+
+        if min_conservation is None:
+            min_conservation = self.conserved_threshold
+        return None
+        
     def analyze(self) -> Dict[str, Any]:
         """
         Perform WatCon analysis on the network

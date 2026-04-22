@@ -1,4 +1,6 @@
 """WatCon-specific clustering module"""
+from dataclasses import dataclass
+
 import numpy as np
 from typing import Dict, Any, Tuple
 from MDAnalysis import Universe
@@ -9,6 +11,17 @@ import logging
 
 
 logger = logging.getLogger(__name__)
+
+@dataclass
+class WaterCluster:
+    """Virtual residue to represent water cluster"""
+    cluster_id: int
+    structure_id: str 
+    center: np.ndarray
+    metadata: Dict[str, Any]
+
+    def to_residue_name(self) -> str:
+        return f"WCL{self.cluster_id}"
 
 
 def compute_water_density_sites(universe: Universe,
