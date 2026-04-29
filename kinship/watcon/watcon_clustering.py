@@ -83,12 +83,20 @@ def compute_water_density_sites(universe: Universe,
     
     hotspot_coords = np.array([origin + idx * delta for idx in hotspot_indices])
     density_values = np.array([data[tuple(idx)] for idx in hotspot_indices])
+
+
     with open(f"{alt_path}/{output_name}.pdb", 'w') as FILE: 
         for i, (x,y,z) in enumerate(hotspot_coords, start=1):
             FILE.write(f"ATOM{i+100:5d}  O   HOH     ATOM{i+100:5d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           O  \n")
 
     subprocess.run(["rm", "tmp.dcd"], check=True) #Remove temporary dcd
-    return hotspot_coords, density_values
+
+
+    unique_labels = np.arange(len(hotspot_coords))
+    cluster_centers_dict = {label: hotspot_coords[i] for i, label in enumerate(unique_labels)}
+
+
+    return hotspot_coords, density_values, cluster_centers_dict
 
 def assign_waters_to_sites(water_positions, site_centroids, cutoff):
     """
@@ -101,10 +109,12 @@ def assign_waters_to_sites(water_positions, site_centroids, cutoff):
         return np.array([], dtype=int), {}, {}  # No sites to assign to, return empty results
     
     # distance_array expects 2D inputs: (n, 3) and (m, 3)
+
     water_positions = np.atleast_2d(water_positions)
-    site_centroids = np.atleast_2d(np.array(list(site_centroids.values())))
-     
-    dists = distance_array(water_positions, site_centroids)  # shape (n_waters, n_sites)
+    
+    cluster_centroids = np.atleast_2d(np.array(list(site_centroids.values())))
+    cluster_centers_dict = site_centroids # Renaming only, remove later for clarity
+    dists = distance_array(water_positions, cluster_centroids)  # shape (n_waters, n_sites)
     
 
     cluster_labels = np.full(len(water_positions), -1, dtype=int)  # Initialize all as unassigned (-1)
@@ -117,7 +127,7 @@ def assign_waters_to_sites(water_positions, site_centroids, cutoff):
             cluster_labels[water_idx] = site_ids[nearest_idx]   
 
     metadata = get_cluster_metadata(water_positions, cluster_labels, site_centroids)
-    return cluster_labels, site_centroids, metadata 
+    return cluster_labels, cluster_centers_dict, metadata 
        
 def cluster_water_coordinates(water_coords: np.ndarray, 
                               method: str='hdbscan', 
@@ -134,16 +144,16 @@ def cluster_water_coordinates(water_coords: np.ndarray,
         raise ValueError("Couldn't reshape coordinates correctly, check your inputs.")
 
     if method == 'optics':
-        print('Using OPTICS clustering')
+        logger.info('Using OPTICS clustering')
         clustering = OPTICS(min_samples=min_samples, eps=eps, n_jobs=n_jobs).fit(water_coords)
     elif method == 'dbscan':
-        print('Using DBSCAN clustering')
+        logger.info('Using DBSCAN clustering')
         clustering = DBSCAN(min_samples=min_samples, eps=eps, n_jobs=n_jobs).fit(water_coords)
     elif method == 'hdbscan':
-        print('Using HDBSCAN clustering')
-        print(min_samples, eps, water_coords.shape)
+        logger.info('Using HDBSCAN clustering')
+        logger.info(f'Parameters: min_samples={min_samples}, eps={eps}, water_coords.shape={water_coords.shape}')
         clustering = HDBSCAN(min_cluster_size=min_samples, cluster_selection_epsilon=eps, algorithm='kd_tree', n_jobs=n_jobs).fit(water_coords)
-
+    
     cluster_labels = clustering.labels_
     unique_labels = np.unique(cluster_labels)
     unique_labels.sort() 
@@ -169,6 +179,8 @@ def get_cluster_metadata(
         mask = cluster_labels == cluster_id
         coords_in_cluster = water_coords[mask]
 
+        if len(coords_in_cluster) == 0:
+            continue # Skip empty clusters
         metadata[cluster_id] = {
             'size': np.sum(mask),
             'center': center,

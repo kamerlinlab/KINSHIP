@@ -59,25 +59,30 @@ class KINSHIPNetwork(InteractionNetwork):
     
     def get_occupancies(self) -> Dict[str, float]:
         """
-        Get occupancy (frequency) for each interaction.
+        Calculate occupancy (fraction of frames) for each interaction.
         
-        For binary scoring: fraction of frames where interaction is present
-        For continuous scoring: mean score across frames
+        For binary scoring: fraction of frames where interaction is present.
+        For sigmoid scoring: fraction of frames where score > 0.
+        For continuous scoring: returns mean score values.
         
         Returns:
-            Dictionary mapping interaction label to occupancy value
+            Dictionary mapping interaction labels to occupancies/scores.
         """
         if self.scores is None:
-            # Fall back to interaction frequencies
-            return {
-                f"{i.residue1}-{i.residue2}-{i.interaction_type}": i.frequency 
-                for i in self.interactions
-            }
+            return {i.to_string(): 1.0 for i in self.interactions}
         
-        if self.scoring_type == 'continuous':
-            return self.scores.mean().to_dict()
-        else:
-            return (self.scores > 0).mean().to_dict()
+        occupancies = {}
+        for col in self.scores.columns:
+
+            if self.scoring_type == "continuous":
+                # For KIF continuous scores, return the mean score directly
+                occupancies[col] = float(self.scores[col].mean())
+            elif self.scoring_type == "binary":
+                occupancies[col] = (self.scores[col] > 0).mean()
+            else:
+                # sigmoid or other scoring types
+                occupancies[col] = (self.scores[col] > 0).mean()
+        return occupancies
     
     def compare_to(self, other: 'KINSHIPNetwork') -> Dict[str, Any]:
         """

@@ -1,6 +1,6 @@
 """WatCon-specific network analysis for water/ion/solvent interactions"""
 
-from typing import List, Dict, Optional, Any, Set
+from typing import List, Dict, Optional, Any, Set, Tuple
 import numpy as np
 import pandas as pd
 from collections import Counter
@@ -8,6 +8,7 @@ from collections import Counter
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
+from kinship.watcon.watcon_clustering import WaterCluster, assign_waters_to_sites, cluster_water_coordinates, compute_water_density_sites
 
 
 class WatConNetwork(KINSHIPNetwork):
@@ -42,15 +43,24 @@ class WatConNetwork(KINSHIPNetwork):
         """
 
         super().__init__(name)
+
         self.structures: Dict[str, List[Interaction]] = {}
         self.contact_analyzer = ContactAnalyzer(**(contact_analyzer_config or {}))
         self.conserved_threshold: float = 0.5 # Fraction needed for conservation
         self.contact_results: Dict[str, ContactResult] = {}
 
+        self.trajectory_result: Optional[ContactResult] = None
+        self.trajectory_target_values: Optional[np.ndarray] = None
+        self.regression_analyzer: Optional['RegressionAnalyzer'] = None 
+        self.water_importance_scores: Optional[Dict[str, float]] = None 
+
     def add_structure(self, structure_id: str, 
                       interactions: List[Interaction]=None, 
-                      topology: str=None,
+                      topology: str = None,
                       trajectory: Optional[str] = None,
+                      water_mode: str='individual',
+                      water_clustering_method: Optional[str] = 'hdbscan', 
+                      cluster_kwargs: Optional[Dict] = {},
                       **analyze_kwargs) -> None:
         """
         Add interactions from a specific structure either by providing interactions directly or by analyzing a structure with ContactAnalyzer.  
@@ -60,17 +70,52 @@ class WatConNetwork(KINSHIPNetwork):
             interactions: List of interactions in this structure
             topology: Topology file for analysis
             trajectory: Trajectory file for analysis (optional)
+            water_mode: 'individual' for waters as individual nodes, 'cluster' for clustering positions into virtual residues
+            water_clustering_method: Method for clustering water positions ('hdbscan', 'dbcan', 'optics', 'density')
+            cluster_kwargs: Additional parameters for clustering method
             **analyze_kwargs: Additional arguments for ContactAnalyzer.analyze()
         """
+        if water_mode not in ['individual', 'clustered']:
+            raise ValueError("Invalid water_mode. Choose 'individual' or 'clustered'.") 
+        
+
         if interactions is not None:
             self.structures[structure_id] = interactions
         elif topology is not None:
-            result = self.contact_analyzer.analyze(topology, trajectory, include_waters=True, **analyze_kwargs)
+            result = self.contact_analyzer.analyze(topology, trajectory, fast=True, include_waters=True, water_mode=water_mode, **analyze_kwargs)
+            self.contact_results[structure_id] = result
+
             interactions = result.interactions
             self.structures[structure_id] = interactions
 
         # Update global interaction list
+        #clusters = self._extract_water_clusters_from_result(result, topology, trajectory, structure_id, water_clustering_method)
+        #self.water_clusters[structure_id] = clusters
+        
         self.add_interactions(interactions)
+
+    def _extract_water_positions(self, universe) -> Tuple[np.ndarray, Dict[int, int]]:
+        """Extract water positions from universe"""
+        water_names = ContactAnalyzer.default_water_names #Make this generalizable
+        wat = universe.select_atoms(f"(resname {' '.join(water_names)}) and name O*")
+        water_positions = wat.positions
+        water_resids = wat.residues.resids
+
+        water_index_map = {resid: idx for idx, resid in enumerate(water_resids)}
+        return water_positions, water_index_map
+    
+    def _cluster_waters(self, water_positions: np.ndarray, 
+                        method: str, 
+                        **kwargs) -> Tuple[np.ndarray, Dict[int, np.ndarray], Dict]:
+        """Cluster water positions"""
+
+        if method == 'density':
+            hotspot_coords, density_values = compute_water_density_sites(water_positions, **kwargs)
+            cluster_labels, cluster_center_dict, metadata  = assign_waters_to_sites(water_positions, hotspot_coords, self.conserved_threshold) #Currently is ignoring hydrogens  
+        else:      
+            cluster_labels, cluster_center_dict, metadata = cluster_water_coordinates(water_positions, method, **kwargs)
+        
+        return cluster_labels, cluster_center_dict, metadata   
 
     def find_conserved_interactions(self, min_conservation: Optional[float] = None) -> List[Interaction]:
         """
@@ -101,7 +146,25 @@ class WatConNetwork(KINSHIPNetwork):
         if min_conservation is None:
             min_conservation = self.conserved_threshold
         return None
-        
+    
+    def _extract_water_clusters_from_result(self, result: ContactResult,
+                                            structure_id: str, 
+                                            topology: str,
+                                            trajectory: Optional[str],
+                                            method: str,
+                                            cluster_kwargs: Dict) -> Dict[int, WaterCluster]:
+        import MDAnalysis as mda
+        universe = mda.Universe(topology, trajectory) if trajectory else mda.Universe(topology)
+        water_names = {'WAT', 'HOH', 'H2O', 'SOL', 'TIP3', 'TIP4', 'TIP5'} #Generalize!
+        water_positions = universe.select_atoms(f"(resname {' '.join([f for f in water_names])} and name O*) and (sphzone 12.0 protein)").positions
+        if method == 'density':
+            hotspot_coords, density_values = compute_water_density_sites(universe, topology, water_names, output_name=f'{structure_id}_density_clusters')
+            cluster_labels, site_centroids, metadata  = assign_waters_to_sites(water_positions, hotspot_coords, self.conserved_threshold) #Currently is ignoring hydrogens
+
+        else:
+            cluster_labels, site_centroids_dict, metadata = cluster_water_coordinates(water_positions, method, **cluster_kwargs)
+        return cluster_labels, metadata #FIX SO THAT SITE_CENTROIDS AND SITE_CENTROIDS_DICT ARE THE SAME THING
+
     def analyze(self) -> Dict[str, Any]:
         """
         Perform WatCon analysis on the network

@@ -48,6 +48,7 @@ AROMATIC_RESIDUES = ("TYR", "PHE", "TRP", "HIS", "HIE", "HID", "HSD", "HSE", "HS
 CATIONIC_RESIDUES = ("LYS", "ARG")
 
 DEFAULT_WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O"}
+WATER_SITE_OFFSET = 100000
 @dataclass
 class ContactResult:
     """
@@ -757,96 +758,7 @@ class ContactAnalyzer:
                 return self._analyze_trajectory(
                     universe, first_res, last_res, topology, stride, water_names, water_mode, ca_only, solvate_protein, solvate_radius
                 )
-    '''    
-    DELETE EVERYTHING HERE AFTER TESTING 
-    def _compute_water_density_sites(self,
-                                     universe: Universe,
-                                     source_file: str, 
-                                     water_names: set[str], 
-                                     output_name: str = 'density_clusters') -> np.ndarray:
-        """
-        Calculate density of water positions, output density file, calculate hotspots from densities, and output PDB file corresponding to cluster hotspots.
-
-        Parameters
-        ----------
-        universe: MDAnalysis universe object
-        water_name : str
-            Resnames for water
-        water_oxygen : str
-            Atom name for water oxygens
-        output_name : str
-            Basename for output file (will automatically be given the .dx extension)
-        
-        Returns
-        -------
-        array-like
-            Coordinates of density hotspots
-        """
-        import MDAnalysis as mda
-        from MDAnalysis.analysis import align, density
-        from gridData import Grid
-        import scipy.ndimage as ndimage
-        import subprocess
-
-        avg = align.AverageStructure(universe, universe, select='name CA').run()
-        avg_universe = avg.results.universe
-        align.AlignTraj(universe, avg_universe, select='name CA', filename='tmp.dcd', in_memory=False).run()
-
-        u = mda.Universe(source_file, 'tmp.dcd')
-        #u = universe.load_new('tmp.dcd')
-
-        ag = u.select_atoms(f'protein') #Make more general later
-        ag.write(f'{output_name}_aligned.pdb') #Change this to a user-given path
-
-        ow = u.select_atoms(f"(resname {' '.join([f for f in water_names])} and name O*) and (sphzone 12.0 protein)")
-
-        logger.info(f'Using {len(ow)} water molecules for density analysis')
-        D = density.DensityAnalysis(ow, delta=1.0)
-        D.run()
-        D.results.density.convert_density('TIP3P')
-        D.density.export(f"density.dx", type='double')
-
-        grid = Grid("density.dx")
-        data = grid.grid
-        origin = np.array(grid.origin)
-        delta = np.array(grid.delta)
-
-        neighborhood = np.ones((3,3,3))
-        local_max = (data == ndimage.maximum_filter(data, footprint=neighborhood))
-        hotspot_indices = np.argwhere(local_max & (data > 1.5))
-        
-        hotspot_coords = np.array([origin + idx * delta for idx in hotspot_indices])
-        with open(f"{output_name}.pdb", 'w') as FILE: #Change this to a user-given path
-            for i, (x,y,z) in enumerate(hotspot_coords, start=1):
-                FILE.write(f"ATOM{i+100:5d}  O   HOH     ATOM{i+100:5d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           O  \n")
-
-        subprocess.run(["rm", "tmp.dcd"], check=True) #Remove temporary dcd
-        return hotspot_coords
     
-    def _assign_waters_to_sites(self, water_positions, site_centroids, cutoff):
-        """
-        Assign water positions to cluster centers by distance
-
-        Returns a dict mapping water_index -> list of site_indices within cutoff.
-        Waters with no site within cutoff are excluded from the result.
-        """
-        if len(site_centroids) == 0:
-            return {}
-        
-        # distance_array expects 2D inputs: (n, 3) and (m, 3)
-        water_positions = np.atleast_2d(water_positions)
-        site_centroids = np.atleast_2d(site_centroids)
-        
-        dists = distance_array(water_positions, site_centroids)  # shape (n_waters, n_sites)
-        
-        assignments = {}
-        for water_idx, water_dists in enumerate(dists):
-            site_indices = np.where(water_dists < cutoff)[0]
-            if len(site_indices) > 0:
-                assignments[water_idx] = site_indices.tolist()
-        
-        return assignments
-    '''
     def _build_individual_water_ranges(self, residue_ranges, water_resids_frame, protein_offset):
         """Build frame residue ranges for waters"""
         frame_residue_ranges = dict(residue_ranges)  # copy protein ranges
@@ -1163,9 +1075,9 @@ class ContactAnalyzer:
         
         if include_waters and water_mode == "clustered":
             logger.info("Computing water density sites...")
-            site_centroids = watcon_clustering.compute_water_density_sites(universe, source_file, water_names)
-            logger.info(f"Found {len(site_centroids)} water density sites")
-            WATER_SITE_OFFSET = 100000
+            hotspot_coords, density_values, cluster_centers_dict = watcon_clustering.compute_water_density_sites(universe, source_file, water_names)
+            logger.info(f"Found {len(cluster_centers_dict)} water density sites")
+            
 
         residue_names, residue_ranges, aromatic_residues, cationic_residues, pipi_candidate_pairs, catpi_candidate_pairs = get_residue_ranges(universe, first_res)
 
@@ -1265,33 +1177,32 @@ class ContactAnalyzer:
 
             # After scoring, remap water contacts to cluster sites for this frame
             if include_waters and water_mode == "clustered":
-                assignments = watcon_clustering.assign_waters_to_sites(water_positions, site_centroids, cutoff)
+                assignments, _, _ = watcon_clustering.assign_waters_to_sites(water_positions, cluster_centers_dict, cutoff)
 
                 # Build reverse lookup: water_resid -> site_ids for this frame
                 water_idx_to_resid = {i: water_resids_frame[i] for i in range(len(water_resids_frame))}
 
-                for water_idx, site_ids in assignments.items():
+                for water_idx, site_id in enumerate(assignments):
                     water_resid = water_idx_to_resid[water_idx]
-                    for site_id in site_ids:
-                        mapped_id = WATER_SITE_OFFSET + site_id
+                    mapped_id = WATER_SITE_OFFSET + site_id
 
-                        # Find contacts this water was involved in this frame
-                        for (r1, r2), scores in all_contact_scores.items():
-                            if r1 != water_resid and r2 != water_resid:
-                                continue
-                            if scores[frame_idx] == 0:
-                                continue
-                            protein_res = r2 if r1 == water_resid else r1
-                            cluster_pair = (min(protein_res, mapped_id), max(protein_res, mapped_id))
+                    # Find contacts this water was involved in this frame
+                    for (r1, r2), scores in all_contact_scores.items():
+                        if r1 != water_resid and r2 != water_resid:
+                            continue
+                        if scores[frame_idx] == 0:
+                            continue
+                        protein_res = r2 if r1 == water_resid else r1
+                        cluster_pair = (min(protein_res, mapped_id), max(protein_res, mapped_id))
 
-                            if cluster_pair not in clustered_contact_scores:
-                                clustered_contact_scores[cluster_pair] = trajectory_of_zeros.copy()
-                                clustered_contact_min_dists[cluster_pair] = trajectory_of_zeros.copy()
-                                clustered_pair_to_water_resids[cluster_pair] = set()
+                        if cluster_pair not in clustered_contact_scores:
+                            clustered_contact_scores[cluster_pair] = trajectory_of_zeros.copy()
+                            clustered_contact_min_dists[cluster_pair] = trajectory_of_zeros.copy()
+                            clustered_pair_to_water_resids[cluster_pair] = set()
 
-                            clustered_contact_scores[cluster_pair][frame_idx] = scores[frame_idx]
-                            clustered_contact_min_dists[cluster_pair][frame_idx] = all_contact_min_dists[(r1, r2)][frame_idx]
-                            clustered_pair_to_water_resids[cluster_pair].add(water_resid)
+                        clustered_contact_scores[cluster_pair][frame_idx] = scores[frame_idx]
+                        clustered_contact_min_dists[cluster_pair][frame_idx] = all_contact_min_dists[(r1, r2)][frame_idx]
+                        clustered_pair_to_water_resids[cluster_pair].add(water_resid)
             frame_idx += 1
             if frame_idx % 100 == 0:
                 print(f"  Processed {frame_idx}/{trajectory_length} frames...")
@@ -1305,9 +1216,9 @@ class ContactAnalyzer:
             # Populate residue_names for cluster site IDs
             for (r1, r2) in clustered_contact_scores:
                 if r1 >= WATER_SITE_OFFSET:
-                    residue_names[r1] = "Clu"
+                    residue_names[r1] = "WCL"
                 if r2 >= WATER_SITE_OFFSET:
-                    residue_names[r2] = "Clu"
+                    residue_names[r2] = "WCL"
         else:
             scores_for_result = all_contact_scores
             dists_for_result = all_contact_min_dists
@@ -1325,9 +1236,9 @@ class ContactAnalyzer:
             for site_key in [k for k in all_contact_scores if k[0] >= WATER_SITE_OFFSET or k[1] >= WATER_SITE_OFFSET]:
                 r1, r2 = site_key
                 if r1 >= WATER_SITE_OFFSET:
-                    residue_names[r1] = "CLU" #Identify cluster
+                    residue_names[r1] = "WCL" #Identify cluster
                 if r2 >= WATER_SITE_OFFSET:
-                    residue_names[r2] = "CLU"
+                    residue_names[r2] = "WCL"
 
         for (res1, res2), contact_scores in scores_for_result.items():
 
@@ -1455,21 +1366,21 @@ class ContactAnalyzer:
             
             for i, site1 in enumerate(site_ids):
                 for site2 in site_ids[i+1:]:
-                    c1 = site_centroids[site1 - WATER_SITE_OFFSET]
-                    c2 = site_centroids[site2 - WATER_SITE_OFFSET]
+                    c1 = cluster_centers_dict[site1 - WATER_SITE_OFFSET]
+                    c2 = cluster_centers_dict[site2 - WATER_SITE_OFFSET]
                     dist = np.linalg.norm(c1 - c2)
                     
                     if dist > CLUSTER_HBOND_DIST:
                         continue
                     
-                    contact_label = f"CLU{site1}-CLU{site2}-hbond-sc-sc"
+                    contact_label = f"WCL{site1}-WCL{site2}-hbond-sc-sc"
                     # NaN array same length as other score arrays
                     contact_labels_scores[contact_label] = np.full(trajectory_length, np.nan)
                     
                     interaction = DetectedInteraction(
-                        res1_name="CLU",
+                        res1_name="WCL",
                         res1_num=site1,
-                        res2_name="CLU",
+                        res2_name="WCL",
                         res2_num=site2,
                         res1_part='sc',
                         res2_part='sc',

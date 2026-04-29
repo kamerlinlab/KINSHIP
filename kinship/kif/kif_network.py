@@ -211,7 +211,7 @@ class KIFNetwork(KINSHIPNetwork):
         """
         pass
 
-        return scores
+        #return scores
     
     def _calculate_correlation_scores(
         self,

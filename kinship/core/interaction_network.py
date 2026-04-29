@@ -109,6 +109,33 @@ class InteractionNetwork:
         
         return filtered
     
+    def get_occupancies(self) -> Dict[str, float]:
+        """
+        Calculate occupancy (fraction of frames) for each interaction.
+        
+        For binary scoring: fraction of frames where interaction is present.
+        For sigmoid scoring: fraction of frames where score > 0.
+        For continuous scoring: returns mean score values.
+        
+        Returns:
+            Dictionary mapping interaction labels to occupancies/scores.
+        """
+        if self.scores is None:
+            return {i.to_string(): 1.0 for i in self.interactions}
+        
+        occupancies = {}
+        for col in self.scores.columns:
+
+            if self.scoring_type == "continuous":
+                # For KIF continuous scores, return the mean score directly
+                occupancies[col] = float(self.scores[col].mean())
+            elif self.scoring_type == "binary":
+                occupancies[col] = (self.scores[col] > 0).mean()
+            else:
+                # sigmoid or other scoring types
+                occupancies[col] = (self.scores[col] > 0).mean()
+        return occupancies
+    
     def to_dataframe(self) -> pd.DataFrame:
         """
         Convert interactions to a pandas DataFrame.
@@ -116,16 +143,28 @@ class InteractionNetwork:
         Returns:
             DataFrame with interaction data
         """
+        occupancies = self.get_occupancies()
         if self._interaction_df is None:
             data = []
             for interaction in self.interactions:
+                occ_key = interaction.to_string()
+                occ = occupancies.get(occ_key)
+                if occ is None and self.scores is not None and idx < len(self.scores.columns):
+                    # Fall back to column-name based lookup
+                    col_key = self.scores.columns[idx]
+                    occ = occupancies.get(col_key, 1.0)
+                elif occ is None:
+                    occ = 1.0
                 data.append({
-                    'residue1': interaction.residue1,
-                    'residue2': interaction.residue2,
-                    'interaction_type': interaction.interaction_type,
-                    'distance': interaction.distance,
-                    'frequency': interaction.frequency,
-                    'energy': interaction.energy,
+                    "res1_name": interaction.res1_name,
+                    "res1_num": interaction.res1_num,
+                    "res2_name": interaction.res2_name,
+                    "res2_num": interaction.res2_num,
+                    "interaction_type": interaction.interaction_type.to_string(),
+                    "res1_part": interaction.res1_part,
+                    "res2_part": interaction.res2_part,
+                    "distance": interaction.distance,
+                    "occupancy": occ,
                 })
             self._interaction_df = pd.DataFrame(data)
         
