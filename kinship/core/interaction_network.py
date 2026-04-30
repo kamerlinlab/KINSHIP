@@ -120,7 +120,7 @@ class InteractionNetwork:
         occupancies = self.get_occupancies()
         if self._interaction_df is None:
             data = []
-            for interaction in self.interactions:
+            for idx, interaction in enumerate(self.interactions):
                 occ_key = interaction.to_string()
                 occ = occupancies.get(occ_key)
                 if occ is None and self.scores is not None and idx < len(self.scores.columns):

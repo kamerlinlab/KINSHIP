@@ -947,7 +947,7 @@ class ContactAnalyzer:
             # Build residue name lookup
             residue_names = {}
             for res in universe.residues:
-                residue_names[res.resid] = res.resname.capitalize()
+                residue_names[res.resid] = res.resname.upper()
             
             # Build residue ranges (which atoms belong to which residue)
             protein_resids = protein_heavy.resids
@@ -1216,12 +1216,10 @@ class ContactAnalyzer:
         if include_waters and water_mode == "clustered":
             scores_for_result = clustered_contact_scores
             dists_for_result = clustered_contact_min_dists
-            # Populate residue_names for cluster site IDs
-            for (r1, r2) in clustered_contact_scores:
-                if r1 >= WATER_SITE_OFFSET:
-                    residue_names[r1] = "WCL"
-                if r2 >= WATER_SITE_OFFSET:
-                    residue_names[r2] = "WCL"
+            # Pre-populate residue_names for all cluster site IDs
+            for site_id in cluster_centers_dict.keys():
+                mapped_id = WATER_SITE_OFFSET + site_id
+                residue_names[mapped_id] = "WCL"
         else:
             scores_for_result = all_contact_scores
             dists_for_result = all_contact_min_dists
@@ -1235,13 +1233,13 @@ class ContactAnalyzer:
         pipi_pairs = set(pipi_detections.keys())
         catpi_pairs = set(catpi_detections.keys())
 
-        if water_mode == 'clustered':
-            for site_key in [k for k in all_contact_scores if k[0] >= WATER_SITE_OFFSET or k[1] >= WATER_SITE_OFFSET]:
-                r1, r2 = site_key
-                if r1 >= WATER_SITE_OFFSET:
-                    residue_names[r1] = "WCL" #Identify cluster
-                if r2 >= WATER_SITE_OFFSET:
-                    residue_names[r2] = "WCL"
+        #if water_mode == 'clustered':
+        #    for site_key in [k for k in all_contact_scores if k[0] >= WATER_SITE_OFFSET or k[1] >= WATER_SITE_OFFSET]:
+        #        r1, r2 = site_key
+        #        if r1 >= WATER_SITE_OFFSET:
+        #            residue_names[r1] = "WCL" #Identify cluster
+        #        if r2 >= WATER_SITE_OFFSET:
+        #            residue_names[r2] = "WCL"
 
         for (res1, res2), contact_scores in scores_for_result.items():
 
@@ -1252,10 +1250,18 @@ class ContactAnalyzer:
                 continue
              #for (res1, res2), contact_scores in all_contact_scores.items():
             # Filter out negligible interactions
+                # When in clustered mode, skip individual water residues (keep only cluster interactions)
+            if include_waters and water_mode == "clustered":
+                is_individual_water1 = is_water1 and res1 < WATER_SITE_OFFSET
+                is_individual_water2 = is_water2 and res2 < WATER_SITE_OFFSET
+                if is_individual_water1 or is_individual_water2:
+                    continue  # Skip individual water interactions, only keep protein-cluster
+            
             avg_score = contact_scores.mean()
             if avg_score < 0.1:
                 continue
-            
+
+
             res1_name = residue_names.get(res1, "UNK")
             res2_name = residue_names.get(res2, "UNK")
             

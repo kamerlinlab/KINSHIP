@@ -11,7 +11,7 @@ logging.basicConfig(
 )
 
 pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt_reallyfixed.pqr'
-traj_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt_trunc.dcd'
+traj_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt.trr'
 
 #pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/waters.pdb'
 #pdb_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/peptide_water_ion.pdb'
@@ -20,7 +20,7 @@ traj_file = '/Users/abrownless3/Documents/Spring2026/KINSHIP/test_files/npt_trun
 #analyzer = ContactAnalyzer(scoring='binary', min_sequence_separation=5, max_ca_distance=8.0)
 
 network = WatConNetwork("watcon_test", {'scoring': 'binary', 'min_sequence_separation': 5, 'max_ca_distance': 4.0})
-network.add_structure('test', topology=pdb_file, trajectory=traj_file, water_mode='individual', water_clustering_method='density')
+network.add_structure('test', topology=pdb_file, trajectory=traj_file, water_mode='clustered', water_clustering_method='density')
 df = network.to_dataframe()
 #print(df)
 
