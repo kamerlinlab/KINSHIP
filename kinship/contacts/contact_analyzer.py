@@ -81,8 +81,7 @@ class ContactResult:
         """Number of frames analyzed."""
         if self.scores is None:
             return 1
-        return len(self.scores)
-    
+        return len(self.scores)  
     def get_occupancies(self) -> Dict[str, float]:
         """
         Calculate occupancy (fraction of frames) for each interaction.
@@ -657,12 +656,14 @@ class ContactAnalyzer:
             max_ca_distance: Maximum CA-CA distance for pre-filtering (default: 20 Å).
             **scorer_kwargs: Additional arguments passed to scorer constructor.
         """
+
         # Set up scorer
         if isinstance(scoring, Scorer):
             self.scorer = scoring
+  
         else:
             self.scorer = get_scorer(scoring, **scorer_kwargs)
-        
+
         # Set up interaction types
         if interaction_types is None:
             self.interaction_types = set(InteractionType)
@@ -986,6 +987,7 @@ class ContactAnalyzer:
 
         def process_frame_scores(res_arr, frame_residue_ranges, heavy_atom_dists, protein_resids, frame_idx):
             """Calculate all contact scores"""
+
             for res1 in res_arr:
                 if res1 not in frame_residue_ranges:
                     continue
@@ -1014,6 +1016,7 @@ class ContactAnalyzer:
 
                     all_contact_scores[pair][frame_idx] = contact_score
                     all_contact_min_dists[pair][frame_idx] = res_res_dists.min()
+
             return all_contact_scores, all_contact_min_dists
         
         def process_geometric_checks(universe, 

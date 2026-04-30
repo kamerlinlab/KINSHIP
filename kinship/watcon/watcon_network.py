@@ -87,6 +87,9 @@ class WatConNetwork(KINSHIPNetwork):
 
             interactions = result.interactions
             self.structures[structure_id] = interactions
+            
+            # Set scores on the network so occupancies are calculated correctly
+            self.set_scores(result.scores, result.scoring_type)
 
         # Update global interaction list
         #clusters = self._extract_water_clusters_from_result(result, topology, trajectory, structure_id, water_clustering_method)

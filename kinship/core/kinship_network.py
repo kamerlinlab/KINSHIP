@@ -52,8 +52,13 @@ class KINSHIPNetwork(InteractionNetwork):
             scores: DataFrame with interaction scores (rows=frames, cols=interactions)
             scoring_type: Type of scoring ('binary' or 'continuous')
         """
+        #THIS IS NOT A GOOD FIX
+        if hasattr(scoring_type, 'name'):
+            scoring_type = scoring_type.name 
+        if scoring_type == 'sigmoid':
+            scoring_type = 'continuous'
         if scoring_type not in ['binary', 'continuous']:
-            raise ValueError("scoring_type must be 'binary' or 'continuous'")
+            raise ValueError(f"scoring_type must be 'binary' or 'continuous', detected {scoring_type}")
         self.scores = scores
         self.scoring_type = scoring_type
     
