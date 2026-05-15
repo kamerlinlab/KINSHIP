@@ -48,6 +48,7 @@ htmlcov/
 output_*.py
 *.png
 *.pdf
+density_clusters*
 
 # Temporary files
 /tmp/

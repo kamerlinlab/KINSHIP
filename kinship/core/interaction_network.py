@@ -6,6 +6,7 @@ import pandas as pd
 from dataclasses import dataclass, field
 
 
+''' #Deleting this interaction class to favor instead the DetectedInteraction class from base.py
 @dataclass
 class Interaction:
     """Represents a non-covalent interaction between two residues."""
@@ -33,7 +34,7 @@ class Interaction:
     def to_key(self) -> Tuple[str, str, str]:
         """Return a hashable key tuple for this interaction."""
         return (self.residue1, self.residue2, self.interaction_type)
-
+'''
 
 class InteractionNetwork:
     """
@@ -100,7 +101,7 @@ class InteractionNetwork:
             List of filtered interactions
         """
         filtered = self.interactions
-        
+
         if interaction_type:
             filtered = [i for i in filtered if i.interaction_type == interaction_type]
         

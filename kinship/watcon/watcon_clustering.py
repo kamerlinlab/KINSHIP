@@ -84,17 +84,17 @@ def compute_water_density_sites(universe: Universe,
     hotspot_coords = np.array([origin + idx * delta for idx in hotspot_indices])
     density_values = np.array([data[tuple(idx)] for idx in hotspot_indices])
 
-
-    with open(f"{alt_path}/{output_name}.pdb", 'w') as FILE: 
-        for i, (x,y,z) in enumerate(hotspot_coords, start=1):
-            FILE.write(f"ATOM{i+100:5d}  O   HOH     ATOM{i+100:5d}    {x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           O  \n")
-
-    subprocess.run(["rm", "tmp.dcd"], check=True) #Remove temporary dcd
-
-
     unique_labels = np.arange(len(hotspot_coords))
     cluster_centers_dict = {label: hotspot_coords[i] for i, label in enumerate(unique_labels)}
 
+    with open(f"{alt_path}/{output_name}.pdb", 'w') as FILE: 
+        for label, (x, y, z) in zip(unique_labels, hotspot_coords):
+            FILE.write(
+                f"ATOM  {label:5d}  O   WCL A{label+1000:4d}    "
+                f"{x:8.3f}{y:8.3f}{z:8.3f}"
+                f"{1.00:6.2f}{0.00:6.2f}          O\n"
+            )
+    subprocess.run(["rm", "tmp.dcd"], check=True) #Remove temporary dcd    
 
     return hotspot_coords, density_values, cluster_centers_dict
 

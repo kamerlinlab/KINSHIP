@@ -9,7 +9,7 @@ from kinship.contacts.interaction_types import InteractionType
 
 
 @dataclass
-class DetectedInteraction:
+class Interaction:
     """Container for a detected interaction.
     
     Attributes:
@@ -60,6 +60,10 @@ class DetectedInteraction:
         type_str = type_map.get(self.interaction_type, "Other")
         return f"{self.res1_num}{self.res1_name} {self.res2_num}{self.res2_name} {type_str}"
     
+    def to_key(self) -> Tuple[str, str, str]:
+        """Return a hashable key tuple for this interaction."""
+        return (f"{self.res1_name}-{self.res1_num}-{self.chain1}", f"{self.res2_name}-{self.res2_num}-{self.chain2}", self.interaction_type)
+    
     @property
     def residue_pair(self) -> Tuple[int, int]:
         """Return sorted residue pair tuple."""
@@ -70,7 +74,7 @@ class DetectedInteraction:
                      self.res1_part, self.res2_part))
     
     def __eq__(self, other):
-        if not isinstance(other, DetectedInteraction):
+        if not isinstance(other, Interaction):
             return False
         return (self.res1_num == other.res1_num and 
                 self.res2_num == other.res2_num and

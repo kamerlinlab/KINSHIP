@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.scorers import Scorer, BinaryScorer, SigmoidScorer, get_scorer
-from kinship.contacts.detectors.base import DetectedInteraction, InteractionDetector
+from kinship.contacts.detectors.base import Interaction, InteractionDetector
 from kinship.contacts.detectors.salt_bridge import SaltBridgeDetector
 from kinship.contacts.detectors.hbond import HydrogenBondDetector
 from kinship.contacts.detectors.hydrophobic import HydrophobicDetector
@@ -65,7 +65,7 @@ class ContactResult:
         metadata: Additional analysis metadata.
     """
     
-    interactions: List[DetectedInteraction] = field(default_factory=list)
+    interactions: List[Interaction] = field(default_factory=list)
     scores: Optional[pd.DataFrame] = None
     scoring_type: str = "binary"
     source_file: str = ""
@@ -850,7 +850,7 @@ class ContactAnalyzer:
 
 
         # Storage for all frame results
-        all_interactions_by_frame: List[List[DetectedInteraction]] = []
+        all_interactions_by_frame: List[List[Interaction]] = []
         
         for idx, ts in enumerate(universe.trajectory):
             if idx % stride != 0:
@@ -1149,22 +1149,7 @@ class ContactAnalyzer:
                 all_heavy_positions = protein_heavy.positions
                 res_arr = np.unique(protein_heavy.resids)
             # Calculate all heavy atom distances for this frame (vectorized)
-            """
-            if include_waters:
-                # water_heavy is updating — re-evaluate positions and resids each frame
-                water_positions = water_heavy.positions      # snapshot this frame
-                water_resids_frame = water_heavy.resids      # snapshot this frame
-                protein_offset = len(protein_heavy)
 
-                # Rebuild water ranges each frame with current offset
-                frame_residue_ranges = dict(residue_ranges)  # copy protein ranges
-                for res_num in np.unique(water_resids_frame):
-                    res_idx = np.where(water_resids_frame == res_num)[0] + protein_offset
-                    frame_residue_ranges[res_num] = res_idx
-
-                all_heavy_positions = np.vstack((protein_heavy.positions, water_positions))
-                res_arr = np.unique(np.concatenate((protein_heavy.resids, water_resids_frame)))
-            """
             heavy_atom_dists = distance_array(
                 all_heavy_positions,
                 all_heavy_positions,
@@ -1232,14 +1217,6 @@ class ContactAnalyzer:
         # Track which pairs have pi-pi or cation-pi interactions
         pipi_pairs = set(pipi_detections.keys())
         catpi_pairs = set(catpi_detections.keys())
-
-        #if water_mode == 'clustered':
-        #    for site_key in [k for k in all_contact_scores if k[0] >= WATER_SITE_OFFSET or k[1] >= WATER_SITE_OFFSET]:
-        #        r1, r2 = site_key
-        #        if r1 >= WATER_SITE_OFFSET:
-        #            residue_names[r1] = "WCL" #Identify cluster
-        #        if r2 >= WATER_SITE_OFFSET:
-        #            residue_names[r2] = "WCL"
 
         for (res1, res2), contact_scores in scores_for_result.items():
 
@@ -1315,8 +1292,8 @@ class ContactAnalyzer:
             distances_cur = dists_for_result[(res1, res2)]
             min_dist = distances_cur[distances_cur > 0].min()   
 
-            # Create DetectedInteraction object
-            interaction = DetectedInteraction(
+            # Create Interaction object
+            interaction = Interaction(
                 res1_name=res1_name.upper(),
                 res1_num=res1,
                 res2_name=res2_name.upper(),
@@ -1339,7 +1316,7 @@ class ContactAnalyzer:
                     contact_labels_scores[contact_label] = detection_scores
                     distances_cur = all_contact_min_dists[(res1, res2)]
                     min_dist = distances_cur[distances_cur > 0].min()
-                    interaction = DetectedInteraction(
+                    interaction = Interaction(
                         res1_name=res1_name.upper(),
                         res1_num=res1,
                         res2_name=res2_name.upper(),
@@ -1358,7 +1335,7 @@ class ContactAnalyzer:
                     contact_labels_scores[contact_label] = detection_scores
                     distances_cur = all_contact_min_dists[(res1, res2)]
                     min_dist = distances_cur[distances_cur > 0].min()   
-                    interaction = DetectedInteraction(
+                    interaction = Interaction(
                         res1_name=res1_name.upper(),
                         res1_num=res1,
                         res2_name=res2_name.upper(),
@@ -1386,7 +1363,7 @@ class ContactAnalyzer:
                     # NaN array same length as other score arrays
                     contact_labels_scores[contact_label] = np.full(trajectory_length, np.nan)
                     
-                    interaction = DetectedInteraction(
+                    interaction = Interaction(
                         res1_name="WCL",
                         res1_num=site1,
                         res2_name="WCL",
@@ -1638,7 +1615,7 @@ class ContactAnalyzer:
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> List[DetectedInteraction]:
+    ) -> List[Interaction]:
         """Detect all interactions between two residues."""
         interactions = []
         found_specific = False
@@ -1676,7 +1653,7 @@ class ContactAnalyzer:
             self,
             res1_num: int,  
             res2_num: int,
-            universe: Universe,) -> List[DetectedInteraction]:
+            universe: Universe,) -> List[Interaction]:
         """
         Compute contacts between two residues across trajectory.
         
@@ -1703,8 +1680,8 @@ class ContactAnalyzer:
 
     def _get_unique_interactions(
         self,
-        all_frame_interactions: List[List[DetectedInteraction]],
-    ) -> Set[DetectedInteraction]:
+        all_frame_interactions: List[List[Interaction]],
+    ) -> Set[Interaction]:
         """Get unique interactions across all frames."""
         unique = set()
         for frame_interactions in all_frame_interactions:
