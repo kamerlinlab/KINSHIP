@@ -163,6 +163,9 @@ class KINSHIPNetwork(InteractionNetwork):
             **kwargs: Additional parameters:
                 - color_by: 'type', 'frequency', or 'score'
                 - min_frequency: Minimum frequency threshold
+                - water_aware: If True, use water-specific atom selection (O for water, CA for protein)
+                - color_by_conservation: Color edges by conservation score (water networks)
+                - color_by_importance: Color edges by importance score (trajectory analysis)
         """
         if format.lower() == "pymol":
             self._generate_pymol_script(output_path, **kwargs)

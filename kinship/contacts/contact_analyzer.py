@@ -48,7 +48,7 @@ AROMATIC_RESIDUES = ("TYR", "PHE", "TRP", "HIS", "HIE", "HID", "HSD", "HSE", "HS
 CATIONIC_RESIDUES = ("LYS", "ARG")
 
 DEFAULT_WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O"}
-WATER_SITE_OFFSET = 100000
+#WATER_SITE_OFFSET = 100000
 @dataclass
 class ContactResult:
     """
@@ -769,7 +769,7 @@ class ContactAnalyzer:
         return frame_residue_ranges
     
     def _build_clustered_water_ranges(self, residue_ranges, water_positions, water_resids_frame, 
-                                   protein_offset, site_centroids, cutoff, WATER_SITE_OFFSET):
+                                   protein_offset, site_centroids, cutoff):
         """Build frame residue ranges grouping waters by density site"""
         frame_residue_ranges = dict(residue_ranges)  # copy protein ranges
         assignments = watcon_clustering.assign_waters_to_sites(water_positions, site_centroids, cutoff)
@@ -778,10 +778,10 @@ class ContactAnalyzer:
         for water_idx, site_indices in assignments.items():
             atom_indices = np.where(water_resids_frame == water_resids_frame[water_idx])[0] + protein_offset
             for site_id in site_indices:
-                mapped_id = WATER_SITE_OFFSET + site_id
-                if mapped_id not in site_atom_buckets:
-                    site_atom_buckets[mapped_id] = []
-                site_atom_buckets[mapped_id].extend(atom_indices.tolist())
+                #mapped_id = WATER_SITE_OFFSET + site_id
+                if site_id not in site_atom_buckets:
+                    site_atom_buckets[site_id] = []
+                site_atom_buckets[site_id].extend(atom_indices.tolist())
         
         for mapped_id, atom_indices in site_atom_buckets.items():
             frame_residue_ranges[mapped_id] = np.array(atom_indices)
@@ -1228,12 +1228,8 @@ class ContactAnalyzer:
              #for (res1, res2), contact_scores in all_contact_scores.items():
             # Filter out negligible interactions
                 # When in clustered mode, skip individual water residues (keep only cluster interactions)
-            if include_waters and water_mode == "clustered":
-                is_individual_water1 = is_water1 and res1 < WATER_SITE_OFFSET
-                is_individual_water2 = is_water2 and res2 < WATER_SITE_OFFSET
-                if is_individual_water1 or is_individual_water2:
-                    continue  # Skip individual water interactions, only keep protein-cluster
-            
+
+
             avg_score = contact_scores.mean()
             if avg_score < 0.1:
                 continue
@@ -1241,15 +1237,25 @@ class ContactAnalyzer:
 
             res1_name = residue_names.get(res1, "UNK")
             res2_name = residue_names.get(res2, "UNK")
-            
+            is_water_cluster1 = res1_name == "WCL"
+            is_water_cluster2 = res2_name == "WCL"
+            is_individual_water1 = is_water1 and not is_water_cluster1
+            is_individual_water2 = is_water2 and not is_water_cluster2
+
+            if is_individual_water1 or is_individual_water2:
+                continue
+
+
             # Determine interaction type (check pi-pi and cation-pi first)
             if (res1, res2) in pipi_pairs:
                 int_type = InteractionType.PI_PI
             elif (res1, res2) in catpi_pairs:
                 int_type = InteractionType.CATION_PI
-            elif res1 >= WATER_SITE_OFFSET or res2 >= WATER_SITE_OFFSET:
+
+
+            elif is_water_cluster1 or is_water_cluster2:
                 # Check if any contributing water resids formed hbonds with the protein residue
-                protein_res = res2 if res1 >= WATER_SITE_OFFSET else res1
+                protein_res = res2 if is_water_cluster1 else res1
                 water_resids_for_pair = clustered_pair_to_water_resids.get((res1, res2), set())
                 is_hbond = any(
                     (min(w, protein_res), max(w, protein_res)) in hbond_pairs
@@ -1262,10 +1268,10 @@ class ContactAnalyzer:
                 )
             
             if int_type == InteractionType.HBOND:
-                if res1 >= WATER_SITE_OFFSET or res2 >= WATER_SITE_OFFSET:
+                if is_water_cluster1 or is_water_cluster2:
                     # Find a real water resid that contributed to this cluster pair
                     # and use its hbond parts for the protein residue side
-                    protein_res = res2 if res1 >= WATER_SITE_OFFSET else res1
+                    protein_res = res2 if is_water_cluster1 else res1
                     water_resids_for_pair = clustered_pair_to_water_resids.get((res1, res2), set())
                     res1_part, res2_part = 'sc', 'sc'  
                     for w in water_resids_for_pair:
@@ -1348,12 +1354,12 @@ class ContactAnalyzer:
 
         if include_waters and water_mode == "clustered":
             print("Determining cluster-cluster interactions...")
-            site_ids = [k for k in residue_names if k >= WATER_SITE_OFFSET]
+            site_ids = [k for k, name in residue_names.items() if name == "WCL"]
             
             for i, site1 in enumerate(site_ids):
                 for site2 in site_ids[i+1:]:
-                    c1 = cluster_centers_dict[site1 - WATER_SITE_OFFSET]
-                    c2 = cluster_centers_dict[site2 - WATER_SITE_OFFSET]
+                    c1 = cluster_centers_dict[site1]
+                    c2 = cluster_centers_dict[site2] 
                     dist = np.linalg.norm(c1 - c2)
                     
                     if dist > CLUSTER_HBOND_DIST:

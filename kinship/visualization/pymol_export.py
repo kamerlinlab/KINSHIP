@@ -311,3 +311,253 @@ def export_contact_result_to_pymol(
         weighted=weighted,
         **kwargs,
     )
+
+
+# ============================= WATER-SPECIFIC FUNCTIONS =============================
+
+# Extended color mapping for water-specific interactions
+WATER_INTERACTION_COLORS = {
+    # Protein-water hydrogen bonds
+    'water_hbond': 'cyan',
+    'water_hydrogen_bond': 'cyan',
+    
+    # Water-mediated hydrogen bonds
+    'water_mediated_hbond': 'lightblue',
+    'water_bridged': 'lightblue',
+    
+    # Protein-water hydrophobic
+    'water_hydrophobic': 'orange',
+    'water_vdw': 'yellow',
+    
+    # Water-water interactions
+    'water_water_hbond': 'skyblue',
+    'water_water_vdw': 'lightyellow',
+    
+    # Ion/solvent specific
+    'ion_protein': 'magenta',
+    'solvent_protein': 'limon',
+    
+    # Fallback to standard colors for compatibility
+    'hbond': 'blue',
+    'salt_bridge': 'yellow',
+    'hydrophobic': 'red',
+    'pi_pi': 'green',
+    'cation_pi': 'purple',
+    'vdw': 'gray',
+    'other': 'white',
+    'unknown': 'white',
+}
+
+
+def _get_water_color(interaction_type: str) -> str:
+    """Get PyMOL color for a water interaction type."""
+    return WATER_INTERACTION_COLORS.get(interaction_type.lower(), 'red')
+
+
+def _get_atom_name(residue_name: str, is_water: bool = False) -> str:
+    """
+    Determine the appropriate atom name for PyMOL distance calculations.
+    
+    Args:
+        residue_name: Three-letter residue code (e.g., 'GLY', 'HOH')
+        is_water: If True, use O atom; if False, use CA atom
+    
+    Returns:
+        Atom name string for PyMOL commands
+    """
+    if is_water or residue_name.upper() in ('HOH', 'WAT', 'H2O', 'TIP3', 'SPC', 'OW'):
+        return 'O'  # Oxygen atom for water
+    else:
+        return 'CA'  # Alpha carbon for proteins
+
+
+def _detect_water_residue(residue_name: str) -> bool:
+    """Detect if a residue is water or solvent."""
+    water_names = {'HOH', 'WAT', 'H2O', 'TIP3', 'SPC', 'OW', 'O'}
+    return residue_name.upper() in water_names
+
+
+def export_water_network_to_pymol(
+    contacts: List[Dict],
+    output_path: str,
+    weighted: bool = True,
+    uniform_radius: float = 0.15,
+    min_radius: float = 0.05,
+    max_radius: float = 0.3,
+    color_by_type: bool = True,
+    color_by_conservation: bool = False,
+    color_by_importance: bool = False,
+    default_color: str = "red",
+    min_conservation: Optional[float] = None,
+) -> None:
+    """
+    Export a water-specific interaction network to PyMOL.
+    
+    Handles protein-water, water-water, and water-ion interactions by using
+    appropriate atom selections (O for water/solvent, CA for protein).
+    
+    Args:
+        contacts: List of contact dicts with:
+            - 'res1': Residue number or name (e.g., '10-GLY-A' or '10')
+            - 'res2': Residue number or name (e.g., '500-HOH-B' or '500')
+            - 'type': Interaction type (e.g., 'water_hbond', 'hbond')
+            - 'res1_name': (optional) Three-letter residue code for res1
+            - 'res2_name': (optional) Three-letter residue code for res2
+            - 'conservation_score': (optional) Conservation value (0-1)
+            - 'importance_score': (optional) Importance value (0-1)
+        output_path: Path to save the PyMOL script
+        weighted: If True, vary edge thickness by weight/conservation
+        uniform_radius: Radius to use when weighted=False
+        min_radius: Minimum radius when weighted=True
+        max_radius: Maximum radius when weighted=True
+        color_by_type: If True, color edges by interaction type
+        color_by_conservation: If True, color by conservation score (requires score in contacts)
+        color_by_importance: If True, color by importance score (requires score in contacts)
+        default_color: Color to use if no type-based coloring
+        min_conservation: Filter interactions by minimum conservation threshold
+    
+    Example:
+        >>> contacts = [
+        ...     {
+        ...         'res1': '10-GLY-A', 'res1_name': 'GLY',
+        ...         'res2': '500-HOH-B', 'res2_name': 'HOH',
+        ...         'type': 'water_hbond',
+        ...         'conservation_score': 0.8,
+        ...         'importance_score': 0.65
+        ...     },
+        ... ]
+        >>> export_water_network_to_pymol(
+        ...     contacts, "water_network.pml",
+        ...     color_by_conservation=True, weighted=True
+        ... )
+    """
+    if not contacts:
+        print(f"Warning: No water contacts to export")
+        return
+    
+    # Filter by conservation if threshold provided
+    if min_conservation is not None:
+        contacts = [c for c in contacts 
+                   if c.get('conservation_score', 1.0) >= min_conservation]
+        if not contacts:
+            print(f"Warning: No contacts meet conservation threshold {min_conservation}")
+            return
+    
+    # Build score dict for weighting
+    if weighted:
+        scores = {}
+        for c in contacts:
+            key = (c.get('res1'), c.get('res2'))
+            # Priority: conservation_score > importance_score > weight > 1.0
+            score = (c.get('conservation_score') or 
+                    c.get('importance_score') or 
+                    c.get('weight', 1.0))
+            scores[key] = score
+        
+        # Rescale scores to radii
+        radii = _rescale_scores(scores, new_max=max_radius, new_min=min_radius)
+    
+    # Generate script header
+    script = _generate_pymol_header()
+    script += "# Water network visualization with water-aware atom selection\n\n"
+    
+    for i, contact in enumerate(contacts, start=1):
+        res1 = contact.get('res1', contact.get('res1_num', 'unknown'))
+        res2 = contact.get('res2', contact.get('res2_num', 'unknown'))
+        res1_name = contact.get('res1_name', '')
+        res2_name = contact.get('res2_name', '')
+        int_type = contact.get('type', 'unknown')
+        
+        # Detect if residues are water
+        is_res1_water = _detect_water_residue(res1_name)
+        is_res2_water = _detect_water_residue(res2_name)
+        
+        # Get appropriate atom names
+        atom1 = _get_atom_name(res1_name, is_res1_water)
+        atom2 = _get_atom_name(res2_name, is_res2_water)
+        
+        # Determine radius
+        if weighted:
+            radius = radii.get((res1, res2), uniform_radius)
+        else:
+            radius = uniform_radius
+        
+        # Determine color
+        if color_by_conservation and 'conservation_score' in contact:
+            # Color by conservation: gradient from red (low) to green (high)
+            score = contact['conservation_score']
+            color = _get_color_by_gradient(score, 'red', 'green')
+        elif color_by_importance and 'importance_score' in contact:
+            # Color by importance: gradient from blue (low) to yellow (high)
+            score = contact['importance_score']
+            color = _get_color_by_gradient(score, 'blue', 'yellow')
+        elif color_by_type:
+            color = _get_water_color(int_type)
+        else:
+            color = default_color
+        
+        # Generate PyMOL commands with water-aware atom selection
+        script += f"# Interaction {i}: {res1}({atom1})-{res2}({atom2}) [{int_type}]\n"
+        script += f"distance water_int{i}, resi {res1} and name {atom1}, resi {res2} and name {atom2}\n"
+        script += f"set dash_radius, {radius}, water_int{i}\n"
+        script += f"set dash_color, {color}, water_int{i}\n"
+    
+    # Group all interactions
+    script += "\n# Group all water interactions for easy manipulation\n"
+    script += "group Water_Interactions, water_int*\n"
+    script += "set dash_gap, 0.00, Water_Interactions\n"
+    script += "set dash_round_ends, on, Water_Interactions\n"
+    script += "hide labels\n"
+    
+    # Add legend
+    script += "\n# Water Interaction Color Legend:\n"
+    for int_type in sorted(set(c.get('type', 'unknown') for c in contacts)):
+        color = _get_water_color(int_type)
+        script += f"#   {int_type}: {color}\n"
+    
+    # Add usage notes
+    script += "\n# Usage notes:\n"
+    script += "#   - Water/solvent atoms use 'O' atom selection\n"
+    script += "#   - Protein atoms use 'CA' atom selection\n"
+    script += "#   - Use 'show' and 'hide' commands to adjust visibility\n"
+    
+    if color_by_conservation:
+        script += "#   - Edge colors represent conservation (red=rare, green=conserved)\n"
+    if color_by_importance:
+        script += "#   - Edge colors represent importance (blue=low, yellow=high)\n"
+    
+    # Save file
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    
+    with open(output_path, 'w') as f:
+        f.write(script)
+    
+    print(f"Water network PyMOL script saved to: {output_path}")
+
+
+def _get_color_by_gradient(value: float, color_low: str, color_high: str) -> str:
+    """
+    Select color from a gradient based on value (0-1).
+    
+    Simple gradient mapping:
+    - 0.0-0.25: color_low
+    - 0.25-0.5: intermediate
+    - 0.5-0.75: intermediate
+    - 0.75-1.0: color_high
+    
+    Args:
+        value: Score value (0-1)
+        color_low: Color for low values
+        color_high: Color for high values
+    
+    Returns:
+        PyMOL color name
+    """
+    if value < 0.33:
+        return color_low
+    elif value < 0.67:
+        # Intermediate color (simplified)
+        return 'white' if color_low == 'red' and color_high == 'green' else 'white'
+    else:
+        return color_high

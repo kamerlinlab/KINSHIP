@@ -90,7 +90,7 @@ def compute_water_density_sites(universe: Universe,
     with open(f"{alt_path}/{output_name}.pdb", 'w') as FILE: 
         for label, (x, y, z) in zip(unique_labels, hotspot_coords):
             FILE.write(
-                f"ATOM  {label:5d}  O   WCL A{label+1000:4d}    "
+                f"ATOM  {label:5d}  O   WCL A{label:4d}    "
                 f"{x:8.3f}{y:8.3f}{z:8.3f}"
                 f"{1.00:6.2f}{0.00:6.2f}          O\n"
             )
