@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.scorers import Scorer, BinaryScorer, SigmoidScorer, get_scorer
-from kinship.contacts.detectors.base import Interaction, InteractionDetector
+from kinship.contacts.detectors.base import Interaction, InteractionDetector, DEFAULT_WATER_NAMES
 from kinship.contacts.detectors.salt_bridge import SaltBridgeDetector
 from kinship.contacts.detectors.hbond import HydrogenBondDetector
 from kinship.contacts.detectors.hydrophobic import HydrophobicDetector
@@ -30,7 +30,6 @@ from kinship.contacts.detectors.pi_pi import PiPiDetector
 from kinship.contacts.detectors.cation_pi import CationPiDetector
 from kinship.contacts.detectors.vdw import VanDerWaalsDetector
 from kinship.watcon import watcon_clustering
-
 logger = logging.getLogger(__name__)
 
 # Pre-filtering constants
@@ -48,7 +47,7 @@ AROMATIC_RESIDUES = ("TYR", "PHE", "TRP", "HIS", "HIE", "HID", "HSD", "HSE", "HS
 CATIONIC_RESIDUES = ("LYS", "ARG")
 
 DEFAULT_WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O"}
-#WATER_SITE_OFFSET = 100000
+
 @dataclass
 class ContactResult:
     """
@@ -378,7 +377,8 @@ class ContactResult:
             >>> print(f"Residues: {len(network.get_residues())}")
             >>> print(f"Interactions: {len(network)}")
         """
-        from kinship.core.interaction_network import InteractionNetwork, Interaction
+        from kinship.core.interaction_network import InteractionNetwork
+        from kinship.contacts.detectors.base import Interaction
         
         if name is None:
             name = Path(self.source_file).stem if self.source_file else "ContactNetwork"
@@ -387,23 +387,23 @@ class ContactResult:
         occupancies = self.get_occupancies()
         
         for interaction in self.interactions:
-            # Create residue identifiers in network format
-            chain1 = getattr(interaction, 'chain1', 'A') or 'A'
-            chain2 = getattr(interaction, 'chain2', 'A') or 'A'
+            # Get occupancy for this interaction
+            occupancy = occupancies.get(interaction.to_string(), 1.0)
             
-            res1_id = f"{interaction.res1_name}-{interaction.res1_num}-{chain1}"
-            res2_id = f"{interaction.res2_name}-{interaction.res2_num}-{chain2}"
-            
+            # Create network interaction with proper field names
             net_interaction = Interaction(
-                residue1=res1_id,
-                residue2=res2_id,
-                interaction_type=interaction.interaction_type.to_string(),
+                res1_name=interaction.res1_name,
+                res1_num=interaction.res1_num,
+                res2_name=interaction.res2_name,
+                res2_num=interaction.res2_num,
+                interaction_type=interaction.interaction_type,
                 distance=interaction.distance,
-                frequency=occupancies.get(interaction.to_string(), 1.0),
-                metadata={
-                    'res1_part': interaction.res1_part,
-                    'res2_part': interaction.res2_part,
-                }
+                occupancy=occupancy,
+                res1_part=interaction.res1_part,
+                res2_part=interaction.res2_part,
+                chain1=getattr(interaction, 'chain1', '') or '',
+                chain2=getattr(interaction, 'chain2', '') or '',
+                metadata=getattr(interaction, 'metadata', {}) or {},
             )
             network.add_interaction(net_interaction)
         
@@ -438,7 +438,7 @@ class ContactResult:
             >>> print(f"Interactions: {len(network)}")
         """
         from kinship.watcon.watcon_network import WatConNetwork
-        from kinship.core.interaction_network import Interaction
+        from kinship.contacts.detectors.base import Interaction
 
         if name is None:
             name = Path(self.source_file).stem if self.source_file else "ContactNetwork"
@@ -447,23 +447,23 @@ class ContactResult:
         occupancies = self.get_occupancies()
         
         for interaction in self.interactions:
-            # Create residue identifiers in network format
-            chain1 = getattr(interaction, 'chain1', 'A') or 'A'
-            chain2 = getattr(interaction, 'chain2', 'A') or 'A'
+            # Get occupancy for this interaction
+            occupancy = occupancies.get(interaction.to_string(), 1.0)
             
-            res1_id = f"{interaction.res1_name}-{interaction.res1_num}-{chain1}"
-            res2_id = f"{interaction.res2_name}-{interaction.res2_num}-{chain2}"
-            
+            # Create network interaction with proper field names
             net_interaction = Interaction(
-                residue1=res1_id,
-                residue2=res2_id,
-                interaction_type=interaction.interaction_type.to_string(),
+                res1_name=interaction.res1_name,
+                res1_num=interaction.res1_num,
+                res2_name=interaction.res2_name,
+                res2_num=interaction.res2_num,
+                interaction_type=interaction.interaction_type,
                 distance=interaction.distance,
-                frequency=occupancies.get(interaction.to_string(), 1.0),
-                metadata={
-                    'res1_part': interaction.res1_part,
-                    'res2_part': interaction.res2_part,
-                }
+                occupancy=occupancy,
+                res1_part=interaction.res1_part,
+                res2_part=interaction.res2_part,
+                chain1=getattr(interaction, 'chain1', '') or '',
+                chain2=getattr(interaction, 'chain2', '') or '',
+                metadata=getattr(interaction, 'metadata', {}) or {},
             )
             network.add_interaction(net_interaction)
         
@@ -499,7 +499,7 @@ class ContactResult:
             >>> importance = kif_network.calculate_importance_scores()
         """
         from kinship.kif.kif_network import KIFNetwork
-        from kinship.core.interaction_network import Interaction
+        from kinship.contacts.detectors.base import Interaction
         
         if name is None:
             name = Path(self.source_file).stem if self.source_file else "KIFNetwork"
@@ -524,20 +524,19 @@ class ContactResult:
                         
                     # Only add if interaction is present in this frame
                     if score > 0:
-                        chain1 = getattr(interaction, 'chain1', 'A') or 'A'
-                        chain2 = getattr(interaction, 'chain2', 'A') or 'A'
-                        
                         net_interaction = Interaction(
-                            residue1=f"{interaction.res1_name}-{interaction.res1_num}-{chain1}",
-                            residue2=f"{interaction.res2_name}-{interaction.res2_num}-{chain2}",
-                            interaction_type=interaction.interaction_type.to_string(),
+                            res1_name=interaction.res1_name,
+                            res1_num=interaction.res1_num,
+                            res2_name=interaction.res2_name,
+                            res2_num=interaction.res2_num,
+                            interaction_type=interaction.interaction_type,
                             distance=interaction.distance,
-                            frequency=1.0,  # Present in this frame
-                            metadata={
-                                'score': float(score),
-                                'res1_part': interaction.res1_part,
-                                'res2_part': interaction.res2_part,
-                            }
+                            occupancy=1.0,  # Present in this frame
+                            res1_part=interaction.res1_part,
+                            res2_part=interaction.res2_part,
+                            chain1=getattr(interaction, 'chain1', '') or '',
+                            chain2=getattr(interaction, 'chain2', '') or '',
+                            metadata={'score': float(score)},
                         )
                         frame_interactions.append(net_interaction)
                 
@@ -548,15 +547,21 @@ class ContactResult:
             # Single frame
             occupancies = self.get_occupancies()
             for interaction in self.interactions:
-                chain1 = getattr(interaction, 'chain1', 'A') or 'A'
-                chain2 = getattr(interaction, 'chain2', 'A') or 'A'
+                occupancy = occupancies.get(interaction.to_string(), 1.0)
                 
                 net_interaction = Interaction(
-                    residue1=f"{interaction.res1_name}-{interaction.res1_num}-{chain1}",
-                    residue2=f"{interaction.res2_name}-{interaction.res2_num}-{chain2}",
-                    interaction_type=interaction.interaction_type.to_string(),
+                    res1_name=interaction.res1_name,
+                    res1_num=interaction.res1_num,
+                    res2_name=interaction.res2_name,
+                    res2_num=interaction.res2_num,
+                    interaction_type=interaction.interaction_type,
                     distance=interaction.distance,
-                    frequency=occupancies.get(interaction.to_string(), 1.0),
+                    occupancy=occupancy,
+                    res1_part=interaction.res1_part,
+                    res2_part=interaction.res2_part,
+                    chain1=getattr(interaction, 'chain1', '') or '',
+                    chain2=getattr(interaction, 'chain2', '') or '',
+                    metadata=getattr(interaction, 'metadata', {}) or {},
                 )
                 kif.add_interaction(net_interaction)
         
@@ -778,7 +783,6 @@ class ContactAnalyzer:
         for water_idx, site_indices in assignments.items():
             atom_indices = np.where(water_resids_frame == water_resids_frame[water_idx])[0] + protein_offset
             for site_id in site_indices:
-                #mapped_id = WATER_SITE_OFFSET + site_id
                 if site_id not in site_atom_buckets:
                     site_atom_buckets[site_id] = []
                 site_atom_buckets[site_id].extend(atom_indices.tolist())
@@ -1056,7 +1060,7 @@ class ContactAnalyzer:
         # I don't understand why we are doing this instead of using the given last_res
         protein_heavy = universe.select_atoms(f"not name H* and resid {first_res}-{biggest_res}")
 
-
+        water_heavy = None
         if include_waters:
             if solvate_protein:
                 water_heavy = universe.select_atoms(
@@ -1067,7 +1071,7 @@ class ContactAnalyzer:
                 water_heavy = universe.select_atoms(f"resname {' '.join([f for f in water_names])} and not name H*")
 
         # No qualifying atoms
-        if len(protein_heavy) and len(water_heavy) == 0:
+        if include_waters and water_heavy is not None and len(protein_heavy) and len(water_heavy) == 0:
             return ContactResult(
                 interactions=[],
                 scores=pd.DataFrame(),
@@ -1155,7 +1159,6 @@ class ContactAnalyzer:
                 all_heavy_positions,
             )
             protein_resids = protein_heavy.resids
-            res_arr = np.unique(np.concatenate((protein_resids, water_heavy.resids)))
                        # Check all residue pairs for distance-based contacts
 
             #Get scores
@@ -1172,7 +1175,7 @@ class ContactAnalyzer:
 
                 for water_idx, site_id in enumerate(assignments):
                     water_resid = water_idx_to_resid[water_idx]
-                    mapped_id = WATER_SITE_OFFSET + site_id
+                    mapped_id = site_id
 
                     # Find contacts this water was involved in this frame
                     for (r1, r2), scores in all_contact_scores.items():
@@ -1203,8 +1206,7 @@ class ContactAnalyzer:
             dists_for_result = clustered_contact_min_dists
             # Pre-populate residue_names for all cluster site IDs
             for site_id in cluster_centers_dict.keys():
-                mapped_id = WATER_SITE_OFFSET + site_id
-                residue_names[mapped_id] = "WCL"
+                residue_names[site_id] = "WCL"
         else:
             scores_for_result = all_contact_scores
             dists_for_result = all_contact_min_dists
@@ -1242,7 +1244,9 @@ class ContactAnalyzer:
             is_individual_water1 = is_water1 and not is_water_cluster1
             is_individual_water2 = is_water2 and not is_water_cluster2
 
-            if is_individual_water1 or is_individual_water2:
+            # Skip individual water interactions only in clustered mode
+            # In individual mode, we want to keep them
+            if (is_individual_water1 or is_individual_water2) and water_mode == "clustered":
                 continue
 
 

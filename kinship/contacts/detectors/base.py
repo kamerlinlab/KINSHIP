@@ -5,9 +5,10 @@ from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any, Tuple
 from MDAnalysis import Universe
 
-from kinship.contacts.contact_analyzer import DEFAULT_WATER_NAMES
+#from kinship.contacts.contact_analyzer import DEFAULT_WATER_NAMES
 from kinship.contacts.interaction_types import InteractionType
 
+DEFAULT_WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O"}
 
 @dataclass
 class Interaction:
@@ -149,7 +150,7 @@ class InteractionDetector(ABC):
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> Optional[List[DetectedInteraction]]:
+    ) -> Optional[List[Interaction]]:
         """
         Detect if an interaction exists between two residues.
         
@@ -159,7 +160,7 @@ class InteractionDetector(ABC):
             universe: MDAnalysis Universe object.
             
         Returns:
-            List of DetectedInteraction objects if interaction(s) found,
+            List of Interaction objects if interaction(s) found,
             None otherwise.
         """
         pass

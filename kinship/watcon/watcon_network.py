@@ -6,7 +6,6 @@ import pandas as pd
 from collections import Counter
 import logging
 
-from kinship.contacts.contact_analyzer import WATER_SITE_OFFSET
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult, DEFAULT_WATER_NAMES
@@ -339,17 +338,17 @@ class WatConNetwork(KINSHIPNetwork):
         Returns:
             Tuple key for grouping similar interactions
         """
-        res1_is_water = interaction.res1_residue_type.startswith('water') or \
-                        interaction.res1_residue_type in DEFAULT_WATER_NAMES
-        res2_is_water = interaction.res2_residue_type.startswith('water') or \
-                        interaction.res2_residue_type in DEFAULT_WATER_NAMES
+        res1_is_water = interaction.res1_name.startswith('water') or \
+                        interaction.res1_name in DEFAULT_WATER_NAMES
+        res2_is_water = interaction.res2_name.startswith('water') or \
+                        interaction.res2_name in DEFAULT_WATER_NAMES
         
         if res1_is_water and not res2_is_water:
             # Water-Protein interaction: key by protein residue + interaction type
-            return (interaction.res2_residue_number, interaction.interaction_type, "water")
+            return (interaction.res2_num, interaction.interaction_type, "water")
         elif res2_is_water and not res1_is_water:
             # Protein-Water interaction: key by protein residue + interaction type
-            return (interaction.res1_residue_number, interaction.interaction_type, "water")
+            return (interaction.res1_num, interaction.interaction_type, "water")
         else:
             # Non-water or water-water: use standard key
             return interaction.to_key()
@@ -456,12 +455,12 @@ class WatConNetwork(KINSHIPNetwork):
         """
         from kinship.visualization.pymol_export import export_water_network_to_pymol
         
-        min_conservation = kwargs.get('min_conservation')
-        min_importance = kwargs.get('min_importance')
-        color_by_conservation = kwargs.get('color_by_conservation', False)
-        color_by_importance = kwargs.get('color_by_importance', False)
-        color_by_type = kwargs.get('color_by_type', True)
-        weighted = kwargs.get('weighted', True)
+        min_conservation = kwargs.pop('min_conservation', None)
+        min_importance = kwargs.pop('min_importance', None)
+        color_by_conservation = kwargs.pop('color_by_conservation', False)
+        color_by_importance = kwargs.pop('color_by_importance', False)
+        color_by_type = kwargs.pop('color_by_type', True)
+        weighted = kwargs.pop('weighted', True)
         
         # Collect interactions with scoring
         contacts = []

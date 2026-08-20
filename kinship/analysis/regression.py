@@ -62,9 +62,9 @@ class RegressionAnalyzer(BaseScoringAnalyzer):
         >>> top_10 = reg.get_top_interactions(n=10, method="correlation")
     """
     
-    # Required inputs
-    contact_result: "ContactResult"  # Forward reference
-    target_values: np.ndarray
+    # Required inputs (use None defaults to satisfy dataclass field ordering)
+    contact_result: Optional["ContactResult"] = None
+    target_values: Optional[np.ndarray] = None
     
     # Generated during initialization
     _features_df: pd.DataFrame = field(init=False)
@@ -74,6 +74,19 @@ class RegressionAnalyzer(BaseScoringAnalyzer):
     
     def __post_init__(self):
         """Validate inputs and prepare feature matrix."""
+        # Validate required parameters are provided
+        if self.contact_result is None:
+            raise TypeError(
+                "RegressionAnalyzer requires 'contact_result' parameter. "
+                "Pass a ContactResult object with frame-by-frame scores."
+            )
+        
+        if self.target_values is None:
+            raise TypeError(
+                "RegressionAnalyzer requires 'target_values' parameter. "
+                "Pass a 1D numpy array with target values for each frame."
+            )
+        
         # Validate contact_result has scores
         if self.contact_result.scores is None:
             raise ValueError(

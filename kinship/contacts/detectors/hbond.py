@@ -8,7 +8,7 @@ from MDAnalysis.analysis import distances
 from scipy.spatial import cKDTree
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, DetectedInteraction
+from kinship.contacts.detectors.base import InteractionDetector, Interaction
 from kinship.contacts.geometry_utils import angle_between_vectors
 from kinship.contacts.hydrogen_utils import get_hydrogens_for_donor
 
@@ -93,7 +93,7 @@ class HydrogenBondDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> Optional[List[DetectedInteraction]]:
+    ) -> Optional[List[Interaction]]:
         """Detect hydrogen bonds between two residues."""
         res1_name = self._get_residue_name(res1_num, universe)
         res2_name = self._get_residue_name(res2_num, universe)
@@ -122,7 +122,7 @@ class HydrogenBondDetector(InteractionDetector):
         
         if not hbonds_found:
             return None
-        # Convert to DetectedInteraction objects
+        # Convert to Interaction objects
         results = []
         seen = set()
         
@@ -148,7 +148,7 @@ class HydrogenBondDetector(InteractionDetector):
                 continue
             seen.add(key)
             
-            results.append(DetectedInteraction(
+            results.append(Interaction(
                 res1_name=res1_name,
                 res1_num=res1_num,
                 res2_name=res2_name,

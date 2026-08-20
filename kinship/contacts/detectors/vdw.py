@@ -6,7 +6,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, DetectedInteraction
+from kinship.contacts.detectors.base import InteractionDetector, Interaction
 
 
 class VanDerWaalsDetector(InteractionDetector):
@@ -37,7 +37,7 @@ class VanDerWaalsDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> Optional[List[DetectedInteraction]]:
+    ) -> Optional[List[Interaction]]:
         """Detect VdW interactions between two residues."""
         res1_name = self._get_residue_name(res1_num, universe)
         res2_name = self._get_residue_name(res2_num, universe)
@@ -100,7 +100,7 @@ class VanDerWaalsDetector(InteractionDetector):
         res1_part = "wc" if res1_parts == {"mc", "sc"} else list(res1_parts)[0]
         res2_part = "wc" if res2_parts == {"mc", "sc"} else list(res2_parts)[0]
         
-        return [DetectedInteraction(
+        return [Interaction(
             res1_name=res1_name,
             res1_num=res1_num,
             res2_name=res2_name,

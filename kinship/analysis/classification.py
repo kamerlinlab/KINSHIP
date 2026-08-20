@@ -65,8 +65,8 @@ class ClassificationAnalyzer(BaseScoringAnalyzer):
         >>> top_10 = classifier.get_top_interactions(n=10, method="js_distance")
     """
     
-    # Required inputs
-    results: Dict[str, "ContactResult"]  # class_name → ContactResult
+    # Required inputs (use None defaults to satisfy dataclass field ordering)
+    results: Optional[Dict[str, "ContactResult"]] = None
     class_names: List[str] = field(default_factory=list)
     
     # Generated during initialization
@@ -80,6 +80,13 @@ class ClassificationAnalyzer(BaseScoringAnalyzer):
     
     def __post_init__(self):
         """Validate inputs and prepare combined feature matrix."""
+        # Validate results is provided
+        if self.results is None:
+            raise TypeError(
+                "ClassificationAnalyzer requires 'results' parameter. "
+                "Pass a dict mapping class names to ContactResult objects."
+            )
+        
         # Validate we have exactly 2 classes
         if len(self.class_names) != 2:
             raise ValueError(
