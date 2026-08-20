@@ -5,7 +5,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, DetectedInteraction
+from kinship.contacts.detectors.base import InteractionDetector, Interaction
 
 
 # Atom definitions for salt bridge detection
@@ -49,7 +49,7 @@ class SaltBridgeDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> Optional[List[DetectedInteraction]]:
+    ) -> Optional[List[Interaction]]:
         """Detect salt bridge between two residues."""
         results = []
         
@@ -71,7 +71,7 @@ class SaltBridgeDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> Optional[DetectedInteraction]:
+    ) -> Optional[Interaction]:
         """Check for standard salt bridge between charged residues."""
         res1_name = self._get_residue_name(res1_num, universe)
         res2_name = self._get_residue_name(res2_num, universe)
@@ -107,7 +107,7 @@ class SaltBridgeDetector(InteractionDetector):
         if min_dist > self.cutoff:
             return None
         
-        return DetectedInteraction(
+        return Interaction(
             res1_name=res1_name,
             res1_num=res1_num,
             res2_name=res2_name,
@@ -123,7 +123,7 @@ class SaltBridgeDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> Optional[DetectedInteraction]:
+    ) -> Optional[Interaction]:
         """Check for salt bridge with C-terminal carboxyl group."""
         res1_name = self._get_residue_name(res1_num, universe)
         res2_name = self._get_residue_name(res2_num, universe)
@@ -163,7 +163,7 @@ class SaltBridgeDetector(InteractionDetector):
         
         # Determine part order based on residue order
         if res1_num == c_term_num:
-            return DetectedInteraction(
+            return Interaction(
                 res1_name=res1_name,
                 res1_num=res1_num,
                 res2_name=res2_name,
@@ -174,7 +174,7 @@ class SaltBridgeDetector(InteractionDetector):
                 distance=min_dist,
             )
         else:
-            return DetectedInteraction(
+            return Interaction(
                 res1_name=res1_name,
                 res1_num=res1_num,
                 res2_name=res2_name,

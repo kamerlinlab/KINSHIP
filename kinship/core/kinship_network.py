@@ -19,6 +19,7 @@ class KINSHIPNetwork(InteractionNetwork):
     KINSHIPNetwork serves as the base for specialized analysis:
     - KINNetwork: Conservation analysis across structures
     - KIFNetwork: Importance analysis across trajectory frames
+    - WatConNetwork: Water/Solvent analysis across structures
     
     Attributes:
         name (str): Name of the network
@@ -51,32 +52,42 @@ class KINSHIPNetwork(InteractionNetwork):
             scores: DataFrame with interaction scores (rows=frames, cols=interactions)
             scoring_type: Type of scoring ('binary' or 'continuous')
         """
+        #THIS IS NOT A GOOD FIX
+        if hasattr(scoring_type, 'name'):
+            scoring_type = scoring_type.name 
+        if scoring_type == 'sigmoid':
+            scoring_type = 'continuous'
         if scoring_type not in ['binary', 'continuous']:
-            raise ValueError("scoring_type must be 'binary' or 'continuous'")
+            raise ValueError(f"scoring_type must be 'binary' or 'continuous', detected {scoring_type}")
         self.scores = scores
         self.scoring_type = scoring_type
     
     def get_occupancies(self) -> Dict[str, float]:
         """
-        Get occupancy (frequency) for each interaction.
+        Calculate occupancy (fraction of frames) for each interaction.
         
-        For binary scoring: fraction of frames where interaction is present
-        For continuous scoring: mean score across frames
+        For binary scoring: fraction of frames where interaction is present.
+        For sigmoid scoring: fraction of frames where score > 0.
+        For continuous scoring: returns mean score values.
         
         Returns:
-            Dictionary mapping interaction label to occupancy value
+            Dictionary mapping interaction labels to occupancies/scores.
         """
         if self.scores is None:
-            # Fall back to interaction frequencies
-            return {
-                f"{i.residue1}-{i.residue2}-{i.interaction_type}": i.frequency 
-                for i in self.interactions
-            }
+            return {i.to_string(): 1.0 for i in self.interactions}
         
-        if self.scoring_type == 'continuous':
-            return self.scores.mean().to_dict()
-        else:
-            return (self.scores > 0).mean().to_dict()
+        occupancies = {}
+        for col in self.scores.columns:
+
+            if self.scoring_type == "continuous":
+                # For KIF continuous scores, return the mean score directly
+                occupancies[col] = float(self.scores[col].mean())
+            elif self.scoring_type == "binary":
+                occupancies[col] = (self.scores[col] > 0).mean()
+            else:
+                # sigmoid or other scoring types
+                occupancies[col] = (self.scores[col] > 0).mean()
+        return occupancies
     
     def compare_to(self, other: 'KINSHIPNetwork') -> Dict[str, Any]:
         """
@@ -152,6 +163,9 @@ class KINSHIPNetwork(InteractionNetwork):
             **kwargs: Additional parameters:
                 - color_by: 'type', 'frequency', or 'score'
                 - min_frequency: Minimum frequency threshold
+                - water_aware: If True, use water-specific atom selection (O for water, CA for protein)
+                - color_by_conservation: Color edges by conservation score (water networks)
+                - color_by_importance: Color edges by importance score (trajectory analysis)
         """
         if format.lower() == "pymol":
             self._generate_pymol_script(output_path, **kwargs)

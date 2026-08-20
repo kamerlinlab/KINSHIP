@@ -6,7 +6,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, DetectedInteraction
+from kinship.contacts.detectors.base import InteractionDetector, Interaction
 from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector_from_3_atoms
 
 
@@ -65,7 +65,7 @@ class CationPiDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> Optional[List[DetectedInteraction]]:
+    ) -> Optional[List[Interaction]]:
         """Detect cation-pi interaction between two residues."""
         res1_name = self._get_residue_name(res1_num, universe)
         res2_name = self._get_residue_name(res2_num, universe)
@@ -118,7 +118,7 @@ class CationPiDetector(InteractionDetector):
         
         # For LYS, we're done
         if cation_res_name == "LYS":
-            return [DetectedInteraction(
+            return [Interaction(
                 res1_name=res1_name,
                 res1_num=res1_num,
                 res2_name=res2_name,
@@ -151,7 +151,7 @@ class CationPiDetector(InteractionDetector):
         )
         
         if delta_stacked <= self.angle_tolerance or delta_tshaped <= self.angle_tolerance:
-            return [DetectedInteraction(
+            return [Interaction(
                 res1_name=res1_name,
                 res1_num=res1_num,
                 res2_name=res2_name,

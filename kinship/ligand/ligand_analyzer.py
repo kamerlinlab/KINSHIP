@@ -220,7 +220,7 @@ class LigandInteractionResult:
                        More negative = stronger interaction.
                        
         Returns:
-            ContactResult with ligand interactions as DetectedInteraction objects.
+            ContactResult with ligand interactions as Interaction objects.
             
         Example:
             >>> lig_result = ligand_analyzer.analyze("complex.pdb", "LIG")
@@ -231,7 +231,7 @@ class LigandInteractionResult:
             >>> classifier = ClassificationAnalyzer({"bound": contact_result, ...})
         """
         from kinship.contacts.contact_analyzer import ContactResult
-        from kinship.contacts.detectors.base import DetectedInteraction
+        from kinship.contacts.detectors.base import Interaction
         
         interactions = []
         
@@ -255,8 +255,8 @@ class LigandInteractionResult:
                 res_num = 0
                 chain = "A"
             
-            # Create DetectedInteraction
-            interaction = DetectedInteraction(
+            # Create Interaction
+            interaction = Interaction(
                 res1_name=self.ligand_name,
                 res1_num=ligand_resnum,
                 res2_name=res_name,

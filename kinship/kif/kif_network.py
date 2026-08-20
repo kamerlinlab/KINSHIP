@@ -7,7 +7,7 @@ from scipy import stats
 
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.core.interaction_network import Interaction
-
+from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
 
 class KIFNetwork(KINSHIPNetwork):
     """
@@ -36,7 +36,7 @@ class KIFNetwork(KINSHIPNetwork):
         >>> importance = kif.calculate_importance_scores()
     """
     
-    def __init__(self, name: str = "KIFNetwork"):
+    def __init__(self, name: str = "KIFNetwork", contact_analyzer_config: Dict=None):
         """
         Initialize a KIFNetwork.
         
@@ -48,7 +48,24 @@ class KIFNetwork(KINSHIPNetwork):
         self.target_type: Optional[str] = None  # 'continuous' or 'categorical'
         self.frame_interactions: List[List[Interaction]] = []
         self.importance_scores: Optional[Dict[str, float]] = None
+        self.contact_analyzer = ContactAnalyzer(**contact_analyzer_config or {})
+        self.contact_result: Optional[ContactResult] = None
+        self.regression_analyzer: Optional['RegressionAnalyzer'] = None
+        self.importance_scores: Optional[Dict[str, float]] = None
     
+    def add_trajectory(self, topology: str, trajectory: str,
+                       target_values: np.ndarray, target_type: str = "continuous",
+                       **analyze_kwargs) -> None:
+        """
+        Add interactions directly from a trajectory with associated target variable values."""
+
+        self.contact_result = self.contact_analyzer.analyzer(
+            topology, trajectory, include_waters=False, **analyze_kwargs)
+        self.target_values = target_values
+        self.target_type = target_type
+        self.add_interactions(self.contact_result.interactions )
+        
+
     def add_frame_interactions(
         self, 
         frame_interactions: List[Interaction],
@@ -156,6 +173,14 @@ class KIFNetwork(KINSHIPNetwork):
         if self.target_values is None or len(self.frame_interactions) == 0:
             raise ValueError("No frame data available for analysis")
         
+        if self.contact_result is None:
+            raise ValueError("No contact information available. Please run add_trajectory() or add_frame_interactions() first.")
+
+        from kinship.analysis.regression import RegressionAnalyzer
+        from kinship.analysis.classification import ClassificationAnalyzer
+
+        #Replace code below by sourcing the RegressionAnalyzer and ClassificationAnalyzers
+        """
         # Auto-detect method based on target type
         if method == "auto":
             if self.target_type == "categorical":
@@ -183,7 +208,10 @@ class KIFNetwork(KINSHIPNetwork):
             raise ValueError(f"Unknown method: {method}")
         
         self.importance_scores = scores
-        return scores
+        """
+        pass
+
+        #return scores
     
     def _calculate_correlation_scores(
         self,

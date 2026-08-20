@@ -1,17 +1,18 @@
 """Hydrogen bond interaction detector."""
 
 from typing import Optional, List, Tuple, Dict
-import itertools
+import itertools, logging
 import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
+from scipy.spatial import cKDTree
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, DetectedInteraction
+from kinship.contacts.detectors.base import InteractionDetector, Interaction
 from kinship.contacts.geometry_utils import angle_between_vectors
 from kinship.contacts.hydrogen_utils import get_hydrogens_for_donor
 
-
+logger = logging.getLogger(__name__)
 # Side chain hydrogen bond donors and acceptors
 SC_HBOND_RES_ATOMS_ACCEPTOR = {
     "ASN": ["OD1"],
@@ -27,6 +28,9 @@ SC_HBOND_RES_ATOMS_ACCEPTOR = {
     "SER": ["OG"],
     "THR": ["OG1"],
     "TYR": ["OH"],
+    "WAT": ["O", "O1", "OW"],
+    "SOL": ["O", "O1", "OW"],
+    "TIP3": ["O", "O1", "OW"],
 }
 
 # Keys are the donor atom, values are lists of hydrogens belonging to that donor
@@ -47,6 +51,9 @@ SC_HBOND_RES_ATOMS_DONOR = {
     "LYN": [{"NZ": ["HZ2", "HZ3"]}],
     "TRP": [{"NE1": ["HE1"]}],
     "CYS": [{"SG": ["HG"]}],
+    "WAT": [{"O": ["H1", "H2"]}, {"O1": ["H1", "H2"]}, {"OW": ["H1", "H2"]}], #THIS IS BAD RN
+    "SOL": [{"O": ["HW1", "HW2"]}, {"O1": ["HW1", "HW2"]}, {"OW": ["HW1", "HW2"]}],
+    "TIP3": [{"O": ["H1", "H2"]}, {"O1": ["H1", "H2"]}, {"OW": ["H1", "H2"]}]
 }
 
 
@@ -86,18 +93,17 @@ class HydrogenBondDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> Optional[List[DetectedInteraction]]:
+    ) -> Optional[List[Interaction]]:
         """Detect hydrogen bonds between two residues."""
         res1_name = self._get_residue_name(res1_num, universe)
         res2_name = self._get_residue_name(res2_num, universe)
-        
+
         # Get donor-acceptor combinations for both directions
         res1_don_res2_acc, res2_don_res1_acc = self._prep_donor_acceptors(
             res1_name, res2_name
         )
-        
         hbonds_found = []
-        
+ 
         # Check res1 as donor, res2 as acceptor
         hbonds_found += self._identify_hbonds(
             donor_acceptor_combos=res1_don_res2_acc,
@@ -116,8 +122,7 @@ class HydrogenBondDetector(InteractionDetector):
         
         if not hbonds_found:
             return None
-        
-        # Convert to DetectedInteraction objects
+        # Convert to Interaction objects
         results = []
         seen = set()
         
@@ -143,7 +148,7 @@ class HydrogenBondDetector(InteractionDetector):
                 continue
             seen.add(key)
             
-            results.append(DetectedInteraction(
+            results.append(Interaction(
                 res1_name=res1_name,
                 res1_num=res1_num,
                 res2_name=res2_name,
@@ -195,7 +200,7 @@ class HydrogenBondDetector(InteractionDetector):
         distance-based hydrogen detection for structures with non-standard naming.
         """
         hbonds = []
-        
+
         # Get donor residue name for hydrogen lookup
         donor_residue = universe.select_atoms(f"resid {donor_res_num}").residues
         if len(donor_residue) == 0:
@@ -213,14 +218,27 @@ class HydrogenBondDetector(InteractionDetector):
             acceptor_atoms = universe.select_atoms(
                 f"name {acceptor} and resid {acceptor_res_num}"
             )
+
             
             if len(donor_atoms) == 0 or len(acceptor_atoms) == 0:
                 continue
-            
+
+
+            # Build KDTree for one residue
+            tree = cKDTree(acceptor_atoms.positions)
+
+            # Query nearest neighbor in res2 for each atom in res1
+
+            #Sometimes KDTree is faster, but not necessarily here
+            #d_a_dist, _ = tree.query(donor_atoms.positions, k=1)
+
+        
             # Distance check
             d_a_dist = distances.distance_array(
                 donor_atoms.positions, acceptor_atoms.positions
             )
+
+
             if d_a_dist.min() > self.dist_cutoff:
                 continue
             

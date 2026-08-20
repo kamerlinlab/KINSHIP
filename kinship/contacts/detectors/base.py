@@ -5,11 +5,13 @@ from dataclasses import dataclass, field
 from typing import Optional, List, Dict, Any, Tuple
 from MDAnalysis import Universe
 
+#from kinship.contacts.contact_analyzer import DEFAULT_WATER_NAMES
 from kinship.contacts.interaction_types import InteractionType
 
+DEFAULT_WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O"}
 
 @dataclass
-class DetectedInteraction:
+class Interaction:
     """Container for a detected interaction.
     
     Attributes:
@@ -21,6 +23,7 @@ class DetectedInteraction:
         res1_part: Part of residue 1 involved ('mc', 'sc', or 'wc').
         res2_part: Part of residue 2 involved ('mc', 'sc', or 'wc').
         distance: Representative distance (e.g., minimum distance).
+        occupancy: Fraction of trajectory frames where interaction is present.
         chain1: Chain ID for residue 1 (optional).
         chain2: Chain ID for residue 2 (optional).
         metadata: Additional information about the interaction.
@@ -38,6 +41,9 @@ class DetectedInteraction:
     chain1: str = ""
     chain2: str = ""
     metadata: Dict[str, Any] = field(default_factory=dict)
+
+    res1_water_info: Optional[Dict[str, int]] = field(default_factory=dict)
+    res2_water_info: Optional[Dict[str, int]] = field(default_factory=dict)
     
     def to_string(self) -> str:
         """Convert to KIN-style string format."""
@@ -59,6 +65,10 @@ class DetectedInteraction:
         type_str = type_map.get(self.interaction_type, "Other")
         return f"{self.res1_num}{self.res1_name} {self.res2_num}{self.res2_name} {type_str}"
     
+    def to_key(self) -> Tuple[str, str, str]:
+        """Return a hashable key tuple for this interaction."""
+        return (f"{self.res1_name}-{self.res1_num}-{self.chain1}", f"{self.res2_name}-{self.res2_num}-{self.chain2}", self.interaction_type)
+    
     @property
     def residue_pair(self) -> Tuple[int, int]:
         """Return sorted residue pair tuple."""
@@ -69,7 +79,7 @@ class DetectedInteraction:
                      self.res1_part, self.res2_part))
     
     def __eq__(self, other):
-        if not isinstance(other, DetectedInteraction):
+        if not isinstance(other, Interaction):
             return False
         return (self.res1_num == other.res1_num and 
                 self.res2_num == other.res2_num and
@@ -77,6 +87,43 @@ class DetectedInteraction:
                 self.res1_part == other.res1_part and
                 self.res2_part == other.res2_part)
 
+    @property
+    def res1_residue_type(self) -> str:
+        """Returns 'protein', 'water_individual', or 'water_cluster' """
+        if self.res1_name in DEFAULT_WATER_NAMES:
+            return 'water_individual'
+        elif self.res1_name == 'WCL':
+            return 'water_cluster'
+        else:
+            return 'protein'
+    
+    @property 
+    def res2_residue_type(self) -> str: 
+        """Returns 'protein', 'water_individual', or 'water_cluster' """
+        if self.res2_name in DEFAULT_WATER_NAMES:
+            return 'water_individual'
+        elif self.res2_name == 'WCL':
+            return 'water_cluster'
+        else:
+            return 'protein'
+        
+    def is_water_interaction(self) -> bool:
+        """True if either residue is a water molecule (individual or cluster)."""
+        return self.res1_residue_type.startswith('water') or self.res2_residue_type.startswith('water')
+
+    def is_protein_water(self) -> bool:
+        """True if one residue is protein and the other is water (individual or cluster)."""
+        types = {self.res1_residue_type, self.res2_residue_type}
+        return len(types) == 2 and 'protein' in types and any(t.startswith('water') for t in types)
+    
+    def get_water_cluster_id(self, res_num: int) -> Optional[int]:
+        """Extract water cluster ID if the residue is a water cluster."""
+        if res_num == self.res1_num and self.res1_residue_type == 'water_cluster':
+            return int(self.res1_name[3:])  # Assuming format 'WCL{cluster_id}'
+        elif res_num == self.res2_num and self.res2_residue_type == 'water_cluster':
+            return int(self.res2_name[3:])
+        else:
+            return None
 
 class InteractionDetector(ABC):
     """Abstract base class for interaction detectors.
@@ -103,7 +150,7 @@ class InteractionDetector(ABC):
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> Optional[List[DetectedInteraction]]:
+    ) -> Optional[List[Interaction]]:
         """
         Detect if an interaction exists between two residues.
         
@@ -113,7 +160,7 @@ class InteractionDetector(ABC):
             universe: MDAnalysis Universe object.
             
         Returns:
-            List of DetectedInteraction objects if interaction(s) found,
+            List of Interaction objects if interaction(s) found,
             None otherwise.
         """
         pass

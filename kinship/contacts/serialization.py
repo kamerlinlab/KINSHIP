@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import DetectedInteraction
+from kinship.contacts.detectors.base import Interaction
 
 if TYPE_CHECKING:
     from kinship.contacts.contact_analyzer import ContactResult
@@ -31,8 +31,8 @@ if TYPE_CHECKING:
 SERIALIZATION_VERSION = "1.0.0"
 
 
-def _interaction_to_dict(interaction: DetectedInteraction) -> Dict[str, Any]:
-    """Convert a DetectedInteraction to a dictionary."""
+def _interaction_to_dict(interaction: Interaction) -> Dict[str, Any]:
+    """Convert a Interaction to a dictionary."""
     return {
         "res1_name": interaction.res1_name,
         "res1_num": interaction.res1_num,
@@ -48,9 +48,9 @@ def _interaction_to_dict(interaction: DetectedInteraction) -> Dict[str, Any]:
     }
 
 
-def _dict_to_interaction(data: Dict[str, Any]) -> DetectedInteraction:
-    """Convert a dictionary back to a DetectedInteraction."""
-    return DetectedInteraction(
+def _dict_to_interaction(data: Dict[str, Any]) -> Interaction:
+    """Convert a dictionary back to a Interaction."""
+    return Interaction(
         res1_name=data["res1_name"],
         res1_num=data["res1_num"],
         res2_name=data["res2_name"],
@@ -347,7 +347,7 @@ def load_hdf5(filepath: Union[str, Path]) -> "ContactResult":
         if n_interactions > 0:
             int_grp = f["interactions"]
             for i in range(n_interactions):
-                interactions.append(DetectedInteraction(
+                interactions.append(Interaction(
                     res1_name=int_grp["res1_name"][i].decode("utf-8"),
                     res1_num=int(int_grp["res1_num"][i]),
                     res2_name=int_grp["res2_name"][i].decode("utf-8"),

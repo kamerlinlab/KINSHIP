@@ -3,6 +3,7 @@ Main contact analyzer for KINSHIP.
 
 Provides unified interface for contact analysis with both discrete and continuous scoring.
 """
+import logging
 
 from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Set, Tuple, Union, TYPE_CHECKING
@@ -14,19 +15,22 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 from MDAnalysis.analysis.hydrogenbonds.hbond_analysis import HydrogenBondAnalysis as HBA
 
+from scipy.spatial import cKDTree
+
 if TYPE_CHECKING:
     from kinship.contacts import serialization
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.scorers import Scorer, BinaryScorer, SigmoidScorer, get_scorer
-from kinship.contacts.detectors.base import DetectedInteraction, InteractionDetector
+from kinship.contacts.detectors.base import Interaction, InteractionDetector, DEFAULT_WATER_NAMES
 from kinship.contacts.detectors.salt_bridge import SaltBridgeDetector
 from kinship.contacts.detectors.hbond import HydrogenBondDetector
 from kinship.contacts.detectors.hydrophobic import HydrophobicDetector
 from kinship.contacts.detectors.pi_pi import PiPiDetector
 from kinship.contacts.detectors.cation_pi import CationPiDetector
 from kinship.contacts.detectors.vdw import VanDerWaalsDetector
-
+from kinship.watcon import watcon_clustering
+logger = logging.getLogger(__name__)
 
 # Pre-filtering constants
 MAX_CA_DIST = 20.0  # Maximum CA-CA distance to consider
@@ -34,14 +38,15 @@ MIN_SEQ_SEPARATION = 3  # Minimum sequence separation between residues
 MAX_HEAVY_DIST = 6.0  # Max heavy atom distance for contact scoring
 
 # Amino acid definitions for interaction type classification
-POSITIVE_SB_RESIDUES = ("LYS", "ARG")
-NEGATIVE_SB_RESIDUES = ("GLU", "ASP")
+POSITIVE_SB_RESIDUES = ("LYS", "ARG", "HIP")
+NEGATIVE_SB_RESIDUES = ("GLU", "ASP", "CYM")
 HYDROPHOBIC_RESIDUES = ("ALA", "VAL", "LEU", "ILE", "PRO", "PHE", "CYS", "CYM", "MET", "TRP")
-
+POLAR_RESIDUES  = ("SER", "THR", "ASN", "GLN", "CYS", "HIS", "HIE", "HID") #Leave room for custom residues?
 # Aromatic residues for pi-pi and cation-pi detection
 AROMATIC_RESIDUES = ("TYR", "PHE", "TRP", "HIS", "HIE", "HID", "HSD", "HSE", "HSP")
 CATIONIC_RESIDUES = ("LYS", "ARG")
 
+DEFAULT_WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O"}
 
 @dataclass
 class ContactResult:
@@ -59,7 +64,7 @@ class ContactResult:
         metadata: Additional analysis metadata.
     """
     
-    interactions: List[DetectedInteraction] = field(default_factory=list)
+    interactions: List[Interaction] = field(default_factory=list)
     scores: Optional[pd.DataFrame] = None
     scoring_type: str = "binary"
     source_file: str = ""
@@ -75,8 +80,7 @@ class ContactResult:
         """Number of frames analyzed."""
         if self.scores is None:
             return 1
-        return len(self.scores)
-    
+        return len(self.scores)  
     def get_occupancies(self) -> Dict[str, float]:
         """
         Calculate occupancy (fraction of frames) for each interaction.
@@ -93,6 +97,7 @@ class ContactResult:
         
         occupancies = {}
         for col in self.scores.columns:
+
             if self.scoring_type == "continuous":
                 # For KIF continuous scores, return the mean score directly
                 occupancies[col] = float(self.scores[col].mean())
@@ -223,7 +228,7 @@ class ContactResult:
                 if col in filtered_labels
             ]
             filtered_scores = self.scores[cols_to_keep]
-        
+
         return ContactResult(
             interactions=filtered_interactions,
             scores=filtered_scores,
@@ -314,7 +319,7 @@ class ContactResult:
         """
         data = []
         occupancies = self.get_occupancies()
-        
+
         for idx, interaction in enumerate(self.interactions):
             # Create consistent contact_id for comparison
             contact_id = (
@@ -334,7 +339,7 @@ class ContactResult:
                 occ = occupancies.get(col_key, 1.0)
             elif occ is None:
                 occ = 1.0
-                
+            
             data.append({
                 "contact_id": contact_id,
                 "res1_name": interaction.res1_name,
@@ -372,7 +377,8 @@ class ContactResult:
             >>> print(f"Residues: {len(network.get_residues())}")
             >>> print(f"Interactions: {len(network)}")
         """
-        from kinship.core.interaction_network import InteractionNetwork, Interaction
+        from kinship.core.interaction_network import InteractionNetwork
+        from kinship.contacts.detectors.base import Interaction
         
         if name is None:
             name = Path(self.source_file).stem if self.source_file else "ContactNetwork"
@@ -381,23 +387,83 @@ class ContactResult:
         occupancies = self.get_occupancies()
         
         for interaction in self.interactions:
-            # Create residue identifiers in network format
-            chain1 = getattr(interaction, 'chain1', 'A') or 'A'
-            chain2 = getattr(interaction, 'chain2', 'A') or 'A'
+            # Get occupancy for this interaction
+            occupancy = occupancies.get(interaction.to_string(), 1.0)
             
-            res1_id = f"{interaction.res1_name}-{interaction.res1_num}-{chain1}"
-            res2_id = f"{interaction.res2_name}-{interaction.res2_num}-{chain2}"
-            
+            # Create network interaction with proper field names
             net_interaction = Interaction(
-                residue1=res1_id,
-                residue2=res2_id,
-                interaction_type=interaction.interaction_type.to_string(),
+                res1_name=interaction.res1_name,
+                res1_num=interaction.res1_num,
+                res2_name=interaction.res2_name,
+                res2_num=interaction.res2_num,
+                interaction_type=interaction.interaction_type,
                 distance=interaction.distance,
-                frequency=occupancies.get(interaction.to_string(), 1.0),
-                metadata={
-                    'res1_part': interaction.res1_part,
-                    'res2_part': interaction.res2_part,
-                }
+                occupancy=occupancy,
+                res1_part=interaction.res1_part,
+                res2_part=interaction.res2_part,
+                chain1=getattr(interaction, 'chain1', '') or '',
+                chain2=getattr(interaction, 'chain2', '') or '',
+                metadata=getattr(interaction, 'metadata', {}) or {},
+            )
+            network.add_interaction(net_interaction)
+        
+        network.metadata['source_file'] = self.source_file
+        network.metadata['scoring_type'] = self.scoring_type
+        network.metadata['n_frames'] = self.n_frames
+        
+        return network
+    
+    def to_watcon_network(self, name: Optional[str] = None) -> "WatConNetwork":
+        """
+        Convert ContactResult to an WatConNetwork for further analysis.
+        
+        Creates an WatConnNetwork object that can be used for:
+        - Graph-based analysis (shortest paths, centrality, etc.)
+        - Network comparison across structures
+        - Community detection
+        - Visualization
+        
+        Args:
+            name: Optional name for the network. Defaults to source file basename.
+            
+        Returns:
+            WatConNetwork populated with the detected interactions.
+        
+        NOTE: Right now this is exactly the same as to_network, but pointing to the WatConNetwork class specfically
+
+        Example:
+            >>> result = analyzer.analyze("protein.pdb")
+            >>> network = result.to_watcon_network()
+            >>> print(f"Residues: {len(network.get_residues())}")
+            >>> print(f"Interactions: {len(network)}")
+        """
+        from kinship.watcon.watcon_network import WatConNetwork
+        from kinship.contacts.detectors.base import Interaction
+
+        if name is None:
+            name = Path(self.source_file).stem if self.source_file else "ContactNetwork"
+        
+        network = WatConNetwork(name=name)
+        occupancies = self.get_occupancies()
+        
+        for interaction in self.interactions:
+            # Get occupancy for this interaction
+            occupancy = occupancies.get(interaction.to_string(), 1.0)
+            
+            # Create network interaction with proper field names
+            net_interaction = Interaction(
+                res1_name=interaction.res1_name,
+                res1_num=interaction.res1_num,
+                res2_name=interaction.res2_name,
+                res2_num=interaction.res2_num,
+                interaction_type=interaction.interaction_type,
+                distance=interaction.distance,
+                occupancy=occupancy,
+                res1_part=interaction.res1_part,
+                res2_part=interaction.res2_part,
+                chain1=getattr(interaction, 'chain1', '') or '',
+                chain2=getattr(interaction, 'chain2', '') or '',
+                metadata=getattr(interaction, 'metadata', {}) or {},
             )
             network.add_interaction(net_interaction)
         
@@ -433,7 +499,7 @@ class ContactResult:
             >>> importance = kif_network.calculate_importance_scores()
         """
         from kinship.kif.kif_network import KIFNetwork
-        from kinship.core.interaction_network import Interaction
+        from kinship.contacts.detectors.base import Interaction
         
         if name is None:
             name = Path(self.source_file).stem if self.source_file else "KIFNetwork"
@@ -458,20 +524,19 @@ class ContactResult:
                         
                     # Only add if interaction is present in this frame
                     if score > 0:
-                        chain1 = getattr(interaction, 'chain1', 'A') or 'A'
-                        chain2 = getattr(interaction, 'chain2', 'A') or 'A'
-                        
                         net_interaction = Interaction(
-                            residue1=f"{interaction.res1_name}-{interaction.res1_num}-{chain1}",
-                            residue2=f"{interaction.res2_name}-{interaction.res2_num}-{chain2}",
-                            interaction_type=interaction.interaction_type.to_string(),
+                            res1_name=interaction.res1_name,
+                            res1_num=interaction.res1_num,
+                            res2_name=interaction.res2_name,
+                            res2_num=interaction.res2_num,
+                            interaction_type=interaction.interaction_type,
                             distance=interaction.distance,
-                            frequency=1.0,  # Present in this frame
-                            metadata={
-                                'score': float(score),
-                                'res1_part': interaction.res1_part,
-                                'res2_part': interaction.res2_part,
-                            }
+                            occupancy=1.0,  # Present in this frame
+                            res1_part=interaction.res1_part,
+                            res2_part=interaction.res2_part,
+                            chain1=getattr(interaction, 'chain1', '') or '',
+                            chain2=getattr(interaction, 'chain2', '') or '',
+                            metadata={'score': float(score)},
                         )
                         frame_interactions.append(net_interaction)
                 
@@ -482,15 +547,21 @@ class ContactResult:
             # Single frame
             occupancies = self.get_occupancies()
             for interaction in self.interactions:
-                chain1 = getattr(interaction, 'chain1', 'A') or 'A'
-                chain2 = getattr(interaction, 'chain2', 'A') or 'A'
+                occupancy = occupancies.get(interaction.to_string(), 1.0)
                 
                 net_interaction = Interaction(
-                    residue1=f"{interaction.res1_name}-{interaction.res1_num}-{chain1}",
-                    residue2=f"{interaction.res2_name}-{interaction.res2_num}-{chain2}",
-                    interaction_type=interaction.interaction_type.to_string(),
+                    res1_name=interaction.res1_name,
+                    res1_num=interaction.res1_num,
+                    res2_name=interaction.res2_name,
+                    res2_num=interaction.res2_num,
+                    interaction_type=interaction.interaction_type,
                     distance=interaction.distance,
-                    frequency=occupancies.get(interaction.to_string(), 1.0),
+                    occupancy=occupancy,
+                    res1_part=interaction.res1_part,
+                    res2_part=interaction.res2_part,
+                    chain1=getattr(interaction, 'chain1', '') or '',
+                    chain2=getattr(interaction, 'chain2', '') or '',
+                    metadata=getattr(interaction, 'metadata', {}) or {},
                 )
                 kif.add_interaction(net_interaction)
         
@@ -577,7 +648,7 @@ class ContactAnalyzer:
         scoring: Union[str, Scorer] = "binary",
         interaction_types: Optional[List[InteractionType]] = None,
         min_sequence_separation: int = MIN_SEQ_SEPARATION,
-        max_ca_distance: float = MAX_CA_DIST,
+        max_ca_distance: float = MAX_CA_DIST, 
         **scorer_kwargs,
     ):
         """
@@ -590,12 +661,14 @@ class ContactAnalyzer:
             max_ca_distance: Maximum CA-CA distance for pre-filtering (default: 20 Å).
             **scorer_kwargs: Additional arguments passed to scorer constructor.
         """
+
         # Set up scorer
         if isinstance(scoring, Scorer):
             self.scorer = scoring
+  
         else:
             self.scorer = get_scorer(scoring, **scorer_kwargs)
-        
+
         # Set up interaction types
         if interaction_types is None:
             self.interaction_types = set(InteractionType)
@@ -632,6 +705,12 @@ class ContactAnalyzer:
         last_res: Optional[int] = None,
         stride: int = 1,
         fast: bool = True,
+        ca_only: bool = True,
+        include_waters: bool = False,
+        water_mode: str = 'individual',
+        solvate_protein: bool = True,
+        solvate_radius: float = 8.0,
+        water_names: Optional[Dict[str, str]] = DEFAULT_WATER_NAMES,
     ) -> ContactResult:
         """
         Analyze contacts in a structure or trajectory.
@@ -656,6 +735,9 @@ class ContactAnalyzer:
             universe = Universe(topology, trajectory)
         else:
             universe = Universe(topology)
+
+        if water_mode not in ['clustered', 'individual']:
+            raise ValueError("water_mode selection is invalid. Valid options are 'clustered' or 'individual'.")
         
         # Determine residue range
         all_resids = universe.residues.resids
@@ -670,36 +752,77 @@ class ContactAnalyzer:
         if n_frames == 1:
             # Single frame analysis
             return self._analyze_single_frame(
-                universe, first_res, last_res, topology
+                universe, first_res, last_res, topology, water_names, ca_only
             )
         else:
             # Multi-frame analysis
             if fast:
                 return self._analyze_trajectory_fast(
-                    universe, first_res, last_res, topology, stride
+                    universe, first_res, last_res, topology, stride, include_waters, water_mode, solvate_protein, solvate_radius, water_names
                 )
             else:
                 return self._analyze_trajectory(
-                    universe, first_res, last_res, topology, stride
+                    universe, first_res, last_res, topology, stride, water_names, water_mode, ca_only, solvate_protein, solvate_radius
                 )
     
+    def _build_individual_water_ranges(self, residue_ranges, water_resids_frame, protein_offset):
+        """Build frame residue ranges for waters"""
+        frame_residue_ranges = dict(residue_ranges)  # copy protein ranges
+        for res_num in np.unique(water_resids_frame):
+            res_idx = np.where(water_resids_frame == res_num)[0] + protein_offset
+            frame_residue_ranges[res_num] = res_idx
+        return frame_residue_ranges
+    
+    def _build_clustered_water_ranges(self, residue_ranges, water_positions, water_resids_frame, 
+                                   protein_offset, site_centroids, cutoff):
+        """Build frame residue ranges grouping waters by density site"""
+        frame_residue_ranges = dict(residue_ranges)  # copy protein ranges
+        assignments = watcon_clustering.assign_waters_to_sites(water_positions, site_centroids, cutoff)
+        
+        site_atom_buckets = {}
+        for water_idx, site_indices in assignments.items():
+            atom_indices = np.where(water_resids_frame == water_resids_frame[water_idx])[0] + protein_offset
+            for site_id in site_indices:
+                if site_id not in site_atom_buckets:
+                    site_atom_buckets[site_id] = []
+                site_atom_buckets[site_id].extend(atom_indices.tolist())
+        
+        for mapped_id, atom_indices in site_atom_buckets.items():
+            frame_residue_ranges[mapped_id] = np.array(atom_indices)
+        
+        return frame_residue_ranges
+
     def _analyze_single_frame(
         self,
         universe: Universe,
         first_res: int,
         last_res: int,
         source_file: str,
+        water_names: dict = None,
+        ca_only: bool = True,
+        solvate_protein: bool = False,
+        solvate_radius: float = 8.0
     ) -> ContactResult:
         """Analyze a single frame/structure."""
+
+        if solvate_protein:
+            available_residues = universe.select_atoms(f"sphzone {solvate_radius} protein").residues.resids
+        else:
+            available_residues = range(first_res, last_res+1)
+
         # Get candidate residue pairs
-        residue_pairs = self._get_candidate_pairs(universe, first_res, last_res)
+        residue_pairs = self._get_candidate_pairs(universe, available_residues, ca_only, water_names)
         
         # Detect interactions
         all_interactions = []
-        for res1, res2 in residue_pairs:
-            interactions = self._detect_interactions(res1, res2, universe)
+        for res1, res2, label in residue_pairs:
+            if label == "WAT":
+                interactions = self._detect_water_interactions(res1, res2, universe)
+            else:
+                interactions = self._detect_interactions(res1, res2, universe)
             all_interactions.extend(interactions)
         
+        logger.debug(f"Num interactions {len(all_interactions)}")
         return ContactResult(
             interactions=all_interactions,
             scores=None,
@@ -719,25 +842,42 @@ class ContactAnalyzer:
         last_res: int,
         source_file: str,
         stride: int = 1,
+        water_names: dict = None,
+        water_mode: str = 'individual',
+        ca_only: bool = True,
+        solvate_protein: bool = True,
+        solvate_radius: float = 8.0, 
     ) -> ContactResult:
         """Analyze multiple frames in a trajectory (slow, detailed method)."""
         n_frames = len(universe.trajectory)
         
+
+
         # Storage for all frame results
-        all_interactions_by_frame: List[List[DetectedInteraction]] = []
+        all_interactions_by_frame: List[List[Interaction]] = []
         
         for idx, ts in enumerate(universe.trajectory):
             if idx % stride != 0:
                 continue
-            residue_pairs = self._get_candidate_pairs(universe, first_res, last_res)
+
+            if solvate_protein:
+                available_residues = universe.select_atoms(f"sphzone {solvate_radius} protein", updating=True).residues.resids #This needs to be inside the loop to make sure it updates
+            else:
+                available_residues = range(first_res, last_res+1)
+            residue_pairs = self._get_candidate_pairs(universe, available_residues, ca_only, water_names)
+
+            logger.debug(f"residue pairs for frame {idx}: {len(residue_pairs)}")
             frame_interactions = []
-            
-            for res1, res2 in residue_pairs:
-                interactions = self._detect_interactions(res1, res2, universe)
+            for res1, res2, label in residue_pairs:
+                if label == "WAT":
+                    interactions = self._detect_water_interactions(res1, res2, universe)
+                else:
+                    interactions = self._detect_interactions(res1, res2, universe)
                 frame_interactions.extend(interactions)
             
+            
             all_interactions_by_frame.append(frame_interactions)
-        
+            logger.debug(f"Num interactions {len(frame_interactions)}")
         # Combine interactions from all frames
         unique_interactions = self._get_unique_interactions(all_interactions_by_frame)
         
@@ -760,7 +900,7 @@ class ContactAnalyzer:
                 scores_data[label].append(1.0 if found else 0.0)
         
         scores_df = pd.DataFrame(scores_data)
-        
+
         return ContactResult(
             interactions=list(unique_interactions),
             scores=scores_df,
@@ -782,6 +922,11 @@ class ContactAnalyzer:
         last_res: int,
         source_file: str,
         stride: int = 1,
+        include_waters: bool = False,
+        water_mode: str = 'individual',
+        solvate_protein: bool = True,
+        solvate_radius: float = 8.0,
+        water_names: dict = None
     ) -> ContactResult:
         """
         Fast vectorized trajectory analysis (KIF-style).
@@ -793,19 +938,140 @@ class ContactAnalyzer:
         4. Pi-pi and cation-pi are detected only for relevant residue pairs
         
         Interaction types detected: salt bridge, hbond, hydrophobic, pi-pi, cation-pi, vdw.
+
+        We can/should parallelize using joblib
+
+
         """
+        cutoff = 1.0 #Hardcoded water distance clustering cutoff. Modify to be reasonable and user-tunable
+        CLUSTER_HBOND_DIST = 3.5 #Hardcoded cluster-cluster hbond distance. Modify to be reasonable and user-tunable 
+
+        def get_residue_ranges(universe, first_res):
+            """Compute residue ranges"""
+            # Build residue name lookup
+            residue_names = {}
+            for res in universe.residues:
+                residue_names[res.resid] = res.resname.upper()
+            
+            # Build residue ranges (which atoms belong to which residue)
+            protein_resids = protein_heavy.resids
+            residue_ranges = {}
+            for res_num in range(first_res, biggest_res + 1):
+                res_idx = np.where(protein_resids == res_num)[0]
+                if len(res_idx) > 0:
+                    residue_ranges[res_num] = res_idx
+            
+            # Pre-identify aromatic and cationic residues for pi-pi and cation-pi detection
+            aromatic_residues = set()
+            cationic_residues = set()
+            for res_num, res_name in residue_names.items():
+                if first_res <= res_num <= biggest_res:
+                    res_upper = res_name.upper()
+                    if res_upper in AROMATIC_RESIDUES:
+                        aromatic_residues.add(res_num)
+                    if res_upper in CATIONIC_RESIDUES:
+                        cationic_residues.add(res_num)
+            
+            # Pre-compute candidate pi-pi pairs (both aromatic)
+            pipi_candidate_pairs = set()
+            for r1 in aromatic_residues:
+                for r2 in aromatic_residues:
+                    if r2 > r1 and abs(r2 - r1) >= self.min_sequence_separation:
+                        pipi_candidate_pairs.add((r1, r2))
+            
+            # Pre-compute candidate cation-pi pairs (one cationic, one aromatic)
+            catpi_candidate_pairs = set()
+            for cat in cationic_residues:
+                for aro in aromatic_residues:
+                    if abs(aro - cat) >= self.min_sequence_separation:
+                        pair = (min(cat, aro), max(cat, aro))
+                        catpi_candidate_pairs.add(pair)
+
+            return residue_names, residue_ranges, aromatic_residues, cationic_residues, pipi_candidate_pairs, catpi_candidate_pairs
+
+        def process_frame_scores(res_arr, frame_residue_ranges, heavy_atom_dists, protein_resids, frame_idx):
+            """Calculate all contact scores"""
+
+            for res1 in res_arr:
+                if res1 not in frame_residue_ranges:
+                    continue
+                res1_range = frame_residue_ranges[res1]
+                res_dists = heavy_atom_dists[res1_range]
+                
+                for res2 in res_arr:
+                    if res1 in protein_resids and res2 in protein_resids:
+                        if abs(res2-res1) < self.min_sequence_separation :
+                            continue
+                    if res2 not in frame_residue_ranges:
+                        continue
+                    res2_range = frame_residue_ranges[res2]
+                    res_res_dists = res_dists[:, res2_range]
+                    
+                    # Skip if minimum distance > cutoff (no contact)
+                    if res_res_dists.min() > MAX_HEAVY_DIST:
+                        continue
+                    # Score the contact using PyContact sigmoid
+                    contact_score = self._score_residue_contact(res_res_dists)
+                    pair = (min(res1, res2), max(res1, res2))
+
+                    if pair not in all_contact_scores:
+                        all_contact_scores[pair] = trajectory_of_zeros.copy()
+                        all_contact_min_dists[pair] = trajectory_of_zeros.copy()
+
+                    all_contact_scores[pair][frame_idx] = contact_score
+                    all_contact_min_dists[pair][frame_idx] = res_res_dists.min()
+
+            return all_contact_scores, all_contact_min_dists
+        
+        def process_geometric_checks(universe, 
+                                     trajectory_of_zeros,
+                                     pipi_candidate_pairs, 
+                                     pipi_detector,
+                                     catpi_candidate_pairs,
+                                     catpi_detector):
+            """Detect pi-pi interactions for candidate pairs (geometric check)"""
+            if pipi_detector and pipi_candidate_pairs:
+                for (r1, r2) in pipi_candidate_pairs:
+                    result = pipi_detector.detect(r1, r2, universe) #This will add distances and occupancies
+                    if result:
+                        if (r1, r2) not in pipi_detections:
+                            pipi_detections[(r1, r2)] = trajectory_of_zeros.copy()
+                        pipi_detections[(r1, r2)][frame_idx] = 1.0
+            
+            # Detect cation-pi interactions for candidate pairs (geometric check)
+            if catpi_detector and catpi_candidate_pairs:
+                for (r1, r2) in catpi_candidate_pairs:
+                    result = catpi_detector.detect(r1, r2, universe) #This will add distances and occupancies
+                    if result:
+                        if (r1, r2) not in catpi_detections:
+                            catpi_detections[(r1, r2)] = trajectory_of_zeros.copy()
+                        catpi_detections[(r1, r2)][frame_idx] = 1.0
+            return pipi_detections, catpi_detections
+            
+
         n_frames = len(universe.trajectory)
         trajectory_length = (n_frames + stride - 1) // stride
         
-        # Get the maximum residue in the protein
+
+         # Get the maximum residue in the protein
         biggest_protein_res = max(universe.select_atoms("name CA").resids)
         biggest_res = min(last_res, biggest_protein_res)
-        
-        # Select all heavy atoms
-        all_heavy_atoms_sele = f"not name H* and resid {first_res}-{biggest_res}"
-        all_heavy_atoms = universe.select_atoms(all_heavy_atoms_sele)
-        
-        if len(all_heavy_atoms) == 0:
+
+        # I don't understand why we are doing this instead of using the given last_res
+        protein_heavy = universe.select_atoms(f"not name H* and resid {first_res}-{biggest_res}")
+
+        water_heavy = None
+        if include_waters:
+            if solvate_protein:
+                water_heavy = universe.select_atoms(
+                    f"resname {' '.join([f for f in water_names])} and not name H* and sphzone {solvate_radius} protein",
+                    updating=True
+                )
+            else:
+                water_heavy = universe.select_atoms(f"resname {' '.join([f for f in water_names])} and not name H*")
+
+        # No qualifying atoms
+        if include_waters and water_heavy is not None and len(protein_heavy) and len(water_heavy) == 0:
             return ContactResult(
                 interactions=[],
                 scores=pd.DataFrame(),
@@ -814,52 +1080,34 @@ class ContactAnalyzer:
                 metadata={"first_res": first_res, "last_res": last_res, "n_frames": 0},
             )
         
-        # Build residue name lookup
-        residue_names = {}
-        for res in universe.residues:
-            residue_names[res.resid] = res.resname.capitalize()
-        
-        # Build residue ranges (which atoms belong to which residue)
-        residue_ranges = {}
-        for res_num in range(first_res, biggest_res + 1):
-            residue_range = np.where(all_heavy_atoms.atoms.resids == res_num)[0]
-            if len(residue_range) > 0:
-                residue_ranges[res_num] = residue_range
-        
-        # Pre-identify aromatic and cationic residues for pi-pi and cation-pi detection
-        aromatic_residues = set()
-        cationic_residues = set()
-        for res_num, res_name in residue_names.items():
-            if first_res <= res_num <= biggest_res:
-                res_upper = res_name.upper()
-                if res_upper in AROMATIC_RESIDUES:
-                    aromatic_residues.add(res_num)
-                if res_upper in CATIONIC_RESIDUES:
-                    cationic_residues.add(res_num)
-        
-        # Pre-compute candidate pi-pi pairs (both aromatic)
-        pipi_candidate_pairs = set()
-        for r1 in aromatic_residues:
-            for r2 in aromatic_residues:
-                if r2 > r1 and abs(r2 - r1) >= self.min_sequence_separation:
-                    pipi_candidate_pairs.add((r1, r2))
-        
-        # Pre-compute candidate cation-pi pairs (one cationic, one aromatic)
-        catpi_candidate_pairs = set()
-        for cat in cationic_residues:
-            for aro in aromatic_residues:
-                if abs(aro - cat) >= self.min_sequence_separation:
-                    pair = (min(cat, aro), max(cat, aro))
-                    catpi_candidate_pairs.add(pair)
-        
-        print(f"Found {len(aromatic_residues)} aromatic residues, {len(cationic_residues)} cationic residues")
-        print(f"Pi-pi candidate pairs: {len(pipi_candidate_pairs)}, Cation-pi candidate pairs: {len(catpi_candidate_pairs)}")
+        if include_waters and water_mode == "clustered":
+            logger.info("Computing water density sites...")
+            hotspot_coords, density_values, cluster_centers_dict = watcon_clustering.compute_water_density_sites(universe, source_file, water_names)
+            logger.info(f"Found {len(cluster_centers_dict)} water density sites")
+            
+
+        residue_names, residue_ranges, aromatic_residues, cationic_residues, pipi_candidate_pairs, catpi_candidate_pairs = get_residue_ranges(universe, first_res)
+
+        logger.info(f"Found {len(aromatic_residues)} aromatic residues, {len(cationic_residues)} cationic residues")
+        logger.info(f"Pi-pi candidate pairs: {len(pipi_candidate_pairs)}, Cation-pi candidate pairs: {len(catpi_candidate_pairs)}")
         
         # Run H-bond analysis upfront for entire trajectory
-        print("Running H-bond analysis on trajectory...")
-        hbond_pairs = self._determine_hbond_pairs_fast(universe, stride)
-        print(f"Found {len(hbond_pairs)} H-bond pairs")
-        
+        logger.info("Running H-bond analysis on trajectory...")
+        hbond_map = self._determine_hbond_pairs_fast(universe, stride)
+
+
+        # Optionally, include waters. This maybe should be combined into _determine_hbond_pairs_fast, but keeping separate for now
+        if include_waters:
+            logger.info("Running water-region H-bond analysis...")
+            water_hbond_map = self._determine_water_region_hbond_pairs(
+                universe, water_names, solvate_protein, stride=stride, solvate_radius=solvate_radius
+            )
+            # Merge water-involving H-bonds into main set
+            hbond_map.update(water_hbond_map)
+    
+        hbond_pairs = hbond_map.keys()
+        logger.info(f"Found {len(hbond_pairs)} H-bond pairs")
+
         # Initialize pi-pi and cation-pi detectors
         pipi_detector = self.detectors.get(InteractionType.PI_PI)
         catpi_detector = self.detectors.get(InteractionType.CATION_PI)
@@ -871,65 +1119,98 @@ class ContactAnalyzer:
         # Process each frame
         print(f"Analyzing contacts across {trajectory_length} frames...")
         all_contact_scores: Dict[Tuple[int, int], np.ndarray] = {}
+        all_contact_min_dists: Dict[Tuple[int, int], np.ndarray] = {}  
+
+
+        # Clustered water storage — populated per frame from individual water contacts
+        clustered_contact_scores: Dict[Tuple[int, int], np.ndarray] = {}
+        clustered_contact_min_dists: Dict[Tuple[int, int], np.ndarray] = {}
+        clustered_pair_to_water_resids: Dict[Tuple[int, int], Set[int]] = {}
+
         trajectory_of_zeros = np.zeros(trajectory_length)
-        
+
+        #Loop through trajectory and add interactions
         frame_idx = 0
-        for idx, ts in enumerate(universe.trajectory):
+        for idx, _ in enumerate(universe.trajectory):
+
             if idx % stride != 0:
                 continue
-            
+
+            if include_waters:
+                water_positions = water_heavy.positions
+                water_resids_frame = water_heavy.resids
+                protein_offset = len(protein_heavy)
+
+                # Always use individual ranges for the core scoring
+                frame_residue_ranges = self._build_individual_water_ranges(
+                    residue_ranges, water_resids_frame, protein_offset
+                )
+                all_heavy_positions = np.vstack((protein_heavy.positions, water_positions))
+                res_arr = np.unique(np.concatenate((protein_heavy.resids, water_resids_frame)))
+
+            else:
+                frame_residue_ranges = residue_ranges
+                all_heavy_positions = protein_heavy.positions
+                res_arr = np.unique(protein_heavy.resids)
             # Calculate all heavy atom distances for this frame (vectorized)
+
             heavy_atom_dists = distance_array(
-                all_heavy_atoms.positions,
-                all_heavy_atoms.positions,
+                all_heavy_positions,
+                all_heavy_positions,
             )
-            
-            # Check all residue pairs for distance-based contacts
-            for res1 in range(first_res, last_res + 1):
-                if res1 not in residue_ranges:
-                    continue
-                res1_range = residue_ranges[res1]
-                res_dists = heavy_atom_dists[res1_range]
-                
-                for res2 in range(res1 + self.min_sequence_separation, biggest_res + 1):
-                    if res2 not in residue_ranges:
-                        continue
-                    res2_range = residue_ranges[res2]
-                    res_res_dists = res_dists[:, res2_range]
-                    
-                    # Skip if minimum distance > cutoff (no contact)
-                    if res_res_dists.min() > MAX_HEAVY_DIST:
-                        continue
-                    
-                    # Score the contact using PyContact sigmoid
-                    contact_score = self._score_residue_contact(res_res_dists)
-                    
-                    if (res1, res2) not in all_contact_scores:
-                        all_contact_scores[(res1, res2)] = trajectory_of_zeros.copy()
-                    all_contact_scores[(res1, res2)][frame_idx] = contact_score
-            
-            # Detect pi-pi interactions for candidate pairs (geometric check)
-            if pipi_detector and pipi_candidate_pairs:
-                for (r1, r2) in pipi_candidate_pairs:
-                    result = pipi_detector.detect(r1, r2, universe)
-                    if result:
-                        if (r1, r2) not in pipi_detections:
-                            pipi_detections[(r1, r2)] = trajectory_of_zeros.copy()
-                        pipi_detections[(r1, r2)][frame_idx] = 1.0
-            
-            # Detect cation-pi interactions for candidate pairs (geometric check)
-            if catpi_detector and catpi_candidate_pairs:
-                for (r1, r2) in catpi_candidate_pairs:
-                    result = catpi_detector.detect(r1, r2, universe)
-                    if result:
-                        if (r1, r2) not in catpi_detections:
-                            catpi_detections[(r1, r2)] = trajectory_of_zeros.copy()
-                        catpi_detections[(r1, r2)][frame_idx] = 1.0
-            
+            protein_resids = protein_heavy.resids
+                       # Check all residue pairs for distance-based contacts
+
+            #Get scores
+            all_contact_scores, all_contact_min_dists = process_frame_scores(res_arr, frame_residue_ranges, heavy_atom_dists, protein_resids, frame_idx)
+            #Detect pi-pi and cat-pi pairs
+            pipi_detections, catpi_detections = process_geometric_checks(universe, trajectory_of_zeros, pipi_candidate_pairs, pipi_detector, catpi_candidate_pairs, catpi_detector)
+
+            # After scoring, remap water contacts to cluster sites for this frame
+            if include_waters and water_mode == "clustered":
+                assignments, _, _ = watcon_clustering.assign_waters_to_sites(water_positions, cluster_centers_dict, cutoff)
+
+                # Build reverse lookup: water_resid -> site_ids for this frame
+                water_idx_to_resid = {i: water_resids_frame[i] for i in range(len(water_resids_frame))}
+
+                for water_idx, site_id in enumerate(assignments):
+                    water_resid = water_idx_to_resid[water_idx]
+                    mapped_id = site_id
+
+                    # Find contacts this water was involved in this frame
+                    for (r1, r2), scores in all_contact_scores.items():
+                        if r1 != water_resid and r2 != water_resid:
+                            continue
+                        if scores[frame_idx] == 0:
+                            continue
+                        protein_res = r2 if r1 == water_resid else r1
+                        cluster_pair = (min(protein_res, mapped_id), max(protein_res, mapped_id))
+
+                        if cluster_pair not in clustered_contact_scores:
+                            clustered_contact_scores[cluster_pair] = trajectory_of_zeros.copy()
+                            clustered_contact_min_dists[cluster_pair] = trajectory_of_zeros.copy()
+                            clustered_pair_to_water_resids[cluster_pair] = set()
+
+                        clustered_contact_scores[cluster_pair][frame_idx] = scores[frame_idx]
+                        clustered_contact_min_dists[cluster_pair][frame_idx] = all_contact_min_dists[(r1, r2)][frame_idx]
+                        clustered_pair_to_water_resids[cluster_pair].add(water_resid)
             frame_idx += 1
             if frame_idx % 100 == 0:
                 print(f"  Processed {frame_idx}/{trajectory_length} frames...")
         
+
+        # Use clustered scores for result building if in clustered mode,
+        # otherwise use the raw individual scores
+        if include_waters and water_mode == "clustered":
+            scores_for_result = clustered_contact_scores
+            dists_for_result = clustered_contact_min_dists
+            # Pre-populate residue_names for all cluster site IDs
+            for site_id in cluster_centers_dict.keys():
+                residue_names[site_id] = "WCL"
+        else:
+            scores_for_result = all_contact_scores
+            dists_for_result = all_contact_min_dists
+
         # Convert to labeled contacts with interaction types
         print("Determining interaction types...")
         contact_labels_scores = {}
@@ -938,36 +1219,98 @@ class ContactAnalyzer:
         # Track which pairs have pi-pi or cation-pi interactions
         pipi_pairs = set(pipi_detections.keys())
         catpi_pairs = set(catpi_detections.keys())
-        
-        for (res1, res2), contact_scores in all_contact_scores.items():
+
+        for (res1, res2), contact_scores in scores_for_result.items():
+
+            # Skip water-water interactions (individual water to cluster)
+            is_water1 = res1 not in protein_resids
+            is_water2 = res2 not in protein_resids
+            if is_water1 and is_water2:
+                continue
+             #for (res1, res2), contact_scores in all_contact_scores.items():
             # Filter out negligible interactions
+                # When in clustered mode, skip individual water residues (keep only cluster interactions)
+
+
             avg_score = contact_scores.mean()
             if avg_score < 0.1:
                 continue
-            
+
+
             res1_name = residue_names.get(res1, "UNK")
             res2_name = residue_names.get(res2, "UNK")
-            
+            is_water_cluster1 = res1_name == "WCL"
+            is_water_cluster2 = res2_name == "WCL"
+            is_individual_water1 = is_water1 and not is_water_cluster1
+            is_individual_water2 = is_water2 and not is_water_cluster2
+
+            # Skip individual water interactions only in clustered mode
+            # In individual mode, we want to keep them
+            if (is_individual_water1 or is_individual_water2) and water_mode == "clustered":
+                continue
+
+
             # Determine interaction type (check pi-pi and cation-pi first)
             if (res1, res2) in pipi_pairs:
                 int_type = InteractionType.PI_PI
             elif (res1, res2) in catpi_pairs:
                 int_type = InteractionType.CATION_PI
+
+
+            elif is_water_cluster1 or is_water_cluster2:
+                # Check if any contributing water resids formed hbonds with the protein residue
+                protein_res = res2 if is_water_cluster1 else res1
+                water_resids_for_pair = clustered_pair_to_water_resids.get((res1, res2), set())
+                is_hbond = any(
+                    (min(w, protein_res), max(w, protein_res)) in hbond_pairs
+                    for w in water_resids_for_pair
+                )
+                int_type = InteractionType.HBOND if is_hbond else InteractionType.VDW
             else:
                 int_type = self._determine_interaction_type_fast(
                     res1, res2, res1_name, res2_name, hbond_pairs
                 )
             
+            if int_type == InteractionType.HBOND:
+                if is_water_cluster1 or is_water_cluster2:
+                    # Find a real water resid that contributed to this cluster pair
+                    # and use its hbond parts for the protein residue side
+                    protein_res = res2 if is_water_cluster1 else res1
+                    water_resids_for_pair = clustered_pair_to_water_resids.get((res1, res2), set())
+                    res1_part, res2_part = 'sc', 'sc'  
+                    for w in water_resids_for_pair:
+                        real_pair = (min(w, protein_res), max(w, protein_res))
+                        if real_pair in hbond_map:
+                            parts = hbond_map[real_pair]
+                            # Assign parts correctly depending on ordering
+                            if protein_res < w:
+                                res1_part, res2_part = parts[0], 'sc'
+                            else:
+                                res1_part, res2_part = 'sc', parts[1]
+                            break
+                else:
+                    pair = (min(res1, res2), max(res1, res2))
+                    res1_part, res2_part = hbond_map.get(pair, ('sc', 'sc'))
+            else:
+                res1_part, res2_part = 'sc', 'sc'
+
             # Create contact label
-            contact_label = f"{res1}{res1_name}-{res2}{res2_name}_{int_type.to_string()}"
+            contact_label = f"{res1_name.upper()}{res1} {res2_name.upper()}{res2} {int_type.to_string()} {res1_part}-{res2_part}"
             contact_labels_scores[contact_label] = contact_scores
             
-            # Create DetectedInteraction object
-            interaction = DetectedInteraction(
-                res1_name=res1_name,
+            #distances_cur = all_contact_min_dists[(res1, res2)]
+            distances_cur = dists_for_result[(res1, res2)]
+            min_dist = distances_cur[distances_cur > 0].min()   
+
+            # Create Interaction object
+            interaction = Interaction(
+                res1_name=res1_name.upper(),
                 res1_num=res1,
-                res2_name=res2_name,
+                res2_name=res2_name.upper(),
                 res2_num=res2,
+                res1_part=res1_part,
+                res2_part=res2_part,
+                distance=min_dist, 
                 interaction_type=int_type,
             )
             interactions.append(interaction)
@@ -979,13 +1322,16 @@ class ContactAnalyzer:
                 if detection_scores.mean() >= 0.1:  # At least 10% occupancy
                     res1_name = residue_names.get(res1, "UNK")
                     res2_name = residue_names.get(res2, "UNK")
-                    contact_label = f"{res1}{res1_name}-{res2}{res2_name}_pipi"
+                    contact_label = f"{res1}{res1_name.upper()}-{res2}{res2_name.upper()}_pipi"
                     contact_labels_scores[contact_label] = detection_scores
-                    interaction = DetectedInteraction(
-                        res1_name=res1_name,
+                    distances_cur = all_contact_min_dists[(res1, res2)]
+                    min_dist = distances_cur[distances_cur > 0].min()
+                    interaction = Interaction(
+                        res1_name=res1_name.upper(),
                         res1_num=res1,
-                        res2_name=res2_name,
+                        res2_name=res2_name.upper(),
                         res2_num=res2,
+                        distance=min_dist,
                         interaction_type=InteractionType.PI_PI,
                     )
                     interactions.append(interaction)
@@ -995,24 +1341,57 @@ class ContactAnalyzer:
                 if detection_scores.mean() >= 0.1:  # At least 10% occupancy
                     res1_name = residue_names.get(res1, "UNK")
                     res2_name = residue_names.get(res2, "UNK")
-                    contact_label = f"{res1}{res1_name}-{res2}{res2_name}_cationpi"
+                    contact_label = f"{res1}{res1_name.upper()}-{res2}{res2_name.upper()}_cationpi"
                     contact_labels_scores[contact_label] = detection_scores
-                    interaction = DetectedInteraction(
-                        res1_name=res1_name,
+                    distances_cur = all_contact_min_dists[(res1, res2)]
+                    min_dist = distances_cur[distances_cur > 0].min()   
+                    interaction = Interaction(
+                        res1_name=res1_name.upper(),
                         res1_num=res1,
-                        res2_name=res2_name,
+                        res2_name=res2_name.upper(),
                         res2_num=res2,
+                        distance=min_dist,
                         interaction_type=InteractionType.CATION_PI,
                     )
                     interactions.append(interaction)
-        
+
+
+        if include_waters and water_mode == "clustered":
+            print("Determining cluster-cluster interactions...")
+            site_ids = [k for k, name in residue_names.items() if name == "WCL"]
+            
+            for i, site1 in enumerate(site_ids):
+                for site2 in site_ids[i+1:]:
+                    c1 = cluster_centers_dict[site1]
+                    c2 = cluster_centers_dict[site2] 
+                    dist = np.linalg.norm(c1 - c2)
+                    
+                    if dist > CLUSTER_HBOND_DIST:
+                        continue
+                    
+                    contact_label = f"WCL{site1}-WCL{site2}-hbond-sc-sc"
+                    # NaN array same length as other score arrays
+                    contact_labels_scores[contact_label] = np.full(trajectory_length, np.nan)
+                    
+                    interaction = Interaction(
+                        res1_name="WCL",
+                        res1_num=site1,
+                        res2_name="WCL",
+                        res2_num=site2,
+                        res1_part='sc',
+                        res2_part='sc',
+                        distance=dist,
+                        interaction_type=InteractionType.HBOND,
+                    )
+                    interactions.append(interaction)
+                    
         scores_df = pd.DataFrame(contact_labels_scores)
         print(f"Found {len(interactions)} contacts (including {len(pipi_pairs)} pi-pi, {len(catpi_pairs)} cation-pi)")
-        
+
         return ContactResult(
             interactions=interactions,
             scores=scores_df,
-            scoring_type=self.scorer.name,
+            scoring_type=self.scorer,
             source_file=source_file,
             metadata={
                 "first_res": first_res,
@@ -1036,34 +1415,105 @@ class ContactAnalyzer:
         
         Returns set of (res1, res2) tuples that form H-bonds at any point.
         """
-        try:
-            hbonds = HBA(universe=universe)
-            hbonds.hydrogens_sel = hbonds.guess_hydrogens("protein")
-            hbonds.acceptors_sel = hbonds.guess_acceptors("protein")
-            
-            # Create frame indices for stride
-            frame_indices = list(range(0, len(universe.trajectory), stride))
-            hbonds.run(frames=frame_indices)
-            
-            hbond_results = hbonds.results.hbonds
-            
-            hbond_pairs: Set[Tuple[int, int]] = set()
-            for observation in hbond_results:
-                donor_atom = int(observation[1])
-                acceptor_atom = int(observation[3])
-                
-                donor_resid = universe.atoms[donor_atom].resid
-                acceptor_resid = universe.atoms[acceptor_atom].resid
-                
-                # Store as sorted tuple for consistent lookup
-                pair = (min(donor_resid, acceptor_resid), max(donor_resid, acceptor_resid))
-                hbond_pairs.add(pair)
-            
-            return hbond_pairs
-        except Exception as e:
-            warnings.warn(f"H-bond analysis failed: {e}. Continuing without H-bond detection.")
-            return set()
+
+        universe.atoms.guess_bonds() # We need this if bond information isn't present, which it isn't always
+
+        hbonds = HBA(universe=universe)
+
+        hbonds.hydrogens_sel = hbonds.guess_hydrogens("protein") #This should be able to include more custom residues
+        hbonds.acceptors_sel = hbonds.guess_acceptors("protein")
     
+        # Create frame indices for stride
+        frame_indices = list(range(0, len(universe.trajectory), stride))
+        hbonds.run(frames=frame_indices)
+        
+        hbond_results = hbonds.results.hbonds
+        
+        hbond_map: Dict[Tuple[int, int], Tuple[str, str]] = {}
+        for observation in hbond_results:
+
+            donor_atom = int(observation[1])
+            acceptor_atom = int(observation[3])
+
+            donor_resid = universe.atoms[donor_atom].resid
+            acceptor_resid = universe.atoms[acceptor_atom].resid
+            donor_name = universe.atoms[donor_atom].name
+            acceptor_name = universe.atoms[acceptor_atom].name
+            donor_part = "mc" if donor_name == "N" else "sc"
+            acceptor_part = "mc" if acceptor_name in ["O", "OXT"] else "sc"   
+            # Store as sorted tuple for consistent lookup
+            pair, parts = zip(*sorted([(donor_resid, donor_part),(acceptor_resid, acceptor_part)]))
+            pair, parts = zip(*sorted([
+                (donor_resid, donor_part),
+                (acceptor_resid, acceptor_part)
+            ]))
+
+            hbond_map[pair] = parts
+
+        return hbond_map
+        #except Exception as e:
+        #    warnings.warn(f"H-bond analysis failed: {e}. Continuing without H-bond detection.")
+        #    return set()
+    
+    def _determine_water_region_hbond_pairs(
+        self,
+        universe: Universe,
+        water_names: set,
+        solvate_protein: bool,
+        stride: int = 1,
+        solvate_radius: float = 8.0,
+    ) -> Set[Tuple[int, int]]:
+        """
+        Detect H-bonds involving waters near the protein.
+        
+        Includes:
+            - Protein–water
+            - Water–water
+        
+        Only considers waters within `solvate_radius` of the protein.
+        
+        Returns:
+            Set of (res1, res2) residue ID tuples forming H-bonds.
+        """
+
+        hbonds = HBA(universe=universe)
+
+        # Restrict to protein + nearby waters
+        if solvate_protein:
+            selection = f"(protein or (resname {' '.join([f for f in water_names])} and sphzone {solvate_radius} protein))"
+        else:
+            selection = f"(protein or (resname {' '.join([f for f in water_names])})"
+
+        hbonds.hydrogens_sel = hbonds.guess_hydrogens(selection)
+        hbonds.acceptors_sel = hbonds.guess_acceptors(selection)
+
+        frame_indices = list(range(0, len(universe.trajectory), stride))
+        hbonds.run(frames=frame_indices)
+
+        hbond_results = hbonds.results.hbonds
+
+        hbond_map: Dict[Tuple[int, int], Tuple[str, str]] = {}
+
+        for obs in hbond_results:
+            donor_resid = universe.atoms[int(obs[1])].resid
+            acceptor_resid = universe.atoms[int(obs[3])].resid
+            donor_atom = universe.atoms[int(obs[1])].name
+            acceptor_atom = universe.atoms[int(obs[3])].name
+            donor_part = "mc" if donor_atom == "N" else "sc"
+            acceptor_part = "mc" if acceptor_atom in ["O", "OXT"] else "sc"
+            # Store sorted tuples for consistent lookup
+            pair, parts = zip(*sorted([
+                (donor_resid, donor_part),
+                (acceptor_resid, acceptor_part)
+            ]))
+
+            hbond_map[pair] = parts
+        return hbond_map
+
+        #except Exception as e:
+        #    warnings.warn(f"Water-region H-bond analysis failed: {e}. Continuing without water H-bond detection.")
+        #    return set()
+
     def _determine_interaction_type_fast(
         self,
         res1_id: int,
@@ -1115,42 +1565,59 @@ class ContactAnalyzer:
     def _get_candidate_pairs(
         self,
         universe: Universe,
-        first_res: int,
-        last_res: int,
+        residues: list,
+        ca_only: bool,
+        water_names: dict
     ) -> List[Tuple[int, int]]:
         """Get candidate residue pairs based on CA distance pre-filtering."""
-        # Select CA atoms
-        ca_atoms = universe.select_atoms(
-            f"name CA and resid {first_res}:{last_res}"
-        )
-        
-        if len(ca_atoms) == 0:
+
+        selection = f"resid {' '.join(map(str, residues))}"
+        if ca_only:
+            # Select CA atoms
+            ag_atoms = universe.select_atoms(
+                f"name CA and {selection}"
+            )
+        else:
+            # Select all heavy atoms
+            ag_atoms = universe.select_atoms(
+                f"not name H* and {selection}"
+            )
+
+        if len(ag_atoms) == 0:
             return []
-        
-        # Calculate CA-CA distances
-        ca_dists = distance_array(ca_atoms.positions, ca_atoms.positions)
+        logger.debug(f"Selected {len(ag_atoms)} atoms for candidate pair analysis")
+
+        # Calculate atom distances
+        ag_dists = distance_array(ag_atoms.positions, ag_atoms.positions)
         
         # Get residue numbers
-        ca_resids = ca_atoms.resids
-        
+        ag_resids = ag_atoms.resids
+        ag_resnames = ag_atoms.resnames
+
         # Find pairs within distance cutoff and sequence separation
         pairs = []
-        n_residues = len(ca_resids)
+        n_residues = len(ag_resids)
         
         for i in range(n_residues):
             for j in range(i + 1, n_residues):
-                res1, res2 = int(ca_resids[i]), int(ca_resids[j])
+                if ag_resids[i] == ag_resids[j]: # Make sure not the same residue
+                    continue
+                res1, res2 = int(ag_resids[i]), int(ag_resids[j])
                 
                 # Check sequence separation
                 if abs(res2 - res1) < self.min_sequence_separation:
                     continue
                 
                 # Check CA distance
-                if ca_dists[i, j] > self.max_ca_distance:
+                if ag_dists[i, j] > self.max_ca_distance:
                     continue
+                if ag_resnames[i] in water_names or ag_resnames[j] in water_names: #Label water interactions to make sure that only HBonds are calculated
+                    label='WAT'
+                else:
+                    label='PROT'
+                pair = (min(res1, res2), max(res1, res2), label)
                 
-                pairs.append((res1, res2))
-        
+                pairs.append(pair)
         return pairs
     
     def _detect_interactions(
@@ -1158,7 +1625,7 @@ class ContactAnalyzer:
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> List[DetectedInteraction]:
+    ) -> List[Interaction]:
         """Detect all interactions between two residues."""
         interactions = []
         found_specific = False
@@ -1192,10 +1659,39 @@ class ContactAnalyzer:
         
         return interactions
     
+    def _detect_water_interactions(
+            self,
+            res1_num: int,  
+            res2_num: int,
+            universe: Universe,) -> List[Interaction]:
+        """
+        Compute contacts between two residues across trajectory.
+        
+        Args:
+            universe: MDAnalysis Universe
+            res1_num: First residue number
+            res2_num: Second residue number
+            
+        Returns:
+            List of Contact objects (0 or 1 contact per pair)
+        """
+        interactions = []
+        if InteractionType.HBOND not in self.detectors:
+            return []
+        
+        detector = self.detectors[InteractionType.HBOND]
+        result = detector.detect(res1_num, res2_num, universe)
+
+        if result:
+            interactions.extend(result)
+
+        return interactions
+
+
     def _get_unique_interactions(
         self,
-        all_frame_interactions: List[List[DetectedInteraction]],
-    ) -> Set[DetectedInteraction]:
+        all_frame_interactions: List[List[Interaction]],
+    ) -> Set[Interaction]:
         """Get unique interactions across all frames."""
         unique = set()
         for frame_interactions in all_frame_interactions:

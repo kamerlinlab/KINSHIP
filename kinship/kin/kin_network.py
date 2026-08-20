@@ -7,7 +7,7 @@ from collections import Counter
 
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.core.interaction_network import Interaction
-
+from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
 
 class KINNetwork(KINSHIPNetwork):
     """
@@ -35,7 +35,8 @@ class KINNetwork(KINSHIPNetwork):
         >>> conserved = kin.find_conserved_interactions(min_conservation=0.8)
     """
     
-    def __init__(self, name: str = "KINNetwork"):
+    def __init__(self, name: str = "KINNetwork", 
+                 contact_analyzer_config: Dict=None):
         """
         Initialize a KINNetwork.
         
@@ -43,21 +44,36 @@ class KINNetwork(KINSHIPNetwork):
             name: Name identifier for this network
         """
         super().__init__(name)
+        self.contact_analyzer = ContactAnalyzer(**(contact_analyzer_config or {}))
         self.structures: Dict[str, List[Interaction]] = {}
         self.conserved_threshold: float = 0.5  # Fraction needed for conservation
+        self.contact_results = Dict[str, ContactResult] = {}
     
-    def add_structure(self, structure_id: str, interactions: List[Interaction]) -> None:
+    def add_structure(self, structure_id: str, 
+                      interactions: List[Interaction]=None, 
+                      topology: str=None,
+                      trajectory: Optional[str] = None,
+                      **analyze_kwargs) -> None:
         """
-        Add interactions from a specific structure.
+        Add interactions from a specific structure either by providing interactions directly or by analyzing a structure with ContactAnalyzer.  
         
         Args:
             structure_id: Identifier for the structure (e.g., PDB ID)
             interactions: List of interactions in this structure
+            topology: Topology file for analysis
+            trajectory: Trajectory file for analysis (optional)
+            **analyze_kwargs: Additional arguments for ContactAnalyzer.analyze()
         """
-        self.structures[structure_id] = interactions
+        if interactions is not None:
+            self.structures[structure_id] = interactions
+        elif topology is not None:
+            result = self.contact_analyzer.analyze(topology, trajectory, include_waters=False, **analyze_kwargs)
+            interactions = result.interactions
+            self.structures[structure_id] = interactions
+
         # Update global interaction list
         self.add_interactions(interactions)
-    
+ 
     def find_conserved_interactions(
         self, 
         min_conservation: Optional[float] = None

@@ -3,9 +3,11 @@
 from typing import List, Dict, Optional, Tuple, Any
 import numpy as np
 import pandas as pd
+from kinship.contacts.detectors.base import Interaction
 from dataclasses import dataclass, field
 
 
+''' #Deleting this interaction class to favor instead the Interaction class from base.py
 @dataclass
 class Interaction:
     """Represents a non-covalent interaction between two residues."""
@@ -33,7 +35,7 @@ class Interaction:
     def to_key(self) -> Tuple[str, str, str]:
         """Return a hashable key tuple for this interaction."""
         return (self.residue1, self.residue2, self.interaction_type)
-
+'''
 
 class InteractionNetwork:
     """
@@ -100,15 +102,17 @@ class InteractionNetwork:
             List of filtered interactions
         """
         filtered = self.interactions
-        
+
         if interaction_type:
-            filtered = [i for i in filtered if i.interaction_type == interaction_type]
+            type_str = interaction_type.to_string() if hasattr(interaction_type, 'to_string') else str(interaction_type)
+            filtered = [i for i in filtered if i.interaction_type.to_string() == type_str]
         
         if min_frequency > 0:
-            filtered = [i for i in filtered if i.frequency >= min_frequency]
+            filtered = [i for i in filtered if i.occupancy >= min_frequency]
         
         return filtered
     
+
     def to_dataframe(self) -> pd.DataFrame:
         """
         Convert interactions to a pandas DataFrame.
@@ -120,12 +124,15 @@ class InteractionNetwork:
             data = []
             for interaction in self.interactions:
                 data.append({
-                    'residue1': interaction.residue1,
-                    'residue2': interaction.residue2,
-                    'interaction_type': interaction.interaction_type,
-                    'distance': interaction.distance,
-                    'frequency': interaction.frequency,
-                    'energy': interaction.energy,
+                    "res1_name": interaction.res1_name,
+                    "res1_num": interaction.res1_num,
+                    "res2_name": interaction.res2_name,
+                    "res2_num": interaction.res2_num,
+                    "interaction_type": interaction.interaction_type.to_string(),
+                    "res1_part": interaction.res1_part,
+                    "res2_part": interaction.res2_part,
+                    "distance": interaction.distance,
+                    "occupancy": interaction.occupancy,
                 })
             self._interaction_df = pd.DataFrame(data)
         
@@ -140,8 +147,11 @@ class InteractionNetwork:
         """
         residues = set()
         for interaction in self.interactions:
-            residues.add(interaction.residue1)
-            residues.add(interaction.residue2)
+            # Create residue identifiers from Interaction fields
+            res1_id = f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}"
+            res2_id = f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}"
+            residues.add(res1_id)
+            residues.add(res2_id)
         return sorted(list(residues))
     
     def get_residue_contacts(self, residue: str) -> List[Interaction]:
@@ -154,8 +164,13 @@ class InteractionNetwork:
         Returns:
             List of interactions involving this residue
         """
-        return [i for i in self.interactions 
-                if i.residue1 == residue or i.residue2 == residue]
+        result = []
+        for i in self.interactions:
+            res1_id = f"{i.res1_name}-{i.res1_num}-{i.chain1}"
+            res2_id = f"{i.res2_name}-{i.res2_num}-{i.chain2}"
+            if res1_id == residue or res2_id == residue:
+                result.append(i)
+        return result
     
     def get_contact_partners(self, residue: str) -> List[str]:
         """
@@ -169,10 +184,12 @@ class InteractionNetwork:
         """
         partners = []
         for interaction in self.interactions:
-            if interaction.residue1 == residue:
-                partners.append(interaction.residue2)
-            elif interaction.residue2 == residue:
-                partners.append(interaction.residue1)
+            res1_id = f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}"
+            res2_id = f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}"
+            if res1_id == residue:
+                partners.append(res2_id)
+            elif res2_id == residue:
+                partners.append(res1_id)
         return partners
     
     def get_interaction_count(self) -> int:
@@ -224,15 +241,15 @@ class InteractionNetwork:
         # Count interaction types
         type_counts: Dict[str, int] = {}
         for interaction in self.interactions:
-            t = interaction.interaction_type
+            t = interaction.interaction_type.to_string()
             type_counts[t] = type_counts.get(t, 0) + 1
         
         # Calculate connectivity
         residues = self.get_residues()
         connectivity = len(self.interactions) * 2 / len(residues) if residues else 0
         
-        # Mean frequency
-        mean_freq = sum(i.frequency for i in self.interactions) / len(self.interactions)
+        # Mean frequency (using occupancy)
+        mean_freq = sum(i.occupancy for i in self.interactions) / len(self.interactions)
         
         return {
             'n_interactions': len(self.interactions),
@@ -265,14 +282,15 @@ class InteractionNetwork:
         
         # Add edges (interactions)
         for interaction in self.interactions:
+            res1_id = f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}"
+            res2_id = f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}"
             G.add_edge(
-                interaction.residue1,
-                interaction.residue2,
-                interaction_type=interaction.interaction_type,
+                res1_id,
+                res2_id,
+                interaction_type=interaction.interaction_type.to_string(),
                 distance=interaction.distance,
-                frequency=interaction.frequency,
-                weight=interaction.frequency,  # Also include as weight for graph algorithms
-                energy=interaction.energy,
+                occupancy=interaction.occupancy,
+                weight=interaction.occupancy,  # Also include as weight for graph algorithms
             )
         
         return G

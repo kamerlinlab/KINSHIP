@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from .interaction_types import InteractionType
-from .detectors.base import DetectedInteraction
+from .detectors.base import Interaction
 from .contact_analyzer import ContactResult
 
 
@@ -88,7 +88,7 @@ def _parse_residue_parts(parts_str: str) -> Tuple[str, str]:
     return 'unknown', 'unknown'
 
 
-def _parse_kin_contact_line(line: str) -> Optional[DetectedInteraction]:
+def _parse_kin_contact_line(line: str) -> Optional[Interaction]:
     """
     Parse a single KIN contact entry.
     
@@ -114,7 +114,7 @@ def _parse_kin_contact_line(line: str) -> Optional[DetectedInteraction]:
         if len(parts) >= 4:
             res1_part, res2_part = _parse_residue_parts(parts[3])
         
-        return DetectedInteraction(
+        return Interaction(
             res1_name=res1_name,
             res1_num=res1_num,
             res2_name=res2_name,
@@ -131,7 +131,7 @@ def _parse_kin_contact_line(line: str) -> Optional[DetectedInteraction]:
         return None
 
 
-def _parse_kif_contact_entry(entry: str) -> Optional[DetectedInteraction]:
+def _parse_kif_contact_entry(entry: str) -> Optional[Interaction]:
     """
     Parse a single KIF contact entry.
     
@@ -149,7 +149,7 @@ def _parse_kif_contact_entry(entry: str) -> Optional[DetectedInteraction]:
         int_type_str = parts[2].lower()
         int_type = KIF_TYPE_MAP.get(int_type_str, InteractionType.VDW)
         
-        return DetectedInteraction(
+        return Interaction(
             res1_name=res1_name,
             res1_num=res1_num,
             res2_name=res2_name,

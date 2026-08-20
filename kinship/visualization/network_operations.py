@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Set, Tuple, Union
 
 from kinship.contacts.contact_analyzer import ContactResult
-from kinship.contacts.detectors.base import DetectedInteraction
+from kinship.contacts.detectors.base import Interaction
 from kinship.contacts.interaction_types import InteractionType
 
 
