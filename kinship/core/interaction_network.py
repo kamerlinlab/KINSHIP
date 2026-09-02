@@ -124,6 +124,8 @@ class InteractionNetwork:
             data = []
             for interaction in self.interactions:
                 data.append({
+                    "residue1": interaction.residue1,
+                    "residue2": interaction.residue2,
                     "res1_name": interaction.res1_name,
                     "res1_num": interaction.res1_num,
                     "res2_name": interaction.res2_name,

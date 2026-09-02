@@ -20,8 +20,8 @@ from kinship.contacts.detectors import (
     PiPiDetector,
     CationPiDetector,
     VanDerWaalsDetector,
-    DetectedInteraction,
 )
+from kinship.contacts.detectors.base import Interaction
 
 # Test data path
 TEST_DATA_DIR = Path(__file__).parent
@@ -163,15 +163,15 @@ class TestScorers:
 
 
 # ============================================================================
-# DetectedInteraction Tests
+# Interaction Tests
 # ============================================================================
 
-class TestDetectedInteraction:
-    """Tests for DetectedInteraction dataclass."""
+class TestInteraction:
+    """Tests for Interaction dataclass."""
     
     def test_to_string(self):
         """Test KIN-style string format."""
-        interaction = DetectedInteraction(
+        interaction = Interaction(
             res1_name="LYS",
             res1_num=10,
             res2_name="ASP",
@@ -185,7 +185,7 @@ class TestDetectedInteraction:
     
     def test_to_label(self):
         """Test KIF-style label format."""
-        interaction = DetectedInteraction(
+        interaction = Interaction(
             res1_name="LYS",
             res1_num=10,
             res2_name="ASP",
@@ -199,7 +199,7 @@ class TestDetectedInteraction:
     
     def test_residue_pair(self):
         """Test residue pair property returns sorted tuple."""
-        interaction = DetectedInteraction(
+        interaction = Interaction(
             res1_name="ASP",
             res1_num=20,
             res2_name="LYS",
@@ -210,18 +210,18 @@ class TestDetectedInteraction:
     
     def test_equality(self):
         """Test interaction equality."""
-        i1 = DetectedInteraction(
+        i1 = Interaction(
             res1_name="ALA", res1_num=5, res2_name="VAL", res2_num=10,
             interaction_type=InteractionType.HYDROPHOBIC,
             res1_part="sc", res2_part="sc",
         )
-        i2 = DetectedInteraction(
+        i2 = Interaction(
             res1_name="ALA", res1_num=5, res2_name="VAL", res2_num=10,
             interaction_type=InteractionType.HYDROPHOBIC,
             res1_part="sc", res2_part="sc",
             distance=5.0,  # Different distance, still equal
         )
-        i3 = DetectedInteraction(
+        i3 = Interaction(
             res1_name="ALA", res1_num=5, res2_name="VAL", res2_num=10,
             interaction_type=InteractionType.VDW,  # Different type
             res1_part="sc", res2_part="sc",

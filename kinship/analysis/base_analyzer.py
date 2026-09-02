@@ -216,10 +216,16 @@ class BaseScoringAnalyzer(ABC):
         scores = self._get_score_dict(method)
         
         if not scores:
-            raise ValueError(
-                f"No scores available for method '{method}'. "
-                "Run the appropriate calculation method first."
-            )
+            if method in ("js_distance", "js") and hasattr(self, "calc_js_distances"):
+                self.calc_js_distances()
+            elif method in ("correlation",) and hasattr(self, "calc_linear_correlation"):
+                self.calc_linear_correlation()
+            elif method in ("mutual_info", "mi"):
+                self.calc_mutual_information()
+            scores = self._get_score_dict(method)
+
+        if not scores:
+            raise ValueError(f"No scores available for method '{method}'.")
         
         return list(scores.items())[:n]
     
@@ -247,10 +253,16 @@ class BaseScoringAnalyzer(ABC):
         scores = self._get_score_dict(method)
         
         if not scores:
-            raise ValueError(
-                f"No scores available for method '{method}'. "
-                "Run the appropriate calculation method first."
-            )
+            if method in ("js_distance", "js") and hasattr(self, "calc_js_distances"):
+                self.calc_js_distances()
+            elif method in ("correlation",) and hasattr(self, "calc_linear_correlation"):
+                self.calc_linear_correlation()
+            elif method in ("mutual_info", "mi"):
+                self.calc_mutual_information()
+            scores = self._get_score_dict(method)
+
+        if not scores:
+            raise ValueError(f"No scores available for method '{method}'.")
         
         sorted_items = list(scores.items())
         return sorted_items[-n:][::-1]  # Reverse to show lowest first

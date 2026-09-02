@@ -7,7 +7,7 @@ import numpy as np
 from pathlib import Path
 
 from kinship.contacts import load_kin_pdb, load_kif, ContactResult
-from kinship.contacts.detectors.base import DetectedInteraction
+from kinship.contacts.detectors.base import Interaction
 from kinship.contacts.interaction_types import InteractionType
 from kinship.core.interaction_network import InteractionNetwork
 from kinship.kif.kif_network import KIFNetwork
@@ -22,21 +22,21 @@ class TestToNetwork:
         import pandas as pd
         
         interactions = [
-            DetectedInteraction(
+            Interaction(
                 res1_name="ALA", res1_num=1,
                 res2_name="GLY", res2_num=5,
                 interaction_type=InteractionType.HBOND,
                 res1_part="mc", res2_part="mc",
                 distance=2.8, chain1="A", chain2="A",
             ),
-            DetectedInteraction(
+            Interaction(
                 res1_name="LYS", res1_num=10,
                 res2_name="GLU", res2_num=20,
                 interaction_type=InteractionType.SALT_BRIDGE,
                 res1_part="sc", res2_part="sc",
                 distance=3.5, chain1="A", chain2="A",
             ),
-            DetectedInteraction(
+            Interaction(
                 res1_name="LEU", res1_num=15,
                 res2_name="VAL", res2_num=25,
                 interaction_type=InteractionType.HYDROPHOBIC,
@@ -138,14 +138,14 @@ class TestToKifNetwork:
         import pandas as pd
         
         interactions = [
-            DetectedInteraction(
+            Interaction(
                 res1_name="ALA", res1_num=1,
                 res2_name="GLY", res2_num=5,
                 interaction_type=InteractionType.HBOND,
                 res1_part="mc", res2_part="mc",
                 distance=2.8, chain1="A", chain2="A",
             ),
-            DetectedInteraction(
+            Interaction(
                 res1_name="LYS", res1_num=10,
                 res2_name="GLU", res2_num=20,
                 interaction_type=InteractionType.SALT_BRIDGE,
@@ -306,3 +306,198 @@ class TestNetworkXConversion:
         edge_data = G.get_edge_data("ALA-1-A", "GLY-5-A")
         assert edge_data['interaction_type'] == "hbond"
         assert edge_data['weight'] == 0.8
+
+
+class TestContactAnalyzerIntegration:
+    """Integration tests for ContactAnalyzer with network conversion."""
+    
+    @pytest.fixture
+    def test_pdb_file(self):
+        """Get the path to test PDB file."""
+        test_file = Path(__file__).parent / "1XTS.pdb"
+        if not test_file.exists():
+            pytest.skip("Test PDB file not found")
+        return test_file
+    
+    def test_binary_scoring_to_kin_network(self, test_pdb_file):
+        """Test analyzing with binary scoring and converting to KINNetwork."""
+        from kinship.contacts.contact_analyzer import ContactAnalyzer
+        from kinship.kin import KINNetwork
+        
+        # Analyze a single frame to get discrete contact results
+        analyzer = ContactAnalyzer(scoring='binary')
+        result = analyzer.analyze(str(test_pdb_file))
+        
+        # Verify interactions were detected
+        assert len(result.interactions) > 0, "No interactions detected in test file"
+        assert result.n_frames == 1
+        
+        # Convert to KINNetwork
+        kin_network = result.to_network(name="test_kin")
+        
+        assert isinstance(kin_network, KINNetwork)
+        assert len(kin_network.interactions) > 0
+        assert kin_network.name == "test_kin"
+    
+    def test_binary_scoring_network_residues(self, test_pdb_file):
+        """Test that residue information is preserved in network."""
+        from kinship.contacts.contact_analyzer import ContactAnalyzer
+        
+        analyzer = ContactAnalyzer(scoring='binary')
+        result = analyzer.analyze(str(test_pdb_file))
+        kin_network = result.to_network()
+        
+        residues = kin_network.get_residues()
+        assert len(residues) > 0, "Network has no residues"
+        
+        # Check residue format (should be NAME-NUM-CHAIN)
+        for residue in residues:
+            parts = residue.split('-')
+            assert len(parts) == 3, f"Invalid residue format: {residue}"
+            assert parts[2].strip(), "Missing chain ID"
+    
+    def test_binary_scoring_to_dataframe(self, test_pdb_file):
+        """Test converting network to DataFrame."""
+        from kinship.contacts.contact_analyzer import ContactAnalyzer
+        
+        analyzer = ContactAnalyzer(scoring='binary')
+        result = analyzer.analyze(str(test_pdb_file))
+        kin_network = result.to_network()
+        
+        df = kin_network.to_dataframe()
+        
+        # Check DataFrame structure
+        assert len(df) > 0, "DataFrame is empty"
+        assert 'residue1' in df.columns or 'res1' in df.columns.str.lower().tolist()
+        assert 'residue2' in df.columns or 'res2' in df.columns.str.lower().tolist()
+    
+    def test_sigmoid_scoring_to_kif_network(self, test_pdb_file):
+        """Test analyzing with sigmoid scoring for potential trajectory analysis."""
+        from kinship.contacts.contact_analyzer import ContactAnalyzer
+        from kinship.kif import KIFNetwork
+        
+        analyzer = ContactAnalyzer(scoring='sigmoid')
+        result = analyzer.analyze(str(test_pdb_file))
+        
+        # Create synthetic target values
+        n_frames = result.n_frames
+        target_values = np.linspace(0.5, 2.5, n_frames)
+        
+        # Convert to KIFNetwork
+        kif_network = result.to_kif_network(
+            target_values=target_values,
+            name="test_kif"
+        )
+        
+        assert isinstance(kif_network, KIFNetwork)
+        assert len(kif_network.frame_interactions) == n_frames
+        assert kif_network.name == "test_kif"
+        assert len(kif_network.target_values) == n_frames
+    
+    def test_sigmoid_scoring_target_values(self, test_pdb_file):
+        """Test that target values are properly stored in KIF network."""
+        from kinship.contacts.contact_analyzer import ContactAnalyzer
+        
+        analyzer = ContactAnalyzer(scoring='sigmoid')
+        result = analyzer.analyze(str(test_pdb_file))
+        
+        n_frames = result.n_frames
+        target_values = np.linspace(0.5, 2.5, n_frames)
+        
+        kif_network = result.to_kif_network(target_values=target_values)
+        
+        # Verify target values
+        np.testing.assert_array_almost_equal(
+            kif_network.target_values,
+            target_values,
+            decimal=5
+        )
+        assert kif_network.target_values.min() >= 0.5
+        assert kif_network.target_values.max() <= 2.5
+    
+    def test_sigmoid_scoring_to_dataframe(self, test_pdb_file):
+        """Test converting KIF network to DataFrame."""
+        from kinship.contacts.contact_analyzer import ContactAnalyzer
+        
+        analyzer = ContactAnalyzer(scoring='sigmoid')
+        result = analyzer.analyze(str(test_pdb_file))
+        
+        n_frames = result.n_frames
+        target_values = np.random.randn(n_frames)
+        
+        kif_network = result.to_kif_network(target_values=target_values)
+        df = kif_network.to_dataframe()
+        
+        assert len(df) > 0, "DataFrame is empty"
+        # Should have interaction info columns
+        assert len(df.columns) > 0
+
+
+class TestNetworkAnalysisWorkflow:
+    """Test complete workflow: analyze -> convert -> analyze network."""
+    
+    @pytest.fixture
+    def test_pdb_file(self):
+        """Get the path to test PDB file."""
+        test_file = Path(__file__).parent / "1XTS.pdb"
+        if not test_file.exists():
+            pytest.skip("Test PDB file not found")
+        return test_file
+    
+    def test_complete_kin_analysis_workflow(self, test_pdb_file):
+        """Test complete workflow: analyze PDB -> KINNetwork -> analyze."""
+        from kinship.contacts.contact_analyzer import ContactAnalyzer
+        from kinship.kin import KINNetwork
+        
+        # Step 1: Analyze structure
+        analyzer = ContactAnalyzer(scoring='binary')
+        result = analyzer.analyze(str(test_pdb_file))
+        assert len(result.interactions) > 0
+        
+        # Step 2: Convert to network
+        network = result.to_network(name="workflow_test")
+        assert isinstance(network, KINNetwork)
+        
+        # Step 3: Analyze network
+        analysis = network.analyze()
+        assert 'n_interactions' in analysis
+        assert analysis['n_interactions'] == len(result.interactions)
+        
+        # Step 4: Query network
+        residues = network.get_residues()
+        assert len(residues) > 0
+        
+        if len(residues) > 0:
+            first_residue = residues[0]
+            contacts = network.get_residue_contacts(first_residue)
+            # At least one residue should have contacts
+            assert isinstance(contacts, list)
+    
+    def test_interaction_type_detection(self, test_pdb_file):
+        """Test that various interaction types are detected."""
+        from kinship.contacts.contact_analyzer import ContactAnalyzer
+        
+        analyzer = ContactAnalyzer(scoring='binary')
+        result = analyzer.analyze(str(test_pdb_file))
+        
+        # Get interaction types from interactions
+        interaction_types = {
+            str(interaction.interaction_type)
+            for interaction in result.interactions
+        }
+        
+        # Should have detected at least one interaction type
+        assert len(interaction_types) > 0, "No interaction types detected"
+    
+    def test_network_metadata_preservation(self, test_pdb_file):
+        """Test that metadata is preserved through conversion."""
+        from kinship.contacts.contact_analyzer import ContactAnalyzer
+        
+        analyzer = ContactAnalyzer(scoring='binary')
+        result = analyzer.analyze(str(test_pdb_file))
+        network = result.to_network()
+        
+        # Check metadata
+        assert 'source_file' in network.metadata
+        assert 'n_frames' in network.metadata
+        assert network.metadata['n_frames'] == result.n_frames

@@ -1,6 +1,6 @@
 """KIF-specific network analysis for conformational changes."""
 
-from typing import List, Dict, Optional, Any, Tuple, Set
+from typing import List, Dict, Optional, Any, Tuple, Set, TYPE_CHECKING
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -8,6 +8,9 @@ from scipy import stats
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
+
+if TYPE_CHECKING:
+    from kinship.analysis.regression import RegressionAnalyzer
 
 class KIFNetwork(KINSHIPNetwork):
     """
@@ -59,7 +62,7 @@ class KIFNetwork(KINSHIPNetwork):
         """
         Add interactions directly from a trajectory with associated target variable values."""
 
-        self.contact_result = self.contact_analyzer.analyzer(
+        self.contact_result = self.contact_analyzer.analyze(
             topology, trajectory, include_waters=False, **analyze_kwargs)
         self.target_values = target_values
         self.target_type = target_type
@@ -173,14 +176,6 @@ class KIFNetwork(KINSHIPNetwork):
         if self.target_values is None or len(self.frame_interactions) == 0:
             raise ValueError("No frame data available for analysis")
         
-        if self.contact_result is None:
-            raise ValueError("No contact information available. Please run add_trajectory() or add_frame_interactions() first.")
-
-        from kinship.analysis.regression import RegressionAnalyzer
-        from kinship.analysis.classification import ClassificationAnalyzer
-
-        #Replace code below by sourcing the RegressionAnalyzer and ClassificationAnalyzers
-        """
         # Auto-detect method based on target type
         if method == "auto":
             if self.target_type == "categorical":
@@ -208,10 +203,7 @@ class KIFNetwork(KINSHIPNetwork):
             raise ValueError(f"Unknown method: {method}")
         
         self.importance_scores = scores
-        """
-        pass
-
-        #return scores
+        return scores
     
     def _calculate_correlation_scores(
         self,
@@ -409,11 +401,17 @@ class KIFNetwork(KINSHIPNetwork):
                 # Update frequency with importance score
                 importance = self.importance_scores.get(int_id, 0.0)
                 top_interaction = Interaction(
-                    residue1=interaction.residue1,
-                    residue2=interaction.residue2,
+                    res1_name=interaction.res1_name,
+                    res1_num=interaction.res1_num,
+                    res2_name=interaction.res2_name,
+                    res2_num=interaction.res2_num,
                     interaction_type=interaction.interaction_type,
+                    res1_part=interaction.res1_part,
+                    res2_part=interaction.res2_part,
                     distance=interaction.distance,
-                    frequency=importance,  # Use importance as "frequency" for coloring
+                    occupancy=importance,
+                    chain1=interaction.chain1,
+                    chain2=interaction.chain2,
                     metadata={**interaction.metadata, 'importance': importance}
                 )
                 top_interactions.append(top_interaction)
