@@ -18,7 +18,7 @@ from kinship.contacts import (
     save,
     load,
 )
-from kinship.contacts.detectors.base import DetectedInteraction
+from kinship.contacts.detectors.base import Interaction
 
 
 # Test data path
@@ -30,7 +30,7 @@ TEST_PDB_WITH_H = TEST_DATA_DIR / "1XTS_with_H.pdb"
 def sample_result():
     """Create a sample ContactResult for testing."""
     interactions = [
-        DetectedInteraction(
+        Interaction(
             res1_name="ARG",
             res1_num=45,
             res2_name="GLU",
@@ -41,7 +41,7 @@ def sample_result():
             distance=3.2,
             occupancy=0.85,
         ),
-        DetectedInteraction(
+        Interaction(
             res1_name="SER",
             res1_num=12,
             res2_name="ASN",
@@ -52,7 +52,7 @@ def sample_result():
             distance=2.9,
             occupancy=0.92,
         ),
-        DetectedInteraction(
+        Interaction(
             res1_name="LEU",
             res1_num=5,
             res2_name="VAL",

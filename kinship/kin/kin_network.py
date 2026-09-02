@@ -47,7 +47,7 @@ class KINNetwork(KINSHIPNetwork):
         self.contact_analyzer = ContactAnalyzer(**(contact_analyzer_config or {}))
         self.structures: Dict[str, List[Interaction]] = {}
         self.conserved_threshold: float = 0.5  # Fraction needed for conservation
-        self.contact_results = Dict[str, ContactResult] = {}
+        self.contact_results: Dict[str, ContactResult] = {}
     
     def add_structure(self, structure_id: str, 
                       interactions: List[Interaction]=None, 
@@ -117,12 +117,17 @@ class KINNetwork(KINSHIPNetwork):
                 interaction = interaction_examples[key]
                 # Update frequency to reflect conservation
                 conserved_interaction = Interaction(
-                    residue1=interaction.residue1,
-                    residue2=interaction.residue2,
+                    res1_name=interaction.res1_name,
+                    res1_num=interaction.res1_num,
+                    res2_name=interaction.res2_name,
+                    res2_num=interaction.res2_num,
                     interaction_type=interaction.interaction_type,
+                    res1_part=interaction.res1_part,
+                    res2_part=interaction.res2_part,
                     distance=interaction.distance,
-                    frequency=count / num_structures,
-                    energy=interaction.energy,
+                    occupancy=count / num_structures,
+                    chain1=interaction.chain1,
+                    chain2=interaction.chain2,
                     metadata={**interaction.metadata, 'conservation_count': count}
                 )
                 conserved.append(conserved_interaction)

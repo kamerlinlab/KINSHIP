@@ -377,18 +377,22 @@ class ContactResult:
             >>> print(f"Residues: {len(network.get_residues())}")
             >>> print(f"Interactions: {len(network)}")
         """
-        from kinship.core.interaction_network import InteractionNetwork
+        from kinship.kin.kin_network import KINNetwork
         from kinship.contacts.detectors.base import Interaction
         
         if name is None:
             name = Path(self.source_file).stem if self.source_file else "ContactNetwork"
         
-        network = InteractionNetwork(name=name)
+        network = KINNetwork(name=name)
         occupancies = self.get_occupancies()
         
-        for interaction in self.interactions:
+        for idx, interaction in enumerate(self.interactions):
             # Get occupancy for this interaction
-            occupancy = occupancies.get(interaction.to_string(), 1.0)
+            occupancy = occupancies.get(interaction.to_string())
+            if occupancy is None and self.scores is not None and idx < len(self.scores.columns):
+                occupancy = occupancies.get(self.scores.columns[idx], 1.0)
+            if occupancy is None:
+                occupancy = 1.0
             
             # Create network interaction with proper field names
             net_interaction = Interaction(
@@ -401,8 +405,8 @@ class ContactResult:
                 occupancy=occupancy,
                 res1_part=interaction.res1_part,
                 res2_part=interaction.res2_part,
-                chain1=getattr(interaction, 'chain1', '') or '',
-                chain2=getattr(interaction, 'chain2', '') or '',
+                chain1=getattr(interaction, 'chain1', '') or 'A',
+                chain2=getattr(interaction, 'chain2', '') or 'A',
                 metadata=getattr(interaction, 'metadata', {}) or {},
             )
             network.add_interaction(net_interaction)
@@ -461,8 +465,8 @@ class ContactResult:
                 occupancy=occupancy,
                 res1_part=interaction.res1_part,
                 res2_part=interaction.res2_part,
-                chain1=getattr(interaction, 'chain1', '') or '',
-                chain2=getattr(interaction, 'chain2', '') or '',
+                chain1=getattr(interaction, 'chain1', '') or 'A',
+                chain2=getattr(interaction, 'chain2', '') or 'A',
                 metadata=getattr(interaction, 'metadata', {}) or {},
             )
             network.add_interaction(net_interaction)
@@ -506,7 +510,7 @@ class ContactResult:
         
         kif = KIFNetwork(name=name)
         
-        if self.scores is not None and len(self.scores) > 1:
+        if self.scores is not None and len(self.scores) > 0:
             # Multi-frame trajectory - add per-frame interactions
             # Use column index to match interactions with scores
             n_cols = len(self.scores.columns)
@@ -543,6 +547,27 @@ class ContactResult:
                 # Add frame with target value if available
                 target = target_values[frame_idx] if target_values is not None else 0.0
                 kif.add_frame_interactions(frame_interactions, target)
+        elif target_values is not None and self.scores is None:
+            # A single-frame result intentionally has no score matrix. When a
+            # target is supplied, represent that frame explicitly for KIF.
+            frame_interactions = [
+                Interaction(
+                    res1_name=interaction.res1_name,
+                    res1_num=interaction.res1_num,
+                    res2_name=interaction.res2_name,
+                    res2_num=interaction.res2_num,
+                    interaction_type=interaction.interaction_type,
+                    distance=interaction.distance,
+                    occupancy=1.0,
+                    res1_part=interaction.res1_part,
+                    res2_part=interaction.res2_part,
+                    chain1=getattr(interaction, 'chain1', '') or 'A',
+                    chain2=getattr(interaction, 'chain2', '') or 'A',
+                    metadata=getattr(interaction, 'metadata', {}) or {},
+                )
+                for interaction in self.interactions
+            ]
+            kif.add_frame_interactions(frame_interactions, target_values[0])
         else:
             # Single frame
             occupancies = self.get_occupancies()

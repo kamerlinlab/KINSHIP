@@ -28,6 +28,12 @@ from kinship.analysis.classification import ClassificationAnalyzer
 from kinship.analysis.regression import RegressionAnalyzer
 import numpy as np
 import pandas as pd
+
+
+def residue_id(interaction, first=True):
+    """Return a residue identifier from a current Interaction object."""
+    prefix = "res1" if first else "res2"
+    return f"{getattr(interaction, prefix + '_name')}-{getattr(interaction, prefix + '_num')}-{getattr(interaction, 'chain' + prefix[-1], '')}"
 ```
 
 ### Initialize Contact Analyzer
@@ -78,8 +84,8 @@ conserved = kin.find_conserved_interactions(min_conservation=0.5)
 
 print(f"Found {len(conserved)} conserved interactions")
 for interaction in conserved:
-    print(f"  {interaction.residue1} ↔ {interaction.residue2}: "
-          f"{interaction.conservation_score:.2f} conservation")
+    print(f"  {residue_id(interaction)} ↔ {residue_id(interaction, False)}: "
+          f"{interaction.occupancy:.2f} conservation")
 ```
 
 ### Example 2: Multi-Structure Family Analysis
@@ -105,42 +111,24 @@ for struct_id, pdb_file in structures:
 highly_conserved = kin.find_conserved_interactions(min_conservation=0.8)
 print(f"Highly conserved (80%+): {len(highly_conserved)} interactions")
 
-# Analyze conservation with ClassificationAnalyzer
-# Group structures into two families
-family_labels = {"PTP1B": 0, "PTP1C": 0, "PTP1D": 1, "PTPε": 1}
-
-# Get binary classification results
-top_interactions = kin.get_top_interactions(
-    n=10,
-    group_by_structure=family_labels
-)
-print("Top discriminating interactions:", top_interactions)
+# KINNetwork currently exposes per-structure interactions and conservation.
+# Use ClassificationAnalyzer when comparing two ContactResult objects.
 ```
 
 ### Example 3: Statistics and Analysis
 
 ```python
-# Get comprehensive statistics
-stats = kin.get_class_statistics()
+# Get comprehensive network statistics
+stats = kin.analyze()
 print(stats)
 
 # Export to DataFrame for further analysis
 df = kin.to_dataframe()
 print(df.head())
 
-# Get top interactions by JS distance (divergence between groups)
-js_distances = kin.calc_js_distances()
-top_divergent = sorted(js_distances.items(), key=lambda x: x[1], reverse=True)[:5]
-
-for interaction_key, js_dist in top_divergent:
-    print(f"{interaction_key}: JS distance = {js_dist:.4f}")
-
-# Get interactions with high mutual information
-mutual_info = kin.calc_mutual_information()
-top_informative = sorted(mutual_info.items(), key=lambda x: x[1], reverse=True)[:5]
-
-for interaction_key, mi in top_informative:
-    print(f"{interaction_key}: Mutual information = {mi:.4f}")
+# KINNetwork does not calculate JS or mutual information directly.
+# For two classes, create ContactResult objects and use ClassificationAnalyzer.
+# See docs/user-guide/classification.md for that workflow.
 ```
 
 ---
@@ -164,7 +152,6 @@ trajectory_data = {
     'topology': 'traj/ptp_md.prmtop',
     'trajectory': 'traj/ptp_md.dcd',
     'target_values': np.array([0.0, 1.5, 2.3, 2.8, 3.1, 2.9, 2.5, 1.8, 1.2, 0.5]),
-    'target_name': 'RMSD (Å)',
     'target_type': 'continuous'
 }
 
@@ -182,7 +169,7 @@ for interaction_key, score in top_important:
     print(f"  {interaction_key}: {score:.4f}")
 
 # Get interactions with high linear correlation
-correlations = kif.calc_linear_correlation()
+correlations = kif.calculate_importance_scores(method="correlation")
 top_corr = sorted(correlations.items(), key=lambda x: abs(x[1]), reverse=True)[:10]
 
 print("\nTop 10 Correlated Interactions:")
@@ -203,7 +190,6 @@ trajectory1 = {
     'topology': 'traj/wt_300k.prmtop',
     'trajectory': 'traj/wt_300k.dcd',
     'target_values': rmsd_wt_300k,
-    'target_name': 'WT_300K_RMSD',
     'target_type': 'continuous'
 }
 
@@ -212,7 +198,6 @@ trajectory2 = {
     'topology': 'traj/mut_300k.prmtop',
     'trajectory': 'traj/mut_300k.dcd',
     'target_values': rmsd_mut_300k,
-    'target_name': 'MUT_300K_RMSD',
     'target_type': 'continuous'
 }
 
@@ -248,14 +233,13 @@ trajectory_data = {
     'topology': 'traj/ptp_states.prmtop',
     'trajectory': 'traj/ptp_states.dcd',
     'target_values': state_labels,
-    'target_name': 'Conformational_State',
     'target_type': 'categorical'  # Use classifier instead of regressor
 }
 
 kif.add_trajectory(**trajectory_data)
 
 # Calculate mutual information (better for categorical data)
-mutual_info = kif.calc_mutual_information()
+mutual_info = kif.calculate_importance_scores(method="mutual_info")
 
 # Get interactions that discriminate between states
 state_discriminators = sorted(mutual_info.items(), 
@@ -310,8 +294,8 @@ conserved_waters = watcon.find_conserved_water_interactions(min_conservation=0.5
 print(f"Found {len(conserved_waters)} conserved water-mediated interactions")
 print("\nTop conserved water interactions:")
 for i, interaction in enumerate(conserved_waters[:5], 1):
-    conservation = interaction.metadata.get('conservation_score', 0)
-    print(f"  {i}. {interaction.residue1} ↔ {interaction.residue2}")
+    conservation = interaction.occupancy
+    print(f"  {i}. {residue_id(interaction)} ↔ {residue_id(interaction, False)}")
     print(f"     Type: {interaction.interaction_type}, Conservation: {conservation:.2f}")
     print(f"     Distance: {interaction.distance:.2f} Å\n")
 ```
@@ -365,13 +349,17 @@ importance = watcon.calculate_water_importance_scores(method='correlation')
 conserved_and_important = []
 for interaction in conserved_waters:
     # Extract water ID from interaction
-    water_res = interaction.residue2 if 'HOH' in interaction.residue2 else interaction.residue1
+    water_res = (
+        residue_id(interaction, False)
+        if 'HOH' in interaction.res2_name
+        else residue_id(interaction)
+    )
     water_id = water_res.split('-')[1]  # Extract residue number
     
     if water_id in importance and importance[water_id] > 0.5:
         conserved_and_important.append({
             'interaction': interaction,
-            'conservation': interaction.metadata.get('conservation_score', 0),
+            'conservation': interaction.occupancy,
             'importance': importance[water_id]
         })
 
@@ -384,7 +372,7 @@ conserved_and_important.sort(
 print("Interactions that are both conserved AND important:")
 for item in conserved_and_important[:10]:
     inter = item['interaction']
-    print(f"  {inter.residue1} ↔ {inter.residue2}")
+    print(f"  {residue_id(inter)} ↔ {residue_id(inter, False)}")
     print(f"    Conservation: {item['conservation']:.2f}, Importance: {item['importance']:.2f}")
 ```
 
@@ -420,16 +408,16 @@ print(f"Water-mediated conserved: {len(water_conserved)}")
 # Find protein residues involved in water-mediated interactions
 water_residues = set()
 for interaction in water_conserved:
-    if 'HOH' not in interaction.residue1:
-        water_residues.add(interaction.residue1)
-    if 'HOH' not in interaction.residue2:
-        water_residues.add(interaction.residue2)
+    if 'HOH' not in interaction.res1_name:
+        water_residues.add(residue_id(interaction))
+    if 'HOH' not in interaction.res2_name:
+        water_residues.add(residue_id(interaction, False))
 
 # Check overlap with protein-protein interactions
 protein_residues = set()
 for interaction in protein_conserved:
-    protein_residues.add(interaction.residue1)
-    protein_residues.add(interaction.residue2)
+    protein_residues.add(residue_id(interaction))
+    protein_residues.add(residue_id(interaction, False))
 
 overlap = water_residues & protein_residues
 
@@ -497,7 +485,6 @@ kif.add_trajectory(
     topology=topology_file,
     trajectory=trajectory_file,
     target_values=rmsd_trajectory,
-    target_name='RMSD'
 )
 scores_rmsd = kif.calculate_importance_scores(method='correlation')
 
@@ -507,7 +494,6 @@ kif.add_trajectory(
     topology=topology_file,
     trajectory=trajectory_file,
     target_values=inter_residue_dist,
-    target_name='Res_Distance'
 )
 scores_dist = kif.calculate_importance_scores(method='correlation')
 
@@ -517,7 +503,6 @@ kif.add_trajectory(
     topology=topology_file,
     trajectory=trajectory_file,
     target_values=rg_values,
-    target_name='Rg'
 )
 scores_rg = kif.calculate_importance_scores(method='correlation')
 
@@ -649,27 +634,23 @@ watcon.visualize(
 
 ### Feature 1: Custom Scoring Methods
 
-Get different perspectives on the same data:
+Use KIF's supported scoring methods for trajectory interaction data:
 
 ```python
-# KIN analysis with both scoring methods
-kin = KINNetwork("PTP")
-kin.add_structure("A", "a.pdb")
-kin.add_structure("B", "b.pdb")
+kif = KIFNetwork("PTP_Dynamics")
+kif.add_trajectory(
+    topology="traj/ptp.prmtop",
+    trajectory="traj/ptp.dcd",
+    target_values=rmsd_values,
+    target_type="continuous",
+)
 
-# Method 1: Jensen-Shannon distance (measures divergence)
-js_distances = kin.calc_js_distances()
-print("Jensen-Shannon distances (structural divergence):")
-print(sorted(js_distances.items(), key=lambda x: x[1], reverse=True)[:5])
-
-# Method 2: Mutual information (statistical association)
-mi_scores = kin.calc_mutual_information()
-print("\nMutual information (statistical association):")
+correlations = kif.calculate_importance_scores(method="correlation")
+mi_scores = kif.calculate_importance_scores(method="mutual_info")
+print("Top correlation scores:")
+print(sorted(correlations.items(), key=lambda x: x[1], reverse=True)[:5])
+print("Top mutual-information scores:")
 print(sorted(mi_scores.items(), key=lambda x: x[1], reverse=True)[:5])
-
-# They measure different things!
-# JS distance: How different are the interaction patterns?
-# MI: How much do changes in one interaction predict changes in others?
 ```
 
 ### Feature 2: Exporting Data for External Analysis
@@ -682,15 +663,17 @@ kin.add_structure("B", "b.pdb")
 
 df = kin.to_dataframe()
 print(df.columns)
-# ['residue1', 'residue2', 'interaction_type', 'frequency', ...]
+# ['residue1', 'residue2', 'res1_name', 'res1_num', 'res2_name',
+#  'res2_num', 'interaction_type', 'res1_part', 'res2_part',
+#  'distance', 'occupancy']
 
 # Export to CSV
-kin.to_csv("kin_results.csv")
+df.to_csv("kin_results.csv", index=False)
 
 # Further analysis
 df = pd.read_csv("kin_results.csv")
-by_type = df.groupby('interaction_type')['frequency'].mean()
-print("Average frequency by interaction type:")
+by_type = df.groupby('interaction_type')['occupancy'].mean()
+print("Average occupancy by interaction type:")
 print(by_type)
 ```
 
@@ -703,13 +686,13 @@ interactions = kin.get_interactions(min_frequency=0.7)
 # Filter protein residues (exclude water)
 protein_interactions = [
     i for i in interactions 
-    if 'HOH' not in i.residue1 and 'HOH' not in i.residue2
+    if 'HOH' not in i.res1_name and 'HOH' not in i.res2_name
 ]
 
 # Filter by residue range
 active_site_interactions = [
     i for i in interactions
-    if any(50 <= int(r.split('-')[1]) <= 150 for r in [i.residue1, i.residue2])
+    if any(50 <= number <= 150 for number in [i.res1_num, i.res2_num])
 ]
 
 print(f"Total: {len(interactions)}")
@@ -720,18 +703,16 @@ print(f"Active site region: {len(active_site_interactions)}")
 ### Feature 4: Visualizing Top Interactions
 
 ```python
-# Get top interactions by different metrics
+# Get top interactions by occupancy
 top_n = 10
 
-top_by_frequency = kin.get_top_interactions(n=top_n, method='frequency')
-top_by_js_distance = kin.get_top_interactions(n=top_n, method='js_distance')
-top_by_mutual_info = kin.get_top_interactions(n=top_n, method='mutual_info')
+top_by_occupancy = sorted(
+    kin.interactions, key=lambda value: value.occupancy, reverse=True
+)[:top_n]
 
 # Create comparison visualization
 results = pd.DataFrame({
-    'Top by Frequency': [str(i.to_key()) for i in top_by_frequency[:5]],
-    'Top by JS Distance': [str(i.to_key()) for i in top_by_js_distance[:5]],
-    'Top by Mutual Info': [str(i.to_key()) for i in top_by_mutual_info[:5]],
+    'Top by Occupancy': [str(i.to_key()) for i in top_by_occupancy[:5]],
 })
 
 print(results)
@@ -852,12 +833,12 @@ kif.add_trajectory(..., fast=True, include_waters=False)
 # Always check your data:
 print(f"Analyzed {len(kin.interactions)} interactions")
 print(f"Structures: {len(kin.structures)}")
-print(f"Average frequency: {np.mean([i.frequency for i in kin.interactions]):.2f}")
+print(f"Average occupancy: {np.mean([i.occupancy for i in kin.interactions]):.2f}")
 
 # Check for artifacts:
 conserved = kin.find_conserved_interactions()
 print(f"Conserved interactions: {len(conserved)}")
-print(f"Max conservation: {max(i.frequency for i in conserved) if conserved else 0}")
+print(f"Max conservation: {max(i.occupancy for i in conserved) if conserved else 0}")
 
 # Validate visualization output:
 print("PyMOL script size:", os.path.getsize("output.pml"), "bytes")
@@ -970,8 +951,8 @@ print("  - results/watcon_important_waters.pml")
 # STEP 5: Export for further analysis
 # ============================================
 
-kin.to_csv("results/kin_results.csv")
-kif.to_csv("results/kif_results.csv")
+kin.to_dataframe().to_csv("results/kin_results.csv", index=False)
+kif.to_dataframe().to_csv("results/kif_results.csv", index=False)
 
 print("\nStep 5: Results exported to CSV")
 print("Use Excel/Python/R for further analysis")

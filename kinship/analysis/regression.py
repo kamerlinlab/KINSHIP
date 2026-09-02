@@ -25,7 +25,7 @@ from sklearn.feature_selection import mutual_info_regression
 from kinship.analysis.base_analyzer import BaseScoringAnalyzer
 
 
-@dataclass
+@dataclass(init=False)
 class RegressionAnalyzer(BaseScoringAnalyzer):
     """
     Statistical regression analysis for contact-target relationships.
@@ -71,6 +71,23 @@ class RegressionAnalyzer(BaseScoringAnalyzer):
     
     # Results (populated by calculation methods)
     linear_correlations: Dict[str, float] = field(default_factory=dict)
+
+    def __init__(
+        self,
+        contact_result: Optional["ContactResult"] = None,
+        target_values: Optional[np.ndarray] = None,
+        out_dir: str = "",
+        scale_features: bool = True,
+    ):
+        self.contact_result = contact_result
+        self.target_values = target_values
+        self.out_dir = out_dir
+        self.scale_features = scale_features
+        self.feature_names = []
+        self._scaled_features_df = pd.DataFrame()
+        self.linear_correlations = {}
+        self.mutual_infos = {}
+        self.__post_init__()
     
     def __post_init__(self):
         """Validate inputs and prepare feature matrix."""
@@ -86,6 +103,10 @@ class RegressionAnalyzer(BaseScoringAnalyzer):
                 "RegressionAnalyzer requires 'target_values' parameter. "
                 "Pass a 1D numpy array with target values for each frame."
             )
+
+        self.target_values = np.asarray(self.target_values)
+        if self.target_values.ndim != 1:
+            raise ValueError("target_values must be a 1D array")
         
         # Validate contact_result has scores
         if self.contact_result.scores is None:

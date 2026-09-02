@@ -11,7 +11,7 @@ import tempfile
 from kinship.analysis.regression import RegressionAnalyzer, analyze_regression
 from kinship.contacts.contact_analyzer import ContactResult
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import DetectedInteraction
+from kinship.contacts.detectors.base import Interaction
 
 
 def create_mock_contact_result(n_frames: int, n_contacts: int) -> ContactResult:
@@ -19,7 +19,7 @@ def create_mock_contact_result(n_frames: int, n_contacts: int) -> ContactResult:
     # Create mock interactions
     interactions = []
     for i in range(n_contacts):
-        interaction = DetectedInteraction(
+        interaction = Interaction(
             res1_name="ALA",
             res1_num=i + 1,
             res2_name="GLY",
@@ -56,7 +56,7 @@ def create_correlated_contact_result(n_frames: int) -> tuple:
     # Create 5 contacts with different correlation patterns
     interactions = []
     for i in range(5):
-        interaction = DetectedInteraction(
+        interaction = Interaction(
             res1_name="ALA",
             res1_num=i + 1,
             res2_name="GLY",

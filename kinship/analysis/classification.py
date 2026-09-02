@@ -116,7 +116,10 @@ class ClassificationAnalyzer(BaseScoringAnalyzer):
         
         # Scale features if requested
         if self.scale_features:
-            self._scaled_df = self._scale_features()
+            scaled_features = self._scale_features()
+            self._scaled_df = scaled_features.assign(
+                Target=self._combined_df["Target"].to_numpy()
+            )
         else:
             self._scaled_df = self._combined_df.copy()
         

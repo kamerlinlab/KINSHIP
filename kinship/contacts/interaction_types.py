@@ -4,15 +4,15 @@ from enum import Enum, auto
 from typing import Set
 
 
-class InteractionType(Enum):
+class InteractionType(str, Enum):
     """Enumeration of all supported interaction types."""
     
-    SALT_BRIDGE = auto()
-    HBOND = auto()
-    HYDROPHOBIC = auto()
-    PI_PI = auto()
-    CATION_PI = auto()
-    VDW = auto()
+    SALT_BRIDGE = "saltbridge"
+    HBOND = "hbond"
+    HYDROPHOBIC = "hydrophobic"
+    PI_PI = "pipi"
+    CATION_PI = "cationpi"
+    VDW = "vdw"
     
     @classmethod
     def all_types(cls) -> Set["InteractionType"]:

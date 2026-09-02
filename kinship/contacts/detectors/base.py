@@ -10,7 +10,7 @@ from kinship.contacts.interaction_types import InteractionType
 
 DEFAULT_WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O"}
 
-@dataclass
+@dataclass(init=False)
 class Interaction:
     """Container for a detected interaction.
     
@@ -44,6 +44,74 @@ class Interaction:
 
     res1_water_info: Optional[Dict[str, int]] = field(default_factory=dict)
     res2_water_info: Optional[Dict[str, int]] = field(default_factory=dict)
+
+    def __init__(
+        self,
+        res1_name: Optional[str] = None,
+        res1_num: Optional[int] = None,
+        res2_name: Optional[str] = None,
+        res2_num: Optional[int] = None,
+        interaction_type: InteractionType = InteractionType.VDW,
+        res1_part: str = "sc",
+        res2_part: str = "sc",
+        distance: float = 0.0,
+        occupancy: float = 1.0,
+        chain1: str = "",
+        chain2: str = "",
+        metadata: Optional[Dict[str, Any]] = None,
+        res1_water_info: Optional[Dict[str, int]] = None,
+        res2_water_info: Optional[Dict[str, int]] = None,
+        residue1: Optional[str] = None,
+        residue2: Optional[str] = None,
+        frequency: Optional[float] = None,
+        energy: Optional[float] = None,
+    ):
+        if residue1 is not None:
+            res1_name, res1_num, chain1 = self._parse_residue(residue1)
+        if residue2 is not None:
+            res2_name, res2_num, chain2 = self._parse_residue(residue2)
+        if res1_name is None or res1_num is None or res2_name is None or res2_num is None:
+            raise TypeError("Both residues must be provided")
+        if isinstance(interaction_type, str) and not isinstance(interaction_type, InteractionType):
+            interaction_type = InteractionType.from_string(interaction_type)
+        self.res1_name = res1_name
+        self.res1_num = res1_num
+        self.res2_name = res2_name
+        self.res2_num = res2_num
+        self.interaction_type = interaction_type
+        self.res1_part = res1_part
+        self.res2_part = res2_part
+        self.distance = distance
+        self.occupancy = occupancy if frequency is None else frequency
+        self.chain1 = chain1
+        self.chain2 = chain2
+        self.metadata = metadata or {}
+        if energy is not None:
+            self.metadata.setdefault("energy", energy)
+        self.res1_water_info = res1_water_info or {}
+        self.res2_water_info = res2_water_info or {}
+
+    @staticmethod
+    def _parse_residue(identifier: str) -> Tuple[str, int, str]:
+        parts = identifier.split("-")
+        if len(parts) < 2:
+            raise ValueError(f"Invalid residue identifier: {identifier}")
+        return parts[0], int(parts[1]), parts[2] if len(parts) > 2 else ""
+
+    @property
+    def residue1(self) -> str:
+        """Return the first residue in legacy identifier format."""
+        return f"{self.res1_name}-{self.res1_num}-{self.chain1}"
+
+    @property
+    def residue2(self) -> str:
+        """Return the second residue in legacy identifier format."""
+        return f"{self.res2_name}-{self.res2_num}-{self.chain2}"
+
+    @property
+    def frequency(self) -> float:
+        """Compatibility alias for occupancy."""
+        return self.occupancy
     
     def to_string(self) -> str:
         """Convert to KIN-style string format."""

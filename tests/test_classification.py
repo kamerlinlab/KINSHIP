@@ -11,7 +11,7 @@ import tempfile
 from kinship.analysis.classification import ClassificationAnalyzer, analyze_classification
 from kinship.contacts.contact_analyzer import ContactResult
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import DetectedInteraction
+from kinship.contacts.detectors.base import Interaction
 
 
 def create_mock_contact_result(
@@ -25,7 +25,7 @@ def create_mock_contact_result(
     # Create mock interactions
     interactions = []
     for i in range(n_contacts):
-        interaction = DetectedInteraction(
+        interaction = Interaction(
             res1_name="ALA",
             res1_num=i + 1,
             res2_name="GLY",
@@ -65,7 +65,7 @@ def create_differentiating_results() -> tuple:
     # Create interactions
     interactions = []
     for i in range(n_contacts):
-        interaction = DetectedInteraction(
+        interaction = Interaction(
             res1_name="ALA",
             res1_num=i + 1,
             res2_name="GLY",
