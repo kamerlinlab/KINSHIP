@@ -32,8 +32,10 @@ from kinship.contacts.detectors.pi_pi import PiPiDetector
 from kinship.contacts.detectors.cation_pi import CationPiDetector
 from kinship.contacts.detectors.vdw import VanDerWaalsDetector
 from kinship.watcon import watcon_clustering
-logger = logging.getLogger(__name__)
 from kinship.contacts.constants import *
+
+logger = logging.getLogger(__name__)
+
 
 @dataclass
 class ContactResult:
