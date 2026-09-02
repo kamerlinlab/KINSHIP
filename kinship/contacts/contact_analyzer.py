@@ -19,10 +19,15 @@ from scipy.spatial import cKDTree
 
 if TYPE_CHECKING:
     from kinship.contacts import serialization
+    from kinship.kin.kin_network import KINNetwork
+    from kinship.kif.kif_network import KIFNetwork
+    from kinship.watcon.watcon_network import WatConNetwork
+    from kinship.ligand.ligand_analyzer import LigandInteractionAnalyzer
 
 from kinship.contacts.interaction_types import InteractionType
+from kinship.contacts.constants import DEFAULT_WATER_NAMES
 from kinship.contacts.scorers import Scorer, BinaryScorer, SigmoidScorer, get_scorer
-from kinship.contacts.detectors.base import Interaction, InteractionDetector, DEFAULT_WATER_NAMES
+from kinship.contacts.detectors.base import Interaction, InteractionDetector
 from kinship.contacts.detectors.salt_bridge import SaltBridgeDetector
 from kinship.contacts.detectors.hbond import HydrogenBondDetector
 from kinship.contacts.detectors.hydrophobic import HydrophobicDetector
@@ -45,8 +50,6 @@ POLAR_RESIDUES  = ("SER", "THR", "ASN", "GLN", "CYS", "HIS", "HIE", "HID") #Leav
 # Aromatic residues for pi-pi and cation-pi detection
 AROMATIC_RESIDUES = ("TYR", "PHE", "TRP", "HIS", "HIE", "HID", "HSD", "HSE", "HSP")
 CATIONIC_RESIDUES = ("LYS", "ARG")
-
-DEFAULT_WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O"}
 
 @dataclass
 class ContactResult:
@@ -355,7 +358,7 @@ class ContactResult:
         
         return pd.DataFrame(data)
     
-    def to_network(self, name: Optional[str] = None) -> "InteractionNetwork":
+    def to_kin_network(self, name: Optional[str] = None) -> "KINNetwork":
         """
         Convert ContactResult to an InteractionNetwork for further analysis.
         

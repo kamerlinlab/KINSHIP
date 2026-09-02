@@ -14,7 +14,7 @@ from kinship.kif.kif_network import KIFNetwork
 
 
 class TestToNetwork:
-    """Tests for ContactResult.to_network() method."""
+    """Tests for ContactResult.to_kin_network() method."""
     
     @pytest.fixture
     def sample_result(self):
@@ -58,36 +58,36 @@ class TestToNetwork:
             source_file="test.pdb",
         )
     
-    def test_to_network_basic(self, sample_result):
+    def test_to_kin_network_basic(self, sample_result):
         """Test basic conversion to network."""
-        network = sample_result.to_network()
+        network = sample_result.to_kin_network()
         
         assert isinstance(network, InteractionNetwork)
         assert len(network.interactions) == 3
         assert len(network.get_residues()) == 6
     
-    def test_to_network_with_name(self, sample_result):
+    def test_to_kin_network_with_name(self, sample_result):
         """Test network naming."""
-        network = sample_result.to_network(name="MyNetwork")
+        network = sample_result.to_kin_network(name="MyNetwork")
         assert network.name == "MyNetwork"
     
-    def test_to_network_default_name(self, sample_result):
+    def test_to_kin_network_default_name(self, sample_result):
         """Test default name from source file."""
-        network = sample_result.to_network()
+        network = sample_result.to_kin_network()
         assert network.name == "test"  # From "test.pdb"
     
-    def test_to_network_preserves_interaction_types(self, sample_result):
+    def test_to_kin_network_preserves_interaction_types(self, sample_result):
         """Test that interaction types are preserved."""
-        network = sample_result.to_network()
+        network = sample_result.to_kin_network()
         types = {i.interaction_type for i in network.interactions}
         
         assert "hbond" in types
         assert "saltbridge" in types
         assert "hydrophobic" in types
     
-    def test_to_network_residue_format(self, sample_result):
+    def test_to_kin_network_residue_format(self, sample_result):
         """Test residue identifier format."""
-        network = sample_result.to_network()
+        network = sample_result.to_kin_network()
         residues = network.get_residues()
         
         # Should be in format "NAME-NUM-CHAIN"
@@ -95,34 +95,35 @@ class TestToNetwork:
         assert "GLY-5-A" in residues
         assert "LYS-10-A" in residues
     
-    def test_to_network_metadata(self, sample_result):
+    def test_to_kin_network_metadata(self, sample_result):
         """Test metadata is transferred."""
-        network = sample_result.to_network()
+        network = sample_result.to_kin_network()
         
         assert network.metadata['source_file'] == "test.pdb"
         assert network.metadata['scoring_type'] == "binary"
         assert network.metadata['n_frames'] == 3
     
-    def test_to_network_analyze(self, sample_result):
+    def test_to_kin_network_analyze(self, sample_result):
         """Test network analysis works."""
-        network = sample_result.to_network()
+        network = sample_result.to_kin_network()
         analysis = network.analyze()
         
         assert analysis['n_interactions'] == 3
         assert analysis['n_residues'] == 6
         assert 'interaction_types' in analysis
     
-    def test_to_network_get_contacts(self, sample_result):
+    def test_to_kin_network_get_contacts(self, sample_result):
         """Test querying contacts for a residue."""
-        network = sample_result.to_network()
+        network = sample_result.to_kin_network()
         contacts = network.get_residue_contacts("ALA-1-A")
         
         assert len(contacts) == 1
-        assert contacts[0].residue2 == "GLY-5-A"
+        assert contacts[0].res2_name == "GLY"
+        assert contacts[0].res2_num == 5
     
-    def test_to_network_get_partners(self, sample_result):
+    def test_to_kin_network_get_partners(self, sample_result):
         """Test getting contact partners."""
-        network = sample_result.to_network()
+        network = sample_result.to_kin_network()
         partners = network.get_contact_partners("ALA-1-A")
         
         assert len(partners) == 1
@@ -221,14 +222,14 @@ class TestNetworkWithRealFiles:
     def example_dir(self):
         return Path("/Users/dyehorova3/KINSHIP/kin_kif_examples")
     
-    def test_kin_pdb_to_network(self, example_dir):
+    def test_kin_pdb_to_kin_network(self, example_dir):
         """Test loading KIN PDB and converting to network."""
         filepath = example_dir / "KIN_PDB_contacts.txt"
         if not filepath.exists():
             pytest.skip("Example file not found")
         
         result = load_kin_pdb(filepath)
-        network = result.to_network()
+        network = result.to_kin_network()
         
         assert len(network.interactions) > 0
         assert len(network.get_residues()) > 0
@@ -237,14 +238,14 @@ class TestNetworkWithRealFiles:
         analysis = network.analyze()
         assert analysis['n_interactions'] == len(result.interactions)
     
-    def test_kif_to_network(self, example_dir):
+    def test_kif_to_kin_network(self, example_dir):
         """Test loading KIF and converting to simple network."""
         filepath = example_dir / "kif_contacts.csv"
         if not filepath.exists():
             pytest.skip("Example file not found")
         
         result = load_kif(filepath)
-        network = result.to_network()
+        network = result.to_kin_network()
         
         assert len(network.interactions) > 0
         
@@ -283,18 +284,20 @@ class TestNetworkXConversion:
         
         network = InteractionNetwork(name="test")
         network.add_interaction(Interaction(
-            residue1="ALA-1-A",
-            residue2="GLY-5-A",
-            interaction_type="hbond",
+            res1_name="ALA", res1_num=1,
+            res2_name="GLY", res2_num=5,
+            interaction_type=InteractionType.HBOND,
             distance=2.8,
-            frequency=0.8,
+            occupancy=0.8,
+            chain1="A", chain2="A",
         ))
         network.add_interaction(Interaction(
-            residue1="ALA-1-A",
-            residue2="VAL-10-A",
-            interaction_type="hydrophobic",
+            res1_name="ALA", res1_num=1,
+            res2_name="VAL", res2_num=10,
+            interaction_type=InteractionType.HYDROPHOBIC,
             distance=4.0,
-            frequency=0.5,
+            occupancy=0.5,
+            chain1="A", chain2="A",
         ))
         
         G = network.to_networkx()
@@ -333,7 +336,7 @@ class TestContactAnalyzerIntegration:
         assert result.n_frames == 1
         
         # Convert to KINNetwork
-        kin_network = result.to_network(name="test_kin")
+        kin_network = result.to_kin_network(name="test_kin")
         
         assert isinstance(kin_network, KINNetwork)
         assert len(kin_network.interactions) > 0
@@ -345,7 +348,7 @@ class TestContactAnalyzerIntegration:
         
         analyzer = ContactAnalyzer(scoring='binary')
         result = analyzer.analyze(str(test_pdb_file))
-        kin_network = result.to_network()
+        kin_network = result.to_kin_network()
         
         residues = kin_network.get_residues()
         assert len(residues) > 0, "Network has no residues"
@@ -362,14 +365,14 @@ class TestContactAnalyzerIntegration:
         
         analyzer = ContactAnalyzer(scoring='binary')
         result = analyzer.analyze(str(test_pdb_file))
-        kin_network = result.to_network()
+        kin_network = result.to_kin_network()
         
         df = kin_network.to_dataframe()
         
         # Check DataFrame structure
         assert len(df) > 0, "DataFrame is empty"
-        assert 'residue1' in df.columns or 'res1' in df.columns.str.lower().tolist()
-        assert 'residue2' in df.columns or 'res2' in df.columns.str.lower().tolist()
+        assert 'res1_name' in df.columns
+        assert 'res2_name' in df.columns
     
     def test_sigmoid_scoring_to_kif_network(self, test_pdb_file):
         """Test analyzing with sigmoid scoring for potential trajectory analysis."""
@@ -455,7 +458,7 @@ class TestNetworkAnalysisWorkflow:
         assert len(result.interactions) > 0
         
         # Step 2: Convert to network
-        network = result.to_network(name="workflow_test")
+        network = result.to_kin_network(name="workflow_test")
         assert isinstance(network, KINNetwork)
         
         # Step 3: Analyze network
@@ -495,7 +498,7 @@ class TestNetworkAnalysisWorkflow:
         
         analyzer = ContactAnalyzer(scoring='binary')
         result = analyzer.analyze(str(test_pdb_file))
-        network = result.to_network()
+        network = result.to_kin_network()
         
         # Check metadata
         assert 'source_file' in network.metadata

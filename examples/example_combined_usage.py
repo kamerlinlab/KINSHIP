@@ -97,7 +97,8 @@ def main():
     print(f"   Found {len(conserved)} conserved interactions:")
     for interaction in conserved:
         print(
-            f"   - {interaction.residue1} <-> {interaction.residue2} "
+            f"   - {interaction.res1_name}-{interaction.res1_num}-{interaction.chain1} <-> "
+            f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2} "
             f"({interaction.interaction_type}): {interaction.occupancy:.0%}"
         )
     print()

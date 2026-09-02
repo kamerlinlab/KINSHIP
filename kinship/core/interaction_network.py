@@ -1,41 +1,8 @@
 """Base class for interaction networks."""
 
-from typing import List, Dict, Optional, Tuple, Any
-import numpy as np
+from typing import List, Dict, Optional, Any
 import pandas as pd
 from kinship.contacts.detectors.base import Interaction
-from dataclasses import dataclass, field
-
-
-''' #Deleting this interaction class to favor instead the Interaction class from base.py
-@dataclass
-class Interaction:
-    """Represents a non-covalent interaction between two residues."""
-    
-    residue1: str  # Format: "ResName-ResNum-Chain"
-    residue2: str  # Format: "ResName-ResNum-Chain"
-    interaction_type: str  # e.g., "hydrogen_bond", "salt_bridge", "hydrophobic"
-    distance: float
-    frequency: float = 1.0  # Fraction of frames where interaction is present
-    energy: Optional[float] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
-    
-    def __hash__(self):
-        """Make Interaction hashable for use in sets."""
-        return hash((self.residue1, self.residue2, self.interaction_type))
-    
-    def __eq__(self, other):
-        """Check equality based on residues and interaction type."""
-        if not isinstance(other, Interaction):
-            return False
-        return (self.residue1 == other.residue1 and 
-                self.residue2 == other.residue2 and 
-                self.interaction_type == other.interaction_type)
-    
-    def to_key(self) -> Tuple[str, str, str]:
-        """Return a hashable key tuple for this interaction."""
-        return (self.residue1, self.residue2, self.interaction_type)
-'''
 
 class InteractionNetwork:
     """
@@ -43,7 +10,7 @@ class InteractionNetwork:
     
     This class provides a concrete implementation for storing and querying
     protein interaction networks. It serves as the foundation for specialized
-    network classes (KINSHIPNetwork, KINNetwork, KIFNetwork).
+    network classes (KINSHIPNetwork, KINNetwork, KIFNetwork, WatConNetwork).
     
     Attributes:
         name (str): Name of the network
@@ -124,8 +91,6 @@ class InteractionNetwork:
             data = []
             for interaction in self.interactions:
                 data.append({
-                    "residue1": interaction.residue1,
-                    "residue2": interaction.residue2,
                     "res1_name": interaction.res1_name,
                     "res1_num": interaction.res1_num,
                     "res2_name": interaction.res2_name,

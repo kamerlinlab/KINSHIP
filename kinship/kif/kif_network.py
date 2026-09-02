@@ -396,9 +396,9 @@ class KIFNetwork(KINSHIPNetwork):
         # Filter interactions to top ones
         top_interactions = []
         for interaction in self.interactions:
-            int_id = f"{interaction.residue1}-{interaction.residue2}-{interaction.interaction_type}"
+            int_id = f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}-{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}-{interaction.interaction_type.to_string()}"
             if int_id in top_ids:
-                # Update frequency with importance score
+                # Update occupancy with importance score
                 importance = self.importance_scores.get(int_id, 0.0)
                 top_interaction = Interaction(
                     res1_name=interaction.res1_name,

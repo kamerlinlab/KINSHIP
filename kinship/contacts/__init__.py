@@ -6,6 +6,7 @@ discrete (KIN-style) and continuous (KIF-style) scoring approaches.
 """
 
 from kinship.contacts.interaction_types import InteractionType
+from kinship.contacts.constants import DEFAULT_WATER_NAMES
 from kinship.contacts.scorers import Scorer, BinaryScorer, SigmoidScorer
 from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
 from kinship.contacts.serialization import save, load
@@ -28,6 +29,7 @@ from kinship.contacts.detectors import (
 __all__ = [
     # Interaction types
     "InteractionType",
+    "DEFAULT_WATER_NAMES",
     # Scorers
     "Scorer",
     "BinaryScorer",

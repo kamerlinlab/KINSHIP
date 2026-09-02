@@ -86,7 +86,7 @@ class KINNetwork(KINSHIPNetwork):
                             interaction must be present. Defaults to conserved_threshold
         
         Returns:
-            List of conserved interactions with frequency set to conservation level
+            List of conserved interactions with occupancy set to conservation level
         """
         if min_conservation is None:
             min_conservation = self.conserved_threshold
@@ -115,7 +115,7 @@ class KINNetwork(KINSHIPNetwork):
         for key, count in interaction_counts.items():
             if count >= min_count:
                 interaction = interaction_examples[key]
-                # Update frequency to reflect conservation
+                # Update occupancy to reflect conservation
                 conserved_interaction = Interaction(
                     res1_name=interaction.res1_name,
                     res1_num=interaction.res1_num,

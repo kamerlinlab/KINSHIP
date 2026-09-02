@@ -143,19 +143,25 @@ class LigandInteractionResult:
                 # Normalize energy to 0-1 range (more negative = higher frequency)
                 frequency = min(1.0, abs(res_int.total_energy) / abs(min_e))
             
+            ligand_name, ligand_num, ligand_chain = ligand_residue_id.split('-')
+            residue_name, residue_num, residue_chain = res_int.residue_id.split('-')
             interaction = Interaction(
-                residue1=ligand_residue_id,
-                residue2=res_int.residue_id,
-                interaction_type=res_int.interaction_type.to_string(),
+                res1_name=ligand_name,
+                res1_num=int(ligand_num),
+                res2_name=residue_name,
+                res2_num=int(residue_num),
+                interaction_type=res_int.interaction_type,
                 distance=res_int.distance,
-                frequency=frequency,
-                energy=res_int.total_energy,
+                occupancy=frequency,
+                chain1=ligand_chain,
+                chain2=residue_chain,
                 metadata={
                     'elst': res_int.elst,
                     'exch': res_int.exch,
                     'ind': res_int.ind,
                     'disp': res_int.disp,
                     'n_atom_pairs': res_int.n_atom_pairs,
+                    'energy': res_int.total_energy,
                 }
             )
             network.add_interaction(interaction)
