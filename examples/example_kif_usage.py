@@ -10,7 +10,16 @@ This example demonstrates how to:
 """
 
 import numpy as np
-from kinship import KIFNetwork, Interaction
+from kinship import KIFNetwork, Interaction, InteractionType
+
+
+def make_interaction(res1_name, res1_num, res2_name, res2_num, interaction_type, distance):
+    return Interaction(
+        res1_name=res1_name, res1_num=res1_num,
+        res2_name=res2_name, res2_num=res2_num,
+        interaction_type=interaction_type, distance=distance,
+        chain1="A", chain2="A",
+    )
 
 def main():
     print("=" * 60)
@@ -48,7 +57,7 @@ def main():
         
         # Common interactions (present in all frames)
         frame_interactions.append(
-            Interaction("ALA-10-A", "GLY-15-A", "hydrogen_bond", 2.8 + np.random.normal(0, 0.1))
+            make_interaction("ALA", 10, "GLY", 15, InteractionType.HBOND, 2.8 + np.random.normal(0, 0.1))
         )
         
         # State-specific interactions
@@ -56,27 +65,27 @@ def main():
             # These interactions are more common in closed state
             if np.random.random() > 0.2:  # 80% presence in closed
                 frame_interactions.append(
-                    Interaction("SER-20-A", "ASP-25-A", "hydrogen_bond", 2.9 + np.random.normal(0, 0.1))
+                    make_interaction("SER", 20, "ASP", 25, InteractionType.HBOND, 2.9 + np.random.normal(0, 0.1))
                 )
             if np.random.random() > 0.3:  # 70% presence in closed
                 frame_interactions.append(
-                    Interaction("LYS-40-A", "GLU-45-A", "salt_bridge", 3.5 + np.random.normal(0, 0.2))
+                    make_interaction("LYS", 40, "GLU", 45, InteractionType.SALT_BRIDGE, 3.5 + np.random.normal(0, 0.2))
                 )
         else:  # open state
             # These interactions are more common in open state
             if np.random.random() > 0.2:  # 80% presence in open
                 frame_interactions.append(
-                    Interaction("PHE-30-A", "TRP-35-A", "hydrophobic", 4.2 + np.random.normal(0, 0.2))
+                    make_interaction("PHE", 30, "TRP", 35, InteractionType.HYDROPHOBIC, 4.2 + np.random.normal(0, 0.2))
                 )
             if np.random.random() > 0.3:  # 70% presence in open
                 frame_interactions.append(
-                    Interaction("VAL-50-A", "ILE-55-A", "hydrophobic", 4.5 + np.random.normal(0, 0.2))
+                    make_interaction("VAL", 50, "ILE", 55, InteractionType.HYDROPHOBIC, 4.5 + np.random.normal(0, 0.2))
                 )
         
         # Add random noise interactions
         if np.random.random() > 0.7:
             frame_interactions.append(
-                Interaction("GLY-60-A", "ALA-65-A", "hydrogen_bond", 3.0 + np.random.normal(0, 0.3))
+                make_interaction("GLY", 60, "ALA", 65, InteractionType.HBOND, 3.0 + np.random.normal(0, 0.3))
             )
         
         network.add_frame_interactions(frame_interactions, state)

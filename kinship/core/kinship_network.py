@@ -203,21 +203,13 @@ class KINSHIPNetwork(InteractionNetwork):
             
             f.write("# Show interactions\n")
             for i, interaction in enumerate(interactions):
-                parts1 = interaction.residue1.split('-')
-                parts2 = interaction.residue2.split('-')
-                
-                if len(parts1) >= 3 and len(parts2) >= 3:
-                    res1_num, chain1 = parts1[1], parts1[2]
-                    res2_num, chain2 = parts2[1], parts2[2]
-                    
-                    int_type = interaction.interaction_type.lower()
-                    color = type_colors.get(int_type, 'white')
-                    
-                    f.write(f"# {interaction.interaction_type} ({interaction.frequency:.2f})\n")
-                    f.write(f"cmd.distance('int_{i+1}', "
-                           f"'resi {res1_num} and chain {chain1} and name CA', "
-                           f"'resi {res2_num} and chain {chain2} and name CA')\n")
-                    f.write(f"cmd.color('{color}', 'int_{i+1}')\n")
+                  int_type = interaction.interaction_type.to_string()
+                  color = type_colors.get(int_type, 'white')
+                  f.write(f"# {int_type} ({interaction.occupancy:.2f})\n")
+                  f.write(f"cmd.distance('int_{i+1}', "
+                      f"'resi {interaction.res1_num} and chain {interaction.chain1} and name CA', "
+                      f"'resi {interaction.res2_num} and chain {interaction.chain2} and name CA')\n")
+                  f.write(f"cmd.color('{color}', 'int_{i+1}')\n")
             
             f.write("\n# Display settings\n")
             f.write("cmd.hide('labels')\n")
@@ -237,16 +229,9 @@ class KINSHIPNetwork(InteractionNetwork):
             
             f.write("# Show interactions\n")
             for i, interaction in enumerate(interactions):
-                parts1 = interaction.residue1.split('-')
-                parts2 = interaction.residue2.split('-')
-                
-                if len(parts1) >= 3 and len(parts2) >= 3:
-                    res1_num, chain1 = parts1[1], parts1[2]
-                    res2_num, chain2 = parts2[1], parts2[2]
-                    
-                    f.write(f"# {interaction.interaction_type} ({interaction.frequency:.2f})\n")
-                    f.write(f"distance int_{i+1} "
-                           f":{res1_num}.{chain1}@CA :{res2_num}.{chain2}@CA\n")
+                  f.write(f"# {interaction.interaction_type} ({interaction.occupancy:.2f})\n")
+                  f.write(f"distance int_{i+1} "
+                      f":{interaction.res1_num}.{interaction.chain1}@CA :{interaction.res2_num}.{interaction.chain2}@CA\n")
             
             f.write("\n# Display settings\n")
             f.write("hide atoms\n")

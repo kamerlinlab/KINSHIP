@@ -15,14 +15,16 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 from MDAnalysis.analysis.hydrogenbonds.hbond_analysis import HydrogenBondAnalysis as HBA
 
-from scipy.spatial import cKDTree
-
 if TYPE_CHECKING:
-    from kinship.contacts import serialization
+    from kinship.kin.kin_network import KINNetwork
+    from kinship.kif.kif_network import KIFNetwork
+    from kinship.watcon.watcon_network import WatConNetwork
+    from kinship.ligand.ligand_analyzer import LigandInteractionAnalyzer
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.scorers import Scorer, BinaryScorer, SigmoidScorer, get_scorer
-from kinship.contacts.detectors.base import Interaction, InteractionDetector, DEFAULT_WATER_NAMES
+from kinship.contacts.constants import DEFAULT_WATER_NAMES
+from kinship.contacts.scorers import Scorer, get_scorer
+from kinship.contacts.detectors.base import Interaction, InteractionDetector
 from kinship.contacts.detectors.salt_bridge import SaltBridgeDetector
 from kinship.contacts.detectors.hbond import HydrogenBondDetector
 from kinship.contacts.detectors.hydrophobic import HydrophobicDetector
@@ -30,23 +32,10 @@ from kinship.contacts.detectors.pi_pi import PiPiDetector
 from kinship.contacts.detectors.cation_pi import CationPiDetector
 from kinship.contacts.detectors.vdw import VanDerWaalsDetector
 from kinship.watcon import watcon_clustering
+from kinship.contacts.constants import *
+
 logger = logging.getLogger(__name__)
 
-# Pre-filtering constants
-MAX_CA_DIST = 20.0  # Maximum CA-CA distance to consider
-MIN_SEQ_SEPARATION = 3  # Minimum sequence separation between residues
-MAX_HEAVY_DIST = 6.0  # Max heavy atom distance for contact scoring
-
-# Amino acid definitions for interaction type classification
-POSITIVE_SB_RESIDUES = ("LYS", "ARG", "HIP")
-NEGATIVE_SB_RESIDUES = ("GLU", "ASP", "CYM")
-HYDROPHOBIC_RESIDUES = ("ALA", "VAL", "LEU", "ILE", "PRO", "PHE", "CYS", "CYM", "MET", "TRP")
-POLAR_RESIDUES  = ("SER", "THR", "ASN", "GLN", "CYS", "HIS", "HIE", "HID") #Leave room for custom residues?
-# Aromatic residues for pi-pi and cation-pi detection
-AROMATIC_RESIDUES = ("TYR", "PHE", "TRP", "HIS", "HIE", "HID", "HSD", "HSE", "HSP")
-CATIONIC_RESIDUES = ("LYS", "ARG")
-
-DEFAULT_WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O"}
 
 @dataclass
 class ContactResult:
@@ -81,6 +70,7 @@ class ContactResult:
         if self.scores is None:
             return 1
         return len(self.scores)  
+    
     def get_occupancies(self) -> Dict[str, float]:
         """
         Calculate occupancy (fraction of frames) for each interaction.
@@ -354,8 +344,26 @@ class ContactResult:
             })
         
         return pd.DataFrame(data)
+
+    @staticmethod
+    def _collect_interaction(interaction: Interaction, occupancy: float) -> Interaction:
+        interaction = Interaction(
+                res1_name=interaction.res1_name,
+                res1_num=interaction.res1_num,
+                res2_name=interaction.res2_name,
+                res2_num=interaction.res2_num,
+                interaction_type=interaction.interaction_type,
+                distance=interaction.distance,
+                occupancy=occupancy,
+                res1_part=interaction.res1_part,
+                res2_part=interaction.res2_part,
+                chain1=getattr(interaction, 'chain1', '') or 'A',
+                chain2=getattr(interaction, 'chain2', '') or 'A',
+                metadata=getattr(interaction, 'metadata', {}) or {},
+            )
+        return interaction
     
-    def to_network(self, name: Optional[str] = None) -> "InteractionNetwork":
+    def to_kin_network(self, name: Optional[str] = None) -> "KINNetwork":
         """
         Convert ContactResult to an InteractionNetwork for further analysis.
         
@@ -378,7 +386,6 @@ class ContactResult:
             >>> print(f"Interactions: {len(network)}")
         """
         from kinship.kin.kin_network import KINNetwork
-        from kinship.contacts.detectors.base import Interaction
         
         if name is None:
             name = Path(self.source_file).stem if self.source_file else "ContactNetwork"
@@ -395,20 +402,7 @@ class ContactResult:
                 occupancy = 1.0
             
             # Create network interaction with proper field names
-            net_interaction = Interaction(
-                res1_name=interaction.res1_name,
-                res1_num=interaction.res1_num,
-                res2_name=interaction.res2_name,
-                res2_num=interaction.res2_num,
-                interaction_type=interaction.interaction_type,
-                distance=interaction.distance,
-                occupancy=occupancy,
-                res1_part=interaction.res1_part,
-                res2_part=interaction.res2_part,
-                chain1=getattr(interaction, 'chain1', '') or 'A',
-                chain2=getattr(interaction, 'chain2', '') or 'A',
-                metadata=getattr(interaction, 'metadata', {}) or {},
-            )
+            net_interaction = self._collect_interaction(interaction, occupancy)
             network.add_interaction(net_interaction)
         
         network.metadata['source_file'] = self.source_file
@@ -442,7 +436,6 @@ class ContactResult:
             >>> print(f"Interactions: {len(network)}")
         """
         from kinship.watcon.watcon_network import WatConNetwork
-        from kinship.contacts.detectors.base import Interaction
 
         if name is None:
             name = Path(self.source_file).stem if self.source_file else "ContactNetwork"
@@ -455,20 +448,7 @@ class ContactResult:
             occupancy = occupancies.get(interaction.to_string(), 1.0)
             
             # Create network interaction with proper field names
-            net_interaction = Interaction(
-                res1_name=interaction.res1_name,
-                res1_num=interaction.res1_num,
-                res2_name=interaction.res2_name,
-                res2_num=interaction.res2_num,
-                interaction_type=interaction.interaction_type,
-                distance=interaction.distance,
-                occupancy=occupancy,
-                res1_part=interaction.res1_part,
-                res2_part=interaction.res2_part,
-                chain1=getattr(interaction, 'chain1', '') or 'A',
-                chain2=getattr(interaction, 'chain2', '') or 'A',
-                metadata=getattr(interaction, 'metadata', {}) or {},
-            )
+            net_interaction = self._collect_interaction(interaction, occupancy)
             network.add_interaction(net_interaction)
         
         network.metadata['source_file'] = self.source_file
@@ -503,7 +483,6 @@ class ContactResult:
             >>> importance = kif_network.calculate_importance_scores()
         """
         from kinship.kif.kif_network import KIFNetwork
-        from kinship.contacts.detectors.base import Interaction
         
         if name is None:
             name = Path(self.source_file).stem if self.source_file else "KIFNetwork"
@@ -528,20 +507,7 @@ class ContactResult:
                         
                     # Only add if interaction is present in this frame
                     if score > 0:
-                        net_interaction = Interaction(
-                            res1_name=interaction.res1_name,
-                            res1_num=interaction.res1_num,
-                            res2_name=interaction.res2_name,
-                            res2_num=interaction.res2_num,
-                            interaction_type=interaction.interaction_type,
-                            distance=interaction.distance,
-                            occupancy=1.0,  # Present in this frame
-                            res1_part=interaction.res1_part,
-                            res2_part=interaction.res2_part,
-                            chain1=getattr(interaction, 'chain1', '') or '',
-                            chain2=getattr(interaction, 'chain2', '') or '',
-                            metadata={'score': float(score)},
-                        )
+                        net_interaction = self._collect_interaction(interaction, occupancy=1.0)
                         frame_interactions.append(net_interaction)
                 
                 # Add frame with target value if available
@@ -550,23 +516,7 @@ class ContactResult:
         elif target_values is not None and self.scores is None:
             # A single-frame result intentionally has no score matrix. When a
             # target is supplied, represent that frame explicitly for KIF.
-            frame_interactions = [
-                Interaction(
-                    res1_name=interaction.res1_name,
-                    res1_num=interaction.res1_num,
-                    res2_name=interaction.res2_name,
-                    res2_num=interaction.res2_num,
-                    interaction_type=interaction.interaction_type,
-                    distance=interaction.distance,
-                    occupancy=1.0,
-                    res1_part=interaction.res1_part,
-                    res2_part=interaction.res2_part,
-                    chain1=getattr(interaction, 'chain1', '') or 'A',
-                    chain2=getattr(interaction, 'chain2', '') or 'A',
-                    metadata=getattr(interaction, 'metadata', {}) or {},
-                )
-                for interaction in self.interactions
-            ]
+            frame_interactions = [self._collect_interaction(interaction, occupancy=1.0) for interaction in self.interactions]
             kif.add_frame_interactions(frame_interactions, target_values[0])
         else:
             # Single frame
@@ -574,20 +524,7 @@ class ContactResult:
             for interaction in self.interactions:
                 occupancy = occupancies.get(interaction.to_string(), 1.0)
                 
-                net_interaction = Interaction(
-                    res1_name=interaction.res1_name,
-                    res1_num=interaction.res1_num,
-                    res2_name=interaction.res2_name,
-                    res2_num=interaction.res2_num,
-                    interaction_type=interaction.interaction_type,
-                    distance=interaction.distance,
-                    occupancy=occupancy,
-                    res1_part=interaction.res1_part,
-                    res2_part=interaction.res2_part,
-                    chain1=getattr(interaction, 'chain1', '') or '',
-                    chain2=getattr(interaction, 'chain2', '') or '',
-                    metadata=getattr(interaction, 'metadata', {}) or {},
-                )
+                net_interaction = self._collect_interaction(interaction, occupancy)
                 kif.add_interaction(net_interaction)
         
         if target_values is not None:
@@ -868,7 +805,6 @@ class ContactAnalyzer:
         source_file: str,
         stride: int = 1,
         water_names: dict = None,
-        water_mode: str = 'individual',
         ca_only: bool = True,
         solvate_protein: bool = True,
         solvate_radius: float = 8.0, 

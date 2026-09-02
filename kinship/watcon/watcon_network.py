@@ -8,7 +8,8 @@ import logging
 
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.core.interaction_network import Interaction
-from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult, DEFAULT_WATER_NAMES
+from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
+from kinship.contacts.constants import DEFAULT_WATER_NAMES
 from kinship.analysis.regression import RegressionAnalyzer
 from kinship.watcon.watcon_clustering import WaterCluster, assign_waters_to_sites, cluster_water_coordinates, compute_water_density_sites
 
@@ -534,8 +535,8 @@ class WatConNetwork(KINSHIPNetwork):
         # Add conservation score if available
         if hasattr(interaction, 'conservation_score'):
             contact['conservation_score'] = interaction.conservation_score
-        elif hasattr(interaction, 'frequency'):
-            contact['conservation_score'] = interaction.frequency
+        else:
+            contact['conservation_score'] = interaction.occupancy
         
         # Add importance score if available
         water_id = f"{res2_num}" if 'HOH' in res2_name.upper() else f"{res1_num}"

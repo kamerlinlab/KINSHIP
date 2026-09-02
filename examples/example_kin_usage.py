@@ -10,7 +10,16 @@ This example demonstrates how to:
 """
 
 import numpy as np
-from kinship import KINNetwork, Interaction
+from kinship import KINNetwork, Interaction, InteractionType
+
+
+def make_interaction(res1_name, res1_num, res2_name, res2_num, interaction_type, distance):
+    return Interaction(
+        res1_name=res1_name, res1_num=res1_num,
+        res2_name=res2_name, res2_num=res2_num,
+        interaction_type=interaction_type, distance=distance,
+        chain1="A", chain2="A",
+    )
 
 def main():
     print("=" * 60)
@@ -29,19 +38,19 @@ def main():
     
     # Structure 1 interactions
     structure1_interactions = [
-        Interaction("ALA-10-A", "GLY-15-A", "hydrogen_bond", 2.8),
-        Interaction("SER-20-A", "ASP-25-A", "hydrogen_bond", 2.9),
-        Interaction("PHE-30-A", "TRP-35-A", "hydrophobic", 4.2),
-        Interaction("LYS-40-A", "GLU-45-A", "salt_bridge", 3.5),
+        make_interaction("ALA", 10, "GLY", 15, InteractionType.HBOND, 2.8),
+        make_interaction("SER", 20, "ASP", 25, InteractionType.HBOND, 2.9),
+        make_interaction("PHE", 30, "TRP", 35, InteractionType.HYDROPHOBIC, 4.2),
+        make_interaction("LYS", 40, "GLU", 45, InteractionType.SALT_BRIDGE, 3.5),
     ]
     network.add_structure("1ABC", structure1_interactions)
     print(f"   Added structure 1ABC with {len(structure1_interactions)} interactions")
     
     # Structure 2 interactions (similar but missing one)
     structure2_interactions = [
-        Interaction("ALA-10-A", "GLY-15-A", "hydrogen_bond", 2.7),
-        Interaction("SER-20-A", "ASP-25-A", "hydrogen_bond", 3.0),
-        Interaction("PHE-30-A", "TRP-35-A", "hydrophobic", 4.1),
+        make_interaction("ALA", 10, "GLY", 15, InteractionType.HBOND, 2.7),
+        make_interaction("SER", 20, "ASP", 25, InteractionType.HBOND, 3.0),
+        make_interaction("PHE", 30, "TRP", 35, InteractionType.HYDROPHOBIC, 4.1),
         # Missing the LYS-GLU salt bridge
     ]
     network.add_structure("2DEF", structure2_interactions)
@@ -49,11 +58,11 @@ def main():
     
     # Structure 3 interactions
     structure3_interactions = [
-        Interaction("ALA-10-A", "GLY-15-A", "hydrogen_bond", 2.9),
-        Interaction("SER-20-A", "ASP-25-A", "hydrogen_bond", 2.8),
-        Interaction("PHE-30-A", "TRP-35-A", "hydrophobic", 4.3),
-        Interaction("LYS-40-A", "GLU-45-A", "salt_bridge", 3.6),
-        Interaction("VAL-50-A", "ILE-55-A", "hydrophobic", 4.5),  # Unique to this structure
+        make_interaction("ALA", 10, "GLY", 15, InteractionType.HBOND, 2.9),
+        make_interaction("SER", 20, "ASP", 25, InteractionType.HBOND, 2.8),
+        make_interaction("PHE", 30, "TRP", 35, InteractionType.HYDROPHOBIC, 4.3),
+        make_interaction("LYS", 40, "GLU", 45, InteractionType.SALT_BRIDGE, 3.6),
+        make_interaction("VAL", 50, "ILE", 55, InteractionType.HYDROPHOBIC, 4.5),  # Unique to this structure
     ]
     network.add_structure("3GHI", structure3_interactions)
     print(f"   Added structure 3GHI with {len(structure3_interactions)} interactions")
@@ -64,7 +73,8 @@ def main():
     conserved = network.find_conserved_interactions(min_conservation=0.66)
     print(f"   Found {len(conserved)} conserved interactions:")
     for interaction in conserved:
-        print(f"   - {interaction.residue1} <-> {interaction.residue2} "
+          print(f"   - {interaction.res1_name}-{interaction.res1_num}-{interaction.chain1} <-> "
+              f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2} "
               f"({interaction.interaction_type}): "
               f"conservation={interaction.frequency:.2%}")
     print()
@@ -74,7 +84,8 @@ def main():
     missing = network.find_missing_interactions("2DEF", min_conservation=0.66)
     print(f"   Found {len(missing)} missing interactions:")
     for interaction in missing:
-        print(f"   - {interaction.residue1} <-> {interaction.residue2} "
+          print(f"   - {interaction.res1_name}-{interaction.res1_num}-{interaction.chain1} <-> "
+              f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2} "
               f"({interaction.interaction_type})")
     print()
     
