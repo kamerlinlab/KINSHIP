@@ -1,7 +1,9 @@
 """Base class for interaction networks."""
 
 from typing import List, Dict, Optional, Any
+import numpy as np
 import pandas as pd
+import networkx as nx
 from kinship.contacts.detectors.base import Interaction
 
 class InteractionNetwork:
@@ -236,11 +238,6 @@ class InteractionNetwork:
         Raises:
             ImportError: If networkx is not installed.
         """
-        try:
-            import networkx as nx
-        except ImportError:
-            raise ImportError("NetworkX is required for this feature. Install with: pip install networkx")
-        
         G = nx.Graph()
         
         # Add nodes (residues)
@@ -261,6 +258,75 @@ class InteractionNetwork:
             )
         
         return G
+
+    def get_CPL(
+        self,
+        calculate_path: str = "all",
+        exclude_single_points: bool = False,
+    ) -> float:
+        """Calculate the average shortest-path length of the network.
+
+        For disconnected graphs, ``calculate_path='all'`` averages the CPL of
+        each connected component. Any other value uses the largest component.
+        """
+        if calculate_path not in {"all", "largest"}:
+            raise ValueError("calculate_path must be 'all' or 'largest'")
+
+
+        graph = self.to_networkx()
+        if graph.is_directed():
+            graph = graph.to_undirected()
+
+        if graph.number_of_nodes() == 0:
+            return 0.0
+
+        if nx.is_connected(graph):
+            return float(nx.average_shortest_path_length(graph))
+
+        components = list(nx.connected_components(graph))
+        if exclude_single_points:
+            components = [component for component in components if len(component) > 1]
+        if not components:
+            return 0.0
+
+        if calculate_path != "all":
+            component = max(components, key=len)
+            return float(nx.average_shortest_path_length(graph.subgraph(component)))
+
+        cpls = [
+            nx.average_shortest_path_length(graph.subgraph(component))
+            for component in components
+        ]
+        return float(np.mean(cpls))
+
+    def get_shortest_path(
+        self,
+        source: Optional[str] = None,
+        target: Optional[str] = None,
+    ) -> List[str]:
+        """Return the shortest path between two residue identifiers."""
+
+        graph = self.to_networkx()
+        if source is None or target is None:
+            raise ValueError("source and target must both be provided")
+        return nx.shortest_path(graph, source=source, target=target)
+
+    def get_clustering_coefficient(self) -> Dict[str, float]:
+        """Return the clustering coefficient for every residue."""
+
+        return nx.clustering(self.to_networkx())
+
+    def get_entropy(self) -> float:
+        """Calculate the Shannon entropy of the network degree distribution."""
+
+        graph = self.to_networkx()
+        degrees = list(dict(graph.degree()).values())
+        if not degrees:
+            return 0.0
+
+        counts = np.bincount(degrees)
+        probabilities = counts[counts > 0] / len(degrees)
+        return float(-np.sum(probabilities * np.log2(probabilities)))
 
     def __repr__(self) -> str:
         """String representation of the network."""
