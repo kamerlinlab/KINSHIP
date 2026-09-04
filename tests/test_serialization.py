@@ -114,6 +114,32 @@ class TestJSONSerialization:
             
         finally:
             filepath.unlink()
+
+    def test_water_endpoint_metadata_preserved(self, tmp_path):
+        interaction = Interaction(
+            res1_name="SER",
+            res1_num=10,
+            res2_name="WCL",
+            res2_num=1001,
+            interaction_type=InteractionType.HBOND,
+            metadata={"active_region": True},
+            res1_water_info={"coordinate": [1.0, 0.0, 0.0]},
+            res2_water_info={
+                "site_id": 1001,
+                "center": [0.0, 0.0, 0.0],
+                "contributing_waters": [501, 502],
+            },
+        )
+        result = ContactResult(interactions=[interaction])
+        filepath = tmp_path / "water.json"
+
+        result.save(filepath)
+        loaded = ContactResult.load(filepath).interactions[0]
+
+        assert loaded.metadata == {"active_region": True}
+        assert loaded.res1_water_info == {"coordinate": [1.0, 0.0, 0.0]}
+        assert loaded.res2_water_info["site_id"] == 1001
+        assert loaded.res2_water_info["contributing_waters"] == [501, 502]
     
     def test_json_interactions_preserved(self, sample_result):
         """Test that interactions are preserved in JSON."""

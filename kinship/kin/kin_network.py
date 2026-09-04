@@ -7,7 +7,9 @@ from collections import Counter
 
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.core.interaction_network import Interaction
-from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
+from kinship.contacts.contact_analyzer import ContactAnalyzer
+from kinship.contacts.contact_result import ContactResult
+from kinship.scoring import KIN_PRESET
 
 class KINNetwork(KINSHIPNetwork):
     """
@@ -44,10 +46,25 @@ class KINNetwork(KINSHIPNetwork):
             name: Name identifier for this network
         """
         super().__init__(name)
+        self.scoring_preset = KIN_PRESET
         self.contact_analyzer = ContactAnalyzer(**(contact_analyzer_config or {}))
-        self.structures: Dict[str, List[Interaction]] = {}
         self.conserved_threshold: float = 0.5  # Fraction needed for conservation
-        self.contact_results: Dict[str, ContactResult] = {}
+
+    def _contact_analysis_defaults(self) -> Dict[str, Any]:
+        return {"include_waters": False, "fast": True}
+
+    @property
+    def contact_results(self) -> Dict[str, ContactResult]:
+        """Compatibility alias for the canonical result mapping."""
+        return self.results
+
+    @property
+    def structures(self) -> Dict[str, List[Interaction]]:
+        """Derived per-structure interaction view."""
+        return {
+            source_id: list(result.interactions)
+            for source_id, result in self.results.items()
+        }
     
     def add_structure(self, structure_id: str, 
                       interactions: List[Interaction]=None, 
@@ -65,14 +82,16 @@ class KINNetwork(KINSHIPNetwork):
             **analyze_kwargs: Additional arguments for ContactAnalyzer.analyze()
         """
         if interactions is not None:
-            self.structures[structure_id] = interactions
+            result = ContactResult(
+                interactions=list(interactions),
+                source_file=topology or structure_id,
+                metadata={"source_id": structure_id},
+            )
         elif topology is not None:
             result = self.contact_analyzer.analyze(topology, trajectory, include_waters=False, **analyze_kwargs)
-            interactions = result.interactions
-            self.structures[structure_id] = interactions
-
-        # Update global interaction list
-        self.add_interactions(interactions)
+        else:
+            raise ValueError("Provide interactions or topology")
+        self.add_result(structure_id, result, replace=structure_id in self.results)
  
     def find_conserved_interactions(
         self, 
@@ -91,48 +110,43 @@ class KINNetwork(KINSHIPNetwork):
         if min_conservation is None:
             min_conservation = self.conserved_threshold
         
-        if not self.structures:
-            return []
-        
-        # Count occurrences of each interaction across structures
-        interaction_counts: Dict[tuple, int] = Counter()
-        interaction_examples: Dict[tuple, Interaction] = {}
-        
-        for structure_id, interactions in self.structures.items():
-            seen_in_structure: Set[tuple] = set()
-            for interaction in interactions:
-                key = interaction.to_key()
-                if key not in seen_in_structure:
-                    interaction_counts[key] += 1
-                    interaction_examples[key] = interaction
-                    seen_in_structure.add(key)
-        
-        # Find conserved interactions
-        num_structures = len(self.structures)
-        min_count = int(np.ceil(min_conservation * num_structures))
-        
+        result = self.analyze_conservation("identity")
         conserved = []
-        for key, count in interaction_counts.items():
-            if count >= min_count:
-                interaction = interaction_examples[key]
-                # Update occupancy to reflect conservation
-                conserved_interaction = Interaction(
-                    res1_name=interaction.res1_name,
-                    res1_num=interaction.res1_num,
-                    res2_name=interaction.res2_name,
-                    res2_num=interaction.res2_num,
-                    interaction_type=interaction.interaction_type,
-                    res1_part=interaction.res1_part,
-                    res2_part=interaction.res2_part,
-                    distance=interaction.distance,
-                    occupancy=count / num_structures,
-                    chain1=interaction.chain1,
-                    chain2=interaction.chain2,
-                    metadata={**interaction.metadata, 'conservation_count': count}
-                )
-                conserved.append(conserved_interaction)
-        
+        for record in result.conserved(min_conservation):
+            interaction = record.representative
+            conserved.append(Interaction(
+                endpoint1=interaction.endpoint1,
+                endpoint2=interaction.endpoint2,
+                interaction_type=interaction.interaction_type,
+                distance=interaction.distance,
+                occupancy=record.score,
+                metadata={**interaction.metadata, "structures": record.structures},
+            ))
         return conserved
+
+    def analyze_conservation(self, strategy="identity", **options):
+        """Run an explicit conservation method over this network's results."""
+        from kinship.analysis.conservation import (
+            IdentityConservation,
+            SequenceConservation,
+            SpatialSiteConservation,
+            StructuralConservation,
+        )
+
+        if hasattr(strategy, "analyze"):
+            engine = strategy
+        else:
+            engines = {
+                "identity": IdentityConservation,
+                "sequence": SequenceConservation,
+                "structural": StructuralConservation,
+                "spatial": SpatialSiteConservation,
+                "spatial_site": SpatialSiteConservation,
+            }
+            if strategy not in engines:
+                raise ValueError(f"Unknown conservation strategy: {strategy}")
+            engine = engines[strategy](**options)
+        return engine.analyze(self.results)
     
     def find_missing_interactions(
         self, 
@@ -153,11 +167,11 @@ class KINNetwork(KINSHIPNetwork):
             raise ValueError(f"Structure {target_structure} not found in network")
         
         conserved = self.find_conserved_interactions(min_conservation)
-        target_keys = {i.to_key() for i in self.structures[target_structure]}
+        target_keys = {i.key for i in self.structures[target_structure]}
         
         missing = []
         for interaction in conserved:
-            if interaction.to_key() not in target_keys:
+            if interaction.key not in target_keys:
                 missing.append(interaction)
         
         return missing
@@ -180,8 +194,8 @@ class KINNetwork(KINSHIPNetwork):
         if structure1 not in self.structures or structure2 not in self.structures:
             raise ValueError("One or both structures not found")
         
-        keys1 = {i.to_key() for i in self.structures[structure1]}
-        keys2 = {i.to_key() for i in self.structures[structure2]}
+        keys1 = {i.key for i in self.structures[structure1]}
+        keys2 = {i.key for i in self.structures[structure2]}
         
         if len(keys1) == 0 and len(keys2) == 0:
             return 1.0
@@ -268,19 +282,17 @@ class KINNetwork(KINSHIPNetwork):
                 - color_by_conservation: Color by conservation level (default True)
         """
         min_conservation = kwargs.pop('min_conservation', None)
-        color_by_conservation = kwargs.pop('color_by_conservation', True)
-        
-        # Get conserved interactions
         conserved = self.find_conserved_interactions(min_conservation)
-        
-        # Temporarily set interactions to conserved set for visualization
-        original_interactions = self.interactions
-        self.interactions = conserved
-        
-        try:
-            super().visualize(output_path, format=format, **kwargs)
-        finally:
-            self.interactions = original_interactions
+        if format.lower() == "pymol":
+            from kinship.visualization.pymol_export import export_interactions_to_pymol
+            export_interactions_to_pymol(
+                conserved,
+                output_path,
+                scores={interaction.key: interaction.occupancy for interaction in conserved},
+                min_score=min_conservation or 0.0,
+            )
+            return
+        super().visualize(output_path, format=format, **kwargs)
     
     def __repr__(self) -> str:
         """String representation of the network."""

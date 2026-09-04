@@ -10,7 +10,7 @@ Provides set-like operations on interaction networks:
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Set, Tuple, Union
 
-from kinship.contacts.contact_analyzer import ContactResult
+from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.detectors.base import Interaction
 from kinship.contacts.interaction_types import InteractionType
 

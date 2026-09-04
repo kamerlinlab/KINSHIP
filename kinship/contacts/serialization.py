@@ -13,7 +13,7 @@ as a job and results loaded later for further analysis.
 import json
 import pickle
 from pathlib import Path
-from typing import Dict, Any, Optional, Union, TYPE_CHECKING
+from typing import Dict, Any, Optional, Union
 from datetime import datetime
 import warnings
 
@@ -22,18 +22,19 @@ import pandas as pd
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.detectors.base import Interaction
-
-if TYPE_CHECKING:
-    from kinship.contacts.contact_analyzer import ContactResult
+from kinship.contacts.contact_result import ContactResult
+from kinship.core.entities import EntityRef
 
 
 # Version for format compatibility checking
-SERIALIZATION_VERSION = "1.0.0"
+SERIALIZATION_VERSION = "2.0.0"
 
 
 def _interaction_to_dict(interaction: Interaction) -> Dict[str, Any]:
     """Convert a Interaction to a dictionary."""
     return {
+        "endpoint1": interaction.endpoint1.to_dict(),
+        "endpoint2": interaction.endpoint2.to_dict(),
         "res1_name": interaction.res1_name,
         "res1_num": interaction.res1_num,
         "res2_name": interaction.res2_name,
@@ -45,11 +46,23 @@ def _interaction_to_dict(interaction: Interaction) -> Dict[str, Any]:
         "occupancy": interaction.occupancy,
         "chain1": interaction.chain1,
         "chain2": interaction.chain2,
+        "metadata": interaction.metadata,
+        "res1_water_info": interaction.res1_water_info,
+        "res2_water_info": interaction.res2_water_info,
     }
 
 
 def _dict_to_interaction(data: Dict[str, Any]) -> Interaction:
     """Convert a dictionary back to a Interaction."""
+    if "endpoint1" in data and "endpoint2" in data:
+        return Interaction(
+            endpoint1=EntityRef.from_dict(data["endpoint1"]),
+            endpoint2=EntityRef.from_dict(data["endpoint2"]),
+            interaction_type=InteractionType.from_string(data["interaction_type"]),
+            distance=data["distance"],
+            occupancy=data.get("occupancy", 1.0),
+            metadata=data.get("metadata", {}),
+        )
     return Interaction(
         res1_name=data["res1_name"],
         res1_num=data["res1_num"],
@@ -62,6 +75,9 @@ def _dict_to_interaction(data: Dict[str, Any]) -> Interaction:
         occupancy=data.get("occupancy", 1.0),
         chain1=data.get("chain1", ""),
         chain2=data.get("chain2", ""),
+        metadata=data.get("metadata", {}),
+        res1_water_info=data.get("res1_water_info", {}),
+        res2_water_info=data.get("res2_water_info", {}),
     )
 
 
@@ -89,6 +105,14 @@ def save_json(result: "ContactResult", filepath: Union[str, Path]) -> None:
         "n_interactions": result.n_interactions,
         "n_frames": result.n_frames,
         "interactions": [_interaction_to_dict(i) for i in result.interactions],
+        "score_channels": {
+            name: {
+                "columns": frame.columns.tolist(),
+                "index": frame.index.tolist(),
+                "data": frame.values.tolist(),
+            }
+            for name, frame in result.score_channels.items()
+        },
     }
     
     # Handle scores DataFrame
@@ -115,9 +139,6 @@ def load_json(filepath: Union[str, Path]) -> "ContactResult":
     Returns:
         Reconstructed ContactResult object.
     """
-    # Import here to avoid circular imports
-    from kinship.contacts.contact_analyzer import ContactResult
-    
     filepath = Path(filepath)
     
     with open(filepath, "r") as f:
@@ -140,6 +161,14 @@ def load_json(filepath: Union[str, Path]) -> "ContactResult":
             data["scores"]["data"],
             columns=data["scores"]["columns"],
         )
+    score_channels = {
+        name: pd.DataFrame(
+            channel["data"],
+            columns=channel["columns"],
+            index=channel.get("index"),
+        )
+        for name, channel in data.get("score_channels", {}).items()
+    }
     
     return ContactResult(
         interactions=interactions,
@@ -147,6 +176,7 @@ def load_json(filepath: Union[str, Path]) -> "ContactResult":
         scoring_type=data["scoring_type"],
         source_file=data["source_file"],
         metadata=data["metadata"],
+        score_channels=score_channels,
     )
 
 
@@ -236,6 +266,7 @@ def save_hdf5(result: "ContactResult", filepath: Union[str, Path]) -> None:
         
         # Interactions group
         interactions_grp = f.create_group("interactions")
+        string_type = h5py.string_dtype(encoding="utf-8")
         n_int = len(result.interactions)
         
         if n_int > 0:
@@ -287,6 +318,28 @@ def save_hdf5(result: "ContactResult", filepath: Union[str, Path]) -> None:
                 "chain2",
                 data=np.array([i.chain2 for i in result.interactions], dtype="S10"),
             )
+            interactions_grp.create_dataset(
+                "metadata_json",
+                data=np.array([json.dumps(i.metadata) for i in result.interactions], dtype=string_type),
+            )
+            interactions_grp.create_dataset(
+                "res1_water_info_json",
+                data=np.array([json.dumps(i.res1_water_info or {}) for i in result.interactions], dtype=string_type),
+            )
+            interactions_grp.create_dataset(
+                "res2_water_info_json",
+                data=np.array([json.dumps(i.res2_water_info or {}) for i in result.interactions], dtype=string_type),
+            )
+            interactions_grp.create_dataset(
+                "endpoints_json",
+                data=np.array(
+                    [
+                        json.dumps({"endpoint1": i.endpoint1.to_dict(), "endpoint2": i.endpoint2.to_dict()})
+                        for i in result.interactions
+                    ],
+                    dtype=string_type,
+                ),
+            )
         
         # Scores matrix (if present)
         if result.scores is not None:
@@ -294,7 +347,7 @@ def save_hdf5(result: "ContactResult", filepath: Union[str, Path]) -> None:
             # Store column names
             scores_grp.create_dataset(
                 "columns",
-                data=np.array(result.scores.columns.tolist(), dtype="S100"),
+                data=np.array(result.scores.columns.tolist(), dtype=string_type),
             )
             # Store data with compression
             scores_grp.create_dataset(
@@ -303,6 +356,21 @@ def save_hdf5(result: "ContactResult", filepath: Union[str, Path]) -> None:
                 compression="gzip",
                 compression_opts=4,
             )
+        if result.score_channels:
+            channels_grp = f.create_group("score_channels")
+            string_type = h5py.string_dtype(encoding="utf-8")
+            for name, frame in result.score_channels.items():
+                channel_grp = channels_grp.create_group(name)
+                channel_grp.create_dataset(
+                    "columns",
+                    data=np.array(frame.columns.tolist(), dtype=string_type),
+                )
+                channel_grp.create_dataset(
+                    "data",
+                    data=frame.values,
+                    compression="gzip",
+                    compression_opts=4,
+                )
 
 
 def load_hdf5(filepath: Union[str, Path]) -> "ContactResult":
@@ -315,9 +383,6 @@ def load_hdf5(filepath: Union[str, Path]) -> "ContactResult":
     Returns:
         Reconstructed ContactResult object.
     """
-    # Import here to avoid circular imports
-    from kinship.contacts.contact_analyzer import ContactResult
-    
     try:
         import h5py
     except ImportError:
@@ -347,11 +412,18 @@ def load_hdf5(filepath: Union[str, Path]) -> "ContactResult":
         if n_interactions > 0:
             int_grp = f["interactions"]
             for i in range(n_interactions):
+                endpoints = (
+                    json.loads(int_grp["endpoints_json"][i])
+                    if "endpoints_json" in int_grp
+                    else None
+                )
                 interactions.append(Interaction(
-                    res1_name=int_grp["res1_name"][i].decode("utf-8"),
-                    res1_num=int(int_grp["res1_num"][i]),
-                    res2_name=int_grp["res2_name"][i].decode("utf-8"),
-                    res2_num=int(int_grp["res2_num"][i]),
+                    endpoint1=EntityRef.from_dict(endpoints["endpoint1"]) if endpoints else None,
+                    endpoint2=EntityRef.from_dict(endpoints["endpoint2"]) if endpoints else None,
+                    res1_name=None if endpoints else int_grp["res1_name"][i].decode("utf-8"),
+                    res1_num=None if endpoints else int(int_grp["res1_num"][i]),
+                    res2_name=None if endpoints else int_grp["res2_name"][i].decode("utf-8"),
+                    res2_num=None if endpoints else int(int_grp["res2_num"][i]),
                     interaction_type=InteractionType.from_string(
                         int_grp["interaction_type"][i].decode("utf-8")
                     ),
@@ -361,6 +433,9 @@ def load_hdf5(filepath: Union[str, Path]) -> "ContactResult":
                     occupancy=float(int_grp["occupancy"][i]),
                     chain1=int_grp["chain1"][i].decode("utf-8") if "chain1" in int_grp else "",
                     chain2=int_grp["chain2"][i].decode("utf-8") if "chain2" in int_grp else "",
+                    metadata=json.loads(int_grp["metadata_json"][i]) if "metadata_json" in int_grp else {},
+                    res1_water_info=json.loads(int_grp["res1_water_info_json"][i]) if "res1_water_info_json" in int_grp else {},
+                    res2_water_info=json.loads(int_grp["res2_water_info_json"][i]) if "res2_water_info_json" in int_grp else {},
                 ))
         
         # Read scores
@@ -370,6 +445,17 @@ def load_hdf5(filepath: Union[str, Path]) -> "ContactResult":
             columns = [c.decode("utf-8") for c in scores_grp["columns"][:]]
             data = scores_grp["data"][:]
             scores = pd.DataFrame(data, columns=columns)
+        score_channels = {}
+        if "score_channels" in f:
+            for name, channel_grp in f["score_channels"].items():
+                columns = [
+                    value.decode("utf-8") if isinstance(value, bytes) else str(value)
+                    for value in channel_grp["columns"][:]
+                ]
+                score_channels[name] = pd.DataFrame(
+                    channel_grp["data"][:],
+                    columns=columns,
+                )
         
         return ContactResult(
             interactions=interactions,
@@ -377,6 +463,7 @@ def load_hdf5(filepath: Union[str, Path]) -> "ContactResult":
             scoring_type=scoring_type,
             source_file=source_file,
             metadata=metadata,
+            score_channels=score_channels,
         )
 
 

@@ -12,7 +12,8 @@ from pathlib import Path
 # Import KINSHIP modules
 from kinship.contacts.interaction_types import InteractionType, ResiduePartType
 from kinship.contacts.scorers import BinaryScorer, SigmoidScorer, get_scorer
-from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
+from kinship.contacts.contact_analyzer import ContactAnalyzer
+from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.detectors import (
     SaltBridgeDetector,
     HydrogenBondDetector,
@@ -39,7 +40,7 @@ class TestInteractionType:
     def test_all_types(self):
         """Test that all 6 interaction types are defined."""
         all_types = InteractionType.all_types()
-        assert len(all_types) == 6
+        assert len(all_types) == 8
         assert InteractionType.SALT_BRIDGE in all_types
         assert InteractionType.HBOND in all_types
         assert InteractionType.HYDROPHOBIC in all_types
@@ -496,8 +497,8 @@ class TestContactAnalyzer:
         # Default (binary scoring, all types)
         analyzer = ContactAnalyzer()
         assert isinstance(analyzer.scorer, BinaryScorer)
-        assert len(analyzer.interaction_types) == 6
-        assert len(analyzer.detectors) == 6
+        assert len(analyzer.interaction_types) == 8
+        assert len(analyzer.detectors) == 8
         
         # Sigmoid scoring
         analyzer = ContactAnalyzer(scoring="sigmoid")

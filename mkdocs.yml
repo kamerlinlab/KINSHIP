@@ -1,5 +1,5 @@
 site_name: KINSHIP Documentation
-site_description: Unified framework for protein interaction network analysis combining KIN and KIF
+site_description: Unified molecular interaction-network analysis for KIN, KIF, and WatCon workflows
 site_author: KINSHIP Developers
 repo_url: https://github.com/kamerlinlab/KINSHIP
 repo_name: KINSHIP
@@ -56,6 +56,8 @@ nav:
     - Regression Analysis (KIF): user-guide/regression.md
     - Classification Analysis (KIF): user-guide/classification.md
     - Network Operations: user-guide/network-operations.md
+    - Conservation Methods: user-guide/conservation.md
+    - Water Networks (WatCon): user-guide/watcon.md
     - Ligand Interactions: user-guide/ligand.md
     - Protein-Ligand Complex Analysis: user-guide/ligand-integration.md
     - Visualization: user-guide/visualization.md
@@ -63,9 +65,11 @@ nav:
     - Contacts Module: api/contacts.md
     - Analysis Module: api/analysis.md
     - KIN Module: api/kin.md
+    - WatCon Module: api/watcon.md
     - Ligand Module: api/ligand.md
     - Visualization Module: api/visualization.md
   - Architecture: architecture.md
+  - Migration Guide: migration-v0.2.md
   - Examples:
     - PTP Phosphatase Analysis: examples/ptp-analysis.md
   - Contributing: contributing.md

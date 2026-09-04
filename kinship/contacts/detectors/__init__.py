@@ -4,7 +4,9 @@ Interaction detectors for KINSHIP.
 This module provides individual detector classes for each interaction type.
 """
 
-from kinship.contacts.detectors.base import InteractionDetector
+from kinship.contacts.detectors.base import Interaction, InteractionDetector
+from kinship.contacts.detectors.base_pair import BasePairDetector
+from kinship.contacts.detectors.base_stacking import BaseStackingDetector
 from kinship.contacts.detectors.salt_bridge import SaltBridgeDetector
 from kinship.contacts.detectors.hbond import HydrogenBondDetector
 from kinship.contacts.detectors.hydrophobic import HydrophobicDetector
@@ -15,6 +17,8 @@ from kinship.contacts.detectors.vdw import VanDerWaalsDetector
 __all__ = [
     "InteractionDetector",
     "Interaction",
+    "BasePairDetector",
+    "BaseStackingDetector",
     "SaltBridgeDetector",
     "HydrogenBondDetector", 
     "HydrophobicDetector",

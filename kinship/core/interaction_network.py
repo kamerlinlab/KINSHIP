@@ -1,10 +1,12 @@
-"""Base class for interaction networks."""
+"""ContactResult-backed base class for interaction-network facades."""
 
-from typing import List, Dict, Optional, Any
+from pathlib import Path
+from typing import List, Dict, Optional, Any, Iterable, Mapping
 import numpy as np
 import pandas as pd
 import networkx as nx
 from kinship.contacts.detectors.base import Interaction
+from kinship.contacts.contact_result import ContactResult
 
 class InteractionNetwork:
     """
@@ -33,9 +35,99 @@ class InteractionNetwork:
             name: Name identifier for this network
         """
         self.name = name
-        self.interactions: List[Interaction] = []
         self.metadata: Dict[str, Any] = {}
+        self._results: Dict[str, ContactResult] = {}
+        self.prepared_dataset = None
         self._interaction_df: Optional[pd.DataFrame] = None
+
+    @property
+    def results(self) -> Dict[str, ContactResult]:
+        """Canonical per-source contact results owned by this facade."""
+        return self._results
+
+    @property
+    def interactions(self) -> List[Interaction]:
+        """Derived, de-duplicated aggregate interaction view."""
+        aggregate: Dict[Any, Interaction] = {}
+        for result in self._results.values():
+            for interaction in result.interactions:
+                aggregate.setdefault(interaction.key, interaction)
+        return list(aggregate.values())
+
+    @property
+    def scores(self) -> Optional[pd.DataFrame]:
+        """Derived observation table across all source results, when available."""
+        frames = []
+        for source_id, result in self._results.items():
+            scores = result.canonical_scores
+            if scores is not None:
+                frame = scores.copy()
+                if len(self._results) > 1:
+                    frame.index = pd.MultiIndex.from_product(
+                        [[source_id], frame.index], names=["source_id", "sample"]
+                    )
+                frames.append(frame)
+        if not frames:
+            return None
+        return pd.concat(frames, axis=0, sort=False).fillna(0.0)
+
+    def add_result(
+        self,
+        source_id: str,
+        result: ContactResult,
+        *,
+        replace: bool = False,
+    ) -> ContactResult:
+        """Attach a canonical result without copying its interactions or scores."""
+        if not source_id:
+            raise ValueError("source_id must be non-empty")
+        if source_id in self._results and not replace:
+            raise ValueError(f"Result for source '{source_id}' already exists")
+        result.validate()
+        self._results[source_id] = result
+        self._interaction_df = None
+        return result
+
+    def prepare(self, inputs, mapping_strategy=None):
+        """Prepare raw input sources for subsequent contact analysis."""
+        from kinship.preparation import InputCollection, PreparationPipeline, PreparedDataset
+
+        if isinstance(inputs, PreparedDataset):
+            self.prepared_dataset = inputs
+        else:
+            collection = (
+                inputs
+                if isinstance(inputs, InputCollection)
+                else InputCollection.from_sources(inputs)
+            )
+            self.prepared_dataset = PreparationPipeline().prepare(
+                collection, mapping_strategy=mapping_strategy
+            )
+        return self.prepared_dataset
+
+    def _contact_analysis_defaults(self) -> Dict[str, Any]:
+        return {}
+
+    def analyze_contacts(self, inputs=None, mapping_strategy=None, **options):
+        """Prepare (if needed), analyze, and attach all per-source results."""
+        if inputs is not None:
+            prepared = self.prepare(inputs, mapping_strategy=mapping_strategy)
+        elif self.prepared_dataset is not None:
+            prepared = self.prepared_dataset
+        else:
+            raise ValueError("No inputs available; pass inputs or call prepare() first")
+
+        from kinship.contacts.contact_analyzer import ContactAnalyzer
+
+        analyzer = getattr(self, "contact_analyzer", None) or ContactAnalyzer()
+        analysis_options = {**self._contact_analysis_defaults(), **options}
+        collection = analyzer.analyze_collection(prepared, **analysis_options)
+        for source_id, result in collection.items():
+            self.add_result(source_id, result, replace=source_id in self._results)
+        return collection
+
+    def _manual_source_id(self) -> str:
+        return "__manual__"
     
     def add_interaction(self, interaction: Interaction) -> None:
         """
@@ -44,8 +136,7 @@ class InteractionNetwork:
         Args:
             interaction: Interaction object to add
         """
-        self.interactions.append(interaction)
-        self._interaction_df = None  # Invalidate cache
+        self.add_interactions([interaction])
     
     def add_interactions(self, interactions: List[Interaction]) -> None:
         """
@@ -54,7 +145,16 @@ class InteractionNetwork:
         Args:
             interactions: List of Interaction objects to add
         """
-        self.interactions.extend(interactions)
+        source_id = self._manual_source_id()
+        existing = self._results.get(source_id)
+        combined = list(existing.interactions) if existing is not None else []
+        seen = {item.key for item in combined}
+        combined.extend(item for item in interactions if item.key not in seen and not seen.add(item.key))
+        self._results[source_id] = ContactResult(
+            interactions=combined,
+            source_file=self.name,
+            metadata={"source_id": source_id},
+        )
         self._interaction_df = None  # Invalidate cache
     
     def get_interactions(self, 
@@ -255,9 +355,25 @@ class InteractionNetwork:
                 distance=interaction.distance,
                 occupancy=interaction.occupancy,
                 weight=interaction.occupancy,  # Also include as weight for graph algorithms
+                **{
+                    key: value
+                    for key, value in interaction.metadata.items()
+                    if key not in {"interaction_type", "distance", "occupancy", "weight"}
+                },
             )
         
         return G
+
+    def to_pymol(self, output_path: str, **kwargs) -> None:
+        """Project this network through the shared molecule-aware exporter."""
+        from kinship.visualization.pymol_export import export_interactions_to_pymol
+
+        export_interactions_to_pymol(self.interactions, output_path, **kwargs)
+
+    def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
+        if format.lower() != "pymol":
+            raise ValueError("InteractionNetwork currently supports the PyMOL projection")
+        self.to_pymol(output_path, **kwargs)
 
     def get_CPL(
         self,

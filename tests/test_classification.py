@@ -9,7 +9,7 @@ from pathlib import Path
 import tempfile
 
 from kinship.analysis.classification import ClassificationAnalyzer, analyze_classification
-from kinship.contacts.contact_analyzer import ContactResult
+from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.detectors.base import Interaction
 

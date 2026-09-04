@@ -15,7 +15,7 @@ import pandas as pd
 
 from .interaction_types import InteractionType
 from .detectors.base import Interaction
-from .contact_analyzer import ContactResult
+from .contact_result import ContactResult
 
 
 # Mapping from legacy interaction type names to InteractionType enum

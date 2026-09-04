@@ -9,7 +9,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple, Union
 
-from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
+from kinship.contacts.contact_analyzer import ContactAnalyzer
+
+from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.interaction_types import InteractionType
 from kinship.alignment.msa import MSAAligner, MultipleSequenceAlignment
 from kinship.alignment.residue_mapping import ResidueMapper

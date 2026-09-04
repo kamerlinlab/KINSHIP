@@ -1,548 +1,409 @@
-"""WatCon-specific network analysis for water/ion/solvent interactions"""
+"""WatCon orchestration built on KINSHIP contact and network primitives."""
 
-from typing import List, Dict, Optional, Any, Set, Tuple
+from __future__ import annotations
+
+import logging
+from typing import Any, Dict, List, Mapping, Optional, Sequence
+
 import numpy as np
 import pandas as pd
-from collections import Counter
-import logging
 
-from kinship.core.kinship_network import KINSHIPNetwork
-from kinship.core.interaction_network import Interaction
-from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
-from kinship.contacts.constants import DEFAULT_WATER_NAMES
 from kinship.analysis.regression import RegressionAnalyzer
-from kinship.watcon.watcon_clustering import WaterCluster, assign_waters_to_sites, cluster_water_coordinates, compute_water_density_sites
+from kinship.contacts.contact_analyzer import ContactAnalyzer
+from kinship.contacts.contact_result import ContactResult
+from kinship.contacts.detectors.base import Interaction
+from kinship.core.kinship_network import KINSHIPNetwork
+from kinship.scoring import WATCON_PRESET
+from kinship.watcon.analysis import (
+    build_water_graph,
+    interaction_counts,
+    is_water_name,
+    network_summary,
+    per_residue_hydration,
+)
+from kinship.watcon.conservation import analyze_conservation
+from kinship.watcon.geometry import (
+    classify_water_geometry as calculate_water_geometry,
+    cluster_angle_pairs,
+)
+from kinship.watcon.models import (
+    WaterAnalysisSummary,
+    WaterCommonalityResult,
+    WaterSite,
+    WaterSiteResult,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class WatConNetwork(KINSHIPNetwork):
-    """
-    Network for analyzing water-mediated interactions across trajectories and protein families.
+    """Analyze individual-water and spatial water-site interaction networks."""
 
-    This class extends KINSHIPNetwork with ideas originally introduced with the WatCon 
-    tool.
-
-    Key features:
-    - Water conservation analysis across structures
-    - Calculate interaction scores involving water molecules
-    - Compare water networks across protein structures
-    - Modified scoring and network comparison from KINSHIP networks to more 
-      effectively account for water
-
-    Inherits from KINSHIPNetwork:
-    - Visualization (PyMOL, ChimeraX)
-    
-
-    Example:
-        >>> watcon = WatConNetwork("ptps")
-        ... (add things here)
-    """
-
-    def __init__(self, name: str = "WatConNetwork", contact_analyzer_config: Dict=None):
-        """
-        Initialize a WatConNetwork
-
-        Args:
-            name: Name identifier for this network
-        """
-
+    def __init__(
+        self,
+        name: str = "WatConNetwork",
+        contact_analyzer_config: Optional[Dict[str, Any]] = None,
+    ):
         super().__init__(name)
-
-        self.structures: Dict[str, List[Interaction]] = {}
+        self.scoring_preset = WATCON_PRESET
         self.contact_analyzer = ContactAnalyzer(**(contact_analyzer_config or {}))
-        self.conserved_threshold: float = 0.5 # Fraction needed for conservation
-        self.contact_results: Dict[str, ContactResult] = {}
-
-        # KIN-style conservation analysis
-        self.water_conserved_interactions: Optional[List[Interaction]] = None
-        self.water_conservation_scores: Dict[str, float] = {}  # water_id → conservation score
-        
-        # KIF-style importance scoring
-        self.trajectory_result: Optional[ContactResult] = None
+        self.conserved_threshold = 0.5
+        self.water_coordinates: Dict[str, np.ndarray] = {}
+        self.site_results: Dict[str, WaterSiteResult] = {}
+        self.water_clusters: Dict[str, Dict[int, WaterSite]] = {}
         self.trajectory_target_values: Optional[np.ndarray] = None
         self.regression_analyzer: Optional[RegressionAnalyzer] = None
-        self.water_importance_scores: Dict[str, float] = {}  # water_id → importance score
-        
-        # Water clustering metadata
-        self.water_clusters: Dict[str, Dict[int, WaterCluster]] = {}  # structure_id → {cluster_id → WaterCluster}
-        self.clustering_method: str = "auto"  # "auto" (detect), "density", "hdbscan", "dbscan", "optics"
+        self.water_importance_scores: Dict[str, float] = {}
+        self.water_conservation_scores: Dict[str, float] = {}
+        self.water_conserved_interactions: tuple[tuple, ...] = ()
+        self.analysis_result: Optional[WaterAnalysisSummary] = None
+        self.commonality_result: Optional[WaterCommonalityResult] = None
+        self.geometry_result: Optional[pd.DataFrame] = None
 
-    def add_structure(self, structure_id: str, 
-                      interactions: List[Interaction]=None, 
-                      topology: str = None,
-                      trajectory: Optional[str] = None,
-                      water_mode: str='individual',
-                      water_clustering_method: Optional[str] = 'hdbscan', 
-                      cluster_kwargs: Optional[Dict] = {},
-                      **analyze_kwargs) -> None:
-        """
-        Add interactions from a specific structure either by providing interactions directly or by analyzing a structure with ContactAnalyzer.  
-        
-        Args:
-            structure_id: Identifier for the structure (e.g., PDB ID)
-            interactions: List of interactions in this structure
-            topology: Topology file for analysis
-            trajectory: Trajectory file for analysis (optional)
-            water_mode: 'individual' for waters as individual nodes, 'cluster' for clustering positions into virtual residues
-            water_clustering_method: Method for clustering water positions ('hdbscan', 'dbcan', 'optics', 'density')
-            cluster_kwargs: Additional parameters for clustering method
-            **analyze_kwargs: Additional arguments for ContactAnalyzer.analyze()
-        """
-        if water_mode not in ['individual', 'clustered']:
-            raise ValueError("Invalid water_mode. Choose 'individual' or 'clustered'.") 
-        
+    def _contact_analysis_defaults(self) -> Dict[str, Any]:
+        return {
+            "include_waters": True,
+            "water_mode": "individual",
+            "fast": True,
+        }
 
-        if interactions is not None:
-            self.structures[structure_id] = interactions
-        elif topology is not None:
-            result = self.contact_analyzer.analyze(topology, trajectory, fast=True, include_waters=True, water_mode=water_mode, **analyze_kwargs)
-            self.contact_results[structure_id] = result
+    @property
+    def contact_results(self) -> Dict[str, ContactResult]:
+        """Compatibility alias for canonical per-source results."""
+        return self.results
 
-            interactions = result.interactions
-            self.structures[structure_id] = interactions
-            
-            # Set scores on the network so occupancies are calculated correctly
-            self.set_scores(result.scores, result.scoring_type)
+    @property
+    def structures(self) -> Dict[str, List[Interaction]]:
+        """Derived per-structure interaction view."""
+        return {
+            source_id: list(result.interactions)
+            for source_id, result in self.results.items()
+        }
 
-        # Update global interaction list
-        #clusters = self._extract_water_clusters_from_result(result, topology, trajectory, structure_id, water_clustering_method)
-        #self.water_clusters[structure_id] = clusters
-        
-        self.add_interactions(interactions)
+    @property
+    def trajectory_result(self) -> Optional[ContactResult]:
+        return self.results.get("trajectory")
 
-    def _extract_water_positions(self, universe) -> Tuple[np.ndarray, Dict[int, int]]:
-        """Extract water positions from universe"""
-        water_names = DEFAULT_WATER_NAMES #Make this generalizable
-        wat = universe.select_atoms(f"(resname {' '.join(water_names)}) and name O*")
-        water_positions = wat.positions
-        water_resids = wat.residues.resids
+    def add_structure(
+        self,
+        structure_id: str,
+        interactions: Optional[List[Interaction]] = None,
+        topology: Optional[str] = None,
+        trajectory: Optional[str] = None,
+        water_mode: str = "individual",
+        water_clustering_method: Optional[str] = "hdbscan",
+        cluster_kwargs: Optional[Dict[str, Any]] = None,
+        contact_result: Optional[ContactResult] = None,
+        active_region_selection: Optional[str] = None,
+        **analyze_kwargs,
+    ) -> None:
+        """Add mocked contacts, a ContactResult, or analyze a structure."""
+        if water_mode not in {"individual", "clustered"}:
+            raise ValueError("water_mode must be 'individual' or 'clustered'")
+        cluster_kwargs = dict(cluster_kwargs or {})
 
-        water_index_map = {resid: idx for idx, resid in enumerate(water_resids)}
-        return water_positions, water_index_map
-    
-    def _cluster_waters(self, water_positions: np.ndarray, 
-                        method: str = "auto",
-                        structure_id: str = "unknown",
-                        **kwargs) -> Tuple[np.ndarray, Dict[int, np.ndarray], Dict]:
-        """
-        Cluster water positions with automatic method detection or user-specified method.
-        
-        Args:
-            water_positions: Array of water atom positions (n, 3)
-            method: Clustering method - "auto" (detect), "density", "hdbscan", "dbscan", "optics"
-            structure_id: Structure identifier (for density-based analysis)
-            **kwargs: Additional arguments for clustering function
-        
-        Returns:
-            Tuple of (cluster_labels, cluster_center_dict, metadata)
-        """
-        # Auto-detect clustering method based on context
-        if method == "auto":
-            # If we're analyzing a trajectory, use density
-            # If single structure, use HDBSCAN
-            # This is a heuristic - users can override
-            method = "density" if self.trajectory_result else "hdbscan"
-            logger.info(f"Auto-detected clustering method: {method}")
-        
-        if method == 'density':
-            # Use density-based clustering (best for trajectories)
-            if 'topology' not in kwargs or 'trajectory' not in kwargs:
-                logger.warning("Density clustering requested but topology/trajectory not provided. Falling back to HDBSCAN.")
-                method = "hdbscan"
-            else:
-                try:
-                    hotspot_coords, density_values = compute_water_density_sites(
-                        kwargs.pop('topology'),
-                        kwargs.pop('trajectory'),
-                        DEFAULT_WATER_NAMES,
-                        output_name=f'{structure_id}_density_clusters',
-                        **kwargs
-                    )
-                    cluster_labels, cluster_center_dict, metadata = assign_waters_to_sites(
-                        water_positions, 
-                        {i: coord for i, coord in enumerate(hotspot_coords)},
-                        self.conserved_threshold
-                    )
-                    return cluster_labels, cluster_center_dict, metadata
-                except Exception as e:
-                    logger.warning(f"Density clustering failed: {e}. Falling back to HDBSCAN.")
-                    method = "hdbscan"
-        
-        # Use ML-based clustering (HDBSCAN, DBSCAN, OPTICS) for static structures
-        cluster_labels, cluster_center_dict, metadata = cluster_water_coordinates(
-            water_positions, method, **kwargs
+        if contact_result is None and topology is not None:
+            contact_result = self.contact_analyzer.analyze(
+                topology,
+                trajectory,
+                fast=True,
+                include_waters=True,
+                water_mode=water_mode,
+                **analyze_kwargs,
+            )
+        if contact_result is None:
+            contact_result = ContactResult(
+                interactions=list(interactions or []),
+                source_file=topology or structure_id,
+                metadata={"water_mode": water_mode},
+            )
+        if interactions is not None and contact_result.interactions != interactions:
+            contact_result = ContactResult(
+                interactions=list(interactions),
+                source_file=contact_result.source_file,
+                metadata={**contact_result.metadata, "water_mode": water_mode},
+            )
+        contacts = list(contact_result.interactions)
+
+        if topology is not None:
+            from MDAnalysis import Universe
+            from kinship.watcon.watcon_clustering import (
+                cluster_sites,
+                extract_water_coordinates,
+            )
+
+            universe = Universe(topology, trajectory) if trajectory else Universe(topology)
+            coordinates, frames, water_ids = extract_water_coordinates(universe)
+            self.water_coordinates[structure_id] = coordinates
+            if active_region_selection:
+                self._tag_active_region(contacts, universe, active_region_selection)
+            if water_mode == "clustered" and len(coordinates):
+                method = water_clustering_method or "hdbscan"
+                site_result = cluster_sites(
+                    coordinates,
+                    method=method,
+                    frame_indices=frames,
+                    water_ids=water_ids,
+                    structure_id=structure_id,
+                    **cluster_kwargs,
+                )
+                self.site_results[structure_id] = site_result
+                self.water_clusters[structure_id] = dict(site_result.sites)
+
+        self.add_result(
+            structure_id,
+            contact_result,
+            replace=structure_id in self.results,
         )
-        
-        return cluster_labels, cluster_center_dict, metadata
-    
-    def add_trajectory(self, topology: str, trajectory: str,
-                       target_values: np.ndarray,
-                       target_type: str = "continuous",
-                       water_mode: str = "individual",
-                       water_clustering_method: str = "density",
-                       **analyze_kwargs) -> None:
-        """
-        Add interactions from a trajectory with target values for importance scoring (KIF-style).
-        
-        Args:
-            topology: Topology file path
-            trajectory: Trajectory file path
-            target_values: Array of target values, one per frame (e.g., RMSD values)
-            target_type: Type of target - "continuous" (regression) or "categorical" (classification)
-            water_mode: "individual" or "clustered"
-            water_clustering_method: Clustering method for waters ("auto", "density", "hdbscan", etc.)
-            **analyze_kwargs: Additional arguments for ContactAnalyzer.analyze()
-        
-        Returns:
-            None
-        """
-        if target_type not in ["continuous", "categorical"]:
+
+    @staticmethod
+    def _tag_active_region(
+        interactions: Sequence[Interaction],
+        universe,
+        selection: str,
+    ) -> None:
+        selected = {
+            (int(residue.resid), str(residue.segid or ""))
+            for residue in universe.select_atoms(selection).residues
+        }
+        selected_resids = {resid for resid, _ in selected}
+        for interaction in interactions:
+            macro_resid = None
+            if is_water_name(interaction.res1_name) and not is_water_name(interaction.res2_name):
+                macro_resid = interaction.res2_num
+            elif is_water_name(interaction.res2_name) and not is_water_name(interaction.res1_name):
+                macro_resid = interaction.res1_num
+            interaction.metadata["active_region"] = macro_resid in selected_resids
+
+    def add_trajectory(
+        self,
+        topology: str,
+        trajectory: str,
+        target_values: np.ndarray,
+        target_type: str = "continuous",
+        water_mode: str = "individual",
+        water_clustering_method: str = "density",
+        **analyze_kwargs,
+    ) -> None:
+        """Analyze a trajectory and prepare KIF-style water importance scoring."""
+        if target_type not in {"continuous", "categorical"}:
             raise ValueError("target_type must be 'continuous' or 'categorical'")
-        
-        # Analyze trajectory with ContactAnalyzer
-        self.trajectory_result = self.contact_analyzer.analyze(
-            topology, trajectory, fast=True, include_waters=True,
-            water_mode=water_mode, **analyze_kwargs
+        result = self.contact_analyzer.analyze(
+            topology,
+            trajectory,
+            fast=True,
+            include_waters=True,
+            water_mode=water_mode,
+            **analyze_kwargs,
         )
-        
-        self.trajectory_target_values = target_values
-        
-        # Validate frame count matches
-        if len(self.trajectory_result.scores) != len(target_values):
+        if result.scores is None or len(result.scores) != len(target_values):
+            frames = 0 if result.scores is None else len(result.scores)
             raise ValueError(
-                f"Number of frames ({len(self.trajectory_result.scores)}) does not match "
-                f"number of target values ({len(target_values)})"
+                f"Number of frames ({frames}) does not match target values ({len(target_values)})"
             )
-        
-        # Add interactions to network
-        self.add_interactions(self.trajectory_result.interactions)
-        self.set_scores(self.trajectory_result.scores, self.trajectory_result.scoring_type)
-        
-        # Set up regression analyzer for importance scoring
+        self.trajectory_target_values = np.asarray(target_values)
+        self.add_structure(
+            "trajectory",
+            topology=topology,
+            trajectory=trajectory,
+            contact_result=result,
+            water_mode=water_mode,
+            water_clustering_method=water_clustering_method,
+        )
         self.regression_analyzer = RegressionAnalyzer(
-            contact_result=self.trajectory_result,
+            contact_result=result,
             target_values=target_values,
-            scale_features=True
+            scale_features=True,
         )
-        
-        logger.info(f"Trajectory added: {len(self.trajectory_result.scores)} frames, "
-                    f"{len(target_values)} target values, scoring_type={self.trajectory_result.scoring_type}")
-    
-    def calculate_water_importance_scores(self, method: str = "auto",
-                                          save_result: bool = False) -> Dict[str, float]:
-        """
-        Calculate importance scores for waters/water clusters using regression analysis (KIF-style).
-        
-        Args:
-            method: Scoring method - "auto" (choose based on data), "correlation", "mutual_info"
-            save_result: Whether to save results to CSV
-        
-        Returns:
-            Dictionary mapping water identifiers to importance scores
-            
-        Raises:
-            ValueError: If no trajectory data has been added
-        """
+
+    def calculate_water_importance_scores(
+        self,
+        method: str = "auto",
+        save_result: bool = False,
+    ) -> Dict[str, float]:
+        """Rank water interactions against a continuous trajectory target."""
         if self.regression_analyzer is None:
-            raise ValueError(
-                "No trajectory data available. Call add_trajectory() first with target values."
-            )
-        
-        # Use auto selection
-        if method == "auto":
-            # Default to mutual info for better non-linear relationship detection
-            method = "mutual_info"
-        
-        # Calculate scores
+            raise ValueError("No trajectory data available; call add_trajectory first")
+        method = "mutual_info" if method == "auto" else method
         if method == "correlation":
             self.regression_analyzer.calc_linear_correlation(save_result=save_result)
-            self.water_importance_scores = self.regression_analyzer.linear_correlations
-        elif method in ("mutual_info", "mi"):
+            result = self.regression_analyzer.linear_correlations
+        elif method in {"mutual_info", "mi"}:
             self.regression_analyzer.calc_mutual_information(save_result=save_result)
-            self.water_importance_scores = self.regression_analyzer.mutual_infos
+            result = self.regression_analyzer.mutual_infos
         else:
-            raise ValueError(f"Unknown method: {method}. Use 'correlation' or 'mutual_info'")
-        
-        logger.info(f"Water importance scores calculated using {method}. "
-                    f"Top water: {list(self.water_importance_scores.items())[0] if self.water_importance_scores else 'N/A'}")
-        
+            raise ValueError("method must be 'correlation' or 'mutual_info'")
+        self.water_importance_scores = dict(result)
         return self.water_importance_scores
-    
-    def find_conserved_water_interactions(self, min_conservation: Optional[float] = None
-                                          ) -> List[Interaction]:
-        """
-        Identify water-mediated interactions conserved across multiple structures (KIN-style).
-        
-        This method analyzes conservation of water-protein interactions across structures,
-        accounting for water position clustering to identify true conservation despite
-        different absolute water positions.
-        
-        Args:
-            min_conservation: Minimum conservation fraction (0-1). Default uses self.conserved_threshold
-        
-        Returns:
-            List of conserved interactions with occupancy scores
-        """
-        if min_conservation is None:
-            min_conservation = self.conserved_threshold
-        
-        if not self.contact_results:
-            logger.warning("No structures added yet. Call add_structure() first.")
-            return []
-        
-        # Count water interaction occurrences across structures
-        interaction_counts: Dict[tuple, int] = Counter()
-        interaction_examples: Dict[tuple, Interaction] = {}
-        n_structures = len(self.contact_results)
-        
-        for structure_id, result in self.contact_results.items():
-            seen_in_structure: Set[tuple] = set()
-            for interaction in result.interactions:
-                # Use water-aware interaction key
-                key = self._make_water_interaction_key(interaction)
-                if key not in seen_in_structure:
-                    interaction_counts[key] += 1
-                    interaction_examples[key] = interaction
-                    seen_in_structure.add(key)
-        
-        # Filter by conservation threshold
-        conserved = []
-        for key, count in interaction_counts.items():
-            conservation_score = count / n_structures
-            if conservation_score >= min_conservation:
-                interaction = interaction_examples[key]
-                # Add conservation score as occupancy
-                if not hasattr(interaction, 'conservation_score'):
-                    interaction.conservation_score = conservation_score
-                conserved.append(interaction)
-        
-        # Sort by conservation score
-        conserved.sort(key=lambda x: getattr(x, 'conservation_score', 0), reverse=True)
-        self.water_conserved_interactions = conserved
-        
-        logger.info(f"Found {len(conserved)} conserved water interactions "
-                    f"(min_conservation={min_conservation})")
-        
-        return conserved
-    
-    def _make_water_interaction_key(self, interaction: Interaction) -> Tuple:
-        """
-        Create water-aware interaction key that groups similar water interactions.
-        
-        For water-protein interactions, uses protein residue + interaction type,
-        ignoring exact water identity (since water position varies).
-        
-        Args:
-            interaction: Interaction object
-        
-        Returns:
-            Tuple key for grouping similar interactions
-        """
-        res1_is_water = interaction.res1_name.startswith('water') or \
-                        interaction.res1_name in DEFAULT_WATER_NAMES
-        res2_is_water = interaction.res2_name.startswith('water') or \
-                        interaction.res2_name in DEFAULT_WATER_NAMES
-        
-        if res1_is_water and not res2_is_water:
-            # Water-Protein interaction: key by protein residue + interaction type
-            return (interaction.res2_num, interaction.interaction_type, "water")
-        elif res2_is_water and not res1_is_water:
-            # Protein-Water interaction: key by protein residue + interaction type
-            return (interaction.res1_num, interaction.interaction_type, "water")
-        else:
-            # Non-water or water-water: use standard key
-            return interaction.to_key()
-    
-    def find_conserved_interactions(self, min_conservation: Optional[float] = None) -> List[Interaction]:
-        """
-        Identify interactions conserved across multiple structures.
-        
-        For WatConNetwork, this delegates to find_conserved_water_interactions()
-        which handles water-mediated interactions properly.
-        
-        Args:
-            min_conservation: Minimum conservation fraction (0-1)
-        
-        Returns:
-            List of conserved interactions
-        """
+
+    def to_networkx(self):
+        """Return an undirected water-aware graph."""
+        return build_water_graph(self.interactions)
+
+    def get_water_interaction_counts(self, selection: str = "all") -> Dict[str, int]:
+        return interaction_counts(self.interactions, selection)
+
+    def get_per_residue_hydration(self, selection: str = "all") -> Dict[str, Dict[str, float]]:
+        scores = self.trajectory_result.scores if self.trajectory_result is not None else self.scores
+        return per_residue_hydration(self.interactions, scores, selection)
+
+    def summarize_water_network(self, selection: str = "all") -> WaterAnalysisSummary:
+        scores = self.trajectory_result.scores if self.trajectory_result is not None else self.scores
+        self.analysis_result = network_summary(self.interactions, scores, selection)
+        return self.analysis_result
+
+    def analyze(self) -> Dict[str, Any]:
+        """Return generic and WatCon-specific network statistics."""
+        generic = super().analyze()
+        summary = self.summarize_water_network()
+        generic.update(
+            {
+                "water_interaction_counts": dict(summary.interaction_counts),
+                "graph_density": summary.graph_density,
+                "characteristic_path_length": summary.characteristic_path_length,
+                "entropy": summary.entropy,
+                "component_sizes": summary.component_sizes,
+                "per_residue_hydration": dict(summary.per_residue_hydration),
+            }
+        )
+        return generic
+
+    def analyze_spatial_conservation(
+        self,
+        *,
+        coordinates_by_structure: Optional[Mapping[str, np.ndarray]] = None,
+        cutoff: float = 1.5,
+        min_conservation: Optional[float] = None,
+        local_density_radius: Optional[float] = 6.0,
+        transforms: Optional[Mapping[str, tuple[np.ndarray, np.ndarray]]] = None,
+    ) -> WaterCommonalityResult:
+        """Calculate shared water sites, commonality, and conserved edges."""
+        threshold = self.conserved_threshold if min_conservation is None else min_conservation
+        coordinates = dict(coordinates_by_structure or self.water_coordinates)
+        if not coordinates:
+            coordinates = self._coordinates_from_interactions()
+        self.commonality_result = analyze_conservation(
+            coordinates,
+            self.structures,
+            cutoff=cutoff,
+            min_conservation=threshold,
+            local_density_radius=local_density_radius,
+            transforms=transforms,
+        )
+        self.water_clusters["shared"] = dict(self.commonality_result.sites)
+        self.water_conservation_scores = {
+            str(site_id): score
+            for site_id, score in self.commonality_result.site_conservation.items()
+        }
+        self.water_conserved_interactions = self.commonality_result.conserved_edges
+        return self.commonality_result
+
+    def _coordinates_from_interactions(self) -> Dict[str, np.ndarray]:
+        result: Dict[str, np.ndarray] = {}
+        for structure, interactions in self.structures.items():
+            values = []
+            for interaction in interactions:
+                for endpoint, is_water in (
+                    (interaction.res1_water_info or {}, is_water_name(interaction.res1_name)),
+                    (interaction.res2_water_info or {}, is_water_name(interaction.res2_name)),
+                ):
+                    if not is_water:
+                        continue
+                    coordinate = endpoint.get("coordinate", endpoint.get("coordinates", endpoint.get("center")))
+                    if coordinate is not None:
+                        values.append(np.asarray(coordinate, dtype=float))
+            coordinates = np.asarray(values, dtype=float).reshape(-1, 3)
+            result[structure] = (
+                np.unique(coordinates, axis=0)
+                if len(coordinates)
+                else coordinates
+            )
+        return result
+
+    def find_conserved_water_sites(
+        self,
+        min_conservation: Optional[float] = None,
+    ) -> Dict[int, WaterSite]:
+        result = self.analyze_spatial_conservation(min_conservation=min_conservation)
+        threshold = self.conserved_threshold if min_conservation is None else min_conservation
+        return {
+            site_id: site
+            for site_id, site in result.sites.items()
+            if site.occupancy >= threshold
+        }
+
+    def find_conserved_water_interactions(
+        self,
+        min_conservation: Optional[float] = None,
+    ) -> tuple[tuple, ...]:
+        return self.analyze_spatial_conservation(
+            min_conservation=min_conservation
+        ).conserved_edges
+
+    def find_conserved_interactions(
+        self,
+        min_conservation: Optional[float] = None,
+    ) -> tuple[tuple, ...]:
         return self.find_conserved_water_interactions(min_conservation)
 
-    def find_conserved_water_sites(self, min_conservation: Optional[float] = None) -> Dict[int, Dict[str, Any]]:
-        """
-        Identify water binding sites conserved across structures.
-        
-        This method clusters water positions in each structure and identifies
-        clusters that appear in multiple structures.
-        
-        Args:
-            min_conservation: Minimum conservation fraction (0-1)
-        
-        Returns:
-            Dictionary mapping cluster ID to conservation information
-        """
-        if min_conservation is None:
-            min_conservation = self.conserved_threshold
-        
-        # This requires having computed water clusters
-        if not self.water_clusters:
-            logger.warning("No water clusters computed. Call add_structure() with water_clustering_method first.")
-            return {}
-        
-        # Placeholder for full implementation
-        logger.info("find_conserved_water_sites() requires full water cluster analysis")
-        return {}
-    
-    def analyze(self) -> Dict[str, Any]:
-        """
-        Perform WatCon analysis on the network
+    def calculate_commonality(self, **kwargs) -> Dict[str, float]:
+        return dict(self.analyze_spatial_conservation(**kwargs).commonality)
 
-        Returns:
-            Dictionary with analysis results including:
-            - Base network statistics
-            - (...) etc
-        """
-        results = super().analyze()
-
-        # Add water-specific analysis results
-        if self.water_conserved_interactions:
-            results['conserved_water_interactions'] = len(self.water_conserved_interactions)
-        
-        if self.water_importance_scores:
-            results['water_importance_scores'] = len(self.water_importance_scores)
-        
-        if self.water_conservation_scores:
-            results['water_conservation_scores'] = len(self.water_conservation_scores)
-
-        return results
-    
-    def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
-        """
-        Generate visualization script for water network.
-        
-        Supports conservation-aware and importance-aware coloring for water interactions.
-        
-        Args:
-            output_path: Path to save visualization script
-            format: Output format ('pymol' or 'chimerax')
-            **kwargs: Additional parameters:
-                - min_conservation: Minimum conservation threshold (0-1)
-                - min_importance: Minimum importance threshold (0-1)
-                - color_by_conservation: If True, color by conservation score (default False)
-                - color_by_importance: If True, color by importance score (default False)
-                - color_by_type: If True, color by interaction type (default True)
-                - weighted: If True, vary edge thickness by score (default True)
-                - min_radius: Minimum dash radius (default 0.05)
-                - max_radius: Maximum dash radius (default 0.3)
-        
-        Example:
-            >>> watcon.visualize("water_conserved.pml", 
-            ...                  min_conservation=0.8,
-            ...                  color_by_conservation=True)
-            >>> watcon.visualize("water_important.pml",
-            ...                  color_by_importance=True)
-        """
-        if format.lower() == "pymol":
-            self._generate_water_pymol_script(output_path, **kwargs)
-        elif format.lower() == "chimerax":
-            raise NotImplementedError("ChimeraX visualization for water networks not yet implemented")
-        else:
-            raise ValueError(f"Unsupported format: {format}. Use 'pymol' or 'chimerax'")
-
-    def _generate_water_pymol_script(self, output_path: str, **kwargs) -> None:
-        """
-        Generate PyMOL visualization script for water network with conservation/importance coloring.
-        """
-        from kinship.visualization.pymol_export import export_water_network_to_pymol
-        
-        min_conservation = kwargs.pop('min_conservation', None)
-        min_importance = kwargs.pop('min_importance', None)
-        color_by_conservation = kwargs.pop('color_by_conservation', False)
-        color_by_importance = kwargs.pop('color_by_importance', False)
-        color_by_type = kwargs.pop('color_by_type', True)
-        weighted = kwargs.pop('weighted', True)
-        
-        # Collect interactions with scoring
-        contacts = []
-        
-        if color_by_conservation or min_conservation is not None:
-            # Use conserved water interactions
-            if not self.water_conserved_interactions:
-                self.find_conserved_water_interactions(min_conservation)
-            
-            for interaction in (self.water_conserved_interactions or []):
-                contact = self._interaction_to_contact(interaction)
-                if min_conservation is None or contact.get('conservation_score', 0) >= min_conservation:
-                    contacts.append(contact)
-        
-        elif color_by_importance or min_importance is not None:
-            # Use importance-scored interactions
-            if not self.water_importance_scores:
-                self.calculate_water_importance_scores()
-            
-            if self.contact_results:
-                for struct_id, result in self.contact_results.items():
-                    for interaction in result.interactions:
-                        contact = self._interaction_to_contact(interaction)
-                        if min_importance is None or contact.get('importance_score', 0) >= min_importance:
-                            contacts.append(contact)
-        
-        else:
-            # Use all interactions
-            for struct_id, result in self.contact_results.items():
-                for interaction in result.interactions:
-                    contacts.append(self._interaction_to_contact(interaction))
-        
-        # Export using water-specific function
-        export_water_network_to_pymol(
-            contacts=contacts,
-            output_path=output_path,
-            weighted=weighted,
-            color_by_type=color_by_type,
-            color_by_conservation=color_by_conservation,
-            color_by_importance=color_by_importance,
-            **kwargs,
+    def classify_water_geometry(
+        self,
+        reference1: np.ndarray,
+        reference2: np.ndarray,
+        *,
+        structure_id: Optional[str] = None,
+        cluster: bool = False,
+        **cluster_kwargs,
+    ) -> pd.DataFrame:
+        """Calculate, and optionally cluster, two-angle water geometries."""
+        structures = (
+            {structure_id: self.structures[structure_id]}
+            if structure_id is not None
+            else self.structures
+        )
+        frames = [
+            calculate_water_geometry(
+                interactions,
+                reference1,
+                reference2,
+                structure_id=name,
+            )
+            for name, interactions in structures.items()
+        ]
+        self.geometry_result = pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+        return (
+            cluster_angle_pairs(self.geometry_result, **cluster_kwargs)
+            if cluster
+            else self.geometry_result
         )
 
-    def _interaction_to_contact(self, interaction) -> Dict[str, Any]:
-        """
-        Convert Interaction object to contact dict for PyMOL export.
-        
-        Args:
-            interaction: Interaction object from ContactResult
-            
-        Returns:
-            Dict with res1, res2, type, res1_name, res2_name, conservation_score, importance_score
-        """
-        # Parse residue information from Interaction
-        res1_num = interaction.res1_num
-        res2_num = interaction.res2_num
-        res1_name = interaction.res1_name if hasattr(interaction, 'res1_name') else ''
-        res2_name = interaction.res2_name if hasattr(interaction, 'res2_name') else ''
-        
+    def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
+        if format.lower() != "pymol":
+            raise ValueError("WatCon visualization currently supports only 'pymol'")
+        from kinship.visualization.pymol_export import export_interactions_to_pymol
+
+        export_interactions_to_pymol(
+            self.interactions,
+            output_path,
+            scores=self.water_importance_scores or None,
+            min_score=kwargs.pop("min_score", 0.0),
+            color_by_type=kwargs.pop("color_by_type", True),
+        )
+
+    def _interaction_to_contact(self, interaction: Interaction) -> Dict[str, Any]:
         contact = {
-            'res1': res1_num,
-            'res2': res2_num,
-            'res1_num': res1_num,
-            'res2_num': res2_num,
-            'res1_name': res1_name,
-            'res2_name': res2_name,
-            'type': interaction.interaction_type if isinstance(interaction.interaction_type, str) 
-                   else getattr(interaction.interaction_type, 'name', 'unknown'),
+            "res1": interaction.res1_num,
+            "res2": interaction.res2_num,
+            "res1_name": interaction.res1_name,
+            "res2_name": interaction.res2_name,
+            "type": interaction.interaction_type.to_string(),
+            "conservation_score": interaction.occupancy,
         }
-        
-        # Add conservation score if available
-        if hasattr(interaction, 'conservation_score'):
-            contact['conservation_score'] = interaction.conservation_score
-        else:
-            contact['conservation_score'] = interaction.occupancy
-        
-        # Add importance score if available
-        water_id = f"{res2_num}" if 'HOH' in res2_name.upper() else f"{res1_num}"
-        if water_id in self.water_importance_scores:
-            contact['importance_score'] = self.water_importance_scores[water_id]
-        elif hasattr(interaction, 'importance_score'):
-            contact['importance_score'] = interaction.importance_score
-        
+        for endpoint in (interaction.res1_water_info or {}, interaction.res2_water_info or {}):
+            water_id = endpoint.get("site_id", endpoint.get("cluster_id", endpoint.get("water_id")))
+            if water_id is not None and str(water_id) in self.water_importance_scores:
+                contact["importance_score"] = self.water_importance_scores[str(water_id)]
         return contact

@@ -22,6 +22,14 @@ from kinship.analysis.classification import (
     ClassificationAnalyzer,
     analyze_classification,
 )
+from kinship.analysis.conservation import (
+    ConservationRecord,
+    ConservationResult,
+    IdentityConservation,
+    SequenceConservation,
+    SpatialSiteConservation,
+    StructuralConservation,
+)
 
 from kinship.analysis.collective_variables import (
     extract_rmsd,
@@ -40,6 +48,12 @@ __all__ = [
     # Classification analysis
     "ClassificationAnalyzer",
     "analyze_classification",
+    "ConservationRecord",
+    "ConservationResult",
+    "IdentityConservation",
+    "SequenceConservation",
+    "StructuralConservation",
+    "SpatialSiteConservation",
     # Collective variable extraction
     "extract_rmsd",
     "extract_distance", 

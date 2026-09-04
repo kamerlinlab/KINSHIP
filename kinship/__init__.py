@@ -6,7 +6,8 @@ and KIF (Key Interactions Finder) in an object-oriented framework.
 """
 
 from kinship.core.interaction_network import InteractionNetwork
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.entities import EntityKind, EntityRef
+from kinship.core.interaction import Interaction, InteractionKey
 from kinship.kin.kin_network import KINNetwork
 from kinship.kif.kif_network import KIFNetwork
 from kinship.core.kinship_network import KINSHIPNetwork
@@ -26,6 +27,10 @@ from kinship.analysis import (
     analyze_regression,
     ClassificationAnalyzer,
     analyze_classification,
+    IdentityConservation,
+    SequenceConservation,
+    StructuralConservation,
+    SpatialSiteConservation,
 )
 
 # Visualization module
@@ -33,6 +38,7 @@ from kinship.visualization import (
     export_network_to_pymol,
     export_conserved_network_to_pymol,
     export_full_network_to_pymol,
+    export_interactions_to_pymol,
     subtract_networks,
     add_networks,
     intersect_networks,
@@ -41,6 +47,13 @@ from kinship.visualization import (
 
 # KIN shared network analysis
 from kinship.kin import SharedNetworkAnalyzer, SharedNetworkResult
+from kinship.watcon import (
+    WatConNetwork,
+    WaterAnalysisSummary,
+    WaterCommonalityResult,
+    WaterSite,
+    WaterSiteResult,
+)
 
 # Ligand interaction analysis (AP-Net)
 from kinship.ligand import (
@@ -55,7 +68,10 @@ __version__ = "0.1.0"
 __all__ = [
     # Core network classes
     "InteractionNetwork",
+    "EntityKind",
+    "EntityRef",
     "Interaction",
+    "InteractionKey",
     "KINNetwork", 
     "KIFNetwork",
     "KINSHIPNetwork",
@@ -70,10 +86,15 @@ __all__ = [
     "analyze_regression",
     "ClassificationAnalyzer",
     "analyze_classification",
+    "IdentityConservation",
+    "SequenceConservation",
+    "StructuralConservation",
+    "SpatialSiteConservation",
     # Visualization & Network operations
     "export_network_to_pymol",
     "export_conserved_network_to_pymol",
     "export_full_network_to_pymol",
+    "export_interactions_to_pymol",
     "subtract_networks",
     "add_networks",
     "intersect_networks",
@@ -81,6 +102,12 @@ __all__ = [
     # Shared network analysis
     "SharedNetworkAnalyzer",
     "SharedNetworkResult",
+    # Water-network analysis
+    "WatConNetwork",
+    "WaterSite",
+    "WaterSiteResult",
+    "WaterAnalysisSummary",
+    "WaterCommonalityResult",
     # Ligand interaction analysis (AP-Net)
     "APNetPredictor",
     "LigandInteractionAnalyzer",

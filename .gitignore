@@ -43,6 +43,7 @@ env/
 .coverage
 htmlcov/
 .tox/
+.testdeps/
 
 # Output files
 output_*.py

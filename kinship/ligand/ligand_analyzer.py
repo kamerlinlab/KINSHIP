@@ -113,18 +113,7 @@ class LigandInteractionResult:
         """
         from kinship.core.interaction_network import InteractionNetwork, Interaction
         
-        # Create a simple concrete network class
-        class LigandNetwork(InteractionNetwork):
-            """Network for ligand interactions."""
-            def analyze(self, *args, **kwargs):
-                """Ligand networks are pre-analyzed."""
-                pass
-            
-            def visualize(self, *args, **kwargs):
-                """Use visualization module for plotting."""
-                pass
-        
-        network = LigandNetwork(name=f"{self.ligand_name}_{self.protein_name}")
+        network = InteractionNetwork(name=f"{self.ligand_name}_{self.protein_name}")
         
         # Find max energy for normalization
         if mode == "continuous":
@@ -236,7 +225,7 @@ class LigandInteractionResult:
             >>> # Or use directly in classification
             >>> classifier = ClassificationAnalyzer({"bound": contact_result, ...})
         """
-        from kinship.contacts.contact_analyzer import ContactResult
+        from kinship.contacts.contact_result import ContactResult
         from kinship.contacts.detectors.base import Interaction
         
         interactions = []

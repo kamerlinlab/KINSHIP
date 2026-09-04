@@ -68,6 +68,7 @@ class ClassificationAnalyzer(BaseScoringAnalyzer):
     # Required inputs (use None defaults to satisfy dataclass field ordering)
     results: Optional[Dict[str, "ContactResult"]] = None
     class_names: List[str] = field(default_factory=list)
+    score_channel: Optional[str] = None
     
     # Generated during initialization
     _combined_df: pd.DataFrame = field(init=False)
@@ -104,9 +105,9 @@ class ClassificationAnalyzer(BaseScoringAnalyzer):
         
         # Validate each result has scores
         for class_name, result in self.results.items():
-            if result.scores is None:
+            if result.get_score_channel(self.score_channel) is None:
                 raise ValueError(
-                    f"ContactResult for class '{class_name}' must have scores DataFrame. "
+                    f"ContactResult for class '{class_name}' must have scores for the requested channel. "
                     "Ensure you analyzed a trajectory with multiple frames."
                 )
         
@@ -131,7 +132,10 @@ class ClassificationAnalyzer(BaseScoringAnalyzer):
         
         print(f"Classification analysis prepared:")
         print(f"  Classes: {self.class_names}")
-        print(f"  Frames per class: {[len(self.results[c].scores) for c in self.class_names]}")
+        print(
+            "  Frames per class: "
+            f"{[len(self.results[c].get_score_channel(self.score_channel)) for c in self.class_names]}"
+        )
         print(f"  Total features: {len(self.feature_names)}")
 
     
@@ -148,14 +152,14 @@ class ClassificationAnalyzer(BaseScoringAnalyzer):
         # Get all unique feature names across all results
         all_features = set()
         for result in self.results.values():
-            all_features.update(result.scores.columns)
+            all_features.update(result.get_score_channel(self.score_channel).columns)
         all_features = sorted(list(all_features))
         
         # Combine data from each class
         dfs = []
         for class_name in self.class_names:
             result = self.results[class_name]
-            df = result.scores.copy()
+            df = result.get_score_channel(self.score_channel).copy()
             
             # Add missing columns with zeros
             for feature in all_features:
@@ -380,8 +384,12 @@ class ClassificationAnalyzer(BaseScoringAnalyzer):
         print("Classification Analysis Summary")
         print("=" * 60)
         print(f"Classes: {self.class_names[0]} vs {self.class_names[1]}")
-        print(f"Frames per class: {self.class_names[0]}={len(self.results[self.class_names[0]].scores)}, "
-              f"{self.class_names[1]}={len(self.results[self.class_names[1]].scores)}")
+        print(
+            f"Frames per class: {self.class_names[0]}="
+            f"{len(self.results[self.class_names[0]].get_score_channel(self.score_channel))}, "
+            f"{self.class_names[1]}="
+            f"{len(self.results[self.class_names[1]].get_score_channel(self.score_channel))}"
+        )
         print(f"Total features: {len(self.feature_names)}")
         
         if self.js_distances:
