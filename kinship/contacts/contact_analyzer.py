@@ -91,10 +91,7 @@ class ContactResult:
             if self.scoring_type == "continuous":
                 # For KIF continuous scores, return the mean score directly
                 occupancies[col] = float(self.scores[col].mean())
-            elif self.scoring_type == "binary":
-                occupancies[col] = (self.scores[col] > 0).mean()
-            else:
-                # sigmoid or other scoring types
+            else: # sigmoid or binary scoring
                 occupancies[col] = (self.scores[col] > 0).mean()
         return occupancies
     
@@ -345,195 +342,21 @@ class ContactResult:
         
         return pd.DataFrame(data)
 
-    @staticmethod
-    def _collect_interaction(interaction: Interaction, occupancy: float) -> Interaction:
-        interaction = Interaction(
-                res1_name=interaction.res1_name,
-                res1_num=interaction.res1_num,
-                res2_name=interaction.res2_name,
-                res2_num=interaction.res2_num,
-                interaction_type=interaction.interaction_type,
-                distance=interaction.distance,
-                occupancy=occupancy,
-                res1_part=interaction.res1_part,
-                res2_part=interaction.res2_part,
-                chain1=getattr(interaction, 'chain1', '') or 'A',
-                chain2=getattr(interaction, 'chain2', '') or 'A',
-                metadata=getattr(interaction, 'metadata', {}) or {},
-            )
-        return interaction
-    
     def to_kin_network(self, name: Optional[str] = None) -> "KINNetwork":
-        """
-        Convert ContactResult to an InteractionNetwork for further analysis.
-        
-        Creates an InteractionNetwork object that can be used for:
-        - Graph-based analysis (shortest paths, centrality, etc.)
-        - Network comparison across structures
-        - Community detection
-        - Visualization
-        
-        Args:
-            name: Optional name for the network. Defaults to source file basename.
-            
-        Returns:
-            InteractionNetwork populated with the detected interactions.
-            
-        Example:
-            >>> result = analyzer.analyze("protein.pdb")
-            >>> network = result.to_network()
-            >>> print(f"Residues: {len(network.get_residues())}")
-            >>> print(f"Interactions: {len(network)}")
-        """
-        from kinship.kin.kin_network import KINNetwork
-        
-        if name is None:
-            name = Path(self.source_file).stem if self.source_file else "ContactNetwork"
-        
-        network = KINNetwork(name=name)
-        occupancies = self.get_occupancies()
-        
-        for idx, interaction in enumerate(self.interactions):
-            # Get occupancy for this interaction
-            occupancy = occupancies.get(interaction.to_string())
-            if occupancy is None and self.scores is not None and idx < len(self.scores.columns):
-                occupancy = occupancies.get(self.scores.columns[idx], 1.0)
-            if occupancy is None:
-                occupancy = 1.0
-            
-            # Create network interaction with proper field names
-            net_interaction = self._collect_interaction(interaction, occupancy)
-            network.add_interaction(net_interaction)
-        
-        network.metadata['source_file'] = self.source_file
-        network.metadata['scoring_type'] = self.scoring_type
-        network.metadata['n_frames'] = self.n_frames
-        
-        return network
-    
+        from kinship.contacts.network_convert import to_kin_network
+        return to_kin_network(self, name=name)
+
     def to_watcon_network(self, name: Optional[str] = None) -> "WatConNetwork":
-        """
-        Convert ContactResult to an WatConNetwork for further analysis.
-        
-        Creates an WatConnNetwork object that can be used for:
-        - Graph-based analysis (shortest paths, centrality, etc.)
-        - Network comparison across structures
-        - Community detection
-        - Visualization
-        
-        Args:
-            name: Optional name for the network. Defaults to source file basename.
-            
-        Returns:
-            WatConNetwork populated with the detected interactions.
-        
-        NOTE: Right now this is exactly the same as to_network, but pointing to the WatConNetwork class specfically
+        from kinship.contacts.network_convert import to_watcon_network
+        return to_watcon_network(self, name=name)
 
-        Example:
-            >>> result = analyzer.analyze("protein.pdb")
-            >>> network = result.to_watcon_network()
-            >>> print(f"Residues: {len(network.get_residues())}")
-            >>> print(f"Interactions: {len(network)}")
-        """
-        from kinship.watcon.watcon_network import WatConNetwork
-
-        if name is None:
-            name = Path(self.source_file).stem if self.source_file else "ContactNetwork"
-        
-        network = WatConNetwork(name=name)
-        occupancies = self.get_occupancies()
-        
-        for interaction in self.interactions:
-            # Get occupancy for this interaction
-            occupancy = occupancies.get(interaction.to_string(), 1.0)
-            
-            # Create network interaction with proper field names
-            net_interaction = self._collect_interaction(interaction, occupancy)
-            network.add_interaction(net_interaction)
-        
-        network.metadata['source_file'] = self.source_file
-        network.metadata['scoring_type'] = self.scoring_type
-        network.metadata['n_frames'] = self.n_frames
-        
-        return network
-    
     def to_kif_network(
-        self, 
+        self,
         target_values: Optional[np.ndarray] = None,
         name: Optional[str] = None,
     ) -> "KIFNetwork":
-        """
-        Convert ContactResult to a KIFNetwork for conformational analysis.
-        
-        KIFNetwork allows analysis of how interactions correlate with
-        conformational changes (e.g., RMSD, distances, angles).
-        
-        Args:
-            target_values: Optional array of target values (one per frame).
-                          If not provided, must be set later on the network.
-            name: Optional name for the network.
-            
-        Returns:
-            KIFNetwork populated with frame-by-frame interaction data.
-            
-        Example:
-            >>> result = analyzer.analyze_trajectory("prot.pdb", "traj.dcd")
-            >>> rmsd_values = calculate_rmsd(...)  # From your analysis
-            >>> kif_network = result.to_kif_network(target_values=rmsd_values)
-            >>> importance = kif_network.calculate_importance_scores()
-        """
-        from kinship.kif.kif_network import KIFNetwork
-        
-        if name is None:
-            name = Path(self.source_file).stem if self.source_file else "KIFNetwork"
-        
-        kif = KIFNetwork(name=name)
-        
-        if self.scores is not None and len(self.scores) > 0:
-            # Multi-frame trajectory - add per-frame interactions
-            # Use column index to match interactions with scores
-            n_cols = len(self.scores.columns)
-            n_interactions = len(self.interactions)
-            
-            for frame_idx in range(len(self.scores)):
-                frame_interactions = []
-                
-                # Match by index (interactions and columns should align)
-                for idx, interaction in enumerate(self.interactions):
-                    if idx < n_cols:
-                        score = self.scores.iloc[frame_idx, idx]
-                    else:
-                        continue
-                        
-                    # Only add if interaction is present in this frame
-                    if score > 0:
-                        net_interaction = self._collect_interaction(interaction, occupancy=1.0)
-                        frame_interactions.append(net_interaction)
-                
-                # Add frame with target value if available
-                target = target_values[frame_idx] if target_values is not None else 0.0
-                kif.add_frame_interactions(frame_interactions, target)
-        elif target_values is not None and self.scores is None:
-            # A single-frame result intentionally has no score matrix. When a
-            # target is supplied, represent that frame explicitly for KIF.
-            frame_interactions = [self._collect_interaction(interaction, occupancy=1.0) for interaction in self.interactions]
-            kif.add_frame_interactions(frame_interactions, target_values[0])
-        else:
-            # Single frame
-            occupancies = self.get_occupancies()
-            for interaction in self.interactions:
-                occupancy = occupancies.get(interaction.to_string(), 1.0)
-                
-                net_interaction = self._collect_interaction(interaction, occupancy)
-                kif.add_interaction(net_interaction)
-        
-        if target_values is not None:
-            kif.target_values = np.array(target_values)
-            
-        kif.metadata['source_file'] = self.source_file
-        kif.metadata['scoring_type'] = self.scoring_type
-        
-        return kif
+        from kinship.contacts.network_convert import to_kif_network
+        return to_kif_network(self, target_values=target_values, name=name)
 
     def save(
         self,
