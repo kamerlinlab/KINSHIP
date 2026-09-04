@@ -438,3 +438,5 @@ If you use KINSHIP in your research, please cite:
 **For KIF functionality:**
 > Crean, R. M., et al. "Key Interactions Finder (KIF): A program to identify the key molecular interactions that regulate protein conformational changes"
 
+**For WatCon functionality:**
+> Alfie-Louise R. Brownless, Travis Harrison-Rawn, Shina C. L. Kamerlin; WatCon: A Python Tool for Analysis of Conserved Water Networks Across Protein Families. JACS Au 22 December 2025; 5 (12): 6379–6395. https://doi.org/10.1021/jacsau.5c00447
