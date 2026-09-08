@@ -9,6 +9,7 @@ from scipy.spatial import cKDTree
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.detectors.base import InteractionDetector, Interaction
+from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors
 from kinship.contacts.hydrogen_utils import get_hydrogens_for_donor
 
@@ -149,13 +150,9 @@ class HydrogenBondDetector(InteractionDetector):
             seen.add(key)
             
             results.append(Interaction(
-                res1_name=res1_name,
-                res1_num=res1_num,
-                res2_name=res2_name,
-                res2_num=res2_num,
-                interaction_type=InteractionType.HBOND,
-                res1_part=part1,
-                res2_part=part2,
+                Endpoint.from_residue(res1_name, res1_num, part=part1),
+                Endpoint.from_residue(res2_name, res2_num, part=part2),
+                InteractionType.HBOND,
                 distance=dist,
             ))
         

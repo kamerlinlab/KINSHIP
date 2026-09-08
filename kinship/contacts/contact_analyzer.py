@@ -31,7 +31,7 @@ from kinship.contacts.detectors.vdw import VanDerWaalsDetector
 from kinship.contacts.detectors.base_pair import BasePairDetector
 from kinship.contacts.detectors.base_stacking import BaseStackingDetector
 from kinship.chemistry import DEFAULT_CHEMISTRY
-from kinship.core.entities import EntityKind
+from kinship.core.endpoints import MoleculeKind
 from kinship.contacts.constants import *
 
 logger = logging.getLogger(__name__)
@@ -221,7 +221,7 @@ class ContactAnalyzer:
         # Analyze frames
         n_frames = len(universe.trajectory)
         contains_nucleic_acid = any(
-            DEFAULT_CHEMISTRY.kind_for(name) == EntityKind.NUCLEIC_ACID
+            DEFAULT_CHEMISTRY.kind_for(name) == MoleculeKind.NUCLEIC_ACID
             for name in universe.residues.resnames
         )
         if n_frames > 1 and fast and contains_nucleic_acid:
@@ -378,11 +378,11 @@ class ContactAnalyzer:
             for frame_interactions in all_interactions_by_frame:
                 # Check if this interaction was found in this frame
                 found = any(
-                    i.res1_num == interaction.res1_num and
-                    i.res2_num == interaction.res2_num and
+                    i.endpoint1.number == interaction.endpoint1.number and
+                    i.endpoint2.number == interaction.endpoint2.number and
                     i.interaction_type == interaction.interaction_type and
-                    i.res1_part == interaction.res1_part and
-                    i.res2_part == interaction.res2_part
+                    i.endpoint1.part == interaction.endpoint1.part and
+                    i.endpoint2.part == interaction.endpoint2.part
                     for i in frame_interactions
                 )
                 scores_data[label].append(1.0 if found else 0.0)
@@ -532,8 +532,8 @@ class ContactAnalyzer:
                 second_kind = DEFAULT_CHEMISTRY.kind_for(ag_resnames[j])
                 # Protein sequence separation is meaningful only within one chain.
                 if (
-                    first_kind == EntityKind.PROTEIN
-                    and second_kind == EntityKind.PROTEIN
+                    first_kind == MoleculeKind.PROTEIN
+                    and second_kind == MoleculeKind.PROTEIN
                     and ag_chains[i] == ag_chains[j]
                     and abs(res2 - res1) < self.min_sequence_separation
                 ):
@@ -628,13 +628,14 @@ class ContactAnalyzer:
     ) -> None:
         """Attach chain, coordinate, and water identity metadata."""
         from dataclasses import replace
-        from kinship.core.entities import EntityKind
+        from kinship.core.endpoints import MoleculeKind
 
         water_names = set(water_names or DEFAULT_WATER_NAMES)
         for interaction in interactions:
-            for endpoint in (1, 2):
-                resid = getattr(interaction, f"res{endpoint}_num")
-                resname = getattr(interaction, f"res{endpoint}_name")
+            for endpoint_index in (1, 2):
+                endpoint = getattr(interaction, f"endpoint{endpoint_index}")
+                resid = endpoint.number
+                resname = endpoint.name
                 atoms = universe.select_atoms(f"resid {resid}")
                 if not len(atoms):
                     continue
@@ -643,19 +644,18 @@ class ContactAnalyzer:
                 preferred = atoms.select_atoms("name O*") if is_water else atoms.select_atoms("name CA")
                 if len(preferred) == 0:
                     preferred = atoms.select_atoms("not name H*")
-                entity = getattr(interaction, f"endpoint{endpoint}")
-                coordinate = entity.coordinate
+                coordinate = endpoint.coordinate
                 if len(preferred) and coordinate is None:
                     coordinate = tuple(float(value) for value in preferred[0].position)
-                info = dict(entity.attributes)
+                info = dict(endpoint.attributes)
                 if is_water:
                     info.setdefault("water_id", int(resid))
                 setattr(
                     interaction,
-                    f"endpoint{endpoint}",
+                    f"endpoint{endpoint_index}",
                     replace(
-                        entity,
-                        kind=EntityKind.WATER if is_water else entity.kind,
+                        endpoint,
+                        kind=MoleculeKind.WATER if is_water else endpoint.kind,
                         chain=chain_id,
                         coordinate=coordinate,
                         attributes=info,

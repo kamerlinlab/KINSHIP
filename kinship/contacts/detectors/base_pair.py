@@ -6,6 +6,7 @@ from MDAnalysis.lib.distances import distance_array
 from kinship.chemistry import DEFAULT_CHEMISTRY
 from kinship.contacts.detectors.base import Interaction, InteractionDetector
 from kinship.contacts.interaction_types import InteractionType
+from kinship.core.endpoints import Endpoint
 
 
 class BasePairDetector(InteractionDetector):
@@ -39,13 +40,9 @@ class BasePairDetector(InteractionDetector):
         if contacts < 2:
             return None
         return [Interaction(
-            res1_name=first.resnames[0],
-            res1_num=int(res1_num),
-            res2_name=second.resnames[0],
-            res2_num=int(res2_num),
-            interaction_type=self.interaction_type,
-            res1_part="base",
-            res2_part="base",
+            Endpoint.from_residue(first.resnames[0], int(res1_num), part="base"),
+            Endpoint.from_residue(second.resnames[0], int(res2_num), part="base"),
+            self.interaction_type,
             distance=float(np.min(distances)),
             metadata={"polar_contacts": contacts},
         )]

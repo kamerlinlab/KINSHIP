@@ -4,7 +4,7 @@ import pandas as pd
 from kinship.analysis.conservation import IdentityConservation, StructuralConservation
 from kinship.contacts import ContactResult, InteractionType
 from kinship.contacts.detectors.base_pair import BasePairDetector
-from kinship.core import EntityKind, EntityRef, Interaction
+from kinship.core import MoleculeKind, Endpoint, Interaction
 from kinship.kif import KIFNetwork
 from kinship.kin import KINNetwork
 from kinship.visualization import export_interactions_to_pymol
@@ -13,8 +13,8 @@ from kinship.preparation import InputCollection, InputSource, PreparationPipelin
 
 def interaction(number1=1, number2=2, chain1="A", chain2="A"):
     return Interaction(
-        endpoint1=EntityRef(EntityKind.PROTEIN, "ALA", number1, chain1, "sidechain"),
-        endpoint2=EntityRef(EntityKind.PROTEIN, "GLY", number2, chain2, "mainchain"),
+        endpoint1=Endpoint(MoleculeKind.PROTEIN, "ALA", number1, chain1, "sidechain"),
+        endpoint2=Endpoint(MoleculeKind.PROTEIN, "GLY", number2, chain2, "mainchain"),
         interaction_type=InteractionType.HBOND,
         distance=2.9,
     )
@@ -25,7 +25,7 @@ def test_interaction_identity_includes_chain_and_entity_kind():
     other_chain = interaction(chain2="B")
     water = Interaction(
         endpoint1=protein.endpoint1,
-        endpoint2=EntityRef(EntityKind.WATER, "HOH", 2, "A"),
+        endpoint2=Endpoint(MoleculeKind.WATER, "HOH", 2, "A"),
         interaction_type=InteractionType.HBOND,
     )
     assert len({protein, other_chain, water}) == 3
@@ -83,8 +83,8 @@ def test_structural_conservation_maps_numbering():
 
 def test_shared_pymol_projection_is_entity_aware(tmp_path):
     interaction_value = Interaction(
-        endpoint1=EntityRef(EntityKind.NUCLEIC_ACID, "DA", 5, "N"),
-        endpoint2=EntityRef(EntityKind.WATER, "HOH", 501, "W"),
+        endpoint1=Endpoint(MoleculeKind.NUCLEIC_ACID, "DA", 5, "N"),
+        endpoint2=Endpoint(MoleculeKind.WATER, "HOH", 501, "W"),
         interaction_type=InteractionType.HBOND,
     )
     output = tmp_path / "network.pml"
@@ -114,8 +114,8 @@ def test_preparation_and_detailed_base_pair_detection(tmp_path):
     )
     inputs = InputCollection.from_sources([InputSource("dna", str(pdb))])
     prepared = PreparationPipeline().prepare(inputs)
-    assert {entity.kind for entity in prepared.sources["dna"].entities} == {
-        EntityKind.NUCLEIC_ACID
+    assert {endpoint.kind for endpoint in prepared.sources["dna"].endpoints} == {
+        MoleculeKind.NUCLEIC_ACID
     }
     detected = BasePairDetector().detect(
         1, 2, prepared.sources["dna"].universe

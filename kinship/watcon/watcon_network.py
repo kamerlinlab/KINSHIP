@@ -169,10 +169,10 @@ class WatConNetwork(KINSHIPNetwork):
         selected_resids = {resid for resid, _ in selected}
         for interaction in interactions:
             macro_resid = None
-            if is_water_name(interaction.res1_name) and not is_water_name(interaction.res2_name):
-                macro_resid = interaction.res2_num
-            elif is_water_name(interaction.res2_name) and not is_water_name(interaction.res1_name):
-                macro_resid = interaction.res1_num
+            if interaction.endpoint1.is_water and not interaction.endpoint2.is_water:
+                macro_resid = interaction.endpoint2.number
+            elif interaction.endpoint2.is_water and not interaction.endpoint1.is_water:
+                macro_resid = interaction.endpoint1.number
             interaction.metadata["active_region"] = macro_resid in selected_resids
 
     def add_trajectory(
@@ -304,8 +304,8 @@ class WatConNetwork(KINSHIPNetwork):
             values = []
             for interaction in interactions:
                 for endpoint, is_water in (
-                    (interaction.res1_water_info or {}, is_water_name(interaction.res1_name)),
-                    (interaction.res2_water_info or {}, is_water_name(interaction.res2_name)),
+                    (interaction.endpoint1.water_info, interaction.endpoint1.is_water),
+                    (interaction.endpoint2.water_info, interaction.endpoint2.is_water),
                 ):
                     if not is_water:
                         continue
@@ -395,14 +395,14 @@ class WatConNetwork(KINSHIPNetwork):
 
     def _interaction_to_contact(self, interaction: Interaction) -> Dict[str, Any]:
         contact = {
-            "res1": interaction.res1_num,
-            "res2": interaction.res2_num,
-            "res1_name": interaction.res1_name,
-            "res2_name": interaction.res2_name,
+            "res1": interaction.endpoint1.number,
+            "res2": interaction.endpoint2.number,
+            "res1_name": interaction.endpoint1.name,
+            "res2_name": interaction.endpoint2.name,
             "type": interaction.interaction_type.to_string(),
             "conservation_score": interaction.occupancy,
         }
-        for endpoint in (interaction.res1_water_info or {}, interaction.res2_water_info or {}):
+        for endpoint in (interaction.endpoint1.water_info, interaction.endpoint2.water_info):
             water_id = endpoint.get("site_id", endpoint.get("cluster_id", endpoint.get("water_id")))
             if water_id is not None and str(water_id) in self.water_importance_scores:
                 contact["importance_score"] = self.water_importance_scores[str(water_id)]

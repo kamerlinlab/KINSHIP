@@ -24,7 +24,7 @@ class IdentityMapping:
 
     def prepare(self, dataset: PreparedDataset) -> None:
         dataset.mappings[self.name] = {
-            source_id: {entity.identity: entity.identity for entity in source.entities}
+            source_id: {endpoint.identity: endpoint.identity for endpoint in source.endpoints}
             for source_id, source in dataset.sources.items()
         }
 

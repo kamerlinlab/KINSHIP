@@ -228,9 +228,9 @@ mut_result = analyzer.analyze(
 )
 
 # Compare occupancies
-wt_contacts = {f"{i.res1_num}-{i.res2_num}": i.occupancy 
+wt_contacts = {f"{i.endpoint1.number}-{i.endpoint2.number}": i.occupancy 
                for i in wt_result.interactions}
-mut_contacts = {f"{i.res1_num}-{i.res2_num}": i.occupancy 
+mut_contacts = {f"{i.endpoint1.number}-{i.endpoint2.number}": i.occupancy 
                 for i in mut_result.interactions}
 
 # Find contacts that changed

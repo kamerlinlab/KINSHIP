@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from kinship.contacts.detectors.base import Interaction
+from kinship.core.endpoints import Endpoint
 from kinship.contacts.interaction_types import InteractionType
 from kinship.watcon.conservation import (
     analyze_conservation,
@@ -14,15 +15,10 @@ from kinship.watcon.conservation import (
 
 def water_contact(coordinate):
     return Interaction(
-        res1_name="SER",
-        res1_num=10,
-        res2_name="HOH",
-        res2_num=500,
-        interaction_type=InteractionType.HBOND,
-        chain1="A",
-        chain2="W",
-        res2_water_info={"water_id": 500, "coordinate": coordinate},
-    )
+               Endpoint.from_residue('SER', 10, chain='A', part='sc'),
+               Endpoint.from_residue('HOH', 500, chain='W', part='sc', water_info={'water_id': 500, 'coordinate': coordinate}),
+               InteractionType.HBOND,
+           )
 
 
 def test_shared_sites_distinguish_shared_and_unique_locations():

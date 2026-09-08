@@ -7,7 +7,7 @@ from typing import Optional
 from MDAnalysis import Universe
 
 from kinship.chemistry import DEFAULT_CHEMISTRY, ChemistryRegistry
-from kinship.core.entities import EntityKind, EntityRef
+from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.preparation.models import InputCollection, PreparedDataset, PreparedSource
 
 
@@ -23,18 +23,18 @@ class PreparationPipeline:
                 if source.trajectory
                 else Universe(source.topology)
             )
-            entities = []
-            entity_atoms = {}
+            endpoints = []
+            endpoint_atoms = {}
             selected_residues = universe.select_atoms(source.selection).residues
             for residue in selected_residues:
                 kind = self.chemistry.kind_for(residue.resname)
-                if kind == EntityKind.OTHER and residue.resname.upper() == "WCL":
-                    kind = EntityKind.WATER_SITE
+                if kind == MoleculeKind.OTHER and residue.resname.upper() == "WCL":
+                    kind = MoleculeKind.WATER_SITE
                 chain = ""
                 if len(residue.atoms):
                     atom = residue.atoms[0]
                     chain = str(getattr(atom, "chainID", "") or atom.segid or "")
-                entity = EntityRef(
+                endpoint = Endpoint(
                     kind=kind,
                     name=residue.resname,
                     number=int(residue.resid),
@@ -42,13 +42,13 @@ class PreparationPipeline:
                     part="whole",
                     attributes={"source_id": source.source_id},
                 )
-                entities.append(entity)
-                entity_atoms[entity.identity] = tuple(int(index) for index in residue.atoms.indices)
+                endpoints.append(endpoint)
+                endpoint_atoms[endpoint.identity] = tuple(int(index) for index in residue.atoms.indices)
             prepared[source.source_id] = PreparedSource(
                 source=source,
                 universe=universe,
-                entities=tuple(entities),
-                entity_atoms=entity_atoms,
+                endpoints=tuple(endpoints),
+                endpoint_atoms=endpoint_atoms,
                 metadata={"n_frames": len(universe.trajectory)},
             )
         dataset = PreparedDataset(prepared)

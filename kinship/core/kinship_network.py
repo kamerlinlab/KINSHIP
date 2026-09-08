@@ -203,7 +203,7 @@ class KINSHIPNetwork(InteractionNetwork):
             for i, interaction in enumerate(interactions):
                   f.write(f"# {interaction.interaction_type} ({interaction.occupancy:.2f})\n")
                   f.write(f"distance int_{i+1} "
-                      f":{interaction.res1_num}.{interaction.chain1}@CA :{interaction.res2_num}.{interaction.chain2}@CA\n")
+                      f":{interaction.endpoint1.number}.{interaction.endpoint1.chain}@CA :{interaction.endpoint2.number}.{interaction.endpoint2.chain}@CA\n")
             
             f.write("\n# Display settings\n")
             f.write("hide atoms\n")

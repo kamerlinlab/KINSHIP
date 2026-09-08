@@ -12,6 +12,7 @@ from pathlib import Path
 from collections import defaultdict
 
 from kinship.core.interaction_network import Interaction, InteractionNetwork
+from kinship.core.endpoints import Endpoint
 from kinship.contacts.interaction_types import InteractionType
 from kinship.ligand.apnet_predictor import APNetPredictor, MoleculeData, AtomPairEnergy
 from kinship.ligand.interaction_classifier import (
@@ -112,6 +113,7 @@ class LigandInteractionResult:
             InteractionNetwork object compatible with other KINSHIP modules
         """
         from kinship.core.interaction_network import InteractionNetwork, Interaction
+        from kinship.core.endpoints import Endpoint
         
         network = InteractionNetwork(name=f"{self.ligand_name}_{self.protein_name}")
         
@@ -135,15 +137,11 @@ class LigandInteractionResult:
             ligand_name, ligand_num, ligand_chain = ligand_residue_id.split('-')
             residue_name, residue_num, residue_chain = res_int.residue_id.split('-')
             interaction = Interaction(
-                res1_name=ligand_name,
-                res1_num=int(ligand_num),
-                res2_name=residue_name,
-                res2_num=int(residue_num),
-                interaction_type=res_int.interaction_type,
+                Endpoint.from_residue(ligand_name, int(ligand_num), chain=ligand_chain),
+                Endpoint.from_residue(residue_name, int(residue_num), chain=residue_chain),
+                res_int.interaction_type,
                 distance=res_int.distance,
                 occupancy=frequency,
-                chain1=ligand_chain,
-                chain2=residue_chain,
                 metadata={
                     'elst': res_int.elst,
                     'exch': res_int.exch,
@@ -227,6 +225,7 @@ class LigandInteractionResult:
         """
         from kinship.contacts.contact_result import ContactResult
         from kinship.contacts.detectors.base import Interaction
+        from kinship.core.endpoints import Endpoint
         
         interactions = []
         
@@ -252,16 +251,12 @@ class LigandInteractionResult:
             
             # Create Interaction
             interaction = Interaction(
-                res1_name=self.ligand_name,
-                res1_num=ligand_resnum,
-                res2_name=res_name,
-                res2_num=res_num,
-                interaction_type=res_int.interaction_type,
-                res1_part="wc",  # whole residue for ligand
-                res2_part="sc",  # usually side chain for protein
+                Endpoint.from_residue(
+                    self.ligand_name, ligand_resnum, chain=ligand_chain, part="wc"
+                ),
+                Endpoint.from_residue(res_name, res_num, chain=chain, part="sc"),
+                res_int.interaction_type,
                 distance=res_int.distance,
-                chain1=ligand_chain,
-                chain2=chain,
                 metadata={
                     'total_energy': res_int.total_energy,
                     'elst': res_int.elst,

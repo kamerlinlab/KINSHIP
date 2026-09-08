@@ -8,6 +8,7 @@ from pathlib import Path
 
 from kinship.contacts import load_kin_pdb, load_kif, ContactResult
 from kinship.contacts.detectors.base import Interaction
+from kinship.core.endpoints import Endpoint
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.network_convert import (
     to_kif_network,
@@ -29,26 +30,23 @@ class TestToKinNetwork:
         import pandas as pd
         
         interactions = [
-            Interaction(
-                res1_name="ALA", res1_num=1,
-                res2_name="GLY", res2_num=5,
-                interaction_type=InteractionType.HBOND,
-                res1_part="mc", res2_part="mc",
-                distance=2.8, chain1="A", chain2="A",
+                        Interaction(
+                Endpoint.from_residue('ALA', 1, chain='A', part='mc'),
+                Endpoint.from_residue('GLY', 5, chain='A', part='mc'),
+                InteractionType.HBOND,
+                distance=2.8,
             ),
-            Interaction(
-                res1_name="LYS", res1_num=10,
-                res2_name="GLU", res2_num=20,
-                interaction_type=InteractionType.SALT_BRIDGE,
-                res1_part="sc", res2_part="sc",
-                distance=3.5, chain1="A", chain2="A",
+                        Interaction(
+                Endpoint.from_residue('LYS', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLU', 20, chain='A', part='sc'),
+                InteractionType.SALT_BRIDGE,
+                distance=3.5,
             ),
-            Interaction(
-                res1_name="LEU", res1_num=15,
-                res2_name="VAL", res2_num=25,
-                interaction_type=InteractionType.HYDROPHOBIC,
-                res1_part="sc", res2_part="sc",
-                distance=4.0, chain1="A", chain2="A",
+                        Interaction(
+                Endpoint.from_residue('LEU', 15, chain='A', part='sc'),
+                Endpoint.from_residue('VAL', 25, chain='A', part='sc'),
+                InteractionType.HYDROPHOBIC,
+                distance=4.0,
             ),
         ]
         
@@ -125,8 +123,8 @@ class TestToKinNetwork:
         contacts = network.get_residue_contacts("ALA-1-A")
         
         assert len(contacts) == 1
-        assert contacts[0].res2_name == "GLY"
-        assert contacts[0].res2_num == 5
+        assert contacts[0].endpoint2.name == "GLY"
+        assert contacts[0].endpoint2.number == 5
     
     def test_to_kin_network_get_partners(self, sample_result):
         """Test getting contact partners."""
@@ -146,19 +144,17 @@ class TestToKifNetwork:
         import pandas as pd
         
         interactions = [
-            Interaction(
-                res1_name="ALA", res1_num=1,
-                res2_name="GLY", res2_num=5,
-                interaction_type=InteractionType.HBOND,
-                res1_part="mc", res2_part="mc",
-                distance=2.8, chain1="A", chain2="A",
+                        Interaction(
+                Endpoint.from_residue('ALA', 1, chain='A', part='mc'),
+                Endpoint.from_residue('GLY', 5, chain='A', part='mc'),
+                InteractionType.HBOND,
+                distance=2.8,
             ),
-            Interaction(
-                res1_name="LYS", res1_num=10,
-                res2_name="GLU", res2_num=20,
-                interaction_type=InteractionType.SALT_BRIDGE,
-                res1_part="sc", res2_part="sc",
-                distance=3.5, chain1="A", chain2="A",
+                        Interaction(
+                Endpoint.from_residue('LYS', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLU', 20, chain='A', part='sc'),
+                InteractionType.SALT_BRIDGE,
+                distance=3.5,
             ),
         ]
         
@@ -231,22 +227,17 @@ class TestToWatConNetwork:
         import pandas as pd
 
         interactions = [
-            Interaction(
-                res1_name="SER", res1_num=10,
-                res2_name="HOH", res2_num=501,
-                interaction_type=InteractionType.HBOND,
-                res1_part="sc", res2_part="sc",
-                distance=2.8, chain1="A", chain2="W",
-                res2_water_info={"water_id": 501},
+                        Interaction(
+                Endpoint.from_residue('SER', 10, chain='A', part='sc'),
+                Endpoint.from_residue('HOH', 501, chain='W', part='sc', water_info={'water_id': 501}),
+                InteractionType.HBOND,
+                distance=2.8,
             ),
-            Interaction(
-                res1_name="HOH", res1_num=501,
-                res2_name="HOH", res2_num=502,
-                interaction_type=InteractionType.HBOND,
-                res1_part="sc", res2_part="sc",
-                distance=2.9, chain1="W", chain2="W",
-                res1_water_info={"water_id": 501},
-                res2_water_info={"water_id": 502},
+                        Interaction(
+                Endpoint.from_residue('HOH', 501, chain='W', part='sc', water_info={'water_id': 501}),
+                Endpoint.from_residue('HOH', 502, chain='W', part='sc', water_info={'water_id': 502}),
+                InteractionType.HBOND,
+                distance=2.9,
             ),
         ]
         scores = pd.DataFrame({
@@ -266,22 +257,17 @@ class TestToWatConNetwork:
         import pandas as pd
 
         interactions = [
-            Interaction(
-                res1_name="ASP", res1_num=25,
-                res2_name="WCL", res2_num=1001,
-                interaction_type=InteractionType.HBOND,
-                res1_part="sc", res2_part="sc",
-                distance=2.7, chain1="A", chain2="W",
-                res2_water_info={"cluster_id": 1001},
+                        Interaction(
+                Endpoint.from_residue('ASP', 25, chain='A', part='sc'),
+                Endpoint.from_residue('WCL', 1001, chain='W', part='sc', water_info={'cluster_id': 1001}),
+                InteractionType.HBOND,
+                distance=2.7,
             ),
-            Interaction(
-                res1_name="WCL", res1_num=1001,
-                res2_name="WCL", res2_num=1002,
-                interaction_type=InteractionType.HBOND,
-                res1_part="sc", res2_part="sc",
-                distance=2.9, chain1="W", chain2="W",
-                res1_water_info={"cluster_id": 1001},
-                res2_water_info={"cluster_id": 1002},
+                        Interaction(
+                Endpoint.from_residue('WCL', 1001, chain='W', part='sc', water_info={'cluster_id': 1001}),
+                Endpoint.from_residue('WCL', 1002, chain='W', part='sc', water_info={'cluster_id': 1002}),
+                InteractionType.HBOND,
+                distance=2.9,
             ),
         ]
         scores = pd.DataFrame({
@@ -300,10 +286,10 @@ class TestToWatConNetwork:
 
         assert isinstance(network, WatConNetwork)
         assert len(network.interactions) == 2
-        assert network.interactions[0].res2_name == "HOH"
-        assert network.interactions[0].res2_water_info == {"water_id": 501}
-        assert network.interactions[1].res1_water_info == {"water_id": 501}
-        assert network.interactions[1].res2_water_info == {"water_id": 502}
+        assert network.interactions[0].endpoint2.name == "HOH"
+        assert network.interactions[0].endpoint2.water_info == {"water_id": 501}
+        assert network.interactions[1].endpoint1.water_info == {"water_id": 501}
+        assert network.interactions[1].endpoint2.water_info == {"water_id": 502}
 
     def test_individual_water_occupancies_are_copied(self, individual_water_result):
         network = to_watcon_network(individual_water_result)
@@ -315,10 +301,10 @@ class TestToWatConNetwork:
         network = to_watcon_network(clustered_water_result, name="ClusterNetwork")
 
         assert network.name == "ClusterNetwork"
-        assert [interaction.res2_name for interaction in network.interactions] == ["WCL", "WCL"]
-        assert network.interactions[0].res2_water_info == {"cluster_id": 1001}
-        assert network.interactions[1].res1_water_info == {"cluster_id": 1001}
-        assert network.interactions[1].res2_water_info == {"cluster_id": 1002}
+        assert [interaction.endpoint2.name for interaction in network.interactions] == ["WCL", "WCL"]
+        assert network.interactions[0].endpoint2.water_info == {"cluster_id": 1001}
+        assert network.interactions[1].endpoint1.water_info == {"cluster_id": 1001}
+        assert network.interactions[1].endpoint2.water_info == {"cluster_id": 1002}
         assert network.interactions[0].occupancy == pytest.approx(0.75)
         assert network.interactions[1].occupancy == pytest.approx(0.5)
 
@@ -413,21 +399,19 @@ class TestNetworkXConversion:
         
         network = InteractionNetwork(name="test")
         network.add_interaction(Interaction(
-            res1_name="ALA", res1_num=1,
-            res2_name="GLY", res2_num=5,
-            interaction_type=InteractionType.HBOND,
-            distance=2.8,
-            occupancy=0.8,
-            chain1="A", chain2="A",
-        ))
+                                    Endpoint.from_residue('ALA', 1, chain='A', part='sc'),
+                                    Endpoint.from_residue('GLY', 5, chain='A', part='sc'),
+                                    InteractionType.HBOND,
+                                    distance=2.8,
+                                    occupancy=0.8,
+                                ))
         network.add_interaction(Interaction(
-            res1_name="ALA", res1_num=1,
-            res2_name="VAL", res2_num=10,
-            interaction_type=InteractionType.HYDROPHOBIC,
-            distance=4.0,
-            occupancy=0.5,
-            chain1="A", chain2="A",
-        ))
+                                    Endpoint.from_residue('ALA', 1, chain='A', part='sc'),
+                                    Endpoint.from_residue('VAL', 10, chain='A', part='sc'),
+                                    InteractionType.HYDROPHOBIC,
+                                    distance=4.0,
+                                    occupancy=0.5,
+                                ))
         
         G = network.to_networkx()
         

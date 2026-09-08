@@ -7,7 +7,7 @@ from typing import Any, Iterable, Mapping, Optional
 
 from MDAnalysis import Universe
 
-from kinship.core.entities import EntityRef
+from kinship.core.endpoints import Endpoint
 
 
 @dataclass(frozen=True)
@@ -38,8 +38,8 @@ class InputCollection:
 class PreparedSource:
     source: InputSource
     universe: Universe
-    entities: tuple[EntityRef, ...]
-    entity_atoms: Mapping[tuple, tuple[int, ...]]
+    endpoints: tuple[Endpoint, ...]
+    endpoint_atoms: Mapping[tuple, tuple[int, ...]]
     metadata: dict[str, Any] = field(default_factory=dict)
 
 

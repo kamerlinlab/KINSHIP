@@ -268,14 +268,14 @@ def export_full_network_with_ligand(
     for interaction in pp_result.interactions:
         # Filter to binding site if requested
         if binding_site_only and binding_site:
-            if (interaction.res1_num not in binding_site and 
-                interaction.res2_num not in binding_site):
+            if (interaction.endpoint1.number not in binding_site and 
+                interaction.endpoint2.number not in binding_site):
                 continue
         
         color = _get_color(interaction.interaction_type.to_string())
         lines.append(f"distance pp_{pp_idx}, "
-                    f"resi {interaction.res1_num} and name CA, "
-                    f"resi {interaction.res2_num} and name CA")
+                    f"resi {interaction.endpoint1.number} and name CA, "
+                    f"resi {interaction.endpoint2.number} and name CA")
         lines.append(f"set dash_color, {color}, pp_{pp_idx}")
         pp_idx += 1
     
@@ -343,8 +343,8 @@ def export_to_chimerax(result, output_path):
     for i, interaction in enumerate(result.interactions):
         # ChimeraX distance command
         lines.append(
-            f"distance #1:{interaction.res1_num}@CA "
-            f"#1:{interaction.res2_num}@CA"
+            f"distance #1:{interaction.endpoint1.number}@CA "
+            f"#1:{interaction.endpoint2.number}@CA"
         )
     
     with open(output_path, 'w') as f:

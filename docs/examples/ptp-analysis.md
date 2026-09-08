@@ -239,8 +239,8 @@ def export_full_network_with_ligand(pp_result, pl_result, output_path,
     pp_idx = 1
     for interaction in pp_result.interactions:
         if binding_site_only:
-            if (interaction.res1_num not in binding_site and
-                interaction.res2_num not in binding_site):
+            if (interaction.endpoint1.number not in binding_site and
+                interaction.endpoint2.number not in binding_site):
                 continue
         
         # Color by type
@@ -252,8 +252,8 @@ def export_full_network_with_ligand(pp_result, pl_result, output_path,
         color = colors.get(int_type, 'gray')
         
         lines.append(f"distance pp_{pp_idx}, "
-                    f"resi {interaction.res1_num} and name CA, "
-                    f"resi {interaction.res2_num} and name CA")
+                    f"resi {interaction.endpoint1.number} and name CA, "
+                    f"resi {interaction.endpoint2.number} and name CA")
         lines.append(f"set dash_color, {color}, pp_{pp_idx}")
         pp_idx += 1
     

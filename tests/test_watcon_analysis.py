@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from kinship.contacts.detectors.base import Interaction
+from kinship.core.endpoints import Endpoint
 from kinship.contacts.interaction_types import InteractionType
 from kinship.watcon.analysis import (
     classify_edge,
@@ -17,16 +18,12 @@ from kinship.watcon.watcon_network import WatConNetwork
 
 def interaction(first, second, first_num, second_num, *, active=True, occupancy=1.0):
     return Interaction(
-        res1_name=first,
-        res1_num=first_num,
-        res2_name=second,
-        res2_num=second_num,
-        interaction_type=InteractionType.HBOND,
-        occupancy=occupancy,
-        chain1="A" if first not in {"HOH", "WCL"} else "W",
-        chain2="A" if second not in {"HOH", "WCL"} else "W",
-        metadata={"active_region": active},
-    )
+               Endpoint.from_residue(first, first_num, chain='A' if first not in {'HOH', 'WCL'} else 'W', part='sc'),
+               Endpoint.from_residue(second, second_num, chain='A' if second not in {'HOH', 'WCL'} else 'W', part='sc'),
+               InteractionType.HBOND,
+               occupancy=occupancy,
+               metadata={'active_region': active},
+           )
 
 
 @pytest.fixture

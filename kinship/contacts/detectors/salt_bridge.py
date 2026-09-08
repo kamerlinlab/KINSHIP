@@ -6,6 +6,7 @@ from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.detectors.base import InteractionDetector, Interaction
+from kinship.core.endpoints import Endpoint
 
 
 # Atom definitions for salt bridge detection
@@ -108,13 +109,9 @@ class SaltBridgeDetector(InteractionDetector):
             return None
         
         return Interaction(
-            res1_name=res1_name,
-            res1_num=res1_num,
-            res2_name=res2_name,
-            res2_num=res2_num,
-            interaction_type=InteractionType.SALT_BRIDGE,
-            res1_part="sc",
-            res2_part="sc",
+            Endpoint.from_residue(res1_name, res1_num, part="sc"),
+            Endpoint.from_residue(res2_name, res2_num, part="sc"),
+            InteractionType.SALT_BRIDGE,
             distance=min_dist,
         )
     
@@ -164,23 +161,15 @@ class SaltBridgeDetector(InteractionDetector):
         # Determine part order based on residue order
         if res1_num == c_term_num:
             return Interaction(
-                res1_name=res1_name,
-                res1_num=res1_num,
-                res2_name=res2_name,
-                res2_num=res2_num,
-                interaction_type=InteractionType.SALT_BRIDGE,
-                res1_part="mc",
-                res2_part="sc",
+                Endpoint.from_residue(res1_name, res1_num, part="mc"),
+                Endpoint.from_residue(res2_name, res2_num, part="sc"),
+                InteractionType.SALT_BRIDGE,
                 distance=min_dist,
             )
         else:
             return Interaction(
-                res1_name=res1_name,
-                res1_num=res1_num,
-                res2_name=res2_name,
-                res2_num=res2_num,
-                interaction_type=InteractionType.SALT_BRIDGE,
-                res1_part="sc",
-                res2_part="mc",
+                Endpoint.from_residue(res1_name, res1_num, part="sc"),
+                Endpoint.from_residue(res2_name, res2_num, part="mc"),
+                InteractionType.SALT_BRIDGE,
                 distance=min_dist,
             )

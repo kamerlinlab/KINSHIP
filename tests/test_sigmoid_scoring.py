@@ -319,8 +319,8 @@ class TestSigmoidVsBinaryConsistency:
         sigmoid_result = sigmoid_analyzer.analyze(str(TEST_PDB_WITH_H))
         
         # Should find the same salt bridges
-        binary_pairs = {(i.res1_num, i.res2_num) for i in binary_result.interactions}
-        sigmoid_pairs = {(i.res1_num, i.res2_num) for i in sigmoid_result.interactions}
+        binary_pairs = {(i.endpoint1.number, i.endpoint2.number) for i in binary_result.interactions}
+        sigmoid_pairs = {(i.endpoint1.number, i.endpoint2.number) for i in sigmoid_result.interactions}
         
         # High overlap expected
         overlap = binary_pairs & sigmoid_pairs

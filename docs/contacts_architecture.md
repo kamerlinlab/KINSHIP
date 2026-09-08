@@ -234,17 +234,13 @@ Each detector encapsulates:
 
 ```python
 @dataclass
-class DetectedInteraction:
-    """Single detected interaction between two residues."""
-    res1_name: str          # e.g., "ARG"
-    res1_num: int           # e.g., 45
-    res2_name: str          # e.g., "GLU"
-    res2_num: int           # e.g., 78
-    interaction_type: InteractionType  # e.g., SALT_BRIDGE
-    res1_part: str          # "mc", "sc", or "wc"
-    res2_part: str          # "mc", "sc", or "wc"
-    distance: float         # Angstroms
-    occupancy: float        # 0.0 to 1.0
+class Interaction:
+    """An interaction between two endpoints."""
+    endpoint1: Endpoint
+    endpoint2: Endpoint
+    interaction_type: InteractionType
+    distance: float
+    occupancy: float
 ```
 
 ---

@@ -6,6 +6,7 @@ import pytest
 from dataclasses import replace
 
 from kinship.contacts.detectors.base import Interaction
+from kinship.core.endpoints import Endpoint
 from kinship.contacts.interaction_types import InteractionType
 from kinship.watcon.geometry import (
     angle_degrees,
@@ -16,16 +17,10 @@ from kinship.watcon.geometry import (
 
 def geometry_interaction():
     return Interaction(
-        res1_name="SER",
-        res1_num=10,
-        res2_name="HOH",
-        res2_num=501,
-        interaction_type=InteractionType.HBOND,
-        chain1="A",
-        chain2="W",
-        res1_water_info={"coordinate": [1, 0, 0]},
-        res2_water_info={"water_id": 501, "coordinate": [0, 0, 0]},
-    )
+               Endpoint.from_residue('SER', 10, chain='A', part='sc', water_info={'coordinate': [1, 0, 0]}),
+               Endpoint.from_residue('HOH', 501, chain='W', part='sc', water_info={'water_id': 501, 'coordinate': [0, 0, 0]}),
+               InteractionType.HBOND,
+           )
 
 
 def test_known_angles():

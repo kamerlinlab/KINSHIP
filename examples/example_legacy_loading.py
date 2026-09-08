@@ -45,9 +45,9 @@ def main():
     # Show first few contacts
     print("\nFirst 5 contacts:")
     for i, contact in enumerate(kin_pdb_result.interactions[:5]):
-        print(f"  {contact.res1_name}{contact.res1_num} - "
-              f"{contact.res2_name}{contact.res2_num}: "
-              f"{contact.interaction_type.value} ({contact.res1_part}-{contact.res2_part})")
+        print(f"  {contact.endpoint1.name}{contact.endpoint1.number} - "
+              f"{contact.endpoint2.name}{contact.endpoint2.number}: "
+              f"{contact.interaction_type.value} ({contact.endpoint1.part}-{contact.endpoint2.part})")
     
     # ========================================
     # Loading KIN MD format  
@@ -86,8 +86,8 @@ def main():
     # Show occupancy values (calculated from scores)
     print("\nOccupancy values (first 10 contacts):")
     for i, contact in enumerate(kif_result.interactions[:10]):
-        print(f"  {contact.res1_name}{contact.res1_num}-"
-              f"{contact.res2_name}{contact.res2_num}: "
+        print(f"  {contact.endpoint1.name}{contact.endpoint1.number}-"
+              f"{contact.endpoint2.name}{contact.endpoint2.number}: "
               f"occupancy={contact.occupancy:.3f}")
     
     # ========================================

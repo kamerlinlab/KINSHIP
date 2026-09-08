@@ -23,12 +23,12 @@ flowchart TD
 
 ## Core identities
 
-`EntityRef` is the identity of one interaction endpoint. It records an
-`EntityKind`, name, number, chain, part, optional atom/coordinate, sequence
+`Endpoint` is the identity of one interaction side. It records a
+`MoleculeKind`, name, number, chain, part, optional atom/coordinate, sequence
 position, and extensible attributes. Protein residues, nucleotides, ligands,
 ions, waters, and water sites therefore use the same model.
 
-`Interaction` joins two `EntityRef` values with an `InteractionType`, geometry,
+`Interaction` joins two `Endpoint` values with an `InteractionType`, geometry,
 occupancy, and metadata. `InteractionKey` is the canonical, order-independent
 edge identity. Equality, score columns, graph operations, serialization, and
 conservation use that key.
@@ -41,7 +41,7 @@ detailed detectors.
 
 `InputCollection` contains uniquely named static structures or trajectories.
 `PreparationPipeline` loads each source once, applies its selection, classifies
-entities, and records entity-to-atom indexes.
+endpoints, and records endpoint-to-atom indexes.
 
 Optional mapping strategies enrich the resulting `PreparedDataset`:
 
@@ -59,7 +59,7 @@ method determines whether MSA, structural, or spatial mapping is required.
 `ContactAnalyzer` is an orchestrator. It accepts one source through `analyze()`
 or a prepared collection through `analyze_collection()`.
 
-Detailed analysis generates candidate entity pairs and delegates chemistry to
+Detailed analysis generates candidate endpoint pairs and delegates chemistry to
 detectors. It supports protein and nucleic-acid interactions, including base
 pairing and base stacking.
 
@@ -130,6 +130,6 @@ channels rather than rebuilding contact matrices in network classes.
 ## Projection
 
 All network classes project interactions through the shared PyMOL exporter.
-Anchor selection depends on `EntityKind`: protein CA, nucleic-acid C4',
+Anchor selection depends on `MoleculeKind`: protein CA, nucleic-acid C4',
 water/site oxygen, an explicitly named atom, or the complete ligand/other
-entity. Edge width can represent occupancy, conservation, or importance.
+endpoint. Edge width can represent occupancy, conservation, or importance.

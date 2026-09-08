@@ -193,13 +193,13 @@ class InteractionNetwork:
             data = []
             for interaction in self.interactions:
                 data.append({
-                    "res1_name": interaction.res1_name,
-                    "res1_num": interaction.res1_num,
-                    "res2_name": interaction.res2_name,
-                    "res2_num": interaction.res2_num,
+                    "res1_name": interaction.endpoint1.name,
+                    "res1_num": interaction.endpoint1.number,
+                    "res2_name": interaction.endpoint2.name,
+                    "res2_num": interaction.endpoint2.number,
                     "interaction_type": interaction.interaction_type.to_string(),
-                    "res1_part": interaction.res1_part,
-                    "res2_part": interaction.res2_part,
+                    "res1_part": interaction.endpoint1.part,
+                    "res2_part": interaction.endpoint2.part,
                     "distance": interaction.distance,
                     "occupancy": interaction.occupancy,
                 })
@@ -217,8 +217,8 @@ class InteractionNetwork:
         residues = set()
         for interaction in self.interactions:
             # Create residue identifiers from Interaction fields
-            res1_id = f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}"
-            res2_id = f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}"
+            res1_id = interaction.endpoint1.node_id()
+            res2_id = interaction.endpoint2.node_id()
             residues.add(res1_id)
             residues.add(res2_id)
         return sorted(list(residues))
@@ -235,8 +235,8 @@ class InteractionNetwork:
         """
         result = []
         for i in self.interactions:
-            res1_id = f"{i.res1_name}-{i.res1_num}-{i.chain1}"
-            res2_id = f"{i.res2_name}-{i.res2_num}-{i.chain2}"
+            res1_id = i.endpoint1.node_id()
+            res2_id = i.endpoint2.node_id()
             if res1_id == residue or res2_id == residue:
                 result.append(i)
         return result
@@ -253,8 +253,8 @@ class InteractionNetwork:
         """
         partners = []
         for interaction in self.interactions:
-            res1_id = f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}"
-            res2_id = f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}"
+            res1_id = interaction.endpoint1.node_id()
+            res2_id = interaction.endpoint2.node_id()
             if res1_id == residue:
                 partners.append(res2_id)
             elif res2_id == residue:
@@ -346,8 +346,8 @@ class InteractionNetwork:
         
         # Add edges (interactions)
         for interaction in self.interactions:
-            res1_id = f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}"
-            res2_id = f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}"
+            res1_id = interaction.endpoint1.node_id()
+            res2_id = interaction.endpoint2.node_id()
             G.add_edge(
                 res1_id,
                 res2_id,

@@ -29,8 +29,8 @@ def is_water_name(residue_name: str) -> bool:
 
 def classify_edge(interaction: Interaction) -> str:
     """Classify an interaction by the molecular kinds at its endpoints."""
-    first_water = is_water_name(interaction.res1_name)
-    second_water = is_water_name(interaction.res2_name)
+    first_water = interaction.endpoint1.is_water
+    second_water = interaction.endpoint2.is_water
     if first_water and second_water:
         return "water-water"
     if first_water or second_water:
@@ -82,10 +82,10 @@ def build_water_graph(
     """Build an undirected graph while preserving water-specific edge metadata."""
     graph = nx.Graph()
     for interaction in filter_interactions(interactions, selection):
-        first = _node(interaction.res1_name, interaction.res1_num, interaction.chain1)
-        second = _node(interaction.res2_name, interaction.res2_num, interaction.chain2)
-        graph.add_node(first, is_water=is_water_name(interaction.res1_name))
-        graph.add_node(second, is_water=is_water_name(interaction.res2_name))
+        first = interaction.endpoint1.node_id()
+        second = interaction.endpoint2.node_id()
+        graph.add_node(first, is_water=interaction.endpoint1.is_water)
+        graph.add_node(second, is_water=interaction.endpoint2.is_water)
         graph.add_edge(
             first,
             second,
@@ -144,13 +144,13 @@ def _entropy(graph: nx.Graph) -> float:
 
 
 def _macro_residue(interaction: Interaction) -> Optional[str]:
-    first_water = is_water_name(interaction.res1_name)
-    second_water = is_water_name(interaction.res2_name)
+    first_water = interaction.endpoint1.is_water
+    second_water = interaction.endpoint2.is_water
     if first_water == second_water:
         return None
     if first_water:
-        return _node(interaction.res2_name, interaction.res2_num, interaction.chain2)
-    return _node(interaction.res1_name, interaction.res1_num, interaction.chain1)
+        return interaction.endpoint2.node_id()
+    return interaction.endpoint1.node_id()
 
 
 def per_residue_hydration(

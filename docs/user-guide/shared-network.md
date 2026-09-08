@@ -156,7 +156,7 @@ for structure_name in result.structures:
     # Get contacts unique to this structure
     unique = []
     for interaction in contacts.interactions:
-        res1, res2 = interaction.res1_num, interaction.res2_num
+        res1, res2 = interaction.endpoint1.number, interaction.endpoint2.number
         # Check if this contact is NOT in shared contacts
         is_shared = False
         for shared_contact in result.shared_contacts:

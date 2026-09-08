@@ -152,15 +152,15 @@ class ContactResult:
         
         for idx, interaction in enumerate(self.interactions):
             # Check residue numbers
-            if res1_num is not None and interaction.res1_num != res1_num:
+            if res1_num is not None and interaction.endpoint1.number != res1_num:
                 continue
-            if res2_num is not None and interaction.res2_num != res2_num:
+            if res2_num is not None and interaction.endpoint2.number != res2_num:
                 continue
             
             # Check residue names (case-insensitive)
-            if res1_name is not None and interaction.res1_name.upper() != res1_name.upper():
+            if res1_name is not None and interaction.endpoint1.name.upper() != res1_name.upper():
                 continue
-            if res2_name is not None and interaction.res2_name.upper() != res2_name.upper():
+            if res2_name is not None and interaction.endpoint2.name.upper() != res2_name.upper():
                 continue
             
             # Check interaction type
@@ -174,13 +174,13 @@ class ContactResult:
         
         # Try reverse order (res2 <-> res1)
         for idx, interaction in enumerate(self.interactions):
-            if res1_num is not None and interaction.res2_num != res1_num:
+            if res1_num is not None and interaction.endpoint2.number != res1_num:
                 continue
-            if res2_num is not None and interaction.res1_num != res2_num:
+            if res2_num is not None and interaction.endpoint1.number != res2_num:
                 continue
-            if res1_name is not None and interaction.res2_name.upper() != res1_name.upper():
+            if res1_name is not None and interaction.endpoint2.name.upper() != res1_name.upper():
                 continue
-            if res2_name is not None and interaction.res1_name.upper() != res2_name.upper():
+            if res2_name is not None and interaction.endpoint1.name.upper() != res2_name.upper():
                 continue
             if interaction_type is not None:
                 if interaction.interaction_type.to_string().lower() != interaction_type.lower():
@@ -327,8 +327,8 @@ class ContactResult:
         for idx, interaction in enumerate(self.interactions):
             # Create consistent contact_id for comparison
             contact_id = (
-                f"{interaction.res1_name}{interaction.res1_num}-"
-                f"{interaction.res2_name}{interaction.res2_num}_"
+                f"{interaction.endpoint1.name}{interaction.endpoint1.number}-"
+                f"{interaction.endpoint2.name}{interaction.endpoint2.number}_"
                 f"{interaction.interaction_type.to_string()}"
             )
             
@@ -349,13 +349,13 @@ class ContactResult:
                 "interaction_key": interaction.key.to_token(),
                 "endpoint1_kind": interaction.endpoint1.kind.value,
                 "endpoint2_kind": interaction.endpoint2.kind.value,
-                "res1_name": interaction.res1_name,
-                "res1_num": interaction.res1_num,
-                "res2_name": interaction.res2_name,
-                "res2_num": interaction.res2_num,
+                "res1_name": interaction.endpoint1.name,
+                "res1_num": interaction.endpoint1.number,
+                "res2_name": interaction.endpoint2.name,
+                "res2_num": interaction.endpoint2.number,
                 "interaction_type": interaction.interaction_type.to_string(),
-                "res1_part": interaction.res1_part,
-                "res2_part": interaction.res2_part,
+                "res1_part": interaction.endpoint1.part,
+                "res2_part": interaction.endpoint2.part,
                 "distance": interaction.distance,
                 "occupancy": occ,
             })

@@ -5,22 +5,22 @@ This release intentionally changes lower-level data APIs. The user-facing
 
 ## Interaction endpoints
 
-Construct interactions with `EntityRef` endpoints:
+Construct interactions with `Endpoint` values:
 
 ```python
-from kinship import EntityKind, EntityRef, Interaction, InteractionType
+from kinship import Endpoint, Interaction, InteractionType, MoleculeKind
 
 interaction = Interaction(
-    endpoint1=EntityRef(EntityKind.PROTEIN, "ARG", 42, "A", "sidechain"),
-    endpoint2=EntityRef(EntityKind.NUCLEIC_ACID, "DG", 8, "B", "base"),
-    interaction_type=InteractionType.HBOND,
+    Endpoint(MoleculeKind.PROTEIN, "ARG", 42, "A", "sidechain"),
+    Endpoint(MoleculeKind.NUCLEIC_ACID, "DG", 8, "B", "base"),
+    InteractionType.HBOND,
 )
 ```
 
 Use `interaction.endpoint1`, `interaction.endpoint2`, and `interaction.key`.
-Legacy residue properties remain readable during migration, but new code
-should not use water-specific sidecar dictionaries or residue-number-only
-keys.
+Residue numbers and node IDs come from the endpoint: `endpoint.number` and
+`endpoint.node_id()`. `Endpoint.from_residue()` infers `MoleculeKind` when
+building from residue-like fields.
 
 ## Contact results
 

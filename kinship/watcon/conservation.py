@@ -110,7 +110,8 @@ def calculate_commonality(
 
 
 def _water_info(interaction: Interaction, endpoint: int) -> Mapping[str, Any]:
-    return (interaction.res1_water_info if endpoint == 1 else interaction.res2_water_info) or {}
+    value = interaction.endpoint1 if endpoint == 1 else interaction.endpoint2
+    return value.water_info
 
 
 def _endpoint_site(
@@ -134,9 +135,8 @@ def _endpoint_site(
 
 
 def _macro_key(interaction: Interaction, endpoint: int) -> tuple:
-    if endpoint == 1:
-        return ("residue", interaction.res1_name, interaction.res1_num, interaction.chain1)
-    return ("residue", interaction.res2_name, interaction.res2_num, interaction.chain2)
+    value = interaction.endpoint1 if endpoint == 1 else interaction.endpoint2
+    return ("residue", value.name, value.number, value.chain)
 
 
 def conserved_edge_scores(
@@ -149,8 +149,8 @@ def conserved_edge_scores(
     for interactions in interactions_by_structure.values():
         observed = set()
         for interaction in interactions:
-            first_water = is_water_name(interaction.res1_name)
-            second_water = is_water_name(interaction.res2_name)
+            first_water = interaction.endpoint1.is_water
+            second_water = interaction.endpoint2.is_water
             if not first_water and not second_water:
                 continue
             first = (

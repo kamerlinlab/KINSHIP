@@ -10,6 +10,7 @@ import pandas as pd
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.detectors.base import Interaction
 from kinship.contacts.interaction_types import InteractionType
+from kinship.core.endpoints import Endpoint
 
 
 def unique_interactions(frames: Iterable[Iterable[Interaction]]) -> list[Interaction]:
@@ -183,18 +184,22 @@ def build_fast_result(
 
         # Create Interaction object
         interaction = Interaction(
-            res1_name=res1_name.upper(),
-            res1_num=res1,
-            res2_name=res2_name.upper(),
-            res2_num=res2,
-            res1_part=res1_part,
-            res2_part=res2_part,
-            distance=min_dist, 
-            interaction_type=int_type,
-            chain1=endpoint_chain(res1),
-            chain2=endpoint_chain(res2),
-            res1_water_info=endpoint_info(res1, res1_name, is_water1),
-            res2_water_info=endpoint_info(res2, res2_name, is_water2),
+            Endpoint.from_residue(
+                res1_name.upper(),
+                res1,
+                chain=endpoint_chain(res1),
+                part=res1_part,
+                water_info=endpoint_info(res1, res1_name, is_water1),
+            ),
+            Endpoint.from_residue(
+                res2_name.upper(),
+                res2,
+                chain=endpoint_chain(res2),
+                part=res2_part,
+                water_info=endpoint_info(res2, res2_name, is_water2),
+            ),
+            int_type,
+            distance=min_dist,
         )
         interactions.append(interaction)
 
@@ -210,12 +215,10 @@ def build_fast_result(
                 distances_cur = all_contact_min_dists[(res1, res2)]
                 min_dist = distances_cur[distances_cur > 0].min()
                 interaction = Interaction(
-                    res1_name=res1_name.upper(),
-                    res1_num=res1,
-                    res2_name=res2_name.upper(),
-                    res2_num=res2,
+                    Endpoint.from_residue(res1_name.upper(), res1),
+                    Endpoint.from_residue(res2_name.upper(), res2),
+                    InteractionType.PI_PI,
                     distance=min_dist,
-                    interaction_type=InteractionType.PI_PI,
                 )
                 interactions.append(interaction)
 
@@ -229,12 +232,10 @@ def build_fast_result(
                 distances_cur = all_contact_min_dists[(res1, res2)]
                 min_dist = distances_cur[distances_cur > 0].min()   
                 interaction = Interaction(
-                    res1_name=res1_name.upper(),
-                    res1_num=res1,
-                    res2_name=res2_name.upper(),
-                    res2_num=res2,
+                    Endpoint.from_residue(res1_name.upper(), res1),
+                    Endpoint.from_residue(res2_name.upper(), res2),
+                    InteractionType.CATION_PI,
                     distance=min_dist,
-                    interaction_type=InteractionType.CATION_PI,
                 )
                 interactions.append(interaction)
 

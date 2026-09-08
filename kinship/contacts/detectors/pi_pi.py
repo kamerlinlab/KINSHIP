@@ -7,6 +7,7 @@ from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.detectors.base import InteractionDetector, Interaction
+from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector_from_3_atoms
 
 
@@ -123,13 +124,9 @@ class PiPiDetector(InteractionDetector):
                 metadata["subtype"] = "intermediate"
         
         return [Interaction(
-            res1_name=res1_name,
-            res1_num=res1_num,
-            res2_name=res2_name,
-            res2_num=res2_num,
-            interaction_type=InteractionType.PI_PI,
-            res1_part="sc",
-            res2_part="sc",
+            Endpoint.from_residue(res1_name, res1_num, part="sc"),
+            Endpoint.from_residue(res2_name, res2_num, part="sc"),
+            InteractionType.PI_PI,
             distance=com_dist,
             metadata=metadata,
         )]

@@ -9,30 +9,24 @@ This example demonstrates how to:
 """
 
 import numpy as np
-from kinship import KINNetwork, KIFNetwork, Interaction, InteractionType
+from kinship import Endpoint, KINNetwork, KIFNetwork, Interaction, InteractionType
 
 
 def make_interaction(res1_name, res1_num, res2_name, res2_num, interaction_type, distance):
     """Create an interaction using the current KINSHIP data model."""
     return Interaction(
-        res1_name=res1_name,
-        res1_num=res1_num,
-        res2_name=res2_name,
-        res2_num=res2_num,
-        interaction_type=interaction_type,
-        res1_part="sc",
-        res2_part="sc",
+        Endpoint.from_residue(res1_name, res1_num, chain="A", part="sc"),
+        Endpoint.from_residue(res2_name, res2_num, chain="A", part="sc"),
+        interaction_type,
         distance=distance,
-        chain1="A",
-        chain2="A",
     )
 
 
 def interaction_id(value):
     """Return the identifier format used by KIF importance scores."""
     return (
-        f"{value.res1_name}-{value.res1_num}-{value.chain1}-"
-        f"{value.res2_name}-{value.res2_num}-{value.chain2}-"
+        f"{value.endpoint1.node_id()}-"
+        f"{value.endpoint2.node_id()}-"
         f"{value.interaction_type.to_string()}"
     )
 
@@ -97,8 +91,8 @@ def main():
     print(f"   Found {len(conserved)} conserved interactions:")
     for interaction in conserved:
         print(
-            f"   - {interaction.res1_name}-{interaction.res1_num}-{interaction.chain1} <-> "
-            f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2} "
+            f"   - {interaction.endpoint1.node_id()} <-> "
+            f"{interaction.endpoint2.node_id()} "
             f"({interaction.interaction_type}): {interaction.occupancy:.0%}"
         )
     print()

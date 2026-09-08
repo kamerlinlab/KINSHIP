@@ -90,7 +90,7 @@ def _generate_pymol_header() -> str:
 
 def _endpoint_selection(endpoint) -> str:
     """Choose a PyMOL anchor appropriate for an entity kind."""
-    from kinship.core.entities import EntityKind
+    from kinship.core.endpoints import MoleculeKind
 
     selection = f"resi {endpoint.number}"
     if endpoint.chain:
@@ -99,11 +99,11 @@ def _endpoint_selection(endpoint) -> str:
         selection += f" and resn {endpoint.name}"
     if endpoint.atom:
         return selection + f" and name {endpoint.atom}"
-    if endpoint.kind == EntityKind.PROTEIN:
+    if endpoint.kind == MoleculeKind.PROTEIN:
         return selection + " and name CA"
-    if endpoint.kind == EntityKind.NUCLEIC_ACID:
+    if endpoint.kind == MoleculeKind.NUCLEIC_ACID:
         return f"({selection}) and (name C4' or name C4*)"
-    if endpoint.kind in {EntityKind.WATER, EntityKind.WATER_SITE}:
+    if endpoint.kind in {MoleculeKind.WATER, MoleculeKind.WATER_SITE}:
         return selection + " and name O*"
     return selection
 
@@ -357,8 +357,8 @@ def export_contact_result_to_pymol(
     
     for interaction in contact_result.interactions:
         contact_dict = {
-            'res1': interaction.res1_num,
-            'res2': interaction.res2_num,
+            'res1': interaction.endpoint1.number,
+            'res2': interaction.endpoint2.number,
             'type': interaction.interaction_type.to_string(),
         }
         

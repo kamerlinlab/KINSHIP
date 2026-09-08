@@ -6,6 +6,7 @@ import pandas as pd
 
 from kinship.contacts.detectors.base import Interaction
 from kinship.contacts.interaction_types import InteractionType
+from kinship.core.endpoints import Endpoint
 
 
 def parse_residue_id(residue_id: str) -> Tuple[str, int, str]:
@@ -50,15 +51,21 @@ def create_interaction(res1_name: str,
         Interaction object
     """
     return Interaction(
-        res1_name=res1_name,
-        res1_num=res1_num,
-        res2_name=res2_name,
-        res2_num=res2_num,
-        interaction_type=InteractionType.from_string(interaction_type),
+        Endpoint.from_residue(
+            res1_name,
+            res1_num,
+            chain=kwargs.get('chain1', ''),
+            part=kwargs.get('res1_part', 'sc'),
+        ),
+        Endpoint.from_residue(
+            res2_name,
+            res2_num,
+            chain=kwargs.get('chain2', ''),
+            part=kwargs.get('res2_part', 'sc'),
+        ),
+        InteractionType.from_string(interaction_type),
         distance=distance,
         occupancy=kwargs.get('occupancy', 1.0),
-        chain1=kwargs.get('chain1', ''),
-        chain2=kwargs.get('chain2', ''),
         metadata=kwargs.get('metadata', {}),
     )
 
@@ -86,15 +93,21 @@ def load_interactions_from_dataframe(df: pd.DataFrame) -> List[Interaction]:
     
     for _, row in df.iterrows():
         interaction = Interaction(
-            res1_name=str(row['res1_name']),
-            res1_num=int(row['res1_num']),
-            res2_name=str(row['res2_name']),
-            res2_num=int(row['res2_num']),
-            interaction_type=InteractionType.from_string(str(row['interaction_type'])),
+            Endpoint.from_residue(
+                str(row['res1_name']),
+                int(row['res1_num']),
+                chain=str(row.get('chain1', '')),
+                part=str(row.get('res1_part', 'sc')) if 'res1_part' in row else 'sc',
+            ),
+            Endpoint.from_residue(
+                str(row['res2_name']),
+                int(row['res2_num']),
+                chain=str(row.get('chain2', '')),
+                part=str(row.get('res2_part', 'sc')) if 'res2_part' in row else 'sc',
+            ),
+            InteractionType.from_string(str(row['interaction_type'])),
             distance=float(row['distance']),
             occupancy=float(row.get('occupancy', 1.0)),
-            chain1=str(row.get('chain1', '')),
-            chain2=str(row.get('chain2', '')),
             metadata={'energy': float(row['energy'])} if 'energy' in row and pd.notna(row['energy']) else {},
         )
         interactions.append(interaction)
@@ -114,15 +127,15 @@ def save_interactions_to_csv(interactions: List[Interaction],
     data = []
     for interaction in interactions:
         data.append({
-            'res1_name': interaction.res1_name,
-            'res1_num': interaction.res1_num,
-            'res2_name': interaction.res2_name,
-            'res2_num': interaction.res2_num,
+            'res1_name': interaction.endpoint1.name,
+            'res1_num': interaction.endpoint1.number,
+            'res2_name': interaction.endpoint2.name,
+            'res2_num': interaction.endpoint2.number,
             'interaction_type': interaction.interaction_type.to_string(),
             'distance': interaction.distance,
             'occupancy': interaction.occupancy,
-            'chain1': interaction.chain1,
-            'chain2': interaction.chain2,
+            'chain1': interaction.endpoint1.chain,
+            'chain2': interaction.endpoint2.chain,
             'energy': interaction.metadata.get('energy'),
         })
     
@@ -143,8 +156,8 @@ def calculate_distance_matrix(interactions: List[Interaction]) -> pd.DataFrame:
     # Get unique residues
     residues = set()
     for interaction in interactions:
-        residues.add(f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}")
-        residues.add(f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}")
+        residues.add(interaction.endpoint1.node_id())
+        residues.add(interaction.endpoint2.node_id())
     
     residues = sorted(list(residues))
     n = len(residues)
@@ -157,8 +170,8 @@ def calculate_distance_matrix(interactions: List[Interaction]) -> pd.DataFrame:
     residue_to_idx = {res: i for i, res in enumerate(residues)}
     
     for interaction in interactions:
-        i = residue_to_idx[f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}"]
-        j = residue_to_idx[f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}"]
+        i = residue_to_idx[interaction.endpoint1.node_id()]
+        j = residue_to_idx[interaction.endpoint2.node_id()]
         
         # Use minimum distance if multiple interactions between same residues
         dist_matrix[i, j] = min(dist_matrix[i, j], interaction.distance)
@@ -209,8 +222,8 @@ def get_interaction_statistics(interactions: List[Interaction]) -> Dict[str, Any
     # Get unique residues
     residues = set()
     for interaction in interactions:
-        residues.add(f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}")
-        residues.add(f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}")
+        residues.add(interaction.endpoint1.node_id())
+        residues.add(interaction.endpoint2.node_id())
     
     # Calculate averages
     distances = [i.distance for i in interactions]

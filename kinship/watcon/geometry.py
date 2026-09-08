@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 
 from kinship.contacts.detectors.base import Interaction
-from kinship.watcon.analysis import is_water_name
 
 
 def angle_degrees(first: np.ndarray, vertex: np.ndarray, second: np.ndarray) -> float:
@@ -31,6 +30,12 @@ def _coordinate(info: Mapping[str, Any], metadata: Mapping[str, Any], prefix: st
     return np.asarray(value, dtype=float).reshape(3)
 
 
+def _endpoint_coordinate(endpoint, metadata: Mapping[str, Any], prefix: str) -> np.ndarray:
+    if endpoint.coordinate is not None:
+        return np.asarray(endpoint.coordinate, dtype=float).reshape(3)
+    return _coordinate(endpoint.attributes, metadata, prefix)
+
+
 def classify_water_geometry(
     interactions: Sequence[Interaction],
     reference1: np.ndarray,
@@ -47,26 +52,24 @@ def classify_water_geometry(
 
     rows = []
     for interaction in interactions:
-        first_water = is_water_name(interaction.res1_name)
-        second_water = is_water_name(interaction.res2_name)
+        first_water = interaction.endpoint1.is_water
+        second_water = interaction.endpoint2.is_water
         if first_water == second_water:
             continue
         if first_water:
-            water_info = interaction.res1_water_info or {}
-            macro_info = interaction.res2_water_info or {}
-            water_coordinate = _coordinate(water_info, interaction.metadata, "res1")
-            macro_coordinate = _coordinate(macro_info, interaction.metadata, "res2")
-            water_id = water_info.get("site_id", water_info.get("water_id", interaction.res1_num))
-            residue = f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}"
-            residue_part = interaction.res2_part
+            water = interaction.endpoint1
+            macro = interaction.endpoint2
+            water_prefix, macro_prefix = "res1", "res2"
         else:
-            water_info = interaction.res2_water_info or {}
-            macro_info = interaction.res1_water_info or {}
-            water_coordinate = _coordinate(water_info, interaction.metadata, "res2")
-            macro_coordinate = _coordinate(macro_info, interaction.metadata, "res1")
-            water_id = water_info.get("site_id", water_info.get("water_id", interaction.res2_num))
-            residue = f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}"
-            residue_part = interaction.res1_part
+            water = interaction.endpoint2
+            macro = interaction.endpoint1
+            water_prefix, macro_prefix = "res2", "res1"
+        water_info = water.water_info
+        water_coordinate = _endpoint_coordinate(water, interaction.metadata, water_prefix)
+        macro_coordinate = _endpoint_coordinate(macro, interaction.metadata, macro_prefix)
+        water_id = water_info.get("site_id", water_info.get("water_id", water.number))
+        residue = macro.node_id()
+        residue_part = macro.part
         rows.append(
             {
                 "structure": structure_id,

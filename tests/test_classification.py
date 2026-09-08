@@ -12,6 +12,7 @@ from kinship.analysis.classification import ClassificationAnalyzer, analyze_clas
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.detectors.base import Interaction
+from kinship.core.endpoints import Endpoint
 
 
 def create_mock_contact_result(
@@ -26,15 +27,11 @@ def create_mock_contact_result(
     interactions = []
     for i in range(n_contacts):
         interaction = Interaction(
-            res1_name="ALA",
-            res1_num=i + 1,
-            res2_name="GLY",
-            res2_num=i + 10,
-            interaction_type=InteractionType.HBOND,
-            res1_part="mc",
-            res2_part="mc",
-            distance=3.0,
-        )
+                          Endpoint.from_residue('ALA', i + 1, part='mc'),
+                          Endpoint.from_residue('GLY', i + 10, part='mc'),
+                          InteractionType.HBOND,
+                          distance=3.0,
+                      )
         interactions.append(interaction)
     
     # Create scores DataFrame
@@ -66,15 +63,11 @@ def create_differentiating_results() -> tuple:
     interactions = []
     for i in range(n_contacts):
         interaction = Interaction(
-            res1_name="ALA",
-            res1_num=i + 1,
-            res2_name="GLY",
-            res2_num=i + 10,
-            interaction_type=InteractionType.HBOND,
-            res1_part="mc",
-            res2_part="mc",
-            distance=3.0,
-        )
+                          Endpoint.from_residue('ALA', i + 1, part='mc'),
+                          Endpoint.from_residue('GLY', i + 10, part='mc'),
+                          InteractionType.HBOND,
+                          distance=3.0,
+                      )
         interactions.append(interaction)
     
     columns = [i.to_string() for i in interactions]

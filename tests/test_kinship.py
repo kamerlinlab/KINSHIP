@@ -2,7 +2,7 @@
 
 import pytest
 import numpy as np
-from kinship import KINSHIPNetwork, Interaction, InteractionType
+from kinship import Endpoint, MoleculeKind, KINSHIPNetwork, Interaction, InteractionType
 from kinship.kin import KINNetwork
 from kinship.kif import KIFNetwork
 
@@ -13,21 +13,15 @@ class TestInteraction:
     def test_create_interaction(self):
         """Test creating an Interaction."""
         interaction = Interaction(
-            res1_name="ALA",
-            res1_num=10,
-            res2_name="GLY",
-            res2_num=15,
-            interaction_type=InteractionType.HBOND,
-            res1_part="mc",
-            res2_part="mc",
-            distance=2.8,
-            chain1="A",
-            chain2="A"
-        )
-        assert interaction.res1_name == "ALA"
-        assert interaction.res1_num == 10
-        assert interaction.res2_name == "GLY"
-        assert interaction.res2_num == 15
+                          Endpoint.from_residue('ALA', 10, chain='A', part='mc'),
+                          Endpoint.from_residue('GLY', 15, chain='A', part='mc'),
+                          InteractionType.HBOND,
+                          distance=2.8,
+                      )
+        assert interaction.endpoint1.name == "ALA"
+        assert interaction.endpoint1.number == 10
+        assert interaction.endpoint2.name == "GLY"
+        assert interaction.endpoint2.number == 15
         assert interaction.interaction_type == InteractionType.HBOND
         assert interaction.distance == 2.8
         assert interaction.occupancy == 1.0
@@ -35,14 +29,48 @@ class TestInteraction:
     def test_interaction_equality(self):
         """Test interaction equality."""
         int1 = Interaction(
-            res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15,
-            interaction_type=InteractionType.HBOND, distance=2.8
-        )
+                   Endpoint.from_residue('ALA', 10, part='sc'),
+                   Endpoint.from_residue('GLY', 15, part='sc'),
+                   InteractionType.HBOND,
+                   distance=2.8,
+               )
         int2 = Interaction(
-            res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15,
-            interaction_type=InteractionType.HBOND, distance=2.9
-        )
+                   Endpoint.from_residue('ALA', 10, part='sc'),
+                   Endpoint.from_residue('GLY', 15, part='sc'),
+                   InteractionType.HBOND,
+                   distance=2.9,
+               )
         assert int1 == int2  # Same residues and type, different distance
+
+
+class TestEndpoint:
+    """Test Endpoint helpers used in place of Interaction residue aliases."""
+
+    def test_from_residue_infers_molecule_kind(self):
+        protein = Endpoint.from_residue("ARG", 42, chain="A")
+        nucleic = Endpoint.from_residue("DG", 8, chain="B")
+        water = Endpoint.from_residue("HOH", 501, chain="W")
+        site = Endpoint.from_residue("WCL", 1001, water_info={"cluster_id": 1001})
+        assert protein.kind == MoleculeKind.PROTEIN
+        assert nucleic.kind == MoleculeKind.NUCLEIC_ACID
+        assert water.kind == MoleculeKind.WATER
+        assert site.kind == MoleculeKind.WATER_SITE
+        assert water.is_water and site.is_water
+        assert not protein.is_water
+
+    def test_from_residue_does_not_treat_coordinates_as_water(self):
+        residue = Endpoint.from_residue(
+            "SER", 10, chain="A", water_info={"coordinate": [1.0, 0.0, 0.0]}
+        )
+        assert residue.kind == MoleculeKind.PROTEIN
+        assert residue.coordinate == (1.0, 0.0, 0.0)
+        assert residue.water_info == {}
+
+    def test_node_id_always_has_three_segments(self):
+        with_chain = Endpoint.from_residue("ALA", 10, chain="A")
+        without_chain = Endpoint.from_residue("ALA", 10)
+        assert with_chain.node_id() == "ALA-10-A"
+        assert without_chain.node_id() == "ALA-10-"
 
 
 class TestKINNetwork:
@@ -58,10 +86,16 @@ class TestKINNetwork:
         """Test adding structures."""
         network = KINNetwork()
         interactions = [
-            Interaction(res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
-            Interaction(res1_name="SER", res1_num=20, res2_name="ASP", res2_num=25, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
+                        Interaction(
+                Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
+                        Interaction(
+                Endpoint.from_residue('SER', 20, chain='A', part='sc'),
+                Endpoint.from_residue('ASP', 25, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
         ]
         network.add_structure("1ABC", interactions)
         assert len(network.structures) == 1
@@ -73,21 +107,36 @@ class TestKINNetwork:
         
         # Add 3 structures
         interactions1 = [
-            Interaction(res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
-            Interaction(res1_name="SER", res1_num=20, res2_name="ASP", res2_num=25, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
+                        Interaction(
+                Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
+                        Interaction(
+                Endpoint.from_residue('SER', 20, chain='A', part='sc'),
+                Endpoint.from_residue('ASP', 25, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
         ]
         interactions2 = [
-            Interaction(res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
+                        Interaction(
+                Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
             # Missing second interaction
         ]
         interactions3 = [
-            Interaction(res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
-            Interaction(res1_name="SER", res1_num=20, res2_name="ASP", res2_num=25, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
+                        Interaction(
+                Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
+                        Interaction(
+                Endpoint.from_residue('SER', 20, chain='A', part='sc'),
+                Endpoint.from_residue('ASP', 25, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
         ]
         
         network.add_structure("1ABC", interactions1)
@@ -104,14 +153,23 @@ class TestKINNetwork:
         network = KINNetwork()
         
         interactions1 = [
-            Interaction(res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
-            Interaction(res1_name="SER", res1_num=20, res2_name="ASP", res2_num=25, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
+                        Interaction(
+                Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
+                        Interaction(
+                Endpoint.from_residue('SER', 20, chain='A', part='sc'),
+                Endpoint.from_residue('ASP', 25, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
         ]
         interactions2 = [
-            Interaction(res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
+                        Interaction(
+                Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
         ]
         
         network.add_structure("1ABC", interactions1)
@@ -136,8 +194,11 @@ class TestKIFNetwork:
         network.set_target_type("continuous")
         
         interactions = [
-            Interaction(res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
+                        Interaction(
+                Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
         ]
         
         network.add_frame_interactions(interactions, 5.0)
@@ -155,15 +216,21 @@ class TestKIFNetwork:
         for i in range(20):
             state = "open" if i < 10 else "closed"
             interactions = [
-                Interaction(res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-                           interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
+                                Interaction(
+                    Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                    Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                    InteractionType.HBOND,
+                ),
             ]
             
             # Add state-specific interaction
             if state == "closed":
                 interactions.append(
-                    Interaction(res1_name="SER", res1_num=20, res2_name="ASP", res2_num=25, 
-                               interaction_type=InteractionType.HBOND, chain1="A", chain2="A")
+                                        Interaction(
+                        Endpoint.from_residue('SER', 20, chain='A', part='sc'),
+                        Endpoint.from_residue('ASP', 25, chain='A', part='sc'),
+                        InteractionType.HBOND,
+                    )
                 )
             
             network.add_frame_interactions(interactions, state)
@@ -186,9 +253,10 @@ class TestKINSHIPNetwork:
         network = KINSHIPNetwork()
         
         interaction = Interaction(
-            res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-            interaction_type=InteractionType.HBOND, chain1="A", chain2="A"
-        )
+                          Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                          Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                          InteractionType.HBOND,
+                      )
         network.add_interaction(interaction)
         
         assert len(network.interactions) == 1
@@ -199,10 +267,16 @@ class TestKINSHIPNetwork:
         network = KINSHIPNetwork()
         
         interactions = [
-            Interaction(res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-                       interaction_type=InteractionType.HBOND, chain1="A", chain2="A"),
-            Interaction(res1_name="SER", res1_num=20, res2_name="ASP", res2_num=25, 
-                       interaction_type=InteractionType.SALT_BRIDGE, chain1="A", chain2="A"),
+                        Interaction(
+                Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                InteractionType.HBOND,
+            ),
+                        Interaction(
+                Endpoint.from_residue('SER', 20, chain='A', part='sc'),
+                Endpoint.from_residue('ASP', 25, chain='A', part='sc'),
+                InteractionType.SALT_BRIDGE,
+            ),
         ]
         network.add_interactions(interactions)
         
@@ -217,9 +291,10 @@ class TestKINSHIPNetwork:
         network = KINSHIPNetwork()
         
         interaction = Interaction(
-            res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-            interaction_type=InteractionType.HBOND, chain1="A", chain2="A"
-        )
+                          Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                          Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                          InteractionType.HBOND,
+                      )
         network.add_interaction(interaction)
         
         residues = network.get_residues()
@@ -231,9 +306,10 @@ class TestKINSHIPNetwork:
         network = KINSHIPNetwork()
         
         interaction = Interaction(
-            res1_name="ALA", res1_num=10, res2_name="GLY", res2_num=15, 
-            interaction_type=InteractionType.HBOND, chain1="A", chain2="A"
-        )
+                          Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
+                          Endpoint.from_residue('GLY', 15, chain='A', part='sc'),
+                          InteractionType.HBOND,
+                      )
         network.add_interaction(interaction)
         
         df = network.to_dataframe()

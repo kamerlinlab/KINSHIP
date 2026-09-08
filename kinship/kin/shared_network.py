@@ -331,7 +331,7 @@ class SharedNetworkAnalyzer:
             contact_list = []
             for interaction in result.interactions:
                 int_type = interaction.interaction_type.to_string()
-                contact_list.append((interaction.res1_num, interaction.res2_num, int_type))
+                contact_list.append((interaction.endpoint1.number, interaction.endpoint2.number, int_type))
             contacts_by_structure[name] = contact_list
         
         # Find shared contacts

@@ -23,6 +23,7 @@ from kinship.contacts.detectors import (
     VanDerWaalsDetector,
 )
 from kinship.contacts.detectors.base import Interaction
+from kinship.core.endpoints import Endpoint
 
 # Test data path
 TEST_DATA_DIR = Path(__file__).parent
@@ -173,60 +174,50 @@ class TestInteraction:
     def test_to_string(self):
         """Test KIN-style string format."""
         interaction = Interaction(
-            res1_name="LYS",
-            res1_num=10,
-            res2_name="ASP",
-            res2_num=20,
-            interaction_type=InteractionType.SALT_BRIDGE,
-            res1_part="sc",
-            res2_part="sc",
-            distance=3.5,
-        )
+                          Endpoint.from_residue('LYS', 10, part='sc'),
+                          Endpoint.from_residue('ASP', 20, part='sc'),
+                          InteractionType.SALT_BRIDGE,
+                          distance=3.5,
+                      )
         assert interaction.to_string() == "LYS10 ASP20 saltbridge sc-sc"
     
     def test_to_label(self):
         """Test KIF-style label format."""
         interaction = Interaction(
-            res1_name="LYS",
-            res1_num=10,
-            res2_name="ASP",
-            res2_num=20,
-            interaction_type=InteractionType.SALT_BRIDGE,
-            res1_part="sc",
-            res2_part="sc",
-            distance=3.5,
-        )
+                          Endpoint.from_residue('LYS', 10, part='sc'),
+                          Endpoint.from_residue('ASP', 20, part='sc'),
+                          InteractionType.SALT_BRIDGE,
+                          distance=3.5,
+                      )
         assert interaction.to_label() == "10LYS 20ASP Saltbr"
     
-    def test_residue_pair(self):
-        """Test residue pair property returns sorted tuple."""
+    def test_endpoint_numbers(self):
+        """Residue numbers are read from endpoints."""
         interaction = Interaction(
-            res1_name="ASP",
-            res1_num=20,
-            res2_name="LYS",
-            res2_num=10,
-            interaction_type=InteractionType.SALT_BRIDGE,
+            Endpoint.from_residue('ASP', 20, part='sc'),
+            Endpoint.from_residue('LYS', 10, part='sc'),
+            InteractionType.SALT_BRIDGE,
         )
-        assert interaction.residue_pair == (10, 20)
+        assert tuple(sorted((interaction.endpoint1.number, interaction.endpoint2.number))) == (10, 20)
     
     def test_equality(self):
         """Test interaction equality."""
         i1 = Interaction(
-            res1_name="ALA", res1_num=5, res2_name="VAL", res2_num=10,
-            interaction_type=InteractionType.HYDROPHOBIC,
-            res1_part="sc", res2_part="sc",
-        )
+                 Endpoint.from_residue('ALA', 5, part='sc'),
+                 Endpoint.from_residue('VAL', 10, part='sc'),
+                 InteractionType.HYDROPHOBIC,
+             )
         i2 = Interaction(
-            res1_name="ALA", res1_num=5, res2_name="VAL", res2_num=10,
-            interaction_type=InteractionType.HYDROPHOBIC,
-            res1_part="sc", res2_part="sc",
-            distance=5.0,  # Different distance, still equal
-        )
+                 Endpoint.from_residue('ALA', 5, part='sc'),
+                 Endpoint.from_residue('VAL', 10, part='sc'),
+                 InteractionType.HYDROPHOBIC,
+                 distance=5.0,
+             )
         i3 = Interaction(
-            res1_name="ALA", res1_num=5, res2_name="VAL", res2_num=10,
-            interaction_type=InteractionType.VDW,  # Different type
-            res1_part="sc", res2_part="sc",
-        )
+                 Endpoint.from_residue('ALA', 5, part='sc'),
+                 Endpoint.from_residue('VAL', 10, part='sc'),
+                 InteractionType.VDW,
+             )
         
         assert i1 == i2
         assert i1 != i3
@@ -478,8 +469,8 @@ class TestVanDerWaalsDetector:
                     vdw_found += len(result)
                     for vdw in result:
                         assert vdw.interaction_type == InteractionType.VDW
-                        assert vdw.res1_part in ["mc", "sc", "wc"]
-                        assert vdw.res2_part in ["mc", "sc", "wc"]
+                        assert vdw.endpoint1.part in ["mc", "sc", "wc"]
+                        assert vdw.endpoint2.part in ["mc", "sc", "wc"]
         
         print(f"VdW interactions found: {vdw_found}")
         assert vdw_found > 0
@@ -574,8 +565,8 @@ class TestContactAnalyzer:
         
         # All interactions should be within the specified range
         for interaction in result.interactions:
-            assert first_res <= interaction.res1_num <= last_res
-            assert first_res <= interaction.res2_num <= last_res
+            assert first_res <= interaction.endpoint1.number <= last_res
+            assert first_res <= interaction.endpoint2.number <= last_res
     
     def test_result_to_dataframe(self, universe):
         """Test converting results to DataFrame."""
@@ -702,9 +693,9 @@ class TestBinaryVsSigmoid:
         sigmoid_result = sigmoid_analyzer.analyze(str(TEST_PDB))
         
         # Both should find the same interactions
-        binary_pairs = {(i.res1_num, i.res2_num, i.interaction_type) 
+        binary_pairs = {(i.endpoint1.number, i.endpoint2.number, i.interaction_type) 
                        for i in binary_result.interactions}
-        sigmoid_pairs = {(i.res1_num, i.res2_num, i.interaction_type)
+        sigmoid_pairs = {(i.endpoint1.number, i.endpoint2.number, i.interaction_type)
                         for i in sigmoid_result.interactions}
         
         # Should be mostly the same

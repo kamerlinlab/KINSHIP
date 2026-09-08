@@ -5,12 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Iterable, Mapping
 
-from kinship.core.entities import EntityKind
+from kinship.core.endpoints import MoleculeKind
 
 
 @dataclass(frozen=True)
 class ResidueChemistry:
-    kind: EntityKind
+    kind: MoleculeKind
     donors: frozenset[str] = field(default_factory=frozenset)
     acceptors: frozenset[str] = field(default_factory=frozenset)
     positive_atoms: frozenset[str] = field(default_factory=frozenset)
@@ -33,9 +33,9 @@ class ChemistryRegistry:
     def get(self, name: str) -> ResidueChemistry | None:
         return self._entries.get(name.upper())
 
-    def kind_for(self, name: str) -> EntityKind:
+    def kind_for(self, name: str) -> MoleculeKind:
         entry = self.get(name)
-        return entry.kind if entry else EntityKind.OTHER
+        return entry.kind if entry else MoleculeKind.OTHER
 
     @property
     def entries(self) -> Mapping[str, ResidueChemistry]:
@@ -49,12 +49,12 @@ def _build_default_registry() -> ChemistryRegistry:
         {"ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HIS", "HID",
          "HIE", "HIP", "ILE", "LEU", "LYS", "MET", "PHE", "PRO", "SER", "THR",
          "TRP", "TYR", "VAL"},
-        ResidueChemistry(kind=EntityKind.PROTEIN, backbone_atoms=protein_backbone),
+        ResidueChemistry(kind=MoleculeKind.PROTEIN, backbone_atoms=protein_backbone),
     )
     registry.register(
         {"A", "DA", "ADE"},
         ResidueChemistry(
-            kind=EntityKind.NUCLEIC_ACID,
+            kind=MoleculeKind.NUCLEIC_ACID,
             donors=frozenset({"N6"}),
             acceptors=frozenset({"N1", "N3", "N7"}),
             aromatic_rings=(("N9", "C8", "N7", "C5", "C6", "N1", "C2", "N3", "C4"),),
@@ -64,7 +64,7 @@ def _build_default_registry() -> ChemistryRegistry:
     registry.register(
         {"G", "DG", "GUA"},
         ResidueChemistry(
-            kind=EntityKind.NUCLEIC_ACID,
+            kind=MoleculeKind.NUCLEIC_ACID,
             donors=frozenset({"N1", "N2"}),
             acceptors=frozenset({"O6", "N3", "N7"}),
             aromatic_rings=(("N9", "C8", "N7", "C5", "C6", "N1", "C2", "N3", "C4"),),
@@ -74,7 +74,7 @@ def _build_default_registry() -> ChemistryRegistry:
     registry.register(
         {"C", "DC", "CYT"},
         ResidueChemistry(
-            kind=EntityKind.NUCLEIC_ACID,
+            kind=MoleculeKind.NUCLEIC_ACID,
             donors=frozenset({"N4"}),
             acceptors=frozenset({"O2", "N3"}),
             aromatic_rings=(("N1", "C2", "N3", "C4", "C5", "C6"),),
@@ -84,7 +84,7 @@ def _build_default_registry() -> ChemistryRegistry:
     registry.register(
         {"T", "DT", "THY", "U", "DU", "URA"},
         ResidueChemistry(
-            kind=EntityKind.NUCLEIC_ACID,
+            kind=MoleculeKind.NUCLEIC_ACID,
             donors=frozenset({"N3"}),
             acceptors=frozenset({"O2", "O4"}),
             aromatic_rings=(("N1", "C2", "N3", "C4", "C5", "C6"),),
@@ -93,7 +93,7 @@ def _build_default_registry() -> ChemistryRegistry:
     )
     registry.register(
         {"HOH", "WAT", "H2O", "SOL", "TIP3", "TIP4", "TIP5", "SPC", "OW"},
-        ResidueChemistry(kind=EntityKind.WATER, donors=frozenset({"O", "OW"}), acceptors=frozenset({"O", "OW"})),
+        ResidueChemistry(kind=MoleculeKind.WATER, donors=frozenset({"O", "OW"}), acceptors=frozenset({"O", "OW"})),
     )
     return registry
 

@@ -351,7 +351,7 @@ for interaction in conserved_waters:
     # Extract water ID from interaction
     water_res = (
         residue_id(interaction, False)
-        if 'HOH' in interaction.res2_name
+        if interaction.endpoint2.is_water
         else residue_id(interaction)
     )
     water_id = water_res.split('-')[1]  # Extract residue number
@@ -408,9 +408,9 @@ print(f"Water-mediated conserved: {len(water_conserved)}")
 # Find protein residues involved in water-mediated interactions
 water_residues = set()
 for interaction in water_conserved:
-    if 'HOH' not in interaction.res1_name:
+    if not interaction.endpoint1.is_water:
         water_residues.add(residue_id(interaction))
-    if 'HOH' not in interaction.res2_name:
+    if not interaction.endpoint2.is_water:
         water_residues.add(residue_id(interaction, False))
 
 # Check overlap with protein-protein interactions
@@ -686,13 +686,13 @@ interactions = kin.get_interactions(min_frequency=0.7)
 # Filter protein residues (exclude water)
 protein_interactions = [
     i for i in interactions 
-    if 'HOH' not in i.res1_name and 'HOH' not in i.res2_name
+    if not i.endpoint1.is_water and not i.endpoint2.is_water
 ]
 
 # Filter by residue range
 active_site_interactions = [
     i for i in interactions
-    if any(50 <= number <= 150 for number in [i.res1_num, i.res2_num])
+    if any(50 <= number <= 150 for number in [i.endpoint1.number, i.endpoint2.number])
 ]
 
 print(f"Total: {len(interactions)}")
