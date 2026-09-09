@@ -1,4 +1,10 @@
-"""Molecule-neutral endpoint identities used throughout KINSHIP."""
+"""
+Molecule-neutral endpoint identities used throughout KINSHIP.
+
+This is a more generic extension of the residue identities used in KIF/KIN.
+Includes default nucleic acid, protein, and water names.
+
+"""
 
 from __future__ import annotations
 

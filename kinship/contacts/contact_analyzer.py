@@ -32,6 +32,7 @@ from kinship.contacts.detectors.base_pair import BasePairDetector
 from kinship.contacts.detectors.base_stacking import BaseStackingDetector
 from kinship.chemistry import DEFAULT_CHEMISTRY
 from kinship.core.endpoints import MoleculeKind
+from kinship.contacts.fast.trajectory import analyze_trajectory_fast
 from kinship.contacts.constants import *
 
 logger = logging.getLogger(__name__)
@@ -115,6 +116,9 @@ class ContactAnalyzer:
         for int_type in self.interaction_types:
             if int_type in detector_classes:
                 self.detectors[int_type] = detector_classes[int_type]()
+            else:
+                warnings.warn(f"Unknown interaction type: {int_type}, ignoring...".
+                f"Available types: {', '.join(detector_classes.keys())}")
     
     def analyze(
         self,
@@ -146,13 +150,25 @@ class ContactAnalyzer:
                   vectorized distance calculations. Much faster for large
                   trajectories but detects fewer interaction types
                   (salt bridge, hbond, hydrophobic, other).
+            ca_only: Only use CA atoms/C4'/P atoms for detecting possible contacts.
+                  By default with not include non-protein/nucleic acid atoms.
             include_waters: If True, include water–solute and water–water
                   hydrogen bonds. Honored by both the fast and detailed
                   detectors. Default False.
+            water_mode: How to handle water atoms:
+                  'individual': Each water is a separate atom group.
+                  'clustered': Water atoms are grouped into site centroids.
+                  Default 'individual'.
+            solvate_protein: If True, only include for analysis atoms within a sphere of
+                  radius solvate_radius centered on the protein's centroid.
+                  Default True. Ignored if include_waters is False.
+            solvate_radius: Radius of the sphere to solvate the protein with.
+                  Default 8.0 Å.
+            water_names: Names of water molecules to include.
+                  Default is the set of all water names in DEFAULT_CHEMISTRY.
             n_jobs: Number of processes for detailed trajectory analysis
                   (default: 1). Use a value > 1 to parallelize frames, or
-                  -1 for all CPUs. Single-frame and fast analysis ignore this.
-            
+                  -1 for all CPUs.
         Returns:
             ContactResult containing detected interactions and scores.
         """
@@ -237,7 +253,7 @@ class ContactAnalyzer:
         )
         if n_frames > 1 and fast and contains_nucleic_acid:
             warnings.warn(
-                "Fast nucleic-acid chemistry is not implemented; using detailed detectors.",
+                "Fast nucleic-acid chemistry is not yet implemented; using detailed detectors.",
                 UserWarning,
             )
             fast = False
@@ -252,9 +268,10 @@ class ContactAnalyzer:
         else:
             # Multi-frame analysis
             if fast:
-                return self._analyze_trajectory_fast(
-                    universe, first_res, last_res, source_file, stride, include_waters, water_mode, solvate_protein, solvate_radius, water_names
+                return analyze_trajectory_fast(
+                    self, universe, first_res, last_res, source_file, stride, include_waters, water_mode, solvate_protein, solvate_radius, water_names
                 )
+
             else:
                 return self._analyze_trajectory(
                     universe, first_res, last_res, source_file, stride, water_names,
@@ -493,36 +510,6 @@ class ContactAnalyzer:
                 frame_kwargs,
             )
             for idx in frame_indices
-        )
-
-    def _analyze_trajectory_fast(
-        self,
-        universe: Universe,
-        first_res: int,
-        last_res: int,
-        source_file: str,
-        stride: int = 1,
-        include_waters: bool = False,
-        water_mode: str = "individual",
-        solvate_protein: bool = True,
-        solvate_radius: float = 8.0,
-        water_names: dict = None,
-    ) -> ContactResult:
-        """Delegate fast trajectory analysis to the focused fast package."""
-        from kinship.contacts.fast.trajectory import analyze_trajectory_fast
-
-        return analyze_trajectory_fast(
-            self,
-            universe,
-            first_res,
-            last_res,
-            source_file,
-            stride,
-            include_waters,
-            water_mode,
-            solvate_protein,
-            solvate_radius,
-            water_names,
         )
 
     def _determine_hbond_pairs_fast(self, universe: Universe, stride: int = 1):

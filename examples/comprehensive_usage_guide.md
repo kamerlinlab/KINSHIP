@@ -1,1000 +1,752 @@
 # KINSHIP Comprehensive Usage Guide
 
-This guide demonstrates how to use all current KINSHIP features, including KIN (classification), KIF (regression), WatCon (water networks), and combined analyses.
+This guide matches the current KINSHIP API. Contact detection produces a `ContactResult`. Network classes are facades over that result:
+
+| Class | Default contacts | Purpose |
+|-------|------------------|------------------|
+| `ContactAnalyzer` | Configurable | Basic interaction analysis, no added frills |
+| `KINNetwork` | Protein, binary, no waters | Determine conserved interactions across structures |
+| `KIFNetwork` | Protein, sigmoid, no waters | Determine interactions important to a particular structure change. |
+| `WatConNetwork` | Waters included | Describe the water networks, includes KIN and KIF-style scoring. |
+
+Water analysis belongs only on `WatConNetwork`. `KINNetwork` and `KIFNetwork` force `include_waters=False`.
 
 ## Table of Contents
 
 1. [Setup](#setup)
-2. [KIN Network: Structure Comparison](#kin-network-structure-comparison)
-3. [KIF Network: Trajectory Analysis](#kif-network-trajectory-analysis)
-4. [WatCon Network: Water-Mediated Interactions](#watcon-network-water-mediated-interactions)
-5. [Combined Analyses](#combined-analyses)
-6. [PyMOL Visualization](#pymol-visualization)
-7. [Advanced Features](#advanced-features)
-8. [Tips and Best Practices](#tips-and-best-practices)
+2. [ContactAnalyzer](#contactanalyzer)
+3. [KIN Network: Structure Comparison](#kin-network-structure-comparison)
+4. [KIF Network: Trajectory Analysis](#kif-network-trajectory-analysis)
+5. [WatCon Network: Water-Mediated Interactions](#watcon-network-water-mediated-interactions)
+6. [Combined Analyses](#combined-analyses)
+7. [PyMOL Visualization](#pymol-visualization)
+8. [Advanced Features](#advanced-features)
+9. [Tips and Best Practices](#tips-and-best-practices)
+10. [Complete Workflow](#example-complete-workflow)
+11. [Troubleshooting](#troubleshooting)
 
 ---
 
 ## Setup
 
-### Basic Imports
-
 ```python
-from kinship.kin.kin_network import KINNetwork
-from kinship.kif.kif_network import KIFNetwork
-from kinship.watcon.watcon_network import WatConNetwork
-from kinship.contacts.contact_analyzer import ContactAnalyzer
-from kinship.analysis.classification import ClassificationAnalyzer
-from kinship.analysis.regression import RegressionAnalyzer
+from kinship import (
+    ContactAnalyzer,
+    InteractionType,
+    KINNetwork,
+    KIFNetwork,
+    WatConNetwork,
+)
+from kinship.analysis.collective_variables import extract_rmsd, extract_distance
+from kinship.contacts.network_convert import (
+    to_kin_network,
+    to_kif_network,
+    to_watcon_network,
+)
 import numpy as np
 import pandas as pd
 
 
 def residue_id(interaction, first=True):
-    """Return a residue identifier from a current Interaction object."""
-    prefix = "res1" if first else "res2"
-    return f"{getattr(interaction, prefix + '_name')}-{getattr(interaction, prefix + '_num')}-{getattr(interaction, 'chain' + prefix[-1], '')}"
+    """NAME-NUM-CHAIN token from an Interaction endpoint."""
+    endpoint = interaction.endpoint1 if first else interaction.endpoint2
+    return endpoint.node_id()
 ```
 
-### Initialize Contact Analyzer
+`Interaction` objects use `endpoint1` / `endpoint2`, not `res1_name` fields. Use `endpoint.node_id()`, `endpoint.is_water`, and `interaction.interaction_type`.
+
+---
+
+## ContactAnalyzer
+
+`ContactAnalyzer` is the detection engine. Networks wrap it; you can also use it alone and convert the result.
+
+Constructor arguments are `scoring`, `interaction_types`, `min_sequence_separation`, and `max_ca_distance`. Detector cutoffs are not passed as `distance_cutoff` / `hbond_angle_cutoff`.
 
 ```python
-# Create contact analyzer with custom configuration
-contact_config = {
-    'distance_cutoff': 4.5,  # Angstroms for hydrogen bonds
-    'hbond_angle_cutoff': 30,  # Degrees
-    'salt_bridge_distance': 6.0,  # Angstroms
-}
+from kinship import ContactAnalyzer, InteractionType
 
-analyzer = ContactAnalyzer(**contact_config)
+# Binary occupancy (KIN-style) or sigmoid scores (KIF-style)
+analyzer = ContactAnalyzer(scoring="binary")
+
+result = analyzer.analyze("protein.pdb")
+print(result.n_interactions)
+print(result.to_dataframe().head())
+
+hbonds = result.filter_by_type([InteractionType.HBOND])
+
+# Trajectory: fast vectorized path by default
+traj = analyzer.analyze("top.pdb", "traj.xtc", stride=10, fast=True)
+```
+
+Exclude van der Waals (noisy; often a fallback for leftover close pairs):
+
+```python
+no_vdw = [t for t in InteractionType if t != InteractionType.VDW]
+analyzer = ContactAnalyzer(scoring="sigmoid", interaction_types=no_vdw)
+
+# interaction_types is honored by the detailed detectors.
+# The fast trajectory path still labels leftover close pairs as VDW.
+result = analyzer.analyze("top.pdb", "traj.xtc", fast=False)
+```
+
+Attach an existing result to a network without re-detecting:
+
+```python
+kin = to_kin_network(result, name="from_contacts")
+kif = to_kif_network(result, target_values=rmsd, name="from_contacts")
+wat = to_watcon_network(result, name="from_contacts")  # only if the result includes waters
 ```
 
 ---
 
 ## KIN Network: Structure Comparison
 
-KIN networks compare interactions across multiple protein structures (e.g., different crystal forms, mutants, or conformers).
+`KINNetwork` compares **protein** contacts across structures (crystal forms, mutants, homologs). Conservation is identity-based by default: the same endpoints and interaction type must appear in enough structures.
 
-### Example 1: Two-Structure Comparison
+Waters are always omitted.
 
-Compare interaction patterns between two protein structures:
+### Example 1: Two-structure comparison
 
 ```python
-from kinship.kin.kin_network import KINNetwork
-
-# Initialize KIN network
 kin = KINNetwork("PTP_Conformers")
 
-# Add first structure (CYM form)
-kin.add_structure(
-    structure_id="CYM",
-    topology="structures/ptp_cym.pdb",
-    water_mode='individual'
-)
+kin.add_structure("CYM", topology="structures/ptp_cym.pdb")
+kin.add_structure("CSP", topology="structures/ptp_csp.pdb")
 
-# Add second structure (CSP form)
-kin.add_structure(
-    structure_id="CSP",
-    topology="structures/ptp_csp.pdb",
-    water_mode='individual'
-)
-
-# Calculate conserved interactions
 conserved = kin.find_conserved_interactions(min_conservation=0.5)
 
 print(f"Found {len(conserved)} conserved interactions")
 for interaction in conserved:
-    print(f"  {residue_id(interaction)} ↔ {residue_id(interaction, False)}: "
-          f"{interaction.occupancy:.2f} conservation")
+    print(
+        f"  {residue_id(interaction)} ↔ {residue_id(interaction, False)}: "
+        f"{interaction.interaction_type} occupancy={interaction.occupancy:.2f}"
+    )
+
+print("Jaccard similarity:", kin.calculate_network_similarity("CYM", "CSP"))
+missing_in_csp = kin.find_missing_interactions("CSP", min_conservation=0.5)
 ```
 
-### Example 2: Multi-Structure Family Analysis
-
-Compare interactions across protein family variants:
+### Example 2: Multi-structure family analysis
 
 ```python
-# Initialize network
-kin = KINNetwork("PTP_Family")
+kin = KINNetwork(
+    "PTP_Family",
+    contact_analyzer_config={
+        "interaction_types": [t for t in InteractionType if t != InteractionType.VDW],
+    },
+)
 
-# Add multiple structures
 structures = [
     ("PTP1B", "structures/ptp1b.pdb"),
-    ("PTP1C", "structures/ptp1c.pdb"),
-    ("PTP1D", "structures/ptp1d.pdb"),
-    ("PTPε", "structures/ptpe.pdb"),
+    ("TCPTP", "structures/tcptp.pdb"),
+    ("PTPE", "structures/ptpe.pdb"),
 ]
 
 for struct_id, pdb_file in structures:
-    kin.add_structure(struct_id, topology=pdb_file, water_mode='clustered')
+    kin.add_structure(struct_id, topology=pdb_file)
 
-# Find highly conserved interactions (present in most structures)
 highly_conserved = kin.find_conserved_interactions(min_conservation=0.8)
 print(f"Highly conserved (80%+): {len(highly_conserved)} interactions")
-
-# KINNetwork currently exposes per-structure interactions and conservation.
-# Use ClassificationAnalyzer when comparing two ContactResult objects.
+print(kin.get_similarity_matrix())
 ```
 
-### Example 3: Statistics and Analysis
+Optional conservation strategies (sequence/structural mapping must already be available on the results if you use those engines):
 
 ```python
-# Get comprehensive network statistics
-stats = kin.analyze()
-print(stats)
-
-# Export to DataFrame for further analysis
-df = kin.to_dataframe()
-print(df.head())
-
-# KINNetwork does not calculate JS or mutual information directly.
-# For two classes, create ContactResult objects and use ClassificationAnalyzer.
-# See docs/user-guide/classification.md for that workflow.
+identity = kin.analyze_conservation("identity")
+# sequence / structural / spatial require mapped positions or coordinates
 ```
+
+For MSA-mapped homologs, `SharedNetworkAnalyzer` is the dedicated KIN-style workflow (`from kinship.kin import SharedNetworkAnalyzer`).
+
+### Example 3: Statistics and export
+
+```python
+stats = kin.analyze()
+print(stats["n_interactions"], stats["num_conserved"])
+
+df = kin.to_dataframe()
+# columns: res1_name, res1_num, res2_name, res2_num, interaction_type,
+#          res1_part, res2_part, distance, occupancy
+df.to_csv("kin_results.csv", index=False)
+```
+
+KIN does not compute JS distance or mutual information. Those live on `KIFNetwork` (two conformational classes) or `ClassificationAnalyzer` / `RegressionAnalyzer` given `ContactResult` objects.
 
 ---
 
 ## KIF Network: Trajectory Analysis
 
-KIF networks analyze interactions in molecular dynamics trajectories, identifying which interactions correlate with conformational changes.
+`KIFNetwork` scores **protein** contacts along a trajectory and ranks them against a target (RMSD, distance, open/closed labels). Defaults: sigmoid scoring, `include_waters=False`, `fast=True`.
 
-### Example 1: Basic Trajectory Analysis
+`add_trajectory` stores a single result under the source id `"trajectory"`. A second call **replaces** the first. Use separate `KIFNetwork` instances (or `to_kif_network`) to compare trajectories.
 
-Analyze a single trajectory with continuous target variable (RMSD):
+### Example 1: Continuous target (RMSD)
 
 ```python
-from kinship.kif.kif_network import KIFNetwork
+from MDAnalysis import Universe
 
-# Initialize KIF network
+universe = Universe("traj/ptp_md.prmtop", "traj/ptp_md.dcd")
+rmsd = extract_rmsd(universe)
+
 kif = KIFNetwork("PTP_MD")
+kif.add_trajectory(
+    topology="traj/ptp_md.prmtop",
+    trajectory="traj/ptp_md.dcd",
+    target_values=rmsd,
+    target_type="continuous",
+    stride=10,
+)
 
-# Add trajectory
-trajectory_data = {
-    'topology': 'traj/ptp_md.prmtop',
-    'trajectory': 'traj/ptp_md.dcd',
-    'target_values': np.array([0.0, 1.5, 2.3, 2.8, 3.1, 2.9, 2.5, 1.8, 1.2, 0.5]),
-    'target_type': 'continuous'
-}
+# auto → correlation for continuous targets
+importance = kif.calculate_importance_scores(method="correlation")
+for key, score in kif.get_top_interactions(n=10):
+    print(f"  {key}: {score:.4f}")
 
-kif.add_trajectory(**trajectory_data)
-
-# Calculate importance scores
-importance_scores = kif.calculate_importance_scores(method='mutual_info')
-
-# Get top interactions by importance
-top_important = sorted(importance_scores.items(), 
-                       key=lambda x: x[1], reverse=True)[:10]
-
-print("Top 10 Important Interactions:")
-for interaction_key, score in top_important:
-    print(f"  {interaction_key}: {score:.4f}")
-
-# Get interactions with high linear correlation
-correlations = kif.calculate_importance_scores(method="correlation")
-top_corr = sorted(correlations.items(), key=lambda x: abs(x[1]), reverse=True)[:10]
-
-print("\nTop 10 Correlated Interactions:")
-for interaction_key, corr in top_corr:
-    print(f"  {interaction_key}: correlation = {corr:.4f}")
+mi = kif.calculate_importance_scores(method="mutual_info")
+print(kif.calculate_residue_importance())
 ```
 
-### Example 2: Multi-Trajectory Comparison
-
-Compare importance across different simulation conditions:
+Drop VDW and use detailed detectors (the fast path still emits VDW even if you omit it from config):
 
 ```python
-# Initialize KIF network
-kif = KIFNetwork("PTP_Comparison")
+kif = KIFNetwork(
+    "PTP_MD",
+    contact_analyzer_config={
+        "interaction_types": [t for t in InteractionType if t != InteractionType.VDW],
+    },
+)
+kif.add_trajectory(
+    "traj/ptp_md.prmtop",
+    "traj/ptp_md.dcd",
+    rmsd,
+    target_type="continuous",
+    fast=False,
+)
+```
 
-# Trajectory 1: Wild-type at 300K
-trajectory1 = {
-    'topology': 'traj/wt_300k.prmtop',
-    'trajectory': 'traj/wt_300k.dcd',
-    'target_values': rmsd_wt_300k,
-    'target_type': 'continuous'
-}
+### Example 2: Compare two trajectories
 
-# Trajectory 2: Mutant at 300K
-trajectory2 = {
-    'topology': 'traj/mut_300k.prmtop',
-    'trajectory': 'traj/mut_300k.dcd',
-    'target_values': rmsd_mut_300k,
-    'target_type': 'continuous'
-}
+```python
+kif_wt = KIFNetwork("WT_300K")
+kif_wt.add_trajectory("traj/wt_300k.prmtop", "traj/wt_300k.dcd", rmsd_wt)
 
-# Add both trajectories
-kif.add_trajectory(**trajectory1)
-scores1 = kif.calculate_importance_scores(method='correlation')
+kif_mut = KIFNetwork("MUT_300K")
+kif_mut.add_trajectory("traj/mut_300k.prmtop", "traj/mut_300k.dcd", rmsd_mut)
 
-kif.add_trajectory(**trajectory2)
-scores2 = kif.calculate_importance_scores(method='correlation')
-
-# Compare scores
 comparison = pd.DataFrame({
-    'WT_300K': scores1,
-    'MUT_300K': scores2
-})
-comparison['Difference'] = abs(comparison['WT_300K'] - comparison['MUT_300K'])
-comparison = comparison.sort_values('Difference', ascending=False)
-
-print("Top interactions with different importance between WT and mutant:")
-print(comparison.head(10))
+    "WT_300K": kif_wt.calculate_importance_scores(method="correlation"),
+    "MUT_300K": kif_mut.calculate_importance_scores(method="correlation"),
+}).fillna(0.0)
+comparison["Difference"] = (comparison["WT_300K"] - comparison["MUT_300K"]).abs()
+print(comparison.sort_values("Difference", ascending=False).head(10))
 ```
 
-### Example 3: Classification Target (Discrete States)
+### Example 3: Two conformational states
 
-Analyze transitions between discrete conformational states:
+Classification importance requires **exactly two** classes. `method="auto"` / `"chisquare"` uses Jensen–Shannon distance.
 
 ```python
-# Create categorical target (e.g., "closed" vs "open" state)
-# 0 = closed, 1 = open
-state_labels = np.array([0, 0, 0, 1, 1, 1, 1, 0, 0, 0])
+# 0 = closed, 1 = open; length must match analyzed frames (after stride)
+state_labels = np.loadtxt("analysis/states.txt")
 
-trajectory_data = {
-    'topology': 'traj/ptp_states.prmtop',
-    'trajectory': 'traj/ptp_states.dcd',
-    'target_values': state_labels,
-    'target_type': 'categorical'  # Use classifier instead of regressor
-}
+kif = KIFNetwork("PTP_States")
+kif.add_trajectory(
+    "traj/ptp_states.prmtop",
+    "traj/ptp_states.dcd",
+    state_labels,
+    target_type="categorical",
+)
 
-kif.add_trajectory(**trajectory_data)
+js = kif.calculate_importance_scores(method="chisquare")
+mi = kif.calculate_importance_scores(method="mutual_info")
 
-# Calculate mutual information (better for categorical data)
-mutual_info = kif.calculate_importance_scores(method="mutual_info")
-
-# Get interactions that discriminate between states
-state_discriminators = sorted(mutual_info.items(), 
-                              key=lambda x: x[1], reverse=True)[:15]
-
-print("Interactions discriminating open vs closed states:")
-for interaction_key, mi in state_discriminators:
-    print(f"  {interaction_key}: MI = {mi:.4f}")
+print("State-discriminating interactions:")
+for key, score in kif.get_top_interactions(n=15):
+    print(f"  {key}: {score:.4f}")
 ```
 
 ---
 
 ## WatCon Network: Water-Mediated Interactions
 
-WatCon networks analyze water-mediated interactions, including conservation across structures and importance for conformational changes.
+Use `WatConNetwork` for water–water and water–macromolecule contacts. It sets `include_waters=True`.
 
-### Example 1: Water Conservation Across Structures
+`water_mode`:
 
-Identify water-mediated interactions conserved across multiple structures:
+- `"individual"` — keep water residue IDs (one structure or one trajectory).
+- `"clustered"` — map waters onto spatial sites (`WCL`) before comparing frames or structures.
+
+Clustering methods for `add_structure(..., water_mode="clustered")` are `"hdbscan"` (default), `"dbscan"`, and `"optics"`. Trajectory density sites use `"density"` via `add_trajectory(..., water_clustering_method="density")`. There is no `"auto"` method.
+
+Structures should be in a common frame for spatial conservation, or pass `transforms` into `analyze_spatial_conservation`.
+
+### Example 1: Water network summary and spatial conservation
 
 ```python
-from kinship.watcon.watcon_network import WatConNetwork
-
-# Initialize WatCon network
 watcon = WatConNetwork("PTP_Waters")
 
-# Add structures with water clustering
 watcon.add_structure(
     "PTP_A",
     topology="structures/ptp_a.pdb",
-    water_mode='clustered',
-    water_clustering_method='auto'  # Auto-detect based on structure
+    water_mode="clustered",
+    water_clustering_method="hdbscan",
 )
-
 watcon.add_structure(
     "PTP_B",
     topology="structures/ptp_b.pdb",
-    water_mode='clustered',
-    water_clustering_method='auto'
+    water_mode="clustered",
+    water_clustering_method="hdbscan",
 )
-
 watcon.add_structure(
     "PTP_C",
     topology="structures/ptp_c.pdb",
-    water_mode='clustered',
-    water_clustering_method='auto'
+    water_mode="clustered",
+    water_clustering_method="hdbscan",
 )
 
-# Find conserved water interactions
-conserved_waters = watcon.find_conserved_water_interactions(min_conservation=0.5)
+summary = watcon.summarize_water_network()
+print(summary.interaction_counts)
+print(summary.graph_density)
+print(summary.to_dataframe().head())
 
-print(f"Found {len(conserved_waters)} conserved water-mediated interactions")
-print("\nTop conserved water interactions:")
-for i, interaction in enumerate(conserved_waters[:5], 1):
-    conservation = interaction.occupancy
-    print(f"  {i}. {residue_id(interaction)} ↔ {residue_id(interaction, False)}")
-    print(f"     Type: {interaction.interaction_type}, Conservation: {conservation:.2f}")
-    print(f"     Distance: {interaction.distance:.2f} Å\n")
+spatial = watcon.analyze_spatial_conservation(
+    cutoff=1.5,
+    min_conservation=0.5,
+    local_density_radius=6.0,
+)
+print(spatial.sites_dataframe().head())
+print(spatial.edges_dataframe().head())
+print(spatial.commonality_dataframe())
+
+conserved_sites = watcon.find_conserved_water_sites(min_conservation=0.5)
+conserved_edges = watcon.find_conserved_water_interactions(min_conservation=0.5)
+# conserved_edges is a tuple of edge keys (site/residue identities), not Interaction objects
+print(f"Conserved sites: {len(conserved_sites)}")
+print(f"Conserved water edges: {len(conserved_edges)}")
 ```
 
-### Example 2: Water Importance in Dynamics
-
-Identify water molecules important for conformational changes:
+Tag an active region and summarize only those water–protein contacts:
 
 ```python
-# Initialize WatCon network
-watcon = WatConNetwork("PTP_WaterDynamics")
+watcon.add_structure(
+    "active-site",
+    topology="system.pdb",
+    water_mode="individual",
+    active_region_selection="protein and around 8 (resid 42)",
+)
+print(watcon.summarize_water_network("active_region").interaction_counts)
+```
 
-# Add trajectory with water molecules
+### Example 2: Water importance along a trajectory
+
+`calculate_water_importance_scores` ranks **water interaction** columns against a continuous target. Call `add_trajectory` first. Frame count after analysis (including `stride`) must match `target_values`.
+
+```python
+universe = Universe("traj/ptp_water.prmtop", "traj/ptp_water.dcd")
+rmsd_values = extract_rmsd(universe)
+
+watcon = WatConNetwork("PTP_WaterDynamics")
 watcon.add_trajectory(
     topology="traj/ptp_water.prmtop",
     trajectory="traj/ptp_water.dcd",
-    target_values=rmsd_values,  # RMSD or other metric
-    target_type='continuous',
-    water_mode='individual',
-    water_clustering_method='density'
+    target_values=rmsd_values,
+    target_type="continuous",
+    water_mode="individual",
+    water_clustering_method="density",
 )
 
-# Calculate water importance scores
-importance = watcon.calculate_water_importance_scores(method='mutual_info')
+importance = watcon.calculate_water_importance_scores(method="mutual_info")
+for i, (key, score) in enumerate(
+    sorted(importance.items(), key=lambda item: item[1], reverse=True)[:15],
+    start=1,
+):
+    print(f"  {i}. {key}: {score:.4f}")
 
-print("Top 15 important water molecules:")
-for i, (water_id, score) in enumerate(sorted(importance.items(), 
-                                             key=lambda x: x[1], reverse=True)[:15], 1):
-    print(f"  {i}. Water {water_id}: importance = {score:.4f}")
-
-# Get quantitative analysis
 stats = watcon.analyze()
-print(f"\nWater network statistics:")
-print(f"  Total water interactions: {len(stats.get('interactions', []))}")
-print(f"  Conserved interactions: {stats.get('conserved_water_interactions', 0)}")
-print(f"  Important water molecules: {stats.get('water_importance_scores', 0)}")
+print(stats["water_interaction_counts"])
 ```
 
-### Example 3: Combined Conservation and Importance
-
-Identify water interactions that are both conserved AND important:
+### Example 3: Two-angle water geometry
 
 ```python
-# Find conserved interactions from structures
-conserved_waters = watcon.find_conserved_water_interactions(min_conservation=0.7)
-
-# Calculate importance from trajectory
-importance = watcon.calculate_water_importance_scores(method='correlation')
-
-# Find overlapping interactions
-conserved_and_important = []
-for interaction in conserved_waters:
-    # Extract water ID from interaction
-    water_res = (
-        residue_id(interaction, False)
-        if interaction.endpoint2.is_water
-        else residue_id(interaction)
-    )
-    water_id = water_res.split('-')[1]  # Extract residue number
-    
-    if water_id in importance and importance[water_id] > 0.5:
-        conserved_and_important.append({
-            'interaction': interaction,
-            'conservation': interaction.occupancy,
-            'importance': importance[water_id]
-        })
-
-# Sort by combined score
-conserved_and_important.sort(
-    key=lambda x: (x['conservation'] + x['importance']) / 2, 
-    reverse=True
+geometry = watcon.classify_water_geometry(
+    reference1=np.array([10.0, 2.0, 1.0]),
+    reference2=np.array([-4.0, 8.0, 3.0]),
 )
-
-print("Interactions that are both conserved AND important:")
-for item in conserved_and_important[:10]:
-    inter = item['interaction']
-    print(f"  {residue_id(inter)} ↔ {residue_id(inter, False)}")
-    print(f"    Conservation: {item['conservation']:.2f}, Importance: {item['importance']:.2f}")
+clusters = watcon.classify_water_geometry(
+    reference1=np.array([10.0, 2.0, 1.0]),
+    reference2=np.array([-4.0, 8.0, 3.0]),
+    cluster=True,
+    method="dbscan",
+    eps=10.0,
+    min_samples=3,
+)
 ```
 
 ---
 
 ## Combined Analyses
 
-Integrate multiple network types to get comprehensive understanding of protein interactions.
+Keep protein conservation/importance on KIN/KIF and hydration on WatCon. Compare residue sets after the fact.
 
-### Example 1: Structure Comparison + Water Analysis
-
-Compare water networks between two structures:
+### Example 1: Protein conservation plus water conservation
 
 ```python
-# First: Run KIN analysis on protein-protein interactions
 kin = KINNetwork("PTP_Structures")
-kin.add_structure("Form_A", topology="ptp_a.pdb", water_mode='individual')
-kin.add_structure("Form_B", topology="ptp_b.pdb", water_mode='individual')
-
+kin.add_structure("Form_A", topology="ptp_a.pdb")
+kin.add_structure("Form_B", topology="ptp_b.pdb")
 protein_conserved = kin.find_conserved_interactions(min_conservation=0.5)
 
-# Second: Run WatCon analysis on same structures with water
 watcon = WatConNetwork("PTP_Waters")
-watcon.add_structure("Form_A", topology="ptp_a.pdb", water_mode='clustered')
-watcon.add_structure("Form_B", topology="ptp_b.pdb", water_mode='clustered')
+watcon.add_structure("Form_A", topology="ptp_a.pdb", water_mode="clustered")
+watcon.add_structure("Form_B", topology="ptp_b.pdb", water_mode="clustered")
+spatial = watcon.analyze_spatial_conservation(min_conservation=0.5)
 
-water_conserved = watcon.find_conserved_water_interactions(min_conservation=0.5)
-
-# Compare results
 print(f"Protein-protein conserved: {len(protein_conserved)}")
-print(f"Water-mediated conserved: {len(water_conserved)}")
+print(f"Conserved water edges: {len(spatial.conserved_edges)}")
 
-# Find protein residues involved in water-mediated interactions
-water_residues = set()
-for interaction in water_conserved:
-    if not interaction.endpoint1.is_water:
-        water_residues.add(residue_id(interaction))
-    if not interaction.endpoint2.is_water:
-        water_residues.add(residue_id(interaction, False))
+protein_residues = {
+    residue_id(interaction)
+    for interaction in protein_conserved
+} | {
+    residue_id(interaction, False)
+    for interaction in protein_conserved
+}
 
-# Check overlap with protein-protein interactions
-protein_residues = set()
-for interaction in protein_conserved:
-    protein_residues.add(residue_id(interaction))
-    protein_residues.add(residue_id(interaction, False))
-
-overlap = water_residues & protein_residues
-
-print(f"\nProtein residues in water-mediated interactions: {len(water_residues)}")
-print(f"Protein residues in direct protein interactions: {len(protein_residues)}")
-print(f"Residues involved in both: {len(overlap)}")
+hydrated = watcon.get_per_residue_hydration()
+overlap = protein_residues & set(hydrated)
+print(f"Conserved protein residues that also have water contacts: {len(overlap)}")
 ```
 
-### Example 2: Static Structure + Trajectory Analysis
+### Example 2: Static ensemble plus trajectory importance
 
-Combine snapshot analysis with dynamics:
+Match keys with `interaction.key.to_token()` (KIF importance dict) or `interaction.to_string()`.
 
 ```python
-# Static analysis: Find conserved structures in ensemble of PDB files
 kin = KINNetwork("PTP_Ensemble")
-pdb_files = [
+for struct_id, pdb in [
     ("snap_1", "snapshots/frame_1.pdb"),
     ("snap_2", "snapshots/frame_2.pdb"),
     ("snap_3", "snapshots/frame_3.pdb"),
-]
-
-for struct_id, pdb in pdb_files:
+]:
     kin.add_structure(struct_id, topology=pdb)
 
 snapshot_conserved = kin.find_conserved_interactions(min_conservation=0.7)
-print(f"Interactions conserved in {len(snapshot_conserved)} snapshots")
 
-# Dynamic analysis: Analyze full trajectory
+universe = Universe("traj/ptp.prmtop", "traj/ptp.dcd")
+rmsd_values = extract_rmsd(universe)
+
 kif = KIFNetwork("PTP_Dynamics")
-kif.add_trajectory(
-    topology="traj/ptp.prmtop",
-    trajectory="traj/ptp.dcd",
-    target_values=rmsd_values
-)
-
+kif.add_trajectory("traj/ptp.prmtop", "traj/ptp.dcd", rmsd_values)
 trajectory_important = kif.calculate_importance_scores()
 
-# Compare: Which conserved snapshot interactions are important?
-trajectory_dict = dict(trajectory_important)
-
-print("\nConserved snapshot interactions ranked by trajectory importance:")
-snapshot_dict = {str(inter.to_key()): inter for inter in snapshot_conserved}
-
-for key, interaction in sorted(snapshot_dict.items(), 
-                               key=lambda x: trajectory_dict.get(x[0], 0), 
-                               reverse=True)[:10]:
-    importance = trajectory_dict.get(key, 0)
-    print(f"  {key}: trajectory importance = {importance:.4f}")
+print("Conserved snapshot interactions ranked by trajectory importance:")
+for interaction in snapshot_conserved:
+    token = interaction.key.to_token()
+    score = trajectory_important.get(token, trajectory_important.get(interaction.to_string(), 0.0))
+    print(f"  {token}: {score:.4f}")
 ```
 
-### Example 3: Multi-Target Analysis
+### Example 3: One trajectory, several targets
 
-Analyze same trajectory against multiple different targets:
+Analyze contacts once, then attach different CVs. Do not call `add_trajectory` repeatedly on the same `KIFNetwork` if you still need the previous target.
 
 ```python
-# Initialize trajectory once
-kif = KIFNetwork("PTP_MultiTarget")
-
-trajectory_file = "traj/ptp_md.dcd"
-topology_file = "traj/ptp_md.prmtop"
-
-# Target 1: RMSD from initial
-rmsd_trajectory = np.array([0.0, 1.5, 2.3, 3.1, 3.5, 3.2, 2.8, 1.9, 0.8])
-kif.add_trajectory(
-    topology=topology_file,
-    trajectory=trajectory_file,
-    target_values=rmsd_trajectory,
+from MDAnalysis import Universe
+from kinship.analysis.collective_variables import (
+    extract_distance,
+    extract_radius_of_gyration,
+    extract_rmsd,
 )
-scores_rmsd = kif.calculate_importance_scores(method='correlation')
 
-# Target 2: Distance between two specific residues
-inter_residue_dist = np.array([5.2, 5.5, 6.1, 7.2, 7.9, 7.5, 6.8, 5.9, 5.1])
-kif.add_trajectory(
-    topology=topology_file,
-    trajectory=trajectory_file,
-    target_values=inter_residue_dist,
+universe = Universe("traj/ptp_md.prmtop", "traj/ptp_md.dcd")
+analyzer = ContactAnalyzer(scoring="sigmoid")
+result = analyzer.analyze("traj/ptp_md.prmtop", "traj/ptp_md.dcd", include_waters=False)
+
+rmsd = extract_rmsd(universe)
+rg = extract_radius_of_gyration(universe)
+dist = extract_distance(
+    universe,
+    "resid 10 and name CA",
+    "resid 50 and name CA",
 )
-scores_dist = kif.calculate_importance_scores(method='correlation')
 
-# Target 3: Radius of gyration
-rg_values = np.array([24.1, 24.3, 24.8, 25.2, 25.5, 25.1, 24.7, 24.3, 24.0])
-kif.add_trajectory(
-    topology=topology_file,
-    trajectory=trajectory_file,
-    target_values=rg_values,
-)
-scores_rg = kif.calculate_importance_scores(method='correlation')
+kif_rmsd = to_kif_network(result, target_values=rmsd, name="RMSD")
+kif_rg = to_kif_network(result, target_values=rg, name="Rg")
+kif_dist = to_kif_network(result, target_values=dist, name="Distance")
 
-# Compare across all targets
 comparison_df = pd.DataFrame({
-    'RMSD': scores_rmsd,
-    'Res_Distance': scores_dist,
-    'Rg': scores_rg,
-})
+    "RMSD": kif_rmsd.calculate_importance_scores(method="correlation"),
+    "Rg": kif_rg.calculate_importance_scores(method="correlation"),
+    "Res_Distance": kif_dist.calculate_importance_scores(method="correlation"),
+}).fillna(0.0)
 
-# Interactions important for all targets
-universal_important = comparison_df[(comparison_df > 0.5).all(axis=1)]
-print(f"Interactions important for all metrics: {len(universal_important)}")
-print(universal_important.head())
+universal = comparison_df[(comparison_df > 0.5).all(axis=1)]
+print(f"Interactions important for all metrics: {len(universal)}")
 ```
 
 ---
 
 ## PyMOL Visualization
 
-Export your networks to PyMOL for 3D visualization.
+Load the structure in PyMOL, then run `@script.pml`. Network `visualize` methods write dash objects through `export_interactions_to_pymol`. Colors follow interaction type; dash radius follows the score (occupancy, conservation, or importance). Protein anchors use CA, waters use O, nucleic acids use C4'.
 
-### Example 1: Conserved Interactions
-
-Visualize conserved protein-protein interactions:
+### Conserved protein interactions (KIN)
 
 ```python
-# Analyze structures
 kin = KINNetwork("PTP")
-kin.add_structure("Form_A", "ptp_a.pdb")
-kin.add_structure("Form_B", "ptp_b.pdb")
+kin.add_structure("Form_A", topology="ptp_a.pdb")
+kin.add_structure("Form_B", topology="ptp_b.pdb")
 
-conserved = kin.find_conserved_interactions(min_conservation=0.5)
-
-# Generate PyMOL script
 kin.visualize(
-    output_path="ptp_conserved.pml",
-    format="pymol",
-    min_frequency=0.5,
-    color_by_type=True
-)
-
-print("PyMOL script saved to ptp_conserved.pml")
-print("Load PDB file in PyMOL, then run: @ptp_conserved.pml")
-```
-
-### Example 2: Water Network with Conservation Coloring
-
-Visualize water interactions with conservation-based coloring:
-
-```python
-# Analyze water networks
-watcon = WatConNetwork("PTP_Waters")
-watcon.add_structure("Form_A", "ptp_a.pdb", water_mode='clustered')
-watcon.add_structure("Form_B", "ptp_b.pdb", water_mode='clustered')
-
-# Generate visualization with conservation coloring
-watcon.visualize(
-    output_path="ptp_water_conservation.pml",
+    "ptp_conserved.pml",
     format="pymol",
     min_conservation=0.5,
-    color_by_conservation=True,
-    weighted=True,
-    min_radius=0.05,
-    max_radius=0.3
 )
-
-# Explanation:
-# - Red edges = rare water interactions (low conservation)
-# - Green edges = highly conserved water interactions
-# - Edge thickness = degree of conservation
-# - Water-water distances use O atom
-# - Protein-water distances use CA for protein, O for water
 ```
 
-### Example 3: Trajectory Importance Coloring
+KIN PyMOL export uses conserved interactions and occupancy as the score. It does not take `color_by_type` as a KIN-specific flag; type coloring is the exporter default.
 
-Visualize importance of interactions in dynamics:
+### Trajectory importance (KIF)
 
 ```python
-# Analyze trajectory
-kif = KIFNetwork("PTP_Dynamics")
-kif.add_trajectory(
-    topology="traj/ptp.prmtop",
-    trajectory="traj/ptp.dcd",
-    target_values=rmsd_values
-)
-
-# Generate visualization with importance coloring
-kif.visualize(
-    output_path="ptp_importance.pml",
-    format="pymol",
-    min_importance=0.3,
-    color_by_importance=True,
-    weighted=True
-)
-
-# Explanation:
-# - Blue edges = low importance (weak correlation with RMSD)
-# - Yellow edges = high importance (strong correlation with RMSD)
-# - Edge thickness = strength of importance score
+kif.visualize("ptp_importance.pml", format="pymol", top_n=20)
 ```
 
-### Example 4: Water Importance from Trajectory
+KIF draws the top-N important interactions. Unsupported kwargs such as `color_by_importance` are ignored.
+
+### Water network (WatCon)
 
 ```python
-# Analyze water trajectories
-watcon = WatConNetwork("PTP_WaterDynamics")
-watcon.add_trajectory(
-    topology="traj/ptp_water.prmtop",
-    trajectory="traj/ptp_water.dcd",
-    target_values=rmsd_values,
-    water_mode='individual'
-)
-
-# Visualize which waters are important for motion
-watcon.visualize(
-    output_path="ptp_water_importance.pml",
-    format="pymol",
-    color_by_importance=True,
-    min_importance=0.5,
-    weighted=True
-)
+watcon.visualize("ptp_waters.pml", format="pymol", min_score=0.0, color_by_type=True)
 ```
+
+If you already computed `calculate_water_importance_scores()`, those scores are used for dash radius. WatCon visualization is PyMOL-only.
 
 ---
 
 ## Advanced Features
 
-### Feature 1: Custom Scoring Methods
-
-Use KIF's supported scoring methods for trajectory interaction data:
+### Custom interaction types
 
 ```python
-kif = KIFNetwork("PTP_Dynamics")
-kif.add_trajectory(
-    topology="traj/ptp.prmtop",
-    trajectory="traj/ptp.dcd",
-    target_values=rmsd_values,
-    target_type="continuous",
+from kinship import InteractionType
+
+types = [
+    InteractionType.HBOND,
+    InteractionType.SALT_BRIDGE,
+    InteractionType.HYDROPHOBIC,
+    InteractionType.PI_PI,
+    InteractionType.CATION_PI,
+]
+kin = KINNetwork("no_vdw", contact_analyzer_config={"interaction_types": types})
+kif = KIFNetwork("no_vdw", contact_analyzer_config={"interaction_types": types})
+```
+
+### Filter after detection
+
+```python
+protein = [
+    interaction
+    for interaction in kin.interactions
+    if not interaction.endpoint1.is_water and not interaction.endpoint2.is_water
+]
+hbonds = kin.get_interactions(interaction_type=InteractionType.HBOND, min_frequency=0.7)
+
+active_site = [
+    interaction
+    for interaction in kin.interactions
+    if any(
+        50 <= endpoint.number <= 150
+        for endpoint in (interaction.endpoint1, interaction.endpoint2)
+        if isinstance(endpoint.number, int)
+    )
+]
+```
+
+### Collective variables
+
+```python
+from kinship.analysis.collective_variables import (
+    extract_rmsd,
+    extract_distance,
+    extract_angle,
+    extract_dihedral,
+    extract_radius_of_gyration,
+    extract_custom,
+    normalize_cv,
 )
+from MDAnalysis import Universe
 
-correlations = kif.calculate_importance_scores(method="correlation")
-mi_scores = kif.calculate_importance_scores(method="mutual_info")
-print("Top correlation scores:")
-print(sorted(correlations.items(), key=lambda x: x[1], reverse=True)[:5])
-print("Top mutual-information scores:")
-print(sorted(mi_scores.items(), key=lambda x: x[1], reverse=True)[:5])
+u = Universe("top.pdb", "traj.xtc")
+rmsd = extract_rmsd(u, selection="protein and name CA")
 ```
 
-### Feature 2: Exporting Data for External Analysis
-
-```python
-# Convert to DataFrame for pandas analysis
-kin = KINNetwork("PTP")
-kin.add_structure("A", "a.pdb")
-kin.add_structure("B", "b.pdb")
-
-df = kin.to_dataframe()
-print(df.columns)
-# ['residue1', 'residue2', 'res1_name', 'res1_num', 'res2_name',
-#  'res2_num', 'interaction_type', 'res1_part', 'res2_part',
-#  'distance', 'occupancy']
-
-# Export to CSV
-df.to_csv("kin_results.csv", index=False)
-
-# Further analysis
-df = pd.read_csv("kin_results.csv")
-by_type = df.groupby('interaction_type')['occupancy'].mean()
-print("Average occupancy by interaction type:")
-print(by_type)
-```
-
-### Feature 3: Custom Interaction Filtering
-
-```python
-# Get interactions matching specific criteria
-interactions = kin.get_interactions(min_frequency=0.7)
-
-# Filter protein residues (exclude water)
-protein_interactions = [
-    i for i in interactions 
-    if not i.endpoint1.is_water and not i.endpoint2.is_water
-]
-
-# Filter by residue range
-active_site_interactions = [
-    i for i in interactions
-    if any(50 <= number <= 150 for number in [i.endpoint1.number, i.endpoint2.number])
-]
-
-print(f"Total: {len(interactions)}")
-print(f"Protein-protein: {len(protein_interactions)}")
-print(f"Active site region: {len(active_site_interactions)}")
-```
-
-### Feature 4: Visualizing Top Interactions
-
-```python
-# Get top interactions by occupancy
-top_n = 10
-
-top_by_occupancy = sorted(
-    kin.interactions, key=lambda value: value.occupancy, reverse=True
-)[:top_n]
-
-# Create comparison visualization
-results = pd.DataFrame({
-    'Top by Occupancy': [str(i.to_key()) for i in top_by_occupancy[:5]],
-})
-
-print(results)
-```
+Target arrays must have one value per **analyzed** frame (`stride` included).
 
 ---
 
 ## Tips and Best Practices
 
-### Tip 1: Choosing Between KIN and KIF
+### Choosing a network class
 
-| Scenario | Use KIN | Use KIF |
-|----------|---------|---------|
-| Comparing static structures | ✓ | ✗ |
-| Analyzing single trajectory | ✗ | ✓ |
-| Multiple snapshots from MD | ✓ | ✓ |
-| Ensemble of PDB files | ✓ | ✗ |
-| Correlating with property | ✗ | ✓ |
-| Classification into groups | ✓ | ✓ |
+| Scenario | KIN | KIF | WatCon |
+|----------|-----|-----|--------|
+| Compare static protein structures | ✓ | | |
+| Protein contacts vs RMSD / distance | | ✓ | |
+| Two conformational states | | ✓ | |
+| Water sites, hydration graphs, water CVs | | | ✓ |
+| MSA-mapped homolog contacts | `SharedNetworkAnalyzer` | | |
 
-### Tip 2: Water Mode Selection
+### Water mode (WatCon only)
 
 ```python
-# Use 'individual' for:
-# - Static structures where exact water position is meaningful
-# - Small number of structures
-# - Detailed water-specific analysis
+# Individual residue IDs: one structure or one trajectory
+watcon.add_structure("md", topology="system.pdb", trajectory="traj.dcd", water_mode="individual")
 
-network.add_structure(..., water_mode='individual')
-
-# Use 'clustered' for:
-# - Multiple structures (water positions vary)
-# - Identifying conserved water binding sites
-# - Building virtual water "residues"
-
-network.add_structure(..., water_mode='clustered')
+# Spatial sites when comparing multiple structures or transient waters
+watcon.add_structure("xtal", topology="system.pdb", water_mode="clustered", water_clustering_method="hdbscan")
 ```
 
-### Tip 3: Clustering Method Selection
+### Thresholds
 
 ```python
-# Auto-detect (recommended):
-watcon.add_structure(..., water_clustering_method='auto')
-# → Uses density-based for trajectories, HDBSCAN for static
+# KIN conservation: fraction of structures that contain the interaction
+conserved = kin.find_conserved_interactions(min_conservation=0.7)
 
-# Manual selection:
-# density: Best for trajectories, identifies persistent positions
-# hdbscan: Best for static structures, robust to outliers
-# dbscan: Good for simple cases, requires epsilon tuning
-# optics: Like DBSCAN but doesn't require epsilon
+# KIF: filter the returned importance dict
+important = {k: v for k, v in kif.calculate_importance_scores().items() if v > 0.5}
 
-watcon.add_structure(..., water_clustering_method='hdbscan')
+# WatCon spatial conservation: fraction of structures represented at a site
+spatial = watcon.analyze_spatial_conservation(min_conservation=0.75)
 ```
 
-### Tip 4: Threshold Selection
+### Performance
 
 ```python
-# Conservation threshold (KIN/WatCon):
-# 0.5 = interaction present in 50%+ of structures (lenient)
-# 0.7 = interaction present in 70%+ of structures (moderate)
-# 0.9 = interaction present in 90%+ of structures (strict)
+# Fast protein trajectory (default). Fewer chemistry types; leftover pairs → VDW.
+kif.add_trajectory(..., fast=True, stride=10)
 
-conserved = network.find_conserved_interactions(min_conservation=0.7)
+# Detailed detectors (nucleic acids, interaction_types including/excluding VDW)
+kif.add_trajectory(..., fast=False, stride=10)
 
-# Importance threshold (KIF):
-# 0.3 = weak correlation/association
-# 0.5 = moderate importance
-# 0.7 = strong importance
-# 0.9 = very strong importance
-
-important = network.calculate_importance_scores()
-filtered = {k: v for k, v in important.items() if v > 0.5}
+# Nucleic-acid trajectories already fall back to detailed analysis.
 ```
 
-### Tip 5: Performance Optimization
+### Interpreting protein vs water results
+
+- High KIN conservation + high KIF importance: core contact that also tracks the CV.
+- High conservation + low importance: structural scaffold.
+- Low conservation + high importance: condition-specific / state-specific contact.
+- Treat WatCon scores separately; do not mix water edges into KIN/KIF conservation.
+
+### Quality control
 
 ```python
-# For large trajectories, use fast mode:
-kif.add_trajectory(..., fast=True, include_waters=False)
-
-# For water analysis, use appropriate sampling:
-# - Too many frames: slow, redundant
-# - Too few frames: poor statistics
-
-# Typical: sample every 10-100 frames depending on trajectory length
-
-# For multi-structure analysis:
-# - Use water_mode='clustered' to reduce computational cost
-# - Skip water analysis if not interested: water_mode='individual'
-
-# Parallelization: KINSHIP uses numpy/pandas internally
-# which often auto-parallelizes; consider using:
-# - OMP_NUM_THREADS environment variable
-# - MKL_NUM_THREADS for Intel MKL backend
-```
-
-### Tip 6: Interpreting Results
-
-```python
-# High conservation + High importance = 
-#   "Core interaction, conserved and dynamic"
-
-# High conservation + Low importance =
-#   "Structural scaffold, stable across conditions"
-
-# Low conservation + High importance =
-#   "Conditional interaction, important for dynamics"
-
-# Low conservation + Low importance =
-#   "Peripheral, may be noise or transient"
-
-# Use this framework to prioritize interactions
-```
-
-### Tip 7: Quality Control
-
-```python
-# Always check your data:
-print(f"Analyzed {len(kin.interactions)} interactions")
-print(f"Structures: {len(kin.structures)}")
+print(f"KIN interactions: {len(kin.interactions)}")
+print(f"Structures: {list(kin.structures)}")
 print(f"Average occupancy: {np.mean([i.occupancy for i in kin.interactions]):.2f}")
 
-# Check for artifacts:
-conserved = kin.find_conserved_interactions()
-print(f"Conserved interactions: {len(conserved)}")
-print(f"Max conservation: {max(i.occupancy for i in conserved) if conserved else 0}")
-
-# Validate visualization output:
-print("PyMOL script size:", os.path.getsize("output.pml"), "bytes")
-
-# Ensure all files loaded correctly
 for struct_id, result in kin.contact_results.items():
     print(f"{struct_id}: {len(result.interactions)} interactions")
+
+print(f"KIF frames: {kif.get_n_frames()}")
+print(f"WatCon water counts: {watcon.get_water_interaction_counts()}")
 ```
 
 ---
 
 ## Example: Complete Workflow
 
-Here's a complete example combining everything:
-
 ```python
 import numpy as np
-from kinship.kin.kin_network import KINNetwork
-from kinship.kif.kif_network import KIFNetwork
-from kinship.watcon.watcon_network import WatConNetwork
+from MDAnalysis import Universe
+from kinship import KINNetwork, KIFNetwork, WatConNetwork
+from kinship.analysis.collective_variables import extract_rmsd
 
-# ============================================
-# STEP 1: Compare structures (KIN)
-# ============================================
-
+# Protein conservation (no waters)
 kin = KINNetwork("PTP_Analysis")
-
-# Add structures
 for struct_id in ["Form_A", "Form_B", "Form_C"]:
-    pdb_file = f"structures/{struct_id}.pdb"
-    kin.add_structure(struct_id, topology=pdb_file, water_mode='individual')
+    kin.add_structure(struct_id, topology=f"structures/{struct_id}.pdb")
 
-# Find conserved interactions
 conserved_protein = kin.find_conserved_interactions(min_conservation=0.6)
-print(f"Step 1: Found {len(conserved_protein)} conserved protein interactions")
+print(f"Step 1: {len(conserved_protein)} conserved protein interactions")
 
-# ============================================
-# STEP 2: Analyze trajectory (KIF)
-# ============================================
+# Protein importance vs RMSD (no waters)
+universe = Universe("traj/ptp.prmtop", "traj/ptp.dcd")
+rmsd_values = extract_rmsd(universe)
 
 kif = KIFNetwork("PTP_Dynamics")
+kif.add_trajectory("traj/ptp.prmtop", "traj/ptp.dcd", rmsd_values)
+print("Step 2: top protein interactions")
+for key, score in kif.get_top_interactions(n=5):
+    print(f"  {key}: {score:.4f}")
 
-rmsd_values = np.loadtxt("analysis/rmsd.txt")
-kif.add_trajectory(
-    topology="traj/ptp.prmtop",
-    trajectory="traj/ptp.dcd",
-    target_values=rmsd_values
-)
-
-importance = kif.calculate_importance_scores(method='mutual_info')
-top_important = sorted(importance.items(), key=lambda x: x[1], reverse=True)[:5]
-print(f"Step 2: Top 5 important interactions:")
-for inter, score in top_important:
-    print(f"  {inter}: {score:.4f}")
-
-# ============================================
-# STEP 3: Analyze water networks (WatCon)
-# ============================================
-
+# Water networks only on WatCon
 watcon = WatConNetwork("PTP_Waters")
+watcon.add_structure("Form_A", topology="structures/Form_A.pdb", water_mode="clustered")
+watcon.add_structure("Form_B", topology="structures/Form_B.pdb", water_mode="clustered")
+spatial = watcon.analyze_spatial_conservation(min_conservation=0.5)
+print(f"Step 3: {len(spatial.conserved_edges)} conserved water edges")
 
-# Structure-based water conservation
-watcon.add_structure("Form_A", "structures/Form_A.pdb", water_mode='clustered')
-watcon.add_structure("Form_B", "structures/Form_B.pdb", water_mode='clustered')
-
-conserved_waters = watcon.find_conserved_water_interactions(min_conservation=0.5)
-print(f"Step 3: Found {len(conserved_waters)} conserved water interactions")
-
-# Trajectory-based water importance
-watcon.add_trajectory(
-    topology="traj/ptp_water.prmtop",
-    trajectory="traj/ptp_water.dcd",
-    target_values=rmsd_values,
-    water_mode='individual'
+wat_dyn = WatConNetwork("PTP_WaterDynamics")
+wat_dyn.add_trajectory(
+    "traj/ptp_water.prmtop",
+    "traj/ptp_water.dcd",
+    rmsd_values,
+    water_mode="individual",
 )
+water_importance = wat_dyn.calculate_water_importance_scores()
+print(f"Step 3b: {len(water_importance)} water-interaction importance scores")
 
-water_importance = watcon.calculate_water_importance_scores()
-print(f"Step 3b: Identified {len(water_importance)} important waters")
-
-# ============================================
-# STEP 4: Visualize results
-# ============================================
-
-# Protein interactions
-kin.visualize("results/kin_conserved.pml", color_by_type=True, min_frequency=0.6)
-
-# Important interactions from dynamics
-kif.visualize("results/kif_important.pml", color_by_importance=True)
-
-# Water network with conservation coloring
-watcon.visualize(
-    "results/watcon_conserved_waters.pml",
-    color_by_conservation=True,
-    min_conservation=0.5
-)
-
-# Water network with importance coloring
-watcon.visualize(
-    "results/watcon_important_waters.pml",
-    color_by_importance=True
-)
-
-print("\nStep 4: Visualizations saved!")
-print("  - results/kin_conserved.pml")
-print("  - results/kif_important.pml")
-print("  - results/watcon_conserved_waters.pml")
-print("  - results/watcon_important_waters.pml")
-
-# ============================================
-# STEP 5: Export for further analysis
-# ============================================
+kin.visualize("results/kin_conserved.pml", min_conservation=0.6)
+kif.visualize("results/kif_important.pml", top_n=20)
+watcon.visualize("results/watcon_waters.pml")
+wat_dyn.visualize("results/watcon_important_waters.pml")
 
 kin.to_dataframe().to_csv("results/kin_results.csv", index=False)
 kif.to_dataframe().to_csv("results/kif_results.csv", index=False)
-
-print("\nStep 5: Results exported to CSV")
-print("Use Excel/Python/R for further analysis")
 ```
 
 ---
 
 ## Troubleshooting
 
-**Q: No interactions found**
-- Check that PDB files are in correct format
-- Verify distance_cutoff is reasonable (4.5 Å for H-bonds)
-- Ensure structures have protein residues in expected range
+**No interactions found**  
+Check topology format, residue numbering (`first_res` / `last_res`), and that `fast=False` is used if you need detailed chemistry. VDW-only results often mean leftover close pairs on the fast path.
 
-**Q: Memory error with large trajectory**
-- Reduce trajectory by sampling fewer frames
-- Use `fast=True` mode for initial analysis
-- Process trajectory in chunks if supported
+**`ContactAnalyzer` rejects `distance_cutoff`**  
+Pass `scoring`, `interaction_types`, `min_sequence_separation`, and `max_ca_distance` only.
 
-**Q: Visualization script doesn't work in PyMOL**
-- Ensure PDB file is loaded BEFORE running script
-- Check that script path is relative to PyMOL working directory
-- Verify residue numbers match between PDB and script
+**`add_trajectory` overwrote my previous run**  
+KIF stores one `"trajectory"` result. Use another `KIFNetwork` or `to_kif_network`.
 
-**Q: Low conservation scores**
-- Check that structures are properly aligned
-- Try lower `min_conservation` threshold
-- Verify structures are actually similar
+**Target length mismatch**  
+`target_values` must match the number of analyzed frames (trajectory length and `stride`). WatCon raises if they differ.
 
-**Q: Low importance scores in trajectory**
-- Ensure target variable has sufficient variation
-- Check that trajectory is long enough for statistics
-- Try different scoring method (correlation vs mutual_info)
+**Classification error**  
+KIF categorical importance needs exactly two class labels.
+
+**`find_conserved_water_interactions` is not a list of `Interaction`s**  
+It returns spatial edge keys from `analyze_spatial_conservation`. Use `spatial.edges_dataframe()` or `find_conserved_water_sites()`.
+
+**Memory / long trajectories**  
+Increase `stride`, keep `fast=True` for protein KIF, and use clustered water sites for multi-structure WatCon.
+
+**PyMOL script looks empty**  
+Load the PDB first. Residue numbers and chain IDs must match the analyzed structure.
+
+**Low conservation**  
+Identity conservation requires matching residue numbers/names. Homologs need sequence or structural mapping (`analyze_conservation("sequence")` or `SharedNetworkAnalyzer`). Align coordinates before WatCon spatial conservation.
 
 ---
 
-## References and Further Reading
+## References
 
-- KINSHIP Documentation: See `docs/` directory
-- Contact Analyzer: See `kinship/contacts/contact_analyzer.py`
-- Network Classes: See `kinship/kin/`, `kinship/kif/`, `kinship/watcon/`
-- Analysis Methods: See `kinship/analysis/`
-- Visualization: See `kinship/visualization/pymol_export.py`
-
-Happy analyzing! 🧬
+- Architecture: `docs/architecture.md`
+- Contacts: `docs/user-guide/contacts.md`
+- Conservation: `docs/user-guide/conservation.md`
+- WatCon: `docs/user-guide/watcon.md`
+- Code: `kinship/contacts/`, `kinship/kin/`, `kinship/kif/`, `kinship/watcon/`

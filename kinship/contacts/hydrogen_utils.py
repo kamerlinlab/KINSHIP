@@ -6,6 +6,9 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 from kinship.contacts.detectors.base import residue_atom_selection
 
+# The below atom mappings are used to do a preliminary guess at the hydrogen atoms.
+# If the standard naming is not available, we use a distance-based search, so don't 
+# worry if your atom names are not in this list. 
 
 # Standard backbone and sidechain hydrogen patterns
 BACKBONE_H_DONORS = {

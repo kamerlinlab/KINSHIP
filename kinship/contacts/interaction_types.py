@@ -104,7 +104,7 @@ class ResiduePartType(Enum):
     
     MAINCHAIN = "mc"
     SIDECHAIN = "sc"
-    WHOLECHAIN = "wc"  # Both mainchain and sidechain involved
+    WHOLECHAIN = "wc"  # If mainchain/sidechain distinctions are irrelevant
     
     @classmethod
     def from_string(cls, part: str) -> "ResiduePartType":
