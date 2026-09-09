@@ -6,7 +6,8 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction
+from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atom_selection
+from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector_from_3_atoms
 
 
@@ -59,10 +60,12 @@ class PiPiDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
+        chain1: str = "",
+        chain2: str = "",
     ) -> Optional[List[Interaction]]:
         """Detect pi-pi stacking between two residues."""
-        res1_name = self._get_residue_name(res1_num, universe)
-        res2_name = self._get_residue_name(res2_num, universe)
+        res1_name = self._get_residue_name(res1_num, universe, chain1)
+        res2_name = self._get_residue_name(res2_num, universe, chain2)
         
         # Check if both residues have aromatic rings
         if res1_name not in PI_PI_RES_ATOMS or res2_name not in PI_PI_RES_ATOMS:
@@ -70,10 +73,10 @@ class PiPiDetector(InteractionDetector):
         
         # Select aromatic ring atoms
         res1_atoms = universe.select_atoms(
-            f"name {PI_PI_RES_ATOMS[res1_name]} and resid {res1_num}"
+            f"name {PI_PI_RES_ATOMS[res1_name]} and {residue_atom_selection(res1_num, chain1, universe)}"
         )
         res2_atoms = universe.select_atoms(
-            f"name {PI_PI_RES_ATOMS[res2_name]} and resid {res2_num}"
+            f"name {PI_PI_RES_ATOMS[res2_name]} and {residue_atom_selection(res2_num, chain2, universe)}"
         )
         
         if len(res1_atoms) < 3 or len(res2_atoms) < 3:
@@ -123,13 +126,9 @@ class PiPiDetector(InteractionDetector):
                 metadata["subtype"] = "intermediate"
         
         return [Interaction(
-            res1_name=res1_name,
-            res1_num=res1_num,
-            res2_name=res2_name,
-            res2_num=res2_num,
-            interaction_type=InteractionType.PI_PI,
-            res1_part="sc",
-            res2_part="sc",
+            Endpoint.from_residue(res1_name, res1_num, chain=chain1, part="sc"),
+            Endpoint.from_residue(res2_name, res2_num, chain=chain2, part="sc"),
+            InteractionType.PI_PI,
             distance=com_dist,
             metadata=metadata,
         )]

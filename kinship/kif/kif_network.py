@@ -3,13 +3,15 @@
 from typing import List, Dict, Optional, Any, Tuple, Set, TYPE_CHECKING
 import numpy as np
 import pandas as pd
-from scipy import stats
 
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.core.interaction_network import Interaction
-from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
+from kinship.contacts.contact_analyzer import ContactAnalyzer
+from kinship.contacts.contact_result import ContactResult
+from kinship.scoring import KIF_PRESET
 
 if TYPE_CHECKING:
+    from kinship.analysis.classification import ClassificationAnalyzer
     from kinship.analysis.regression import RegressionAnalyzer
 
 class KIFNetwork(KINSHIPNetwork):
@@ -47,14 +49,41 @@ class KIFNetwork(KINSHIPNetwork):
             name: Name identifier for this network
         """
         super().__init__(name)
+        self.scoring_preset = KIF_PRESET
         self.target_values: Optional[np.ndarray] = None
         self.target_type: Optional[str] = None  # 'continuous' or 'categorical'
-        self.frame_interactions: List[List[Interaction]] = []
         self.importance_scores: Optional[Dict[str, float]] = None
-        self.contact_analyzer = ContactAnalyzer(**contact_analyzer_config or {})
-        self.contact_result: Optional[ContactResult] = None
+        analyzer_config = {"scoring": "sigmoid", **(contact_analyzer_config or {})}
+        self.contact_analyzer = ContactAnalyzer(**analyzer_config)
         self.regression_analyzer: Optional['RegressionAnalyzer'] = None
-        self.importance_scores: Optional[Dict[str, float]] = None
+        self.classification_analyzer: Optional['ClassificationAnalyzer'] = None
+
+    def _contact_analysis_defaults(self) -> Dict[str, Any]:
+        return {"include_waters": False, "fast": True}
+
+    @property
+    def contact_result(self) -> Optional[ContactResult]:
+        """Primary trajectory result retained for compatibility."""
+        return next(iter(self.results.values()), None)
+
+    @property
+    def frame_interactions(self) -> List[List[Interaction]]:
+        """Derive legacy frame contact lists from the canonical observations."""
+        result = self.contact_result
+        if result is None:
+            return []
+        scores = result.canonical_scores
+        if scores is None:
+            return [list(result.interactions)]
+        interactions = list(result.interactions)
+        return [
+            [
+                interactions[index]
+                for index, value in enumerate(row)
+                if value > 0
+            ]
+            for row in scores.to_numpy()
+        ]
     
     def add_trajectory(self, topology: str, trajectory: str,
                        target_values: np.ndarray, target_type: str = "continuous",
@@ -62,11 +91,11 @@ class KIFNetwork(KINSHIPNetwork):
         """
         Add interactions directly from a trajectory with associated target variable values."""
 
-        self.contact_result = self.contact_analyzer.analyze(
+        result = self.contact_analyzer.analyze(
             topology, trajectory, include_waters=False, **analyze_kwargs)
-        self.target_values = target_values
+        self.add_result("trajectory", result, replace="trajectory" in self.results)
+        self.target_values = np.asarray(target_values)
         self.target_type = target_type
-        self.add_interactions(self.contact_result.interactions )
         
 
     def add_frame_interactions(
@@ -81,16 +110,36 @@ class KIFNetwork(KINSHIPNetwork):
             frame_interactions: List of interactions in this frame
             target_value: Target variable value for this frame (e.g., RMSD, state label)
         """
-        self.frame_interactions.append(frame_interactions)
-        
-        # Initialize or append target values
-        if self.target_values is None:
-            self.target_values = np.array([target_value])
-        else:
-            self.target_values = np.append(self.target_values, target_value)
-        
-        # Add to global interaction list
-        self.add_interactions(frame_interactions)
+        existing_frames = self.frame_interactions
+        existing_frames.append(list(frame_interactions))
+        interactions_by_key = {
+            interaction.key: interaction
+            for frame in existing_frames
+            for interaction in frame
+        }
+        interactions = list(interactions_by_key.values())
+        columns = [interaction.key.to_token() for interaction in interactions]
+        scores = pd.DataFrame(
+            [
+                [float(interaction.key in {item.key for item in frame}) for interaction in interactions]
+                for frame in existing_frames
+            ],
+            columns=columns,
+        )
+        result = ContactResult(
+            interactions=interactions,
+            scores=scores,
+            scoring_type="binary",
+            source_file=self.name,
+            metadata={"source_id": "trajectory"},
+        )
+        self.add_result("trajectory", result, replace="trajectory" in self.results)
+
+        self.target_values = (
+            np.array([target_value])
+            if self.target_values is None
+            else np.append(self.target_values, target_value)
+        )
         
         # Invalidate cached scores
         self.importance_scores = None
@@ -107,7 +156,7 @@ class KIFNetwork(KINSHIPNetwork):
             raise ValueError("target_type must be 'continuous' or 'categorical'")
         self.target_type = target_type
     
-    def calculate_interaction_frequencies(self) -> Dict[Tuple[str, str, str], float]:
+    def calculate_interaction_frequencies(self) -> Dict[Any, float]:
         """
         Calculate the frequency of each interaction across frames.
         
@@ -117,13 +166,13 @@ class KIFNetwork(KINSHIPNetwork):
         if not self.frame_interactions:
             return {}
         
-        interaction_counts: Dict[Tuple[str, str, str], int] = {}
+        interaction_counts: Dict[Any, int] = {}
         total_frames = len(self.frame_interactions)
         
         for frame_ints in self.frame_interactions:
-            seen: Set[Tuple[str, str, str]] = set()
+            seen: Set[Any] = set()
             for interaction in frame_ints:
-                key = interaction.to_key()
+                key = interaction.key
                 if key not in seen:
                     interaction_counts[key] = interaction_counts.get(key, 0) + 1
                     seen.add(key)
@@ -133,31 +182,6 @@ class KIFNetwork(KINSHIPNetwork):
                       for key, count in interaction_counts.items()}
         
         return frequencies
-    
-    def _build_interaction_matrix(self) -> Tuple[np.ndarray, List[Tuple[str, str, str]]]:
-        """
-        Build binary interaction matrix (frames x interactions).
-        
-        Returns:
-            Tuple of (interaction_matrix, unique_interaction_keys)
-        """
-        unique_interactions = list(set(
-            interaction.to_key()
-            for frame in self.frame_interactions
-            for interaction in frame
-        ))
-        
-        n_frames = len(self.frame_interactions)
-        interaction_matrix = np.zeros((n_frames, len(unique_interactions)))
-        
-        for frame_idx, frame_ints in enumerate(self.frame_interactions):
-            for interaction in frame_ints:
-                key = interaction.to_key()
-                if key in unique_interactions:
-                    int_idx = unique_interactions.index(key)
-                    interaction_matrix[frame_idx, int_idx] = 1
-        
-        return interaction_matrix, unique_interactions
     
     def calculate_importance_scores(self, method: str = "auto") -> Dict[str, float]:
         """
@@ -183,110 +207,68 @@ class KIFNetwork(KINSHIPNetwork):
             else:
                 method = "correlation"
         
-        interaction_matrix, unique_interactions = self._build_interaction_matrix()
-        
-        scores: Dict[str, float] = {}
-        
-        if method == "correlation":
-            scores = self._calculate_correlation_scores(
-                interaction_matrix, unique_interactions
-            )
-        elif method == "chisquare":
-            scores = self._calculate_chisquare_scores(
-                interaction_matrix, unique_interactions
-            )
-        elif method == "mutual_info":
-            scores = self._calculate_mutual_info_scores(
-                interaction_matrix, unique_interactions
-            )
+        result = self.contact_result
+        if result is None or result.scores is None:
+            raise ValueError("Canonical trajectory result has no observations")
+
+        if self.target_type == "categorical":
+            scores = self._classification_importance(result, method)
         else:
-            raise ValueError(f"Unknown method: {method}")
+            scores = self._regression_importance(result, method)
         
         self.importance_scores = scores
         return scores
-    
-    def _calculate_correlation_scores(
-        self,
-        interaction_matrix: np.ndarray,
-        unique_interactions: List[Tuple[str, str, str]]
+
+    def _regression_importance(
+        self, result: ContactResult, method: str
     ) -> Dict[str, float]:
-        """Calculate point-biserial correlation scores."""
-        scores: Dict[str, float] = {}
-        
-        try:
-            target_numeric = np.array(self.target_values, dtype=float)
-        except (ValueError, TypeError):
-            raise ValueError("Target values must be numeric for correlation method")
-        
-        for int_idx, int_key in enumerate(unique_interactions):
-            interaction_present = interaction_matrix[:, int_idx]
-            
-            if np.std(interaction_present) > 0:
-                corr, _ = stats.pointbiserialr(interaction_present, target_numeric)
-                score = abs(corr)
-            else:
-                score = 0.0
-            
-            int_id = f"{int_key[0]}-{int_key[1]}-{int_key[2]}"
-            scores[int_id] = score
-        
-        return scores
-    
-    def _calculate_chisquare_scores(
-        self,
-        interaction_matrix: np.ndarray,
-        unique_interactions: List[Tuple[str, str, str]]
+        from kinship.analysis.regression import RegressionAnalyzer
+
+        analyzer = RegressionAnalyzer(
+            contact_result=result,
+            target_values=np.asarray(self.target_values),
+            scale_features=True,
+        )
+        self.regression_analyzer = analyzer
+        if method == "correlation":
+            values = analyzer.calc_linear_correlation()
+            return {name: abs(value) for name, value in values.items()}
+        if method in {"mutual_info", "mi"}:
+            analyzer.calc_mutual_information()
+            return dict(analyzer.mutual_infos)
+        raise ValueError(f"Unknown regression method: {method}")
+
+    def _classification_importance(
+        self, result: ContactResult, method: str
     ) -> Dict[str, float]:
-        """Calculate chi-square scores for categorical targets."""
-        scores: Dict[str, float] = {}
-        
-        unique_targets = np.unique(self.target_values)
-        
-        for int_idx, int_key in enumerate(unique_interactions):
-            interaction_present = interaction_matrix[:, int_idx]
-            
-            try:
-                contingency = []
-                for target in unique_targets:
-                    target_mask = self.target_values == target
-                    present_and_target = np.sum(
-                        interaction_present.astype(bool) & target_mask
-                    )
-                    absent_and_target = np.sum(
-                        ~interaction_present.astype(bool) & target_mask
-                    )
-                    contingency.append([present_and_target, absent_and_target])
-                
-                chi2, _ = stats.chi2_contingency(np.array(contingency))[:2]
-                score = float(chi2)
-            except Exception:
-                score = 0.0
-            
-            int_id = f"{int_key[0]}-{int_key[1]}-{int_key[2]}"
-            scores[int_id] = score
-        
-        return scores
-    
-    def _calculate_mutual_info_scores(
-        self,
-        interaction_matrix: np.ndarray,
-        unique_interactions: List[Tuple[str, str, str]]
-    ) -> Dict[str, float]:
-        """Calculate mutual information scores."""
-        from sklearn.feature_selection import mutual_info_regression, mutual_info_classif
-        
-        scores: Dict[str, float] = {}
-        
-        if self.target_type == "categorical":
-            mi_scores = mutual_info_classif(interaction_matrix, self.target_values)
-        else:
-            mi_scores = mutual_info_regression(interaction_matrix, self.target_values)
-        
-        for int_idx, int_key in enumerate(unique_interactions):
-            int_id = f"{int_key[0]}-{int_key[1]}-{int_key[2]}"
-            scores[int_id] = float(mi_scores[int_idx])
-        
-        return scores
+        from kinship.analysis.classification import ClassificationAnalyzer
+
+        labels = np.asarray(self.target_values)
+        classes = list(dict.fromkeys(labels.tolist()))
+        if len(classes) != 2:
+            raise ValueError("Classification importance requires exactly two classes")
+        class_names = [str(value) for value in classes]
+        split_results = {}
+        for value, class_name in zip(classes, class_names):
+            mask = labels == value
+            split_results[class_name] = ContactResult(
+                interactions=list(result.interactions),
+                scores=result.scores.loc[mask].reset_index(drop=True),
+                scoring_type=result.scoring_type,
+                source_file=result.source_file,
+                metadata=dict(result.metadata),
+            )
+        analyzer = ClassificationAnalyzer(
+            results=split_results,
+            class_names=class_names,
+        )
+        self.classification_analyzer = analyzer
+        if method in {"chisquare", "js_distance", "js"}:
+            return dict(analyzer.calc_js_distances())
+        if method in {"mutual_info", "mi"}:
+            analyzer.calc_mutual_information()
+            return dict(analyzer.mutual_infos)
+        raise ValueError(f"Unknown classification method: {method}")
     
     def get_top_interactions(self, n: int = 10) -> List[Tuple[str, float]]:
         """
@@ -390,40 +372,23 @@ class KIFNetwork(KINSHIPNetwork):
         if self.importance_scores is None:
             self.calculate_importance_scores()
         
-        # Get top interactions as Interaction objects
-        top_ids = {int_id for int_id, _ in self.get_top_interactions(n=top_n)}
-        
-        # Filter interactions to top ones
-        top_interactions = []
-        for interaction in self.interactions:
-            int_id = f"{interaction.res1_name}-{interaction.res1_num}-{interaction.chain1}-{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2}-{interaction.interaction_type.to_string()}"
-            if int_id in top_ids:
-                # Update occupancy with importance score
-                importance = self.importance_scores.get(int_id, 0.0)
-                top_interaction = Interaction(
-                    res1_name=interaction.res1_name,
-                    res1_num=interaction.res1_num,
-                    res2_name=interaction.res2_name,
-                    res2_num=interaction.res2_num,
-                    interaction_type=interaction.interaction_type,
-                    res1_part=interaction.res1_part,
-                    res2_part=interaction.res2_part,
-                    distance=interaction.distance,
-                    occupancy=importance,
-                    chain1=interaction.chain1,
-                    chain2=interaction.chain2,
-                    metadata={**interaction.metadata, 'importance': importance}
-                )
-                top_interactions.append(top_interaction)
-        
-        # Temporarily set interactions to top set
-        original_interactions = self.interactions
-        self.interactions = top_interactions
-        
-        try:
-            super().visualize(output_path, format=format, **kwargs)
-        finally:
-            self.interactions = original_interactions
+        top_scores = dict(self.get_top_interactions(n=top_n))
+        if format.lower() == "pymol":
+            from kinship.visualization.pymol_export import export_interactions_to_pymol
+
+            selected = [
+                interaction
+                for interaction in self.interactions
+                if interaction.key.to_token() in top_scores
+                or interaction.to_string() in top_scores
+            ]
+            export_interactions_to_pymol(
+                selected,
+                output_path,
+                scores=top_scores,
+            )
+            return
+        super().visualize(output_path, format=format, **kwargs)
     
     def __repr__(self) -> str:
         """String representation of the network."""

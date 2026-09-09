@@ -1,88 +1,40 @@
 """Base class for interaction detectors."""
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass, field
-from typing import Optional, List, Dict, Any, Tuple
+from typing import Optional, List
 from MDAnalysis import Universe
 
+from kinship.core.interaction import Interaction
 from kinship.contacts.interaction_types import InteractionType
 
-@dataclass
-class Interaction:
-    """Container for a detected interaction.
-    
-    Attributes:
-        res1_name: Residue 1 name (e.g., 'ALA').
-        res1_num: Residue 1 number.
-        res2_name: Residue 2 name (e.g., 'GLY').
-        res2_num: Residue 2 number.
-        interaction_type: Type of interaction detected.
-        res1_part: Part of residue 1 involved ('mc', 'sc', or 'wc').
-        res2_part: Part of residue 2 involved ('mc', 'sc', or 'wc').
-        distance: Representative distance (e.g., minimum distance).
-        occupancy: Fraction of trajectory frames where interaction is present.
-        chain1: Chain ID for residue 1 (optional).
-        chain2: Chain ID for residue 2 (optional).
-        metadata: Additional information about the interaction.
+
+def residue_atom_selection(res_num: int, chain: str = "", universe=None) -> str:
+    """MDAnalysis clause for one residue, optionally limited to a chain/segment.
+
+    AMBER prmtop topologies have segids but no chainIDs. Only attributes that
+    exist on the universe topology are included in the selection.
     """
-    res1_name: str
-    res1_num: int
-    res2_name: str
-    res2_num: int
-    interaction_type: InteractionType
-    res1_part: str = "sc"
-    res2_part: str = "sc"
-    distance: float = 0.0
-    occupancy: float = 1.0  # Fraction of frames where interaction is present
-    chain1: str = ""
-    chain2: str = ""
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    selection = f"resid {int(res_num)}"
+    if not chain:
+        return selection
+    clauses = []
+    topology = getattr(universe, "_topology", None)
+    if topology is None or hasattr(topology, "chainIDs"):
+        clauses.append(f"chainID {chain}")
+    if topology is None or hasattr(topology, "segids"):
+        clauses.append(f"segid {chain}")
+    if not clauses:
+        return selection
+    joined = clauses[0] if len(clauses) == 1 else f"({' or '.join(clauses)})"
+    return f"{selection} and {joined}"
 
-    res1_water_info: Optional[Dict[str, int]] = field(default_factory=dict)
-    res2_water_info: Optional[Dict[str, int]] = field(default_factory=dict)
 
-    def __hash__(self):
-        return hash((self.res1_num, self.res2_num, self.interaction_type, 
-                     self.res1_part, self.res2_part))
-    
-    def __eq__(self, other):
-        if not isinstance(other, Interaction):
-            return False
-        return (self.res1_num == other.res1_num and 
-                self.res2_num == other.res2_num and
-                self.interaction_type == other.interaction_type and
-                self.res1_part == other.res1_part and
-                self.res2_part == other.res2_part)
-    
-    def to_string(self) -> str:
-        """Convert to KIN-style string format."""
-        return (
-            f"{self.res1_name}{self.res1_num} {self.res2_name}{self.res2_num} "
-            f"{self.interaction_type.to_string()} {self.res1_part}-{self.res2_part}"
-        )
-    
-    def to_label(self) -> str:
-        """Convert to KIF-style column label."""
-        type_map = {
-            InteractionType.SALT_BRIDGE: "Saltbr",
-            InteractionType.HBOND: "Hbond",
-            InteractionType.HYDROPHOBIC: "Hydrophobic",
-            InteractionType.PI_PI: "PiPi",
-            InteractionType.CATION_PI: "CationPi",
-            InteractionType.VDW: "Other",
-        }
-        type_str = type_map.get(self.interaction_type, "Other")
-        return f"{self.res1_num}{self.res1_name} {self.res2_num}{self.res2_name} {type_str}"
-    
-    def to_key(self) -> Tuple[str, str, str]:
-        """Return a hashable key tuple for this interaction."""
-        return (f"{self.res1_name}-{self.res1_num}-{self.chain1}", f"{self.res2_name}-{self.res2_num}-{self.chain2}", self.interaction_type)
-    
-    @property
-    def residue_pair(self) -> Tuple[int, int]:
-        """Return sorted residue pair tuple."""
-        return (min(self.res1_num, self.res2_num), max(self.res1_num, self.res2_num))
-    
+def chain_of_atoms(atoms) -> str:
+    """Chain/segment id used to disambiguate overlapping residue numbers."""
+    if atoms is None or len(atoms) == 0:
+        return ""
+    atom = atoms[0]
+    return str(getattr(atom, "chainID", "") or atom.segid or "")
 
 
 class InteractionDetector(ABC):
@@ -110,6 +62,8 @@ class InteractionDetector(ABC):
         res1_num: int,
         res2_num: int,
         universe: Universe,
+        chain1: str = "",
+        chain2: str = "",
     ) -> Optional[List[Interaction]]:
         """
         Detect if an interaction exists between two residues.
@@ -118,6 +72,8 @@ class InteractionDetector(ABC):
             res1_num: First residue number (1-indexed).
             res2_num: Second residue number (1-indexed).
             universe: MDAnalysis Universe object.
+            chain1: Optional chain/segid for the first residue.
+            chain2: Optional chain/segid for the second residue.
             
         Returns:
             List of Interaction objects if interaction(s) found,
@@ -125,13 +81,17 @@ class InteractionDetector(ABC):
         """
         pass
     
-    def _get_residue_name(self, res_num: int, universe: Universe) -> str:
+    def _select_residue(self, universe: Universe, res_num: int, chain: str = ""):
+        """Select atoms for one residue, disambiguating by chain when given."""
+        return universe.select_atoms(residue_atom_selection(res_num, chain, universe))
+
+    def _get_residue_name(self, res_num: int, universe: Universe, chain: str = "") -> str:
         """Get residue name by residue number.
         
         Uses MDAnalysis selection to find the residue by its actual resid,
         not by array index.
         """
-        residue = universe.select_atoms(f"resid {res_num}").residues
+        residue = self._select_residue(universe, res_num, chain).residues
         if len(residue) == 0:
             raise ValueError(f"Residue number {res_num} not found in structure")
         return residue[0].resname

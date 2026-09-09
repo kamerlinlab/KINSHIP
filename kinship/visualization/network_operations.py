@@ -10,7 +10,7 @@ Provides set-like operations on interaction networks:
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Set, Tuple, Union
 
-from kinship.contacts.contact_analyzer import ContactResult
+from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.detectors.base import Interaction
 from kinship.contacts.interaction_types import InteractionType
 
@@ -80,8 +80,8 @@ def _contact_result_to_set(
     """
     contacts = set()
     for interaction in result.interactions:
-        res1 = min(interaction.res1_num, interaction.res2_num)
-        res2 = max(interaction.res1_num, interaction.res2_num)
+        res1 = min(interaction.endpoint1.number, interaction.endpoint2.number)
+        res2 = max(interaction.endpoint1.number, interaction.endpoint2.number)
         
         if include_type:
             int_type = interaction.interaction_type.to_string()
@@ -381,8 +381,8 @@ def filter_by_type(
         contacts = []
         for i in network.interactions:
             contacts.append({
-                'res1': i.res1_num,
-                'res2': i.res2_num,
+                'res1': i.endpoint1.number,
+                'res2': i.endpoint2.number,
                 'type': i.interaction_type.to_string(),
             })
     elif isinstance(network, NetworkOperationResult):

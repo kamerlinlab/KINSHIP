@@ -12,6 +12,8 @@ class InteractionType(str, Enum):
     HYDROPHOBIC = "hydrophobic"
     PI_PI = "pipi"
     CATION_PI = "cationpi"
+    BASE_PAIR = "basepair"
+    BASE_STACKING = "basestacking"
     VDW = "vdw"
     
     @classmethod
@@ -57,6 +59,12 @@ class InteractionType(str, Enum):
             "cation-pi": cls.CATION_PI,
             "cationpi": cls.CATION_PI,
             "cat_pi": cls.CATION_PI,
+            "basepair": cls.BASE_PAIR,
+            "base_pair": cls.BASE_PAIR,
+            "base-pair": cls.BASE_PAIR,
+            "basestacking": cls.BASE_STACKING,
+            "base_stacking": cls.BASE_STACKING,
+            "base-stacking": cls.BASE_STACKING,
             # VdW aliases
             "vdw": cls.VDW,
             "van_der_waals": cls.VDW,
@@ -80,6 +88,8 @@ class InteractionType(str, Enum):
             self.HYDROPHOBIC: "hydrophobic",
             self.PI_PI: "pipi",
             self.CATION_PI: "cationpi",
+            self.BASE_PAIR: "basepair",
+            self.BASE_STACKING: "basestacking",
             self.VDW: "vdw",
         }
         return string_map[self]
@@ -94,7 +104,7 @@ class ResiduePartType(Enum):
     
     MAINCHAIN = "mc"
     SIDECHAIN = "sc"
-    WHOLECHAIN = "wc"  # Both mainchain and sidechain involved
+    WHOLECHAIN = "wc"  # If mainchain/sidechain distinctions are irrelevant
     
     @classmethod
     def from_string(cls, part: str) -> "ResiduePartType":

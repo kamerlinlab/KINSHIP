@@ -10,15 +10,15 @@ This example demonstrates how to:
 """
 
 import numpy as np
-from kinship import KINNetwork, Interaction, InteractionType
+from kinship import Endpoint, KINNetwork, Interaction, InteractionType
 
 
 def make_interaction(res1_name, res1_num, res2_name, res2_num, interaction_type, distance):
     return Interaction(
-        res1_name=res1_name, res1_num=res1_num,
-        res2_name=res2_name, res2_num=res2_num,
-        interaction_type=interaction_type, distance=distance,
-        chain1="A", chain2="A",
+        Endpoint.from_residue(res1_name, res1_num, chain="A"),
+        Endpoint.from_residue(res2_name, res2_num, chain="A"),
+        interaction_type,
+        distance=distance,
     )
 
 def main():
@@ -73,8 +73,8 @@ def main():
     conserved = network.find_conserved_interactions(min_conservation=0.66)
     print(f"   Found {len(conserved)} conserved interactions:")
     for interaction in conserved:
-          print(f"   - {interaction.res1_name}-{interaction.res1_num}-{interaction.chain1} <-> "
-              f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2} "
+          print(f"   - {interaction.endpoint1.node_id()} <-> "
+              f"{interaction.endpoint2.node_id()} "
               f"({interaction.interaction_type}): "
               f"conservation={interaction.frequency:.2%}")
     print()
@@ -84,8 +84,8 @@ def main():
     missing = network.find_missing_interactions("2DEF", min_conservation=0.66)
     print(f"   Found {len(missing)} missing interactions:")
     for interaction in missing:
-          print(f"   - {interaction.res1_name}-{interaction.res1_num}-{interaction.chain1} <-> "
-              f"{interaction.res2_name}-{interaction.res2_num}-{interaction.chain2} "
+          print(f"   - {interaction.endpoint1.node_id()} <-> "
+              f"{interaction.endpoint2.node_id()} "
               f"({interaction.interaction_type})")
     print()
     

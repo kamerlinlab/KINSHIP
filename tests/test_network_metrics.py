@@ -6,20 +6,17 @@ import networkx as nx
 import pytest
 
 from kinship.contacts.detectors.base import Interaction
+from kinship.core.endpoints import Endpoint
 from kinship.contacts.interaction_types import InteractionType
 from kinship.core.interaction_network import InteractionNetwork
 
 
 def make_interaction(first_number, second_number, first_name="ALA", second_name="GLY"):
     return Interaction(
-        res1_name=first_name,
-        res1_num=first_number,
-        res2_name=second_name,
-        res2_num=second_number,
-        interaction_type=InteractionType.HBOND,
-        chain1="A",
-        chain2="A",
-    )
+               Endpoint.from_residue(first_name, first_number, chain='A', part='sc'),
+               Endpoint.from_residue(second_name, second_number, chain='A', part='sc'),
+               InteractionType.HBOND,
+           )
 
 
 class GraphNetwork(InteractionNetwork):

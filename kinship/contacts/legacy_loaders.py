@@ -15,7 +15,8 @@ import pandas as pd
 
 from .interaction_types import InteractionType
 from .detectors.base import Interaction
-from .contact_analyzer import ContactResult
+from .contact_result import ContactResult
+from kinship.core.endpoints import Endpoint
 
 
 # Mapping from legacy interaction type names to InteractionType enum
@@ -115,17 +116,11 @@ def _parse_kin_contact_line(line: str) -> Optional[Interaction]:
             res1_part, res2_part = _parse_residue_parts(parts[3])
         
         return Interaction(
-            res1_name=res1_name,
-            res1_num=res1_num,
-            res2_name=res2_name,
-            res2_num=res2_num,
-            interaction_type=int_type,
-            res1_part=res1_part,
-            res2_part=res2_part,
-            distance=0.0,  # Not available in legacy format
-            chain1='A',
-            chain2='A',
-            occupancy=1.0,  # Binary presence
+            Endpoint.from_residue(res1_name, res1_num, chain="A", part=res1_part),
+            Endpoint.from_residue(res2_name, res2_num, chain="A", part=res2_part),
+            int_type,
+            distance=0.0,
+            occupancy=1.0,
         )
     except (ValueError, IndexError) as e:
         return None
@@ -150,17 +145,11 @@ def _parse_kif_contact_entry(entry: str) -> Optional[Interaction]:
         int_type = KIF_TYPE_MAP.get(int_type_str, InteractionType.VDW)
         
         return Interaction(
-            res1_name=res1_name,
-            res1_num=res1_num,
-            res2_name=res2_name,
-            res2_num=res2_num,
-            interaction_type=int_type,
-            res1_part='unknown',  # Not provided in KIF format
-            res2_part='unknown',
+            Endpoint.from_residue(res1_name, res1_num, chain="A", part="unknown"),
+            Endpoint.from_residue(res2_name, res2_num, chain="A", part="unknown"),
+            int_type,
             distance=0.0,
-            chain1='A',
-            chain2='A',
-            occupancy=0.0,  # Will be calculated from scores
+            occupancy=0.0,
         )
     except (ValueError, IndexError):
         return None
@@ -194,7 +183,7 @@ def load_kin_pdb(filepath: Union[str, Path]) -> ContactResult:
     # Create binary scores DataFrame (1 frame, all contacts present)
     if interactions:
         columns = [
-            f"{i.res1_name}{i.res1_num}-{i.res2_name}{i.res2_num}_{i.interaction_type.value}"
+            f"{i.endpoint1.name}{i.endpoint1.number}-{i.endpoint2.name}{i.endpoint2.number}_{i.interaction_type.value}"
             for i in interactions
         ]
         scores_df = pd.DataFrame([[1.0] * len(interactions)], columns=columns)
@@ -246,7 +235,7 @@ def load_kin_md(filepath: Union[str, Path]) -> ContactResult:
     # Create binary scores DataFrame
     if interactions:
         columns = [
-            f"{i.res1_name}{i.res1_num}-{i.res2_name}{i.res2_num}_{i.interaction_type.value}"
+            f"{i.endpoint1.name}{i.endpoint1.number}-{i.endpoint2.name}{i.endpoint2.number}_{i.interaction_type.value}"
             for i in interactions
         ]
         scores_df = pd.DataFrame([[1.0] * len(interactions)], columns=columns)
@@ -318,7 +307,7 @@ def load_kif(filepath: Union[str, Path]) -> ContactResult:
     # Create scores DataFrame
     if interactions and score_rows:
         columns = [
-            f"{i.res1_name}{i.res1_num}-{i.res2_name}{i.res2_num}_{i.interaction_type.value}"
+            f"{i.endpoint1.name}{i.endpoint1.number}-{i.endpoint2.name}{i.endpoint2.number}_{i.interaction_type.value}"
             for i in interactions
         ]
         scores_df = pd.DataFrame(score_rows, columns=columns)

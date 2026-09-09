@@ -20,6 +20,8 @@ INTERACTION_COLORS = {
     'pipi': 'green',
     'cation_pi': 'purple',
     'cationpi': 'purple',
+    'basepair': 'cyan',
+    'basestacking': 'green',
     'vdw': 'gray',
     'other': 'white',
     'unknown': 'white',
@@ -84,6 +86,67 @@ def _generate_pymol_header() -> str:
     header += "# set ray_shadows, 0\n"
     header += "\n"
     return header
+
+
+def _endpoint_selection(endpoint) -> str:
+    """Choose a PyMOL anchor appropriate for an entity kind."""
+    from kinship.core.endpoints import MoleculeKind
+
+    selection = f"resi {endpoint.number}"
+    if endpoint.chain:
+        selection += f" and chain {endpoint.chain}"
+    if endpoint.name:
+        selection += f" and resn {endpoint.name}"
+    if endpoint.atom:
+        return selection + f" and name {endpoint.atom}"
+    if endpoint.kind == MoleculeKind.PROTEIN:
+        return selection + " and name CA"
+    if endpoint.kind == MoleculeKind.NUCLEIC_ACID:
+        return f"({selection}) and (name C4' or name C4*)"
+    if endpoint.kind in {MoleculeKind.WATER, MoleculeKind.WATER_SITE}:
+        return selection + " and name O*"
+    return selection
+
+
+def export_interactions_to_pymol(
+    interactions,
+    output_path: str,
+    *,
+    scores: Optional[Dict] = None,
+    min_score: float = 0.0,
+    color_by_type: bool = True,
+) -> None:
+    """Project molecule-neutral interactions into a PyMOL script."""
+    score_values = scores or {}
+    selected = []
+    for interaction in interactions:
+        score = float(
+            score_values.get(
+                interaction.key,
+                score_values.get(interaction.key.to_token(), interaction.occupancy),
+            )
+        )
+        if score >= min_score:
+            selected.append((interaction, score))
+    radii = _rescale_scores(
+        {index: score for index, (_, score) in enumerate(selected)}
+    )
+    script = _generate_pymol_header()
+    for index, (interaction, score) in enumerate(selected, start=1):
+        name = f"interaction{index}"
+        color = _get_color(interaction.interaction_type.value) if color_by_type else "red"
+        script += (
+            f"distance {name}, {_endpoint_selection(interaction.endpoint1)}, "
+            f"{_endpoint_selection(interaction.endpoint2)}\n"
+        )
+        script += f"set dash_radius, {radii.get(index - 1, 0.15)}, {name}\n"
+        script += f"set dash_color, {color}, {name}\n"
+        script += f"# score: {score:.6g}; key: {interaction.key.to_token()}\n"
+    script += "\ngroup All_Interactions, interaction*\n"
+    script += "set dash_gap, 0.00, All_Interactions\nhide labels\n"
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(script)
 
 
 def export_network_to_pymol(
@@ -294,8 +357,8 @@ def export_contact_result_to_pymol(
     
     for interaction in contact_result.interactions:
         contact_dict = {
-            'res1': interaction.res1_num,
-            'res2': interaction.res2_num,
+            'res1': interaction.endpoint1.number,
+            'res2': interaction.endpoint2.number,
             'type': interaction.interaction_type.to_string(),
         }
         
@@ -365,7 +428,7 @@ def _get_atom_name(residue_name: str, is_water: bool = False) -> str:
     Returns:
         Atom name string for PyMOL commands
     """
-    if is_water or residue_name.upper() in ('HOH', 'WAT', 'H2O', 'TIP3', 'SPC', 'OW'):
+    if is_water or residue_name.upper() in ('HOH', 'WAT', 'H2O', 'TIP3', 'SPC', 'OW', 'WCL'):
         return 'O'  # Oxygen atom for water
     else:
         return 'CA'  # Alpha carbon for proteins
@@ -373,7 +436,7 @@ def _get_atom_name(residue_name: str, is_water: bool = False) -> str:
 
 def _detect_water_residue(residue_name: str) -> bool:
     """Detect if a residue is water or solvent."""
-    water_names = {'HOH', 'WAT', 'H2O', 'TIP3', 'SPC', 'OW', 'O'}
+    water_names = {'HOH', 'WAT', 'H2O', 'TIP3', 'SPC', 'OW', 'O', 'WCL'}
     return residue_name.upper() in water_names
 
 

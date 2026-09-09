@@ -8,13 +8,21 @@ from pathlib import Path
 
 from kinship.contacts import load_kin_pdb, load_kif, ContactResult
 from kinship.contacts.detectors.base import Interaction
+from kinship.core.endpoints import Endpoint
 from kinship.contacts.interaction_types import InteractionType
+from kinship.contacts.network_convert import (
+    to_kif_network,
+    to_kin_network,
+    to_watcon_network,
+)
 from kinship.core.interaction_network import InteractionNetwork
 from kinship.kif.kif_network import KIFNetwork
+from kinship.watcon.analysis import classify_edge
+from kinship.watcon.watcon_network import WatConNetwork
 
 
-class TestToNetwork:
-    """Tests for ContactResult.to_kin_network() method."""
+class TestToKinNetwork:
+    """Tests for the network_convert.to_kin_network() function."""
     
     @pytest.fixture
     def sample_result(self):
@@ -22,26 +30,23 @@ class TestToNetwork:
         import pandas as pd
         
         interactions = [
-            Interaction(
-                res1_name="ALA", res1_num=1,
-                res2_name="GLY", res2_num=5,
-                interaction_type=InteractionType.HBOND,
-                res1_part="mc", res2_part="mc",
-                distance=2.8, chain1="A", chain2="A",
+                        Interaction(
+                Endpoint.from_residue('ALA', 1, chain='A', part='mc'),
+                Endpoint.from_residue('GLY', 5, chain='A', part='mc'),
+                InteractionType.HBOND,
+                distance=2.8,
             ),
-            Interaction(
-                res1_name="LYS", res1_num=10,
-                res2_name="GLU", res2_num=20,
-                interaction_type=InteractionType.SALT_BRIDGE,
-                res1_part="sc", res2_part="sc",
-                distance=3.5, chain1="A", chain2="A",
+                        Interaction(
+                Endpoint.from_residue('LYS', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLU', 20, chain='A', part='sc'),
+                InteractionType.SALT_BRIDGE,
+                distance=3.5,
             ),
-            Interaction(
-                res1_name="LEU", res1_num=15,
-                res2_name="VAL", res2_num=25,
-                interaction_type=InteractionType.HYDROPHOBIC,
-                res1_part="sc", res2_part="sc",
-                distance=4.0, chain1="A", chain2="A",
+                        Interaction(
+                Endpoint.from_residue('LEU', 15, chain='A', part='sc'),
+                Endpoint.from_residue('VAL', 25, chain='A', part='sc'),
+                InteractionType.HYDROPHOBIC,
+                distance=4.0,
             ),
         ]
         
@@ -60,7 +65,7 @@ class TestToNetwork:
     
     def test_to_kin_network_basic(self, sample_result):
         """Test basic conversion to network."""
-        network = sample_result.to_kin_network()
+        network = to_kin_network(sample_result)
         
         assert isinstance(network, InteractionNetwork)
         assert len(network.interactions) == 3
@@ -68,17 +73,17 @@ class TestToNetwork:
     
     def test_to_kin_network_with_name(self, sample_result):
         """Test network naming."""
-        network = sample_result.to_kin_network(name="MyNetwork")
+        network = to_kin_network(sample_result, name="MyNetwork")
         assert network.name == "MyNetwork"
     
     def test_to_kin_network_default_name(self, sample_result):
         """Test default name from source file."""
-        network = sample_result.to_kin_network()
+        network = to_kin_network(sample_result)
         assert network.name == "test"  # From "test.pdb"
     
     def test_to_kin_network_preserves_interaction_types(self, sample_result):
         """Test that interaction types are preserved."""
-        network = sample_result.to_kin_network()
+        network = to_kin_network(sample_result)
         types = {i.interaction_type for i in network.interactions}
         
         assert "hbond" in types
@@ -87,7 +92,7 @@ class TestToNetwork:
     
     def test_to_kin_network_residue_format(self, sample_result):
         """Test residue identifier format."""
-        network = sample_result.to_kin_network()
+        network = to_kin_network(sample_result)
         residues = network.get_residues()
         
         # Should be in format "NAME-NUM-CHAIN"
@@ -97,7 +102,7 @@ class TestToNetwork:
     
     def test_to_kin_network_metadata(self, sample_result):
         """Test metadata is transferred."""
-        network = sample_result.to_kin_network()
+        network = to_kin_network(sample_result)
         
         assert network.metadata['source_file'] == "test.pdb"
         assert network.metadata['scoring_type'] == "binary"
@@ -105,7 +110,7 @@ class TestToNetwork:
     
     def test_to_kin_network_analyze(self, sample_result):
         """Test network analysis works."""
-        network = sample_result.to_kin_network()
+        network = to_kin_network(sample_result)
         analysis = network.analyze()
         
         assert analysis['n_interactions'] == 3
@@ -114,16 +119,16 @@ class TestToNetwork:
     
     def test_to_kin_network_get_contacts(self, sample_result):
         """Test querying contacts for a residue."""
-        network = sample_result.to_kin_network()
+        network = to_kin_network(sample_result)
         contacts = network.get_residue_contacts("ALA-1-A")
         
         assert len(contacts) == 1
-        assert contacts[0].res2_name == "GLY"
-        assert contacts[0].res2_num == 5
+        assert contacts[0].endpoint2.name == "GLY"
+        assert contacts[0].endpoint2.number == 5
     
     def test_to_kin_network_get_partners(self, sample_result):
         """Test getting contact partners."""
-        network = sample_result.to_kin_network()
+        network = to_kin_network(sample_result)
         partners = network.get_contact_partners("ALA-1-A")
         
         assert len(partners) == 1
@@ -131,7 +136,7 @@ class TestToNetwork:
 
 
 class TestToKifNetwork:
-    """Tests for ContactResult.to_kif_network() method."""
+    """Tests for the network_convert.to_kif_network() function."""
     
     @pytest.fixture
     def trajectory_result(self):
@@ -139,19 +144,17 @@ class TestToKifNetwork:
         import pandas as pd
         
         interactions = [
-            Interaction(
-                res1_name="ALA", res1_num=1,
-                res2_name="GLY", res2_num=5,
-                interaction_type=InteractionType.HBOND,
-                res1_part="mc", res2_part="mc",
-                distance=2.8, chain1="A", chain2="A",
+                        Interaction(
+                Endpoint.from_residue('ALA', 1, chain='A', part='mc'),
+                Endpoint.from_residue('GLY', 5, chain='A', part='mc'),
+                InteractionType.HBOND,
+                distance=2.8,
             ),
-            Interaction(
-                res1_name="LYS", res1_num=10,
-                res2_name="GLU", res2_num=20,
-                interaction_type=InteractionType.SALT_BRIDGE,
-                res1_part="sc", res2_part="sc",
-                distance=3.5, chain1="A", chain2="A",
+                        Interaction(
+                Endpoint.from_residue('LYS', 10, chain='A', part='sc'),
+                Endpoint.from_residue('GLU', 20, chain='A', part='sc'),
+                InteractionType.SALT_BRIDGE,
+                distance=3.5,
             ),
         ]
         
@@ -172,7 +175,7 @@ class TestToKifNetwork:
     def test_to_kif_network_basic(self, trajectory_result):
         """Test basic conversion to KIF network."""
         target = np.random.randn(10)
-        kif = trajectory_result.to_kif_network(target_values=target)
+        kif = to_kif_network(trajectory_result, target_values=target)
         
         assert isinstance(kif, KIFNetwork)
         assert len(kif.frame_interactions) == 10
@@ -181,14 +184,14 @@ class TestToKifNetwork:
     def test_to_kif_network_with_name(self, trajectory_result):
         """Test network naming."""
         target = np.random.randn(10)
-        kif = trajectory_result.to_kif_network(target_values=target, name="MyKIF")
+        kif = to_kif_network(trajectory_result, target_values=target, name="MyKIF")
         
         assert kif.name == "MyKIF"
     
     def test_to_kif_network_frame_interactions(self, trajectory_result):
         """Test that frames contain interactions."""
         target = np.random.randn(10)
-        kif = trajectory_result.to_kif_network(target_values=target)
+        kif = to_kif_network(trajectory_result, target_values=target)
         
         # Each frame should have some interactions (scores are > 0)
         for frame in kif.frame_interactions:
@@ -202,17 +205,129 @@ class TestToKifNetwork:
     def test_to_kif_network_target_values(self, trajectory_result):
         """Test target values are set."""
         target = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0])
-        kif = trajectory_result.to_kif_network(target_values=target)
+        kif = to_kif_network(trajectory_result, target_values=target)
         
         np.testing.assert_array_equal(kif.target_values, target)
     
     def test_to_kif_network_metadata(self, trajectory_result):
         """Test metadata is transferred."""
         target = np.random.randn(10)
-        kif = trajectory_result.to_kif_network(target_values=target)
+        kif = to_kif_network(trajectory_result, target_values=target)
         
         assert kif.metadata['source_file'] == "trajectory.dcd"
         assert kif.metadata['scoring_type'] == "sigmoid"
+
+
+class TestToWatConNetwork:
+    """Tests for individual-water and clustered-water network conversion."""
+
+    @pytest.fixture
+    def individual_water_result(self):
+        """Create contacts containing protein-water and water-water edges."""
+        import pandas as pd
+
+        interactions = [
+                        Interaction(
+                Endpoint.from_residue('SER', 10, chain='A', part='sc'),
+                Endpoint.from_residue('HOH', 501, chain='W', part='sc', water_info={'water_id': 501}),
+                InteractionType.HBOND,
+                distance=2.8,
+            ),
+                        Interaction(
+                Endpoint.from_residue('HOH', 501, chain='W', part='sc', water_info={'water_id': 501}),
+                Endpoint.from_residue('HOH', 502, chain='W', part='sc', water_info={'water_id': 502}),
+                InteractionType.HBOND,
+                distance=2.9,
+            ),
+        ]
+        scores = pd.DataFrame({
+            "ser10-water501": [1.0, 0.0, 1.0],
+            "water501-water502": [0.0, 1.0, 0.0],
+        })
+        return ContactResult(
+            interactions=interactions,
+            scores=scores,
+            scoring_type="binary",
+            source_file="individual_waters.dcd",
+        )
+
+    @pytest.fixture
+    def clustered_water_result(self):
+        """Create contacts containing protein-cluster and cluster-cluster edges."""
+        import pandas as pd
+
+        interactions = [
+                        Interaction(
+                Endpoint.from_residue('ASP', 25, chain='A', part='sc'),
+                Endpoint.from_residue('WCL', 1001, chain='W', part='sc', water_info={'cluster_id': 1001}),
+                InteractionType.HBOND,
+                distance=2.7,
+            ),
+                        Interaction(
+                Endpoint.from_residue('WCL', 1001, chain='W', part='sc', water_info={'cluster_id': 1001}),
+                Endpoint.from_residue('WCL', 1002, chain='W', part='sc', water_info={'cluster_id': 1002}),
+                InteractionType.HBOND,
+                distance=2.9,
+            ),
+        ]
+        scores = pd.DataFrame({
+            "asp25-cluster1001": [1.0, 1.0, 1.0, 0.0],
+            "cluster1001-cluster1002": [1.0, 0.0, 1.0, 0.0],
+        })
+        return ContactResult(
+            interactions=interactions,
+            scores=scores,
+            scoring_type="binary",
+            source_file="clustered_waters.dcd",
+        )
+
+    def test_individual_waters_are_preserved(self, individual_water_result):
+        network = to_watcon_network(individual_water_result)
+
+        assert isinstance(network, WatConNetwork)
+        assert len(network.interactions) == 2
+        assert network.interactions[0].endpoint2.name == "HOH"
+        assert network.interactions[0].endpoint2.water_info == {"water_id": 501}
+        assert network.interactions[1].endpoint1.water_info == {"water_id": 501}
+        assert network.interactions[1].endpoint2.water_info == {"water_id": 502}
+
+    def test_individual_water_occupancies_are_copied(self, individual_water_result):
+        network = to_watcon_network(individual_water_result)
+
+        assert network.interactions[0].occupancy == pytest.approx(2 / 3)
+        assert network.interactions[1].occupancy == pytest.approx(1 / 3)
+
+    def test_water_clusters_are_preserved(self, clustered_water_result):
+        network = to_watcon_network(clustered_water_result, name="ClusterNetwork")
+
+        assert network.name == "ClusterNetwork"
+        assert [interaction.endpoint2.name for interaction in network.interactions] == ["WCL", "WCL"]
+        assert network.interactions[0].endpoint2.water_info == {"cluster_id": 1001}
+        assert network.interactions[1].endpoint1.water_info == {"cluster_id": 1001}
+        assert network.interactions[1].endpoint2.water_info == {"cluster_id": 1002}
+        assert network.interactions[0].occupancy == pytest.approx(0.75)
+        assert network.interactions[1].occupancy == pytest.approx(0.5)
+
+    def test_watcon_metadata_is_copied(self, clustered_water_result):
+        network = to_watcon_network(clustered_water_result)
+
+        assert network.name == "clustered_waters"
+        assert network.metadata == {
+            "source_file": "clustered_waters.dcd",
+            "scoring_type": "binary",
+            "n_frames": 4,
+        }
+
+    def test_cluster_is_treated_as_water_in_edge_classification(self, clustered_water_result):
+        network = to_watcon_network(clustered_water_result)
+
+        assert classify_edge(network.interactions[0]) == "water-macromolecule"
+
+    def test_contact_result_compatibility_method(self, individual_water_result):
+        network = individual_water_result.to_watcon_network()
+
+        assert isinstance(network, WatConNetwork)
+        assert len(network.interactions) == 2
 
 
 class TestNetworkWithRealFiles:
@@ -284,21 +399,19 @@ class TestNetworkXConversion:
         
         network = InteractionNetwork(name="test")
         network.add_interaction(Interaction(
-            res1_name="ALA", res1_num=1,
-            res2_name="GLY", res2_num=5,
-            interaction_type=InteractionType.HBOND,
-            distance=2.8,
-            occupancy=0.8,
-            chain1="A", chain2="A",
-        ))
+                                    Endpoint.from_residue('ALA', 1, chain='A', part='sc'),
+                                    Endpoint.from_residue('GLY', 5, chain='A', part='sc'),
+                                    InteractionType.HBOND,
+                                    distance=2.8,
+                                    occupancy=0.8,
+                                ))
         network.add_interaction(Interaction(
-            res1_name="ALA", res1_num=1,
-            res2_name="VAL", res2_num=10,
-            interaction_type=InteractionType.HYDROPHOBIC,
-            distance=4.0,
-            occupancy=0.5,
-            chain1="A", chain2="A",
-        ))
+                                    Endpoint.from_residue('ALA', 1, chain='A', part='sc'),
+                                    Endpoint.from_residue('VAL', 10, chain='A', part='sc'),
+                                    InteractionType.HYDROPHOBIC,
+                                    distance=4.0,
+                                    occupancy=0.5,
+                                ))
         
         G = network.to_networkx()
         

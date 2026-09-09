@@ -10,15 +10,15 @@ This example demonstrates how to:
 """
 
 import numpy as np
-from kinship import KIFNetwork, Interaction, InteractionType
+from kinship import Endpoint, KIFNetwork, Interaction, InteractionType
 
 
 def make_interaction(res1_name, res1_num, res2_name, res2_num, interaction_type, distance):
     return Interaction(
-        res1_name=res1_name, res1_num=res1_num,
-        res2_name=res2_name, res2_num=res2_num,
-        interaction_type=interaction_type, distance=distance,
-        chain1="A", chain2="A",
+        Endpoint.from_residue(res1_name, res1_num, chain="A"),
+        Endpoint.from_residue(res2_name, res2_num, chain="A"),
+        interaction_type,
+        distance=distance,
     )
 
 def main():

@@ -78,11 +78,13 @@ class RegressionAnalyzer(BaseScoringAnalyzer):
         target_values: Optional[np.ndarray] = None,
         out_dir: str = "",
         scale_features: bool = True,
+        score_channel: Optional[str] = None,
     ):
         self.contact_result = contact_result
         self.target_values = target_values
         self.out_dir = out_dir
         self.scale_features = scale_features
+        self.score_channel = score_channel
         self.feature_names = []
         self._scaled_features_df = pd.DataFrame()
         self.linear_correlations = {}
@@ -109,14 +111,15 @@ class RegressionAnalyzer(BaseScoringAnalyzer):
             raise ValueError("target_values must be a 1D array")
         
         # Validate contact_result has scores
-        if self.contact_result.scores is None:
+        observations = self.contact_result.get_score_channel(self.score_channel)
+        if observations is None:
             raise ValueError(
-                "ContactResult must have scores DataFrame. "
+                "ContactResult must have scores for the requested channel. "
                 "Ensure you analyzed a trajectory with multiple frames."
             )
         
         # Validate frame count matches
-        n_frames = len(self.contact_result.scores)
+        n_frames = len(observations)
         n_targets = len(self.target_values)
         
         if n_frames != n_targets:
@@ -127,8 +130,8 @@ class RegressionAnalyzer(BaseScoringAnalyzer):
             )
         
         # Extract feature names and DataFrame
-        self.feature_names = list(self.contact_result.scores.columns)
-        self._features_df = self.contact_result.scores.copy()
+        self.feature_names = list(observations.columns)
+        self._features_df = observations.copy()
         
         # Scale features if requested (like KIF does)
         if self.scale_features:

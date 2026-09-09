@@ -103,7 +103,7 @@ top_contacts = classifier.get_top_interactions(
 
 print("Top interactions distinguishing bound from apo:")
 for contact, score in top_contacts:
-    if contact.res1_num == 9999 or contact.res2_num == 9999:
+    if contact.endpoint1.number == 9999 or contact.endpoint2.number == 9999:
         print(f"  [LIGAND] {contact.label}: {score:.3f}")
     else:
         print(f"  [PP] {contact.label}: {score:.3f}")
@@ -166,7 +166,7 @@ shared_result = shared_analyzer.analyze(
 
 # Conserved ligand contacts
 for contact in shared_result.conserved:
-    if contact.res1_num == 9999 or contact.res2_num == 9999:
+    if contact.endpoint1.number == 9999 or contact.endpoint2.number == 9999:
         print(f"Conserved ligand contact: {contact.label}")
 ```
 

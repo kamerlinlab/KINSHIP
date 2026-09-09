@@ -87,8 +87,8 @@ print(f"High occupancy contacts: {high_occupancy.n_interactions}")
 
 # Get occupancy values
 for interaction in high_occupancy.interactions[:10]:
-    print(f"  {interaction.res1_name}-{interaction.res1_num} -- "
-          f"{interaction.res2_name}-{interaction.res2_num}: "
+    print(f"  {interaction.endpoint1.name}-{interaction.endpoint1.number} -- "
+          f"{interaction.endpoint2.name}-{interaction.endpoint2.number}: "
           f"{interaction.occupancy:.2%}")
 ```
 

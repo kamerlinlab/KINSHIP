@@ -128,8 +128,8 @@ print(result.source_file)      # Input file path
 
 # Access individual interactions
 for interaction in result.interactions[:5]:
-    print(f"{interaction.res1_name}-{interaction.res1_num} -- "
-          f"{interaction.res2_name}-{interaction.res2_num}: "
+    print(f"{interaction.endpoint1.name}-{interaction.endpoint1.number} -- "
+          f"{interaction.endpoint2.name}-{interaction.endpoint2.number}: "
           f"{interaction.interaction_type.to_string()}")
 ```
 
@@ -144,7 +144,7 @@ high_occ = result.filter_by_occupancy(min_occupancy=0.5)
 
 # By residue
 res50_contacts = [i for i in result.interactions 
-                  if i.res1_num == 50 or i.res2_num == 50]
+                  if i.endpoint1.number == 50 or i.endpoint2.number == 50]
 ```
 
 ### Converting to DataFrame

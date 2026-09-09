@@ -6,7 +6,8 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction
+from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atom_selection
+from kinship.core.endpoints import Endpoint
 
 
 class VanDerWaalsDetector(InteractionDetector):
@@ -37,14 +38,18 @@ class VanDerWaalsDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
+        chain1: str = "",
+        chain2: str = "",
     ) -> Optional[List[Interaction]]:
         """Detect VdW interactions between two residues."""
-        res1_name = self._get_residue_name(res1_num, universe)
-        res2_name = self._get_residue_name(res2_num, universe)
+        res1_name = self._get_residue_name(res1_num, universe, chain1)
+        res2_name = self._get_residue_name(res2_num, universe, chain2)
+        res1_sel = residue_atom_selection(res1_num, chain1, universe)
+        res2_sel = residue_atom_selection(res2_num, chain2, universe)
         
         # Select all heavy atoms
-        res1_atoms = universe.select_atoms(f"not name H* and resid {res1_num}")
-        res2_atoms = universe.select_atoms(f"not name H* and resid {res2_num}")
+        res1_atoms = universe.select_atoms(f"not name H* and {res1_sel}")
+        res2_atoms = universe.select_atoms(f"not name H* and {res2_sel}")
         
         if len(res1_atoms) == 0 or len(res2_atoms) == 0:
             return None
@@ -55,16 +60,16 @@ class VanDerWaalsDetector(InteractionDetector):
             return None
         
         # Select mainchain atoms
-        res1_mc = universe.select_atoms(f"name N CA C O OXT and resid {res1_num}")
-        res2_mc = universe.select_atoms(f"name N CA C O OXT and resid {res2_num}")
+        res1_mc = universe.select_atoms(f"name N CA C O OXT and {res1_sel}")
+        res2_mc = universe.select_atoms(f"name N CA C O OXT and {res2_sel}")
         
         # Select sidechain atoms (if not GLY)
         res1_sc = None
         res2_sc = None
         if res1_name != "GLY":
-            res1_sc = universe.select_atoms(f"not name H* N CA C O and resid {res1_num}")
+            res1_sc = universe.select_atoms(f"not name H* N CA C O and {res1_sel}")
         if res2_name != "GLY":
-            res2_sc = universe.select_atoms(f"not name H* N CA C O and resid {res2_num}")
+            res2_sc = universe.select_atoms(f"not name H* N CA C O and {res2_sel}")
         
         # Calculate minimum distances for each part combination
         min_dists = {}
@@ -101,12 +106,8 @@ class VanDerWaalsDetector(InteractionDetector):
         res2_part = "wc" if res2_parts == {"mc", "sc"} else list(res2_parts)[0]
         
         return [Interaction(
-            res1_name=res1_name,
-            res1_num=res1_num,
-            res2_name=res2_name,
-            res2_num=res2_num,
-            interaction_type=InteractionType.VDW,
-            res1_part=res1_part,
-            res2_part=res2_part,
+            Endpoint.from_residue(res1_name, res1_num, chain=chain1, part=res1_part),
+            Endpoint.from_residue(res2_name, res2_num, chain=chain2, part=res2_part),
+            InteractionType.VDW,
             distance=overall_min_dist,
         )]

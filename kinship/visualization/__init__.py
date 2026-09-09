@@ -10,6 +10,7 @@ from kinship.visualization.pymol_export import (
     export_conserved_network_to_pymol,
     export_full_network_to_pymol,
     export_contact_result_to_pymol,
+    export_interactions_to_pymol,
     INTERACTION_COLORS,
 )
 
@@ -28,6 +29,7 @@ __all__ = [
     "export_conserved_network_to_pymol",
     "export_full_network_to_pymol",
     "export_contact_result_to_pymol",
+    "export_interactions_to_pymol",
     "INTERACTION_COLORS",
     # Network operations
     "NetworkOperationResult",

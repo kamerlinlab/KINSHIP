@@ -19,6 +19,7 @@ from kinship.contacts import (
     load,
 )
 from kinship.contacts.detectors.base import Interaction
+from kinship.core.endpoints import Endpoint
 
 
 # Test data path
@@ -30,36 +31,24 @@ TEST_PDB_WITH_H = TEST_DATA_DIR / "1XTS_with_H.pdb"
 def sample_result():
     """Create a sample ContactResult for testing."""
     interactions = [
-        Interaction(
-            res1_name="ARG",
-            res1_num=45,
-            res2_name="GLU",
-            res2_num=78,
-            interaction_type=InteractionType.SALT_BRIDGE,
-            res1_part="sc",
-            res2_part="sc",
+                Interaction(
+            Endpoint.from_residue('ARG', 45, part='sc'),
+            Endpoint.from_residue('GLU', 78, part='sc'),
+            InteractionType.SALT_BRIDGE,
             distance=3.2,
             occupancy=0.85,
         ),
-        Interaction(
-            res1_name="SER",
-            res1_num=12,
-            res2_name="ASN",
-            res2_num=34,
-            interaction_type=InteractionType.HBOND,
-            res1_part="sc",
-            res2_part="sc",
+                Interaction(
+            Endpoint.from_residue('SER', 12, part='sc'),
+            Endpoint.from_residue('ASN', 34, part='sc'),
+            InteractionType.HBOND,
             distance=2.9,
             occupancy=0.92,
         ),
-        Interaction(
-            res1_name="LEU",
-            res1_num=5,
-            res2_name="VAL",
-            res2_num=89,
-            interaction_type=InteractionType.HYDROPHOBIC,
-            res1_part="sc",
-            res2_part="sc",
+                Interaction(
+            Endpoint.from_residue('LEU', 5, part='sc'),
+            Endpoint.from_residue('VAL', 89, part='sc'),
+            InteractionType.HYDROPHOBIC,
             distance=4.1,
             occupancy=0.75,
         ),
@@ -114,6 +103,26 @@ class TestJSONSerialization:
             
         finally:
             filepath.unlink()
+
+    def test_water_endpoint_metadata_preserved(self, tmp_path):
+        interaction = Interaction(
+                          Endpoint.from_residue('SER', 10, part='sc', water_info={'coordinate': [1.0, 0.0, 0.0]}),
+                          Endpoint.from_residue('WCL', 1001, part='sc', water_info={'site_id': 1001, 'center': [0.0, 0.0, 0.0], 'contributing_waters': [501, 502]}),
+                          InteractionType.HBOND,
+                          metadata={'active_region': True},
+                      )
+        result = ContactResult(interactions=[interaction])
+        filepath = tmp_path / "water.json"
+
+        result.save(filepath)
+        loaded = ContactResult.load(filepath).interactions[0]
+
+        assert loaded.metadata == {"active_region": True}
+        assert loaded.endpoint1.kind.value == "protein"
+        assert loaded.endpoint1.coordinate == (1.0, 0.0, 0.0)
+        assert loaded.endpoint1.water_info == {}
+        assert loaded.endpoint2.water_info["site_id"] == 1001
+        assert loaded.endpoint2.water_info["contributing_waters"] == [501, 502]
     
     def test_json_interactions_preserved(self, sample_result):
         """Test that interactions are preserved in JSON."""
@@ -126,10 +135,10 @@ class TestJSONSerialization:
             
             # Check interaction details
             for orig, loaded_int in zip(sample_result.interactions, loaded.interactions):
-                assert loaded_int.res1_name == orig.res1_name
-                assert loaded_int.res1_num == orig.res1_num
-                assert loaded_int.res2_name == orig.res2_name
-                assert loaded_int.res2_num == orig.res2_num
+                assert loaded_int.endpoint1.name == orig.endpoint1.name
+                assert loaded_int.endpoint1.number == orig.endpoint1.number
+                assert loaded_int.endpoint2.name == orig.endpoint2.name
+                assert loaded_int.endpoint2.number == orig.endpoint2.number
                 assert loaded_int.interaction_type == orig.interaction_type
                 assert abs(loaded_int.distance - orig.distance) < 0.001
                 assert abs(loaded_int.occupancy - orig.occupancy) < 0.001
@@ -296,8 +305,8 @@ class TestHDF5Serialization:
             loaded = ContactResult.load(filepath)
             
             for orig, loaded_int in zip(sample_result.interactions, loaded.interactions):
-                assert loaded_int.res1_name == orig.res1_name
-                assert loaded_int.res1_num == orig.res1_num
+                assert loaded_int.endpoint1.name == orig.endpoint1.name
+                assert loaded_int.endpoint1.number == orig.endpoint1.number
                 assert loaded_int.interaction_type == orig.interaction_type
                 
         finally:

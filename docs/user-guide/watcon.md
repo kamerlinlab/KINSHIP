@@ -1,0 +1,112 @@
+# Water-network analysis (WatCon)
+
+KINSHIP incorporates the reusable numerical analyses from
+[WatCon](https://github.com/kamerlinlab/WatCon) using the same
+`ContactResult`, `Interaction`, and NetworkX representations as the rest of
+the package.
+
+## Individual waters and water sites
+
+Use `water_mode="individual"` when water residue identity is meaningful within
+one structure or trajectory. Use `water_mode="clustered"` to replace transient
+waters with spatial sites (`WCL`) before comparing frames or structures.
+
+```python
+from kinship.watcon import WatConNetwork
+
+network = WatConNetwork("hydration")
+network.add_structure(
+    "structure",
+    topology="system.pdb",
+    trajectory="trajectory.dcd",
+    water_mode="clustered",
+)
+```
+
+## Network summary
+
+```python
+summary = network.summarize_water_network()
+print(summary.interaction_counts)
+print(summary.component_sizes)
+print(summary.graph_density)
+
+hydration = summary.to_dataframe()
+```
+
+The summary includes water–water and water–macromolecule edge counts,
+per-residue contact occupancy and simultaneous-water statistics, connected
+component sizes, graph density, characteristic path length, degree entropy,
+and clustering coefficients.
+
+An active region can be tagged when a structure is added:
+
+```python
+network.add_structure(
+    "active-site",
+    topology="system.pdb",
+    active_region_selection="protein and around 8 (resid 42)",
+)
+active_summary = network.summarize_water_network("active_region")
+```
+
+## Spatial conservation and commonality
+
+Coordinates must be in a common reference frame. Pass structural-alignment
+rotation/translation pairs through `transforms`, or align structures before
+adding them.
+
+```python
+result = network.analyze_spatial_conservation(
+    cutoff=1.5,
+    min_conservation=0.75,
+    local_density_radius=6.0,
+)
+
+sites = result.sites_dataframe()
+edges = result.edges_dataframe()
+commonality = result.commonality_dataframe()
+```
+
+Site conservation is the fraction of structures represented at a spatial
+site. Edge conservation is calculated only after water endpoints map to those
+sites. This avoids treating unrelated waters as conserved merely because they
+contact the same residue.
+
+Commonality is the occupied shared-site score divided by the number of shared
+sites. With `local_density_radius=None`, every occupied site contributes one.
+With a radius, the contribution is divided by the local water count, matching
+the density correction used by the original WatCon analysis.
+
+## Two-angle water geometry
+
+Water–macromolecule interactions can be described relative to two fixed
+reference coordinates:
+
+```python
+geometry = network.classify_water_geometry(
+    reference1=[10.0, 2.0, 1.0],
+    reference2=[-4.0, 8.0, 3.0],
+)
+
+clusters = network.classify_water_geometry(
+    reference1=[10.0, 2.0, 1.0],
+    reference2=[-4.0, 8.0, 3.0],
+    cluster=True,
+    method="dbscan",
+    eps=10.0,
+    min_samples=3,
+)
+```
+
+The unclustered DataFrame contains residue and water/site identities,
+coordinates, residue part, and both angles. Plotting is intentionally left to
+the caller.
+
+## Differences from original WatCon
+
+KINSHIP does not port the legacy text input parser, pickle orchestration,
+duplicated static/dynamic atom classes, Matplotlib post-processing, Modeller
+alignment, or directed hydrogen-bond mode. Existing KINSHIP contact detection,
+alignment, serialization, regression, and visualization APIs provide those
+shared responsibilities.
