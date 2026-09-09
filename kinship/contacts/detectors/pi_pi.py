@@ -73,10 +73,10 @@ class PiPiDetector(InteractionDetector):
         
         # Select aromatic ring atoms
         res1_atoms = universe.select_atoms(
-            f"name {PI_PI_RES_ATOMS[res1_name]} and {residue_atom_selection(res1_num, chain1)}"
+            f"name {PI_PI_RES_ATOMS[res1_name]} and {residue_atom_selection(res1_num, chain1, universe)}"
         )
         res2_atoms = universe.select_atoms(
-            f"name {PI_PI_RES_ATOMS[res2_name]} and {residue_atom_selection(res2_num, chain2)}"
+            f"name {PI_PI_RES_ATOMS[res2_name]} and {residue_atom_selection(res2_num, chain2, universe)}"
         )
         
         if len(res1_atoms) < 3 or len(res2_atoms) < 3:

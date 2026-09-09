@@ -676,6 +676,30 @@ class TestContactAnalyzer:
             solvate_protein=True,
         )
         assert calls
+
+    def test_detailed_trajectory_n_jobs_matches_sequential(self, universe_with_water):
+        """n_jobs>1 must keep default sequential results for in-memory trajectories."""
+        from MDAnalysis.coordinates.memory import MemoryReader
+
+        universe = universe_with_water
+        universe.load_new(
+            np.stack([universe.atoms.positions, universe.atoms.positions]),
+            format=MemoryReader,
+        )
+        analyzer = ContactAnalyzer(interaction_types=[InteractionType.HBOND])
+        sequential = analyzer._analyze_universe(
+            universe, "mini_with_water.pdb", fast=False, include_waters=False,
+            solvate_protein=False, n_jobs=1,
+        )
+        parallel = analyzer._analyze_universe(
+            universe, "mini_with_water.pdb", fast=False, include_waters=False,
+            solvate_protein=False, n_jobs=2,
+        )
+        assert sequential.metadata["n_jobs"] == 1
+        assert parallel.metadata["n_jobs"] == 2
+        assert {item.key for item in sequential.interactions} == {
+            item.key for item in parallel.interactions
+        }
     
     def test_result_to_dataframe(self, universe):
         """Test converting results to DataFrame."""
@@ -779,6 +803,29 @@ class TestNucleicAcidChainAwarePairs:
         assert split[0].endpoint2.name == "DC"
         if mixed is not None:
             assert mixed[0].endpoint1.name == mixed[0].endpoint2.name
+
+    def test_residue_selection_skips_missing_chainids(self):
+        from MDAnalysis import Universe
+        from kinship.contacts.detectors.base import residue_atom_selection
+
+        universe = Universe.empty(
+            2,
+            n_residues=2,
+            n_segments=2,
+            atom_resindex=[0, 1],
+            residue_segindex=[0, 1],
+            trajectory=True,
+        )
+        universe.add_TopologyAttr("names", ["P", "P"])
+        universe.add_TopologyAttr("resnames", ["DG", "DC"])
+        universe.add_TopologyAttr("resids", [1, 1])
+        universe.add_TopologyAttr("segids", ["A", "B"])
+        selection = residue_atom_selection(1, "A", universe)
+        assert "chainID" not in selection
+        assert "segid A" in selection
+        atoms = universe.select_atoms(selection)
+        assert len(atoms) == 1
+        assert atoms[0].segid == "A"
 
 
 # ============================================================================

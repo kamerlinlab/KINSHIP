@@ -130,6 +130,7 @@ class ContactAnalyzer:
         solvate_protein: bool = True,
         solvate_radius: float = 8.0,
         water_names: Optional[Dict[str, str]] = DEFAULT_WATER_NAMES,
+        n_jobs: int = 1,
     ) -> ContactResult:
         """
         Analyze contacts in a structure or trajectory.
@@ -148,6 +149,9 @@ class ContactAnalyzer:
             include_waters: If True, include water–solute and water–water
                   hydrogen bonds. Honored by both the fast and detailed
                   detectors. Default False.
+            n_jobs: Number of processes for detailed trajectory analysis
+                  (default: 1). Use a value > 1 to parallelize frames, or
+                  -1 for all CPUs. Single-frame and fast analysis ignore this.
             
         Returns:
             ContactResult containing detected interactions and scores.
@@ -171,6 +175,8 @@ class ContactAnalyzer:
             solvate_protein=solvate_protein,
             solvate_radius=solvate_radius,
             water_names=water_names,
+            n_jobs=n_jobs,
+            trajectory_file=trajectory,
         )
 
     def analyze_collection(self, inputs, mapping_strategy=None, **options):
@@ -210,6 +216,8 @@ class ContactAnalyzer:
         solvate_protein: bool = True,
         solvate_radius: float = 8.0,
         water_names=DEFAULT_WATER_NAMES,
+        n_jobs: int = 1,
+        trajectory_file: Optional[str] = None,
     ) -> ContactResult:
         if water_mode not in ['clustered', 'individual']:
             raise ValueError("water_mode selection is invalid. Valid options are 'clustered' or 'individual'.")
@@ -252,6 +260,8 @@ class ContactAnalyzer:
                     universe, first_res, last_res, source_file, stride, water_names,
                     ca_only, solvate_protein, solvate_radius,
                     include_waters=include_waters,
+                    n_jobs=n_jobs,
+                    trajectory_file=trajectory_file,
                 )
     
     def _build_individual_water_ranges(
@@ -298,33 +308,16 @@ class ContactAnalyzer:
         include_waters: bool = False,
     ) -> ContactResult:
         """Analyze a single frame/structure."""
-
-        if solvate_protein:
-            available_residues = universe.select_atoms(f"sphzone {solvate_radius} protein").residues.resids
-        else:
-            available_residues = range(first_res, last_res+1)
-        available_residues = self._filter_available_residues(
-            universe, available_residues, include_waters, water_names
+        all_interactions = self._contacts_on_current_frame(
+            universe,
+            first_res,
+            last_res,
+            water_names,
+            ca_only,
+            solvate_protein,
+            solvate_radius,
+            include_waters,
         )
-        # Get candidate residue pairs
-        residue_pairs = self._get_candidate_pairs(
-            universe, available_residues, ca_only, water_names, include_waters
-        )
-        
-        # Detect interactions
-        all_interactions = []
-        for res1, chain1, res2, chain2, label in residue_pairs:
-            if label == "WAT":
-                if not include_waters:
-                    continue
-                interactions = self._detect_water_interactions(
-                    res1, res2, universe, chain1, chain2
-                )
-            else:
-                interactions = self._detect_interactions(
-                    res1, res2, universe, chain1, chain2
-                )
-            all_interactions.extend(interactions)
         logger.debug(f"Num interactions {len(all_interactions)}")
         self._annotate_interaction_endpoints(all_interactions, universe, water_names)
         return ContactResult(
@@ -335,7 +328,6 @@ class ContactAnalyzer:
             metadata={
                 "first_res": first_res,
                 "last_res": last_res,
-                "n_residue_pairs_tested": len(residue_pairs),
             },
         )
     
@@ -351,6 +343,8 @@ class ContactAnalyzer:
         solvate_protein: bool = True,
         solvate_radius: float = 8.0,
         include_waters: bool = False,
+        n_jobs: int = 1,
+        trajectory_file: Optional[str] = None,
     ) -> ContactResult:
         """Analyze multiple frames in a trajectory (slow, detailed method)."""
         n_frames = len(universe.trajectory)
@@ -358,43 +352,32 @@ class ContactAnalyzer:
         if include_waters is False:
             solvate_protein = False
 
-        # Storage for all frame results
-        all_interactions_by_frame: List[List[Interaction]] = []
-        for idx, ts in enumerate(universe.trajectory):
-            if idx % stride != 0:
-                continue
-
-            if solvate_protein:
-                available_residues = universe.select_atoms(f"sphzone {solvate_radius} protein", updating=True).residues.resids #This needs to be inside the loop to make sure it updates
-            else:
-                available_residues = range(first_res, last_res+1)
-
-            # Strip waters if not included
-            available_residues = self._filter_available_residues(
-                universe, available_residues, include_waters, water_names
+        frame_indices = [idx for idx in range(n_frames) if idx % stride == 0]
+        frame_kwargs = dict(
+            first_res=first_res,
+            last_res=last_res,
+            water_names=water_names,
+            ca_only=ca_only,
+            solvate_protein=solvate_protein,
+            solvate_radius=solvate_radius,
+            include_waters=include_waters,
+        )
+        if n_jobs != 1 and len(frame_indices) > 1:
+            all_interactions_by_frame = self._contacts_on_trajectory_parallel(
+                universe,
+                source_file,
+                trajectory_file,
+                frame_indices,
+                n_jobs,
+                frame_kwargs,
             )
-            residue_pairs = self._get_candidate_pairs(
-                universe, available_residues, ca_only, water_names, include_waters
-            )
-
-            logger.debug(f"residue pairs for frame {idx}: {len(residue_pairs)}")
-            frame_interactions = []
-            for res1, chain1, res2, chain2, label in residue_pairs:
-                if label == "WAT":
-                    if not include_waters:
-                        continue
-                    interactions = self._detect_water_interactions(
-                        res1, res2, universe, chain1, chain2
-                    )
-                else:
-                    interactions = self._detect_interactions(
-                        res1, res2, universe, chain1, chain2
-                    )
-                frame_interactions.extend(interactions)
-            
-            
-            all_interactions_by_frame.append(frame_interactions)
-            logger.debug(f"Num interactions {len(frame_interactions)}")
+        else:
+            all_interactions_by_frame = []
+            for idx in frame_indices:
+                universe.trajectory[idx]
+                frame_interactions = self._contacts_on_current_frame(universe, **frame_kwargs)
+                all_interactions_by_frame.append(frame_interactions)
+                logger.debug(f"Num interactions {len(frame_interactions)}")
         # Combine interactions from all frames
         unique_interactions = self._get_unique_interactions(all_interactions_by_frame)
         
@@ -422,9 +405,96 @@ class ContactAnalyzer:
                 "n_frames": n_frames,
                 "stride": stride,
                 "frames_analyzed": len(all_interactions_by_frame),
+                "n_jobs": n_jobs,
             },
         )
-    
+
+    def _contacts_on_current_frame(
+        self,
+        universe: Universe,
+        first_res: int,
+        last_res: int,
+        water_names,
+        ca_only: bool,
+        solvate_protein: bool,
+        solvate_radius: float,
+        include_waters: bool,
+    ) -> List[Interaction]:
+        """Detect contacts in the universe's current frame."""
+        if solvate_protein:
+            available_residues = universe.select_atoms(
+                f"sphzone {solvate_radius} protein"
+            ).residues.resids
+        else:
+            available_residues = range(first_res, last_res + 1)
+        available_residues = self._filter_available_residues(
+            universe, available_residues, include_waters, water_names
+        )
+        residue_pairs = self._get_candidate_pairs(
+            universe, available_residues, ca_only, water_names, include_waters
+        )
+        logger.debug(f"residue pairs: {len(residue_pairs)}")
+        frame_interactions = []
+        for res1, chain1, res2, chain2, label in residue_pairs:
+            if label == "WAT":
+                if not include_waters:
+                    continue
+                interactions = self._detect_water_interactions(
+                    res1, res2, universe, chain1, chain2
+                )
+            else:
+                interactions = self._detect_interactions(
+                    res1, res2, universe, chain1, chain2
+                )
+            frame_interactions.extend(interactions)
+        return frame_interactions
+
+    def _contacts_on_trajectory_parallel(
+        self,
+        universe: Universe,
+        topology: str,
+        trajectory_file: Optional[str],
+        frame_indices: List[int],
+        n_jobs: int,
+        frame_kwargs: dict,
+    ) -> List[List[Interaction]]:
+        """Analyze frames in parallel. Each worker loads its own Universe."""
+        from joblib import Parallel, delayed
+        from MDAnalysis.coordinates.memory import MemoryReader
+
+        trajectory = trajectory_file or getattr(universe.trajectory, "filename", None)
+        if isinstance(trajectory, (list, tuple)):
+            trajectory = trajectory[0] if trajectory else None
+        if isinstance(trajectory, bytes):
+            trajectory = trajectory.decode()
+        if not topology or isinstance(universe.trajectory, MemoryReader):
+            if n_jobs != 1:
+                warnings.warn(
+                    "n_jobs>1 needs on-disk topology/trajectory files; running sequentially.",
+                    UserWarning,
+                )
+            results = []
+            for idx in frame_indices:
+                universe.trajectory[idx]
+                results.append(self._contacts_on_current_frame(universe, **frame_kwargs))
+            return results
+
+        logger.info(
+            "Detailed trajectory analysis using %s process(es) over %s frames",
+            n_jobs,
+            len(frame_indices),
+        )
+        return Parallel(n_jobs=n_jobs)(
+            delayed(_contacts_on_trajectory_frame)(
+                self,
+                topology,
+                trajectory,
+                idx,
+                frame_kwargs,
+            )
+            for idx in frame_indices
+        )
+
     def _analyze_trajectory_fast(
         self,
         universe: Universe,
@@ -702,7 +772,7 @@ class ContactAnalyzer:
                 endpoint = getattr(interaction, f"endpoint{endpoint_index}")
                 resid = endpoint.number
                 resname = endpoint.name
-                atoms = universe.select_atoms(residue_atom_selection(resid, endpoint.chain))
+                atoms = universe.select_atoms(residue_atom_selection(resid, endpoint.chain, universe))
                 if not len(atoms):
                     atoms = universe.select_atoms(f"resid {resid}")
                 if not len(atoms):
@@ -852,4 +922,17 @@ class ContactAnalyzer:
                 f"Returning protein-only contacts."
             )
             return pp_result
+
+
+def _contacts_on_trajectory_frame(
+    analyzer: "ContactAnalyzer",
+    topology: str,
+    trajectory: Optional[str],
+    frame_idx: int,
+    frame_kwargs: dict,
+) -> List[Interaction]:
+    """Worker for detailed trajectory parallelism. Reloads the Universe per process."""
+    universe = Universe(topology, trajectory) if trajectory else Universe(topology)
+    universe.trajectory[frame_idx]
+    return analyzer._contacts_on_current_frame(universe, **frame_kwargs)
 

@@ -44,8 +44,8 @@ class VanDerWaalsDetector(InteractionDetector):
         """Detect VdW interactions between two residues."""
         res1_name = self._get_residue_name(res1_num, universe, chain1)
         res2_name = self._get_residue_name(res2_num, universe, chain2)
-        res1_sel = residue_atom_selection(res1_num, chain1)
-        res2_sel = residue_atom_selection(res2_num, chain2)
+        res1_sel = residue_atom_selection(res1_num, chain1, universe)
+        res2_sel = residue_atom_selection(res2_num, chain2, universe)
         
         # Select all heavy atoms
         res1_atoms = universe.select_atoms(f"not name H* and {res1_sel}")

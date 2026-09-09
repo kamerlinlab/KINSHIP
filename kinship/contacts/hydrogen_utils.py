@@ -153,7 +153,7 @@ def get_hydrogens_for_donor(
         standard_candidates = []
     
     found_hydrogens = []
-    residue_sel = residue_atom_selection(res_num, chain)
+    residue_sel = residue_atom_selection(res_num, chain, universe)
     
     # Try standard names first
     for h_name in standard_candidates:

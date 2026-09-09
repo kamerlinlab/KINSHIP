@@ -98,8 +98,8 @@ class SaltBridgeDetector(InteractionDetector):
             return None  # Not a valid salt bridge pair
         
         # Select atoms
-        pos_sele = f"name {pos_atoms_str} and {residue_atom_selection(pos_res_num, pos_chain)}"
-        neg_sele = f"name {neg_atoms_str} and {residue_atom_selection(neg_res_num, neg_chain)}"
+        pos_sele = f"name {pos_atoms_str} and {residue_atom_selection(pos_res_num, pos_chain, universe)}"
+        neg_sele = f"name {neg_atoms_str} and {residue_atom_selection(neg_res_num, neg_chain, universe)}"
         
         pos_atoms = universe.select_atoms(pos_sele)
         neg_atoms = universe.select_atoms(neg_sele)
@@ -153,8 +153,8 @@ class SaltBridgeDetector(InteractionDetector):
         # Select atoms
         c_term_chain = chain1 if res1_num == c_term_num else chain2
         pos_chain = chain2 if res1_num == c_term_num else chain1
-        c_term_sele = f"name O OXT and {residue_atom_selection(c_term_num, c_term_chain)}"
-        pos_sele = f"name {SB_RES_ATOMS_POSITIVE[pos_name]} and {residue_atom_selection(pos_num, pos_chain)}"
+        c_term_sele = f"name O OXT and {residue_atom_selection(c_term_num, c_term_chain, universe)}"
+        pos_sele = f"name {SB_RES_ATOMS_POSITIVE[pos_name]} and {residue_atom_selection(pos_num, pos_chain, universe)}"
         
         c_term_atoms = universe.select_atoms(c_term_sele)
         pos_atoms = universe.select_atoms(pos_sele)

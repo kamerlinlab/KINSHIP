@@ -205,8 +205,8 @@ class HydrogenBondDetector(InteractionDetector):
         distance-based hydrogen detection for structures with non-standard naming.
         """
         hbonds = []
-        donor_sel = residue_atom_selection(donor_res_num, donor_chain)
-        acceptor_sel = residue_atom_selection(acceptor_res_num, acceptor_chain)
+        donor_sel = residue_atom_selection(donor_res_num, donor_chain, universe)
+        acceptor_sel = residue_atom_selection(acceptor_res_num, acceptor_chain, universe)
 
         # Get donor residue name for hydrogen lookup
         donor_residue = universe.select_atoms(donor_sel).residues

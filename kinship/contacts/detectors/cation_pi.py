@@ -92,10 +92,10 @@ class CationPiDetector(InteractionDetector):
         
         # Select atoms
         cation_atom = universe.select_atoms(
-            f"name {CAT_PI_RES_ATOMS_CATION[cation_res_name]} and {residue_atom_selection(cation_res_num, cation_chain)}"
+            f"name {CAT_PI_RES_ATOMS_CATION[cation_res_name]} and {residue_atom_selection(cation_res_num, cation_chain, universe)}"
         )
         pi_atoms = universe.select_atoms(
-            f"name {CAT_PI_RES_ATOMS_PI[pi_res_name]} and {residue_atom_selection(pi_res_num, pi_chain)}"
+            f"name {CAT_PI_RES_ATOMS_PI[pi_res_name]} and {residue_atom_selection(pi_res_num, pi_chain, universe)}"
         )
         
         if len(cation_atom) == 0 or len(pi_atoms) < 3:
@@ -132,7 +132,7 @@ class CationPiDetector(InteractionDetector):
         
         # For ARG, check theta_2 (guanidinium plane orientation)
         arg_com_atoms = universe.select_atoms(
-            f"name {CAT_PI_RES_ATOMS_CATION_COM} and {residue_atom_selection(cation_res_num, cation_chain)}"
+            f"name {CAT_PI_RES_ATOMS_CATION_COM} and {residue_atom_selection(cation_res_num, cation_chain, universe)}"
         )
         
         if len(arg_com_atoms) < 3:

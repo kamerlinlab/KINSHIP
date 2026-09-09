@@ -8,12 +8,25 @@ from kinship.core.interaction import Interaction
 from kinship.contacts.interaction_types import InteractionType
 
 
-def residue_atom_selection(res_num: int, chain: str = "") -> str:
-    """MDAnalysis clause for one residue, optionally limited to a chain/segment."""
+def residue_atom_selection(res_num: int, chain: str = "", universe=None) -> str:
+    """MDAnalysis clause for one residue, optionally limited to a chain/segment.
+
+    AMBER prmtop topologies have segids but no chainIDs. Only attributes that
+    exist on the universe topology are included in the selection.
+    """
     selection = f"resid {int(res_num)}"
-    if chain:
-        selection += f" and (chainID {chain} or segid {chain})"
-    return selection
+    if not chain:
+        return selection
+    clauses = []
+    topology = getattr(universe, "_topology", None)
+    if topology is None or hasattr(topology, "chainIDs"):
+        clauses.append(f"chainID {chain}")
+    if topology is None or hasattr(topology, "segids"):
+        clauses.append(f"segid {chain}")
+    if not clauses:
+        return selection
+    joined = clauses[0] if len(clauses) == 1 else f"({' or '.join(clauses)})"
+    return f"{selection} and {joined}"
 
 
 def chain_of_atoms(atoms) -> str:
@@ -70,7 +83,7 @@ class InteractionDetector(ABC):
     
     def _select_residue(self, universe: Universe, res_num: int, chain: str = ""):
         """Select atoms for one residue, disambiguating by chain when given."""
-        return universe.select_atoms(residue_atom_selection(res_num, chain))
+        return universe.select_atoms(residue_atom_selection(res_num, chain, universe))
 
     def _get_residue_name(self, res_num: int, universe: Universe, chain: str = "") -> str:
         """Get residue name by residue number.
