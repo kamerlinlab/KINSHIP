@@ -13,6 +13,7 @@ from pathlib import Path
 from kinship.contacts.interaction_types import InteractionType, ResiduePartType
 from kinship.contacts.scorers import BinaryScorer, SigmoidScorer, get_scorer
 from kinship.contacts.contact_analyzer import ContactAnalyzer
+from kinship.contacts.constants import DEFAULT_WATER_NAMES
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.detectors import (
     SaltBridgeDetector,
@@ -243,6 +244,32 @@ def universe_with_h():
     if not TEST_PDB_WITH_H.exists():
         pytest.skip(f"Test PDB file not found: {TEST_PDB_WITH_H}")
     return Universe(str(TEST_PDB_WITH_H))
+
+
+MINI_PDB_WITH_WATER = """\
+ATOM      1  N   ALA A   1      0.000   0.000   0.000  1.00  0.00           N
+ATOM      2  CA  ALA A   1      1.500   0.000   0.000  1.00  0.00           C
+ATOM      3  C   ALA A   1      2.000   1.400   0.000  1.00  0.00           C
+ATOM      4  O   ALA A   1      1.500   2.400   0.000  1.00  0.00           O
+ATOM      5  CB  ALA A   1      2.000  -0.800   1.200  1.00  0.00           C
+ATOM      6  N   ALA A   5      8.000   0.000   0.000  1.00  0.00           N
+ATOM      7  CA  ALA A   5      9.500   0.000   0.000  1.00  0.00           C
+ATOM      8  C   ALA A   5     10.000   1.400   0.000  1.00  0.00           C
+ATOM      9  O   ALA A   5      9.500   2.400   0.000  1.00  0.00           O
+ATOM     10  CB  ALA A   5     10.000  -0.800   1.200  1.00  0.00           C
+HETATM   11  O   HOH A  10      4.000   0.500   0.000  1.00  0.00           O
+END
+"""
+
+
+@pytest.fixture
+def universe_with_water(tmp_path):
+    """Tiny protein plus a nearby water for include_waters tests."""
+    from MDAnalysis import Universe
+
+    pdb_path = tmp_path / "mini_with_water.pdb"
+    pdb_path.write_text(MINI_PDB_WITH_WATER)
+    return Universe(str(pdb_path))
 
 
 class TestSaltBridgeDetector:
@@ -567,6 +594,88 @@ class TestContactAnalyzer:
         for interaction in result.interactions:
             assert first_res <= interaction.endpoint1.number <= last_res
             assert first_res <= interaction.endpoint2.number <= last_res
+
+    def test_detailed_analysis_honors_include_waters(self, universe_with_water):
+        """Detailed detectors must omit water pairs unless waters were requested."""
+        analyzer = ContactAnalyzer()
+        universe = universe_with_water
+        resids = [int(resid) for resid in universe.residues.resids]
+
+        without_waters = analyzer._get_candidate_pairs(
+            universe, resids, ca_only=True, water_names=DEFAULT_WATER_NAMES, include_waters=False
+        )
+        assert without_waters
+        assert all(label != "WAT" for *_, label in without_waters)
+
+        with_waters = analyzer._get_candidate_pairs(
+            universe, resids, ca_only=True, water_names=DEFAULT_WATER_NAMES, include_waters=True
+        )
+        assert any(label == "WAT" for *_, label in with_waters)
+
+        excluded = analyzer._filter_available_residues(
+            universe, resids, include_waters=False, water_names=DEFAULT_WATER_NAMES
+        )
+        included = analyzer._filter_available_residues(
+            universe, resids, include_waters=True, water_names=DEFAULT_WATER_NAMES
+        )
+        water_resids = set(universe.select_atoms("resname HOH").residues.resids)
+        assert water_resids
+        assert water_resids.isdisjoint(excluded)
+        assert water_resids.issubset(included)
+
+    def test_detailed_trajectory_excludes_water_endpoints(self, universe_with_water):
+        """Multi-frame detailed analysis must honor include_waters=False."""
+        from MDAnalysis.coordinates.memory import MemoryReader
+
+        universe = universe_with_water
+        universe.load_new(
+            np.stack([universe.atoms.positions, universe.atoms.positions]),
+            format=MemoryReader,
+        )
+        analyzer = ContactAnalyzer(interaction_types=[InteractionType.HBOND])
+
+        def fail_if_called(*args, **kwargs):
+            raise AssertionError("water detector should not run when include_waters=False")
+
+        analyzer._detect_water_interactions = fail_if_called
+        result = analyzer._analyze_universe(
+            universe,
+            "mini_with_water.pdb",
+            fast=False,
+            include_waters=False,
+            solvate_protein=True,
+        )
+        assert not any(
+            interaction.endpoint1.is_water or interaction.endpoint2.is_water
+            for interaction in result.interactions
+        )
+
+    def test_detailed_trajectory_detects_waters_when_requested(self, universe_with_water):
+        """include_waters=True must still send water pairs to the water detector."""
+        from MDAnalysis.coordinates.memory import MemoryReader
+
+        universe = universe_with_water
+        universe.load_new(
+            np.stack([universe.atoms.positions, universe.atoms.positions]),
+            format=MemoryReader,
+        )
+        analyzer = ContactAnalyzer(interaction_types=[InteractionType.HBOND])
+        calls = []
+        original = analyzer._detect_water_interactions
+
+        def track_calls(res1, res2, univ, chain1="", chain2=""):
+            calls.append((res1, res2))
+            return original(res1, res2, univ, chain1, chain2)
+
+        analyzer._detect_water_interactions = track_calls
+        analyzer._analyze_universe(
+            universe,
+            "mini_with_water.pdb",
+            fast=False,
+            include_waters=True,
+            solvate_protein=True,
+        )
+        assert calls
     
     def test_result_to_dataframe(self, universe):
         """Test converting results to DataFrame."""
@@ -596,6 +705,80 @@ class TestContactAnalyzer:
             assert interaction.interaction_type == InteractionType.HBOND
         
         assert hbond_result.n_interactions <= result.n_interactions
+
+
+def _dna_universe():
+    """Minimal DG/DA/DC system with overlapping residue numbers on two chains."""
+    from MDAnalysis import Universe
+
+    names = [
+        "P", "C4'", "N9", "C8", "N7", "C5", "C6", "O6", "N1", "C2", "N2", "N3", "C4",
+        "P", "C4'", "N9", "C8", "N7", "C5", "C6", "N6", "N1", "C2", "N3", "C4",
+        "P", "C4'", "N1", "C2", "O2", "N3", "C4", "N4", "C5", "C6",
+    ]
+    coords = np.array(
+        [
+            (-2.5, 1.5, 2.0), (-1.5, 0.5, 1.0), (0.0, 0.0, 0.0), (1.2, 0.7, 0.0),
+            (2.3, 0.0, 0.0), (2.0, -1.3, 0.0), (2.8, -2.5, 0.0), (4.0, -2.5, 0.0),
+            (2.0, -3.6, 0.0), (0.7, -3.6, 0.0), (0.0, -4.8, 0.0), (0.0, -2.4, 0.0),
+            (0.5, -1.2, 0.0),
+            (-2.5, 1.5, 5.4), (-1.5, 0.5, 4.4), (0.0, 0.0, 3.4), (1.2, 0.7, 3.4),
+            (2.3, 0.0, 3.4), (2.0, -1.3, 3.4), (2.8, -2.5, 3.4), (4.0, -2.5, 3.4),
+            (2.0, -3.6, 3.4), (0.7, -3.6, 3.4), (0.0, -2.4, 3.4), (0.5, -1.2, 3.4),
+            (5.5, -3.5, 2.0), (5.0, -3.0, 1.0), (3.2, -3.8, 0.0), (2.0, -4.8, 0.0),
+            (1.2, -5.6, 0.0), (1.8, -2.4, 0.0), (2.8, -1.3, 0.0), (2.6, 0.0, 0.0),
+            (4.1, -1.6, 0.0), (4.3, -3.0, 0.0),
+        ],
+        dtype=float,
+    )
+    universe = Universe.empty(
+        len(names),
+        n_residues=3,
+        n_segments=2,
+        atom_resindex=[0] * 13 + [1] * 12 + [2] * 10,
+        residue_segindex=[0, 0, 1],
+        trajectory=True,
+    )
+    universe.add_TopologyAttr("names", names)
+    universe.add_TopologyAttr("resnames", ["DG", "DA", "DC"])
+    universe.add_TopologyAttr("resids", [1, 2, 1])
+    universe.add_TopologyAttr("chainIDs", ["A"] * 25 + ["B"] * 10)
+    universe.add_TopologyAttr("segids", ["A", "B"])
+    universe.atoms.positions = coords
+    return universe
+
+
+class TestNucleicAcidChainAwarePairs:
+    """Opposite-strand bases that share a residue number must remain distinct."""
+
+    def test_candidate_pairs_include_opposite_strand_same_resid(self):
+        analyzer = ContactAnalyzer()
+        pairs = analyzer._get_candidate_pairs(
+            _dna_universe(),
+            [1, 2],
+            ca_only=True,
+            water_names=DEFAULT_WATER_NAMES,
+            include_waters=False,
+        )
+        assert (1, "A", 1, "B", "PROT") in pairs
+        assert any(
+            {res1, res2} == {1, 2} and chain1 == "A" and chain2 == "A"
+            for res1, chain1, res2, chain2, _label in pairs
+        )
+
+    def test_base_pair_detector_does_not_mix_chains(self):
+        from kinship.contacts.detectors.base_pair import BasePairDetector
+
+        universe = _dna_universe()
+        mixed = BasePairDetector().detect(1, 1, universe)
+        split = BasePairDetector().detect(1, 1, universe, chain1="A", chain2="B")
+        assert split is not None
+        assert split[0].endpoint1.chain == "A"
+        assert split[0].endpoint2.chain == "B"
+        assert split[0].endpoint1.name == "DG"
+        assert split[0].endpoint2.name == "DC"
+        if mixed is not None:
+            assert mixed[0].endpoint1.name == mixed[0].endpoint2.name
 
 
 # ============================================================================

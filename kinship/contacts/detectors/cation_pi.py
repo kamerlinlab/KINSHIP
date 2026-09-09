@@ -6,7 +6,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction
+from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atom_selection
 from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector_from_3_atoms
 
@@ -66,10 +66,12 @@ class CationPiDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
+        chain1: str = "",
+        chain2: str = "",
     ) -> Optional[List[Interaction]]:
         """Detect cation-pi interaction between two residues."""
-        res1_name = self._get_residue_name(res1_num, universe)
-        res2_name = self._get_residue_name(res2_num, universe)
+        res1_name = self._get_residue_name(res1_num, universe, chain1)
+        res2_name = self._get_residue_name(res2_num, universe, chain2)
         
         # Determine which residue is cation and which is aromatic
         cation_res_num = None
@@ -80,18 +82,20 @@ class CationPiDetector(InteractionDetector):
         if res1_name in CAT_PI_RES_ATOMS_CATION and res2_name in CAT_PI_RES_ATOMS_PI:
             cation_res_num, pi_res_num = res1_num, res2_num
             cation_res_name, pi_res_name = res1_name, res2_name
+            cation_chain, pi_chain = chain1, chain2
         elif res1_name in CAT_PI_RES_ATOMS_PI and res2_name in CAT_PI_RES_ATOMS_CATION:
             cation_res_num, pi_res_num = res2_num, res1_num
             cation_res_name, pi_res_name = res2_name, res1_name
+            cation_chain, pi_chain = chain2, chain1
         else:
             return None  # Not a valid cation-pi pair
         
         # Select atoms
         cation_atom = universe.select_atoms(
-            f"name {CAT_PI_RES_ATOMS_CATION[cation_res_name]} and resid {cation_res_num}"
+            f"name {CAT_PI_RES_ATOMS_CATION[cation_res_name]} and {residue_atom_selection(cation_res_num, cation_chain)}"
         )
         pi_atoms = universe.select_atoms(
-            f"name {CAT_PI_RES_ATOMS_PI[pi_res_name]} and resid {pi_res_num}"
+            f"name {CAT_PI_RES_ATOMS_PI[pi_res_name]} and {residue_atom_selection(pi_res_num, pi_chain)}"
         )
         
         if len(cation_atom) == 0 or len(pi_atoms) < 3:
@@ -120,15 +124,15 @@ class CationPiDetector(InteractionDetector):
         # For LYS, we're done
         if cation_res_name == "LYS":
             return [Interaction(
-                Endpoint.from_residue(res1_name, res1_num, part="sc"),
-                Endpoint.from_residue(res2_name, res2_num, part="sc"),
+                Endpoint.from_residue(res1_name, res1_num, chain=chain1, part="sc"),
+                Endpoint.from_residue(res2_name, res2_num, chain=chain2, part="sc"),
                 InteractionType.CATION_PI,
                 distance=cp_dist,
             )]
         
         # For ARG, check theta_2 (guanidinium plane orientation)
         arg_com_atoms = universe.select_atoms(
-            f"name {CAT_PI_RES_ATOMS_CATION_COM} and resid {cation_res_num}"
+            f"name {CAT_PI_RES_ATOMS_CATION_COM} and {residue_atom_selection(cation_res_num, cation_chain)}"
         )
         
         if len(arg_com_atoms) < 3:
@@ -149,8 +153,8 @@ class CationPiDetector(InteractionDetector):
         
         if delta_stacked <= self.angle_tolerance or delta_tshaped <= self.angle_tolerance:
             return [Interaction(
-                Endpoint.from_residue(res1_name, res1_num, part="sc"),
-                Endpoint.from_residue(res2_name, res2_num, part="sc"),
+                Endpoint.from_residue(res1_name, res1_num, chain=chain1, part="sc"),
+                Endpoint.from_residue(res2_name, res2_num, chain=chain2, part="sc"),
                 InteractionType.CATION_PI,
                 distance=cp_dist,
                 metadata={"subtype": "stacked" if delta_stacked <= self.angle_tolerance else "t_shaped"},

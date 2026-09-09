@@ -145,6 +145,9 @@ class ContactAnalyzer:
                   vectorized distance calculations. Much faster for large
                   trajectories but detects fewer interaction types
                   (salt bridge, hbond, hydrophobic, other).
+            include_waters: If True, include water–solute and water–water
+                  hydrogen bonds. Honored by both the fast and detailed
+                  detectors. Default False.
             
         Returns:
             ContactResult containing detected interactions and scores.
@@ -201,7 +204,7 @@ class ContactAnalyzer:
         last_res: Optional[int] = None,
         stride: int = 1,
         fast: bool = True,
-        ca_only: bool = True,
+        ca_only: bool = False,
         include_waters: bool = False,
         water_mode: str = "individual",
         solvate_protein: bool = True,
@@ -217,7 +220,7 @@ class ContactAnalyzer:
             first_res = int(all_resids.min())
         if last_res is None:
             last_res = int(all_resids.max())
-        
+
         # Analyze frames
         n_frames = len(universe.trajectory)
         contains_nucleic_acid = any(
@@ -236,6 +239,7 @@ class ContactAnalyzer:
             return self._analyze_single_frame(
                 universe, first_res, last_res, source_file, water_names,
                 ca_only=False if include_waters else ca_only,
+                include_waters=include_waters,
             )
         else:
             # Multi-frame analysis
@@ -247,6 +251,7 @@ class ContactAnalyzer:
                 return self._analyze_trajectory(
                     universe, first_res, last_res, source_file, stride, water_names,
                     ca_only, solvate_protein, solvate_radius,
+                    include_waters=include_waters,
                 )
     
     def _build_individual_water_ranges(
@@ -287,9 +292,10 @@ class ContactAnalyzer:
         last_res: int,
         source_file: str,
         water_names: dict = None,
-        ca_only: bool = True,
+        ca_only: bool = False,
         solvate_protein: bool = False,
-        solvate_radius: float = 8.0
+        solvate_radius: float = 8.0,
+        include_waters: bool = False,
     ) -> ContactResult:
         """Analyze a single frame/structure."""
 
@@ -297,19 +303,28 @@ class ContactAnalyzer:
             available_residues = universe.select_atoms(f"sphzone {solvate_radius} protein").residues.resids
         else:
             available_residues = range(first_res, last_res+1)
-
+        available_residues = self._filter_available_residues(
+            universe, available_residues, include_waters, water_names
+        )
         # Get candidate residue pairs
-        residue_pairs = self._get_candidate_pairs(universe, available_residues, ca_only, water_names)
+        residue_pairs = self._get_candidate_pairs(
+            universe, available_residues, ca_only, water_names, include_waters
+        )
         
         # Detect interactions
         all_interactions = []
-        for res1, res2, label in residue_pairs:
+        for res1, chain1, res2, chain2, label in residue_pairs:
             if label == "WAT":
-                interactions = self._detect_water_interactions(res1, res2, universe)
+                if not include_waters:
+                    continue
+                interactions = self._detect_water_interactions(
+                    res1, res2, universe, chain1, chain2
+                )
             else:
-                interactions = self._detect_interactions(res1, res2, universe)
+                interactions = self._detect_interactions(
+                    res1, res2, universe, chain1, chain2
+                )
             all_interactions.extend(interactions)
-        
         logger.debug(f"Num interactions {len(all_interactions)}")
         self._annotate_interaction_endpoints(all_interactions, universe, water_names)
         return ContactResult(
@@ -334,16 +349,17 @@ class ContactAnalyzer:
         water_names: dict = None,
         ca_only: bool = True,
         solvate_protein: bool = True,
-        solvate_radius: float = 8.0, 
+        solvate_radius: float = 8.0,
+        include_waters: bool = False,
     ) -> ContactResult:
         """Analyze multiple frames in a trajectory (slow, detailed method)."""
         n_frames = len(universe.trajectory)
         
-
+        if include_waters is False:
+            solvate_protein = False
 
         # Storage for all frame results
         all_interactions_by_frame: List[List[Interaction]] = []
-        
         for idx, ts in enumerate(universe.trajectory):
             if idx % stride != 0:
                 continue
@@ -352,15 +368,28 @@ class ContactAnalyzer:
                 available_residues = universe.select_atoms(f"sphzone {solvate_radius} protein", updating=True).residues.resids #This needs to be inside the loop to make sure it updates
             else:
                 available_residues = range(first_res, last_res+1)
-            residue_pairs = self._get_candidate_pairs(universe, available_residues, ca_only, water_names)
+
+            # Strip waters if not included
+            available_residues = self._filter_available_residues(
+                universe, available_residues, include_waters, water_names
+            )
+            residue_pairs = self._get_candidate_pairs(
+                universe, available_residues, ca_only, water_names, include_waters
+            )
 
             logger.debug(f"residue pairs for frame {idx}: {len(residue_pairs)}")
             frame_interactions = []
-            for res1, res2, label in residue_pairs:
+            for res1, chain1, res2, chain2, label in residue_pairs:
                 if label == "WAT":
-                    interactions = self._detect_water_interactions(res1, res2, universe)
+                    if not include_waters:
+                        continue
+                    interactions = self._detect_water_interactions(
+                        res1, res2, universe, chain1, chain2
+                    )
                 else:
-                    interactions = self._detect_interactions(res1, res2, universe)
+                    interactions = self._detect_interactions(
+                        res1, res2, universe, chain1, chain2
+                    )
                 frame_interactions.extend(interactions)
             
             
@@ -372,19 +401,11 @@ class ContactAnalyzer:
         # Build score matrix
         scores_data = {}
         for interaction in unique_interactions:
-            label = interaction.to_string()
+            label = interaction.key.to_token()
             scores_data[label] = []
             
             for frame_interactions in all_interactions_by_frame:
-                # Check if this interaction was found in this frame
-                found = any(
-                    i.endpoint1.number == interaction.endpoint1.number and
-                    i.endpoint2.number == interaction.endpoint2.number and
-                    i.interaction_type == interaction.interaction_type and
-                    i.endpoint1.part == interaction.endpoint1.part and
-                    i.endpoint2.part == interaction.endpoint2.part
-                    for i in frame_interactions
-                )
+                found = any(i.key == interaction.key for i in frame_interactions)
                 scores_data[label].append(1.0 if found else 0.0)
         
         scores_df = pd.DataFrame(scores_data)
@@ -480,15 +501,41 @@ class ContactAnalyzer:
         from kinship.contacts.fast import score_residue_distances
         return score_residue_distances(res_res_dists, self.scorer, dist_cut)
     
+    def _filter_available_residues(
+        self,
+        universe: Universe,
+        residues,
+        include_waters: bool,
+        water_names,
+    ) -> List[int]:
+        """Drop waters (unless requested) and single-atom ion residues."""
+        names = set(water_names or DEFAULT_WATER_NAMES)
+        resids = [int(resid) for resid in residues]
+        ion_resids = {
+            int(residue.resid)
+            for residue in universe.residues
+            if len(residue.atoms) == 1 and residue.resname not in names
+        }
+        resids = [resid for resid in resids if resid not in ion_resids]
+        if include_waters:
+            return resids
+        water_resids = set(
+            universe.select_atoms(f"resname {' '.join(names)}").residues.resids
+        )
+        return [resid for resid in resids if resid not in water_resids]
+
     def _get_candidate_pairs(
         self,
         universe: Universe,
         residues: list,
         ca_only: bool,
-        water_names: dict
-    ) -> List[Tuple[int, int]]:
-        """Get candidate residue pairs based on CA distance pre-filtering."""
-
+        water_names: dict,
+        include_waters: bool = False,
+    ) -> List[Tuple[int, str, int, str, str]]:
+        """Get candidate residue pairs based on representative-atom distance."""
+        water_names = set(water_names or DEFAULT_WATER_NAMES)
+        if not residues:
+            return []
         selection = f"resid {' '.join(map(str, residues))}"
         if ca_only:
             # One representative atom per supported polymer residue.
@@ -519,12 +566,12 @@ class ContactAnalyzer:
         # Find pairs within distance cutoff and sequence separation
         pairs = set()
         n_residues = len(ag_resids)
-        
         for i in range(n_residues):
             for j in range(i + 1, n_residues):
-                if ag_resids[i] == ag_resids[j]: # Make sure not the same residue
-                    continue
                 res1, res2 = int(ag_resids[i]), int(ag_resids[j])
+                chain1, chain2 = ag_chains[i], ag_chains[j]
+                if (res1, chain1) == (res2, chain2):
+                    continue
                 
                 res1_is_water = ag_resnames[i] in water_names
                 res2_is_water = ag_resnames[j] in water_names
@@ -534,7 +581,7 @@ class ContactAnalyzer:
                 if (
                     first_kind == MoleculeKind.PROTEIN
                     and second_kind == MoleculeKind.PROTEIN
-                    and ag_chains[i] == ag_chains[j]
+                    and chain1 == chain2
                     and abs(res2 - res1) < self.min_sequence_separation
                 ):
                     continue
@@ -542,11 +589,17 @@ class ContactAnalyzer:
                 # Check CA distance
                 if ag_dists[i, j] > self.max_ca_distance:
                     continue
-                if ag_resnames[i] in water_names or ag_resnames[j] in water_names: #Label water interactions to make sure that only HBonds are calculated
-                    label='WAT'
+                if res1_is_water or res2_is_water:
+                    if not include_waters:
+                        continue
+                    # Water contacts use the H-bond detector only.
+                    label = "WAT"
                 else:
-                    label='PROT'
-                pair = (min(res1, res2), max(res1, res2), label)
+                    label = "PROT"
+                first, second = ((res1, chain1), (res2, chain2))
+                if first > second:
+                    first, second = second, first
+                pair = (first[0], first[1], second[0], second[1], label)
                 
                 pairs.add(pair)
         return sorted(pairs)
@@ -556,6 +609,8 @@ class ContactAnalyzer:
         res1_num: int,
         res2_num: int,
         universe: Universe,
+        chain1: str = "",
+        chain2: str = "",
     ) -> List[Interaction]:
         """Detect all interactions between two residues."""
         interactions = []
@@ -577,7 +632,9 @@ class ContactAnalyzer:
                 continue
             
             detector = self.detectors[int_type]
-            result = detector.detect(res1_num, res2_num, universe)
+            result = detector.detect(
+                res1_num, res2_num, universe, chain1=chain1, chain2=chain2
+            )
             
             if result:
                 interactions.extend(result)
@@ -586,7 +643,9 @@ class ContactAnalyzer:
         # VDW as fallback if no specific interactions found
         if not found_specific and InteractionType.VDW in self.detectors:
             vdw_detector = self.detectors[InteractionType.VDW]
-            result = vdw_detector.detect(res1_num, res2_num, universe)
+            result = vdw_detector.detect(
+                res1_num, res2_num, universe, chain1=chain1, chain2=chain2
+            )
             if result:
                 interactions.extend(result)
         
@@ -596,7 +655,10 @@ class ContactAnalyzer:
             self,
             res1_num: int,  
             res2_num: int,
-            universe: Universe,) -> List[Interaction]:
+            universe: Universe,
+            chain1: str = "",
+            chain2: str = "",
+    ) -> List[Interaction]:
         """
         Compute contacts between two residues across trajectory.
         
@@ -613,7 +675,9 @@ class ContactAnalyzer:
             return []
         
         detector = self.detectors[InteractionType.HBOND]
-        result = detector.detect(res1_num, res2_num, universe)
+        result = detector.detect(
+            res1_num, res2_num, universe, chain1=chain1, chain2=chain2
+        )
 
         if result:
             interactions.extend(result)
@@ -631,17 +695,28 @@ class ContactAnalyzer:
         from kinship.core.endpoints import MoleculeKind
 
         water_names = set(water_names or DEFAULT_WATER_NAMES)
+        from kinship.contacts.detectors.base import residue_atom_selection
+
         for interaction in interactions:
             for endpoint_index in (1, 2):
                 endpoint = getattr(interaction, f"endpoint{endpoint_index}")
                 resid = endpoint.number
                 resname = endpoint.name
-                atoms = universe.select_atoms(f"resid {resid}")
+                atoms = universe.select_atoms(residue_atom_selection(resid, endpoint.chain))
+                if not len(atoms):
+                    atoms = universe.select_atoms(f"resid {resid}")
                 if not len(atoms):
                     continue
-                chain_id = str(getattr(atoms[0], "chainID", "") or atoms[0].segid or "")
+                chain_id = endpoint.chain or str(
+                    getattr(atoms[0], "chainID", "") or atoms[0].segid or ""
+                )
                 is_water = resname in water_names
-                preferred = atoms.select_atoms("name O*") if is_water else atoms.select_atoms("name CA")
+                if is_water:
+                    preferred = atoms.select_atoms("name O*")
+                elif endpoint.kind == MoleculeKind.NUCLEIC_ACID:
+                    preferred = atoms.select_atoms("name C4' or name P")
+                else:
+                    preferred = atoms.select_atoms("name CA")
                 if len(preferred) == 0:
                     preferred = atoms.select_atoms("not name H*")
                 coordinate = endpoint.coordinate

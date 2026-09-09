@@ -3,7 +3,7 @@
 import numpy as np
 
 from kinship.chemistry import DEFAULT_CHEMISTRY
-from kinship.contacts.detectors.base import Interaction, InteractionDetector
+from kinship.contacts.detectors.base import Interaction, InteractionDetector, chain_of_atoms
 from kinship.contacts.geometry_utils import normal_vector_from_3_atoms
 from kinship.contacts.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
@@ -16,9 +16,9 @@ class BaseStackingDetector(InteractionDetector):
     def interaction_type(self) -> InteractionType:
         return InteractionType.BASE_STACKING
 
-    def detect(self, res1_num, res2_num, universe):
-        first = universe.select_atoms(f"resid {res1_num}")
-        second = universe.select_atoms(f"resid {res2_num}")
+    def detect(self, res1_num, res2_num, universe, chain1="", chain2=""):
+        first = self._select_residue(universe, res1_num, chain1)
+        second = self._select_residue(universe, res2_num, chain2)
         if not len(first) or not len(second):
             return None
         first_chem = DEFAULT_CHEMISTRY.get(first.resnames[0])
@@ -42,8 +42,12 @@ class BaseStackingDetector(InteractionDetector):
         if angle > 35.0:
             return None
         return [Interaction(
-            Endpoint.from_residue(first.resnames[0], int(res1_num), part="base"),
-            Endpoint.from_residue(second.resnames[0], int(res2_num), part="base"),
+            Endpoint.from_residue(
+                first.resnames[0], int(res1_num), chain=chain1 or chain_of_atoms(first), part="base"
+            ),
+            Endpoint.from_residue(
+                second.resnames[0], int(res2_num), chain=chain2 or chain_of_atoms(second), part="base"
+            ),
             self.interaction_type,
             distance=center_distance,
             metadata={"plane_angle": angle},

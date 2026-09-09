@@ -7,6 +7,23 @@ from MDAnalysis import Universe
 from kinship.core.interaction import Interaction
 from kinship.contacts.interaction_types import InteractionType
 
+
+def residue_atom_selection(res_num: int, chain: str = "") -> str:
+    """MDAnalysis clause for one residue, optionally limited to a chain/segment."""
+    selection = f"resid {int(res_num)}"
+    if chain:
+        selection += f" and (chainID {chain} or segid {chain})"
+    return selection
+
+
+def chain_of_atoms(atoms) -> str:
+    """Chain/segment id used to disambiguate overlapping residue numbers."""
+    if atoms is None or len(atoms) == 0:
+        return ""
+    atom = atoms[0]
+    return str(getattr(atom, "chainID", "") or atom.segid or "")
+
+
 class InteractionDetector(ABC):
     """Abstract base class for interaction detectors.
     
@@ -32,6 +49,8 @@ class InteractionDetector(ABC):
         res1_num: int,
         res2_num: int,
         universe: Universe,
+        chain1: str = "",
+        chain2: str = "",
     ) -> Optional[List[Interaction]]:
         """
         Detect if an interaction exists between two residues.
@@ -40,6 +59,8 @@ class InteractionDetector(ABC):
             res1_num: First residue number (1-indexed).
             res2_num: Second residue number (1-indexed).
             universe: MDAnalysis Universe object.
+            chain1: Optional chain/segid for the first residue.
+            chain2: Optional chain/segid for the second residue.
             
         Returns:
             List of Interaction objects if interaction(s) found,
@@ -47,13 +68,17 @@ class InteractionDetector(ABC):
         """
         pass
     
-    def _get_residue_name(self, res_num: int, universe: Universe) -> str:
+    def _select_residue(self, universe: Universe, res_num: int, chain: str = ""):
+        """Select atoms for one residue, disambiguating by chain when given."""
+        return universe.select_atoms(residue_atom_selection(res_num, chain))
+
+    def _get_residue_name(self, res_num: int, universe: Universe, chain: str = "") -> str:
         """Get residue name by residue number.
         
         Uses MDAnalysis selection to find the residue by its actual resid,
         not by array index.
         """
-        residue = universe.select_atoms(f"resid {res_num}").residues
+        residue = self._select_residue(universe, res_num, chain).residues
         if len(residue) == 0:
             raise ValueError(f"Residue number {res_num} not found in structure")
         return residue[0].resname

@@ -5,7 +5,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction
+from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atom_selection
 from kinship.core.endpoints import Endpoint
 
 
@@ -43,10 +43,12 @@ class HydrophobicDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
+        chain1: str = "",
+        chain2: str = "",
     ) -> Optional[List[Interaction]]:
         """Detect hydrophobic interaction between two residues."""
-        res1_name = self._get_residue_name(res1_num, universe)
-        res2_name = self._get_residue_name(res2_num, universe)
+        res1_name = self._get_residue_name(res1_num, universe, chain1)
+        res2_name = self._get_residue_name(res2_num, universe, chain2)
         
         # Check if both residues are hydrophobic
         if res1_name not in HYDROPHOBIC_RESIDUES or res2_name not in HYDROPHOBIC_RESIDUES:
@@ -58,10 +60,10 @@ class HydrophobicDetector(InteractionDetector):
         
         # Select side chain carbon atoms (excluding CA and C backbone carbons)
         res1_sc_atoms = universe.select_atoms(
-            f"name C* and not name CA C and resid {res1_num}"
+            f"name C* and not name CA C and {residue_atom_selection(res1_num, chain1)}"
         )
         res2_sc_atoms = universe.select_atoms(
-            f"name C* and not name CA C and resid {res2_num}"
+            f"name C* and not name CA C and {residue_atom_selection(res2_num, chain2)}"
         )
         
         if len(res1_sc_atoms) == 0 or len(res2_sc_atoms) == 0:
@@ -78,8 +80,8 @@ class HydrophobicDetector(InteractionDetector):
             return None
         
         return [Interaction(
-            Endpoint.from_residue(res1_name, res1_num, part="sc"),
-            Endpoint.from_residue(res2_name, res2_num, part="sc"),
+            Endpoint.from_residue(res1_name, res1_num, chain=chain1, part="sc"),
+            Endpoint.from_residue(res2_name, res2_num, chain=chain2, part="sc"),
             InteractionType.HYDROPHOBIC,
             distance=min_dist,
         )]
