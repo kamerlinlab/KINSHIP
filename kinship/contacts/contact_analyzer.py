@@ -280,6 +280,10 @@ class ContactAnalyzer:
                 include_waters=include_waters,
             )
         elif fast:
+            # Check if we have a universe with charge information. If not, raise error now before MDAnalysis can.
+            if not hasattr(universe.atoms, 'charges'):
+                raise ValueError("Fast trajectory analysis requires a universe with charge information. Either use a topology "
+                "file with charges (prmtop, tpr, pqr, psf, parm7, mol2) or use fast=False to use the detailed contact analysis.")
             result = analyze_trajectory_fast(
                 self, universe, first_res, last_res, source_file, stride, include_waters, water_mode, solvate_protein, solvate_radius, water_names
             )
