@@ -33,7 +33,7 @@ class PreparationPipeline:
                 chain = ""
                 if len(residue.atoms):
                     atom = residue.atoms[0]
-                    chain = str(getattr(atom, "chainID", "") or atom.segid or "")
+                    chain = str(getattr(atom, "chainID", "") or "")
                 endpoint = Endpoint(
                     kind=kind,
                     name=residue.resname,

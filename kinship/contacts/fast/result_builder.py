@@ -180,7 +180,7 @@ def build_fast_result(
             if not len(atoms):
                 return ""
             chain_id = getattr(atoms[0], "chainID", "")
-            return str(chain_id or atoms[0].segid or "")
+            return str(chain_id or "")
 
         # Create Interaction object
         interaction = Interaction(
