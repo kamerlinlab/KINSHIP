@@ -220,6 +220,7 @@ class ContactAnalyzer:
             item.source.source_id: self._analyze_universe(
                 item.universe,
                 item.source.topology,
+                trajectory_file=item.source.trajectory,
                 **options,
             )
             for item in prepared
@@ -252,7 +253,11 @@ class ContactAnalyzer:
             prepped_pdb = prepped_pdb_path(source_file)
             write_prepped_pdb(universe, prepped_pdb)
             logger.info("Assigned missing chainIDs and wrote %s", prepped_pdb)
-        
+            if trajectory_file:
+                universe = Universe(prepped_pdb, trajectory_file)
+            else:
+                universe = Universe(prepped_pdb)
+
         # Determine residue range
         all_resids = universe.residues.resids
         if first_res is None:
@@ -294,6 +299,7 @@ class ContactAnalyzer:
                 include_waters=include_waters,
                 n_jobs=n_jobs,
                 trajectory_file=trajectory_file,
+                topology=prepped_pdb or source_file,
             )
         if prepped_pdb:
             result.metadata["prepped_pdb"] = prepped_pdb
@@ -380,6 +386,7 @@ class ContactAnalyzer:
         include_waters: bool = False,
         n_jobs: int = 1,
         trajectory_file: Optional[str] = None,
+        topology: Optional[str] = None,
     ) -> ContactResult:
         """Analyze multiple frames in a trajectory (slow, detailed method)."""
         n_frames = len(universe.trajectory)
@@ -400,7 +407,7 @@ class ContactAnalyzer:
         if n_jobs != 1 and len(frame_indices) > 1:
             all_interactions_by_frame = self._contacts_on_trajectory_parallel(
                 universe,
-                source_file,
+                topology or source_file,
                 trajectory_file,
                 frame_indices,
                 n_jobs,
@@ -936,7 +943,11 @@ def _contacts_on_trajectory_frame(
     frame_idx: int,
     frame_kwargs: dict,
 ) -> List[Interaction]:
-    """Worker for detailed trajectory parallelism. Reloads the Universe per process."""
+    """Worker for detailed trajectory parallelism.
+
+    Reloads a Universe per process from ``topology``. When chain IDs were
+    assigned, that path is the prepped PDB, not the original structure.
+    """
     universe = Universe(topology, trajectory) if trajectory else Universe(topology)
     universe.trajectory[frame_idx]
     return analyzer._contacts_on_current_frame(universe, **frame_kwargs)
