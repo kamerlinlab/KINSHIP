@@ -34,6 +34,12 @@ from kinship.chemistry import DEFAULT_CHEMISTRY
 from kinship.core.endpoints import MoleculeKind
 from kinship.contacts.fast.trajectory import analyze_trajectory_fast
 from kinship.contacts.constants import *
+from kinship.preparation.chains import (
+    assign_chain_ids,
+    needs_chain_assignment,
+    prepped_pdb_path,
+    write_prepped_pdb,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -117,8 +123,10 @@ class ContactAnalyzer:
             if int_type in detector_classes:
                 self.detectors[int_type] = detector_classes[int_type]()
             else:
-                warnings.warn(f"Unknown interaction type: {int_type}, ignoring...".
-                f"Available types: {', '.join(detector_classes.keys())}")
+                warnings.warn(
+                    f"Unknown interaction type: {int_type}, ignoring... "
+                    f"Available types: {', '.join(str(k) for k in detector_classes)}"
+                )
     
     def analyze(
         self,
@@ -237,6 +245,13 @@ class ContactAnalyzer:
     ) -> ContactResult:
         if water_mode not in ['clustered', 'individual']:
             raise ValueError("water_mode selection is invalid. Valid options are 'clustered' or 'individual'.")
+
+        prepped_pdb = None
+        if needs_chain_assignment(universe):
+            assign_chain_ids(universe)
+            prepped_pdb = prepped_pdb_path(source_file)
+            write_prepped_pdb(universe, prepped_pdb)
+            logger.info("Assigned missing chainIDs and wrote %s", prepped_pdb)
         
         # Determine residue range
         all_resids = universe.residues.resids
@@ -259,27 +274,26 @@ class ContactAnalyzer:
             fast = False
         
         if n_frames == 1:
-            # Single frame analysis
-            return self._analyze_single_frame(
+            result = self._analyze_single_frame(
                 universe, first_res, last_res, source_file, water_names,
                 ca_only=False if include_waters else ca_only,
                 include_waters=include_waters,
             )
+        elif fast:
+            result = analyze_trajectory_fast(
+                self, universe, first_res, last_res, source_file, stride, include_waters, water_mode, solvate_protein, solvate_radius, water_names
+            )
         else:
-            # Multi-frame analysis
-            if fast:
-                return analyze_trajectory_fast(
-                    self, universe, first_res, last_res, source_file, stride, include_waters, water_mode, solvate_protein, solvate_radius, water_names
-                )
-
-            else:
-                return self._analyze_trajectory(
-                    universe, first_res, last_res, source_file, stride, water_names,
-                    ca_only, solvate_protein, solvate_radius,
-                    include_waters=include_waters,
-                    n_jobs=n_jobs,
-                    trajectory_file=trajectory_file,
-                )
+            result = self._analyze_trajectory(
+                universe, first_res, last_res, source_file, stride, water_names,
+                ca_only, solvate_protein, solvate_radius,
+                include_waters=include_waters,
+                n_jobs=n_jobs,
+                trajectory_file=trajectory_file,
+            )
+        if prepped_pdb:
+            result.metadata["prepped_pdb"] = prepped_pdb
+        return result
     
     def _build_individual_water_ranges(
         self, residue_ranges, water_resids_frame, protein_offset
@@ -616,7 +630,7 @@ class ContactAnalyzer:
         ag_resids = ag_atoms.resids
         ag_resnames = ag_atoms.resnames
         ag_chains = [
-            str(getattr(atom, "chainID", "") or atom.segid or "")
+            str(getattr(atom, "chainID", "") or "")
             for atom in ag_atoms
         ]
 
@@ -765,7 +779,7 @@ class ContactAnalyzer:
                 if not len(atoms):
                     continue
                 chain_id = endpoint.chain or str(
-                    getattr(atoms[0], "chainID", "") or atoms[0].segid or ""
+                    getattr(atoms[0], "chainID", "") or ""
                 )
                 is_water = resname in water_names
                 if is_water:

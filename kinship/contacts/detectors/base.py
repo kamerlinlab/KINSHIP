@@ -34,7 +34,7 @@ def chain_of_atoms(atoms) -> str:
     if atoms is None or len(atoms) == 0:
         return ""
     atom = atoms[0]
-    return str(getattr(atom, "chainID", "") or atom.segid or "")
+    return str(getattr(atom, "chainID", "") or "")
 
 
 class InteractionDetector(ABC):

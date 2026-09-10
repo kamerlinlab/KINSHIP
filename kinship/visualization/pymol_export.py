@@ -102,7 +102,7 @@ def _endpoint_selection(endpoint) -> str:
     if endpoint.kind == MoleculeKind.PROTEIN:
         return selection + " and name CA"
     if endpoint.kind == MoleculeKind.NUCLEIC_ACID:
-        return f"({selection}) and (name C4' or name C4*)"
+        return f"({selection}) and name C4'"
     if endpoint.kind in {MoleculeKind.WATER, MoleculeKind.WATER_SITE}:
         return selection + " and name O*"
     return selection
