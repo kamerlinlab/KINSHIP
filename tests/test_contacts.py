@@ -730,6 +730,66 @@ class TestContactAnalyzer:
         
         assert hbond_result.n_interactions <= result.n_interactions
 
+    def test_duplicate_resids_get_unique_chains_and_contacts(self, tmp_path):
+        """Two copies of residues 1–5 without chainIDs become chains A and B."""
+        from MDAnalysis import Universe
+
+        pdb_path = tmp_path / "homodimer.pdb"
+        pdb_path.write_text(_homodimer_pdb_duplicate_resids())
+
+        analyzer = ContactAnalyzer(scoring="binary")
+        result = analyzer.analyze(str(pdb_path))
+
+        prepped = Path(result.metadata["prepped_pdb"])
+        assert prepped.exists()
+        assert prepped.name == "homodimer_prepped.pdb"
+
+        prepped_universe = Universe(str(prepped))
+        assert set(prepped_universe.atoms.chainIDs) == {"A", "B"}
+        for resid in range(1, 6):
+            chains = {
+                str(atom.chainID)
+                for atom in prepped_universe.select_atoms(f"resid {resid}")
+            }
+            assert chains == {"A", "B"}
+
+        assert result.n_interactions > 0
+        endpoint_chains = {
+            interaction.endpoint1.chain for interaction in result.interactions
+        } | {
+            interaction.endpoint2.chain for interaction in result.interactions
+        }
+        assert endpoint_chains == {"A", "B"}
+        assert any(
+            {interaction.endpoint1.chain, interaction.endpoint2.chain} == {"A", "B"}
+            for interaction in result.interactions
+        )
+
+
+def _homodimer_pdb_duplicate_resids() -> str:
+    """Two ALA 1–5 copies, blank chainIDs, close enough for inter-copy contacts."""
+    atom_offsets = (
+        ("N", 0.000, 0.000, 0.000, "N"),
+        ("CA", 1.500, 0.000, 0.000, "C"),
+        ("C", 2.000, 1.400, 0.000, "C"),
+        ("O", 1.500, 2.400, 0.000, "O"),
+        ("CB", 2.000, -0.800, 1.200, "C"),
+    )
+    lines = []
+    serial = 1
+    for copy_y in (0.0, 3.5):
+        for resid in range(1, 6):
+            origin_x = (resid - 1) * 3.8
+            for name, dx, dy, dz, element in atom_offsets:
+                lines.append(
+                    f"ATOM  {serial:5d} {name:^4s} ALA  {resid:4d}    "
+                    f"{origin_x + dx:8.3f}{copy_y + dy:8.3f}{dz:8.3f}"
+                    f"  1.00  0.00          {element:>2s}"
+                )
+                serial += 1
+    lines.append("END")
+    return "\n".join(lines) + "\n"
+
 
 def _dna_universe():
     """Minimal DG/DA/DC system with overlapping residue numbers on two chains."""
