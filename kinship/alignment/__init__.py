@@ -6,7 +6,7 @@ for comparative contact analysis across homologous proteins.
 """
 
 from kinship.alignment.msa import MSAAligner, MultipleSequenceAlignment
-from kinship.alignment.structural import StructuralAligner
+from kinship.alignment.structural import StructuralAligner, superposition_transform
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.alignment.sequence_utils import (
     extract_sequence_from_pdb,
@@ -17,7 +17,8 @@ from kinship.alignment.sequence_utils import (
 __all__ = [
     "MSAAligner",
     "MultipleSequenceAlignment",
-    "StructuralAligner", 
+    "StructuralAligner",
+    "superposition_transform", 
     "ResidueMapper",
     "extract_sequence_from_pdb",
     "one_to_three_letter",

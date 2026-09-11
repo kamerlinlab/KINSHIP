@@ -100,9 +100,12 @@ def _fit_clusterer(
         max_eps = eps if eps > 0 else np.inf
         return OPTICS(max_eps=max_eps, min_samples=min_samples, n_jobs=n_jobs, **kwargs)
     if method == "hdbscan":
+        kwargs.pop("core_min_samples", None)
         return HDBSCAN(
-            min_cluster_size=min_samples,
-            cluster_selection_epsilon=max(eps, 0.0),
+            min_cluster_size=max(min_samples, 2),
+            cluster_selection_epsilon=0.0,
+            algorithm="kd_tree",
+            n_jobs=n_jobs,
             **kwargs,
         )
     raise ValueError("method must be 'dbscan', 'hdbscan', or 'optics'")

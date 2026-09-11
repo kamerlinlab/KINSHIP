@@ -29,8 +29,9 @@ result.
 
 Use `SpatialSiteConservation` for waters, solvent hotspots, or other entities
 whose physical location matters more than residue numbering. Coordinates must
-be in a shared frame or accompanied by structural transforms. Sites are
-clustered spatially, then site and edge occupancy are calculated.
+be in a shared frame or accompanied by structural transforms. WatCon clusters
+all static-structure waters with HDBSCAN in one step, then scores site and
+edge occupancy as the fraction of structures represented.
 
 ## Network defaults
 

@@ -16,6 +16,77 @@ from Bio.PDB.Polypeptide import is_aa
 from kinship.alignment.sequence_utils import THREE_TO_ONE, extract_sequence_from_pdb
 
 
+def _pair_indices_by_sequence(reference_sequence: str, mobile_sequence: str) -> list[tuple[int, int]]:
+    """Return aligned residue-index pairs from a global pairwise alignment."""
+    from Bio.Align import PairwiseAligner
+
+    aligner = PairwiseAligner()
+    aligner.mode = "global"
+    alignment = next(iter(aligner.align(reference_sequence, mobile_sequence)))
+    pairs = []
+    for (ref_start, ref_end), (mobile_start, mobile_end) in zip(*alignment.aligned):
+        pairs.extend(zip(range(ref_start, ref_end), range(mobile_start, mobile_end)))
+    return pairs
+
+
+def _match_ca_atoms(reference, mobile):
+    """Return equal-length CA AtomGroups matched by resid, then by sequence."""
+    ref_ca = reference.select_atoms("protein and name CA")
+    mobile_ca = mobile.select_atoms("protein and name CA")
+    if len(ref_ca) == 0 or len(mobile_ca) == 0:
+        raise ValueError("Both structures need protein CA atoms for superposition")
+
+    def keys(atoms, with_chain: bool):
+        mapping = {}
+        for atom in atoms:
+            chain = str(getattr(atom, "chainID", "") or atom.segid or "").strip()
+            key = (chain, int(atom.resid)) if with_chain else int(atom.resid)
+            mapping.setdefault(key, atom)
+        return mapping
+
+    for with_chain in (True, False):
+        ref_map = keys(ref_ca, with_chain)
+        mobile_map = keys(mobile_ca, with_chain)
+        shared = [key for key in ref_map if key in mobile_map]
+        if len(shared) >= 3:
+            ref_ix = [atom.index for atom in (ref_map[key] for key in shared)]
+            mobile_ix = [atom.index for atom in (mobile_map[key] for key in shared)]
+            return reference.atoms[ref_ix], mobile.atoms[mobile_ix]
+
+    ref_seq = "".join(THREE_TO_ONE.get(atom.resname.upper(), "X") for atom in ref_ca)
+    mobile_seq = "".join(THREE_TO_ONE.get(atom.resname.upper(), "X") for atom in mobile_ca)
+    pairs = _pair_indices_by_sequence(ref_seq, mobile_seq)
+    if len(pairs) < 3:
+        raise ValueError("Could not match at least 3 CA atoms between structures")
+    ref_ix = [ref_ca[i].index for i, _ in pairs]
+    mobile_ix = [mobile_ca[j].index for _, j in pairs]
+    return reference.atoms[ref_ix], mobile.atoms[mobile_ix]
+
+
+def superposition_transform(
+    reference_topology: str,
+    mobile_topology: str,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Return (rotation, translation) mapping mobile coordinates into the reference frame.
+
+    Apply with ``coords @ rotation + translation``.
+    """
+    from MDAnalysis import Universe
+    from MDAnalysis.analysis.align import rotation_matrix
+
+    reference = Universe(reference_topology)
+    mobile = Universe(mobile_topology)
+    ref_ca, mobile_ca = _match_ca_atoms(reference, mobile)
+    ref_xyz = np.asarray(ref_ca.positions, dtype=float)
+    mobile_xyz = np.asarray(mobile_ca.positions, dtype=float)
+    ref_com = ref_xyz.mean(axis=0)
+    mobile_com = mobile_xyz.mean(axis=0)
+    rotation_left, _rmsd = rotation_matrix(mobile_xyz - mobile_com, ref_xyz - ref_com)
+    rotation = np.asarray(rotation_left, dtype=float).T
+    translation = ref_com - mobile_com @ rotation
+    return rotation, translation
+
+
 @dataclass
 class StructuralAlignmentResult:
     """
@@ -107,26 +178,33 @@ class StructuralAligner:
             target_chain_obj, atom_type
         )
         
-        # Find common residues by sequence alignment
-        ref_seq = self._get_sequence(ref_chain_obj)
-        target_seq = self._get_sequence(target_chain_obj)
-        
-        # Use simple matching based on sequence position
-        # For more accurate matching, we'd need sequence alignment first
         aligned_ref_atoms = []
         aligned_target_atoms = []
         aligned_pairs = []
-        
-        # Create residue lookup by sequence position
-        ref_residue_map = {i: resid for i, resid in enumerate(ref_resids)}
-        target_residue_map = {i: resid for i, resid in enumerate(target_resids)}
-        
-        # Match by sequence position (simple approach)
-        min_len = min(len(ref_atoms), len(target_atoms))
-        for i in range(min_len):
-            aligned_ref_atoms.append(ref_atoms[i])
-            aligned_target_atoms.append(target_atoms[i])
-            aligned_pairs.append((ref_resids[i], target_resids[i]))
+
+        ref_by_resid = {resid: atom for atom, resid in zip(ref_atoms, ref_resids)}
+        target_by_resid = {resid: atom for atom, resid in zip(target_atoms, target_resids)}
+        common_resids = sorted(set(ref_by_resid) & set(target_by_resid))
+        if len(common_resids) >= 3:
+            for resid in common_resids:
+                aligned_ref_atoms.append(ref_by_resid[resid])
+                aligned_target_atoms.append(target_by_resid[resid])
+                aligned_pairs.append((resid, resid))
+        else:
+            ref_seq = "".join(
+                THREE_TO_ONE.get(atom.get_parent().get_resname().upper(), "X")
+                for atom in ref_atoms
+            )
+            target_seq = "".join(
+                THREE_TO_ONE.get(atom.get_parent().get_resname().upper(), "X")
+                for atom in target_atoms
+            )
+            for ref_index, target_index in _pair_indices_by_sequence(ref_seq, target_seq):
+                if ref_index >= len(ref_atoms) or target_index >= len(target_atoms):
+                    continue
+                aligned_ref_atoms.append(ref_atoms[ref_index])
+                aligned_target_atoms.append(target_atoms[target_index])
+                aligned_pairs.append((ref_resids[ref_index], target_resids[target_index]))
         
         if len(aligned_ref_atoms) < 3:
             raise ValueError(

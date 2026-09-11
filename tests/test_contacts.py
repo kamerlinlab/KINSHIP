@@ -623,6 +623,47 @@ class TestContactAnalyzer:
         assert water_resids.isdisjoint(excluded)
         assert water_resids.issubset(included)
 
+    def test_water_contacts_only_keeps_water_solute_pairs(self, tmp_path):
+        from MDAnalysis import Universe
+
+        pdb = tmp_path / "water_solute.pdb"
+        pdb.write_text(
+            "ATOM      1  CA  ALA A   1      0.000   0.000   0.000  1.00  0.00           C\n"
+            "ATOM      2  O   ALA A   1      1.200   1.200   0.000  1.00  0.00           O\n"
+            "ATOM      3  C4' DA  A   2      4.000   0.000   0.000  1.00  0.00           C\n"
+            "ATOM      4  O2  DA  A   2      3.200   1.200   0.000  1.00  0.00           O\n"
+            "HETATM    5  N1  LIG A   3      0.000   4.000   0.000  1.00  0.00           N\n"
+            "HETATM    6  O   HOH A  10      2.000   2.000   0.000  1.00  0.00           O\n"
+            "END\n"
+        )
+        universe = Universe(str(pdb))
+        analyzer = ContactAnalyzer()
+        resids = [int(resid) for resid in universe.residues.resids]
+        pairs = analyzer._get_candidate_pairs(
+            universe,
+            resids,
+            ca_only=True,
+            water_names=DEFAULT_WATER_NAMES,
+            include_waters=True,
+            water_contacts_only=True,
+        )
+        labels = {(res1, res2, label) for res1, _, res2, _, label in pairs}
+        assert (1, 10, "WAT") in labels or (10, 1, "WAT") in labels
+        assert (2, 10, "WAT") in labels or (10, 2, "WAT") in labels
+        assert (3, 10, "WAT") in labels or (10, 3, "WAT") in labels
+        assert all(label == "WAT" for *_, label in pairs)
+        assert not any(label == "PROT" for *_, label in pairs)
+
+        found = analyzer._detect_all_water_contacts(
+            universe, DEFAULT_WATER_NAMES, solvate_protein=False, solvate_radius=8.0
+        )
+        partners = {
+            interaction.endpoint1.number if not interaction.endpoint1.is_water
+            else interaction.endpoint2.number
+            for interaction in found
+        }
+        assert 1 in partners and 2 in partners and 3 in partners
+
     def test_detailed_trajectory_excludes_water_endpoints(self, universe_with_water):
         """Multi-frame detailed analysis must honor include_waters=False."""
         from MDAnalysis.coordinates.memory import MemoryReader
