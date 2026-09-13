@@ -20,7 +20,7 @@ from kinship.contacts.fast.water import (
     remap_frame_contacts_to_sites,
 )
 from kinship.contacts.interaction_types import InteractionType
-from kinship.watcon import watcon_clustering
+from kinship.watcon.density import compute_density_sites
 
 logger = logging.getLogger(__name__)
 
@@ -87,12 +87,12 @@ def analyze_trajectory_fast(
 
     if include_waters and water_mode == "clustered":
         logger.info("Computing water density sites...")
-        hotspot_coords, density_values, cluster_centers_dict = watcon_clustering.compute_water_density_sites(universe, source_file, water_names)
+        density_result = compute_density_sites(universe, water_names)
         # Virtual site IDs must not collide with real residue IDs.
         site_offset = int(universe.residues.resids.max()) + 1
         cluster_centers_dict = {
             site_offset + index: center
-            for index, center in enumerate(cluster_centers_dict.values())
+            for index, center in enumerate(density_result.centers.values())
         }
         logger.info(f"Found {len(cluster_centers_dict)} water density sites")
 

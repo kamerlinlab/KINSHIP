@@ -11,9 +11,10 @@ Use `water_mode="individual"` when water residue identity is meaningful within
 one structure or trajectory. Use `water_mode="clustered"` on a trajectory to
 replace transient waters with density-grid sites (`WCL`).
 
-Across static structures, conservation sites are always HDBSCAN clusters of
-**all** input water coordinates together (`analyze_spatial_conservation` /
-`analyze()`). Do not cluster each PDB separately.
+Across static structures, `analyze_spatial_conservation()` / `analyze()` run
+**HDBSCAN on all water oxygens together** after superposing later PDBs onto
+the first. Trajectory sites are a separate path: `water_mode="clustered"`
+builds a density grid (`compute_density_sites`), not HDBSCAN.
 
 ```python
 from kinship.watcon import WatConNetwork

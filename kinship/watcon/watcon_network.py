@@ -30,7 +30,6 @@ from kinship.watcon.models import (
     WaterAnalysisSummary,
     WaterCommonalityResult,
     WaterSite,
-    WaterSiteResult,
 )
 
 logger = logging.getLogger(__name__)
@@ -50,8 +49,7 @@ class WatConNetwork(KINSHIPNetwork):
         self.conserved_threshold = 0.5
         self.water_coordinates: Dict[str, np.ndarray] = {}
         self.structure_topologies: Dict[str, str] = {}
-        self.site_results: Dict[str, WaterSiteResult] = {}
-        self.water_clusters: Dict[str, Dict[int, WaterSite]] = {}
+        self.shared_sites: Dict[int, WaterSite] = {}
         self.trajectory_target_values: Optional[np.ndarray] = None
         self.regression_analyzer: Optional[RegressionAnalyzer] = None
         self.water_importance_scores: Dict[str, float] = {}
@@ -92,16 +90,13 @@ class WatConNetwork(KINSHIPNetwork):
         topology: Optional[str] = None,
         trajectory: Optional[str] = None,
         water_mode: str = "individual",
-        water_clustering_method: Optional[str] = None,
-        cluster_kwargs: Optional[Dict[str, Any]] = None,
         contact_result: Optional[ContactResult] = None,
         active_region_selection: Optional[str] = None,
         **analyze_kwargs,
     ) -> None:
-        """Add mocked contacts, a ContactResult, or analyze a structure."""
+        """Add contacts and store water oxygens. Does not cluster sites."""
         if water_mode not in {"individual", "clustered"}:
             raise ValueError("water_mode must be 'individual' or 'clustered'")
-        del cluster_kwargs, water_clustering_method
 
         if contact_result is None and topology is not None:
             contact_result = self.contact_analyzer.analyze(
@@ -130,7 +125,7 @@ class WatConNetwork(KINSHIPNetwork):
 
         if topology is not None:
             from MDAnalysis import Universe
-            from kinship.watcon.watcon_clustering import extract_water_coordinates
+            from kinship.watcon.coordinates import extract_water_coordinates
 
             universe = Universe(topology, trajectory) if trajectory else Universe(topology)
             coordinates, _, _ = extract_water_coordinates(universe)
@@ -171,7 +166,6 @@ class WatConNetwork(KINSHIPNetwork):
         target_values: np.ndarray,
         target_type: str = "continuous",
         water_mode: str = "individual",
-        water_clustering_method: str = "density",
         **analyze_kwargs,
     ) -> None:
         """Analyze a trajectory and prepare KIF-style water importance scoring."""
@@ -197,7 +191,6 @@ class WatConNetwork(KINSHIPNetwork):
             trajectory=trajectory,
             contact_result=result,
             water_mode=water_mode,
-            water_clustering_method=water_clustering_method,
         )
         self.regression_analyzer = RegressionAnalyzer(
             contact_result=result,
@@ -306,7 +299,7 @@ class WatConNetwork(KINSHIPNetwork):
             transforms=transforms,
             min_samples=min_samples,
         )
-        self.water_clusters["shared"] = dict(self.commonality_result.sites)
+        self.shared_sites = dict(self.commonality_result.sites)
         self.water_conservation_scores = {
             str(site_id): score
             for site_id, score in self.commonality_result.site_conservation.items()

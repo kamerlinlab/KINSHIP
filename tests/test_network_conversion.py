@@ -297,7 +297,7 @@ class TestToWatConNetwork:
         assert network.interactions[0].occupancy == pytest.approx(2 / 3)
         assert network.interactions[1].occupancy == pytest.approx(1 / 3)
 
-    def test_water_clusters_are_preserved(self, clustered_water_result):
+    def test_water_sites_are_preserved(self, clustered_water_result):
         network = to_watcon_network(clustered_water_result, name="ClusterNetwork")
 
         assert network.name == "ClusterNetwork"

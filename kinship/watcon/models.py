@@ -23,11 +23,15 @@ def _serializable(value: Any) -> Any:
 
 @dataclass(frozen=True)
 class WaterSite:
-    """A spatially defined water site."""
-
+    """A spatially defined water site.
+    
+    This is a more robust class to define a psuedo-residue based on a water cluster. 
+    Original WatCon used a lot of this logic, but here we now have a clear container that 
+    can be more flexibly used for further analysis.
+    """
     site_id: int
     center: np.ndarray
-    occupancy: float = 0.0
+    occupancy: float = 0.0  # structures in a conserved site, or frames at a density site
     density: float = 0.0
     radius: float = 0.0
     spread: np.ndarray = field(default_factory=lambda: np.zeros(3))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 from typing import Any, Mapping, Optional, Sequence
 
 import numpy as np
@@ -32,7 +33,10 @@ def build_shared_sites(
     transforms: Optional[Mapping[str, tuple[np.ndarray, np.ndarray]]] = None,
     min_samples: int = 10,
 ) -> tuple[dict[int, WaterSite], dict[str, np.ndarray]]:
-    """Cluster waters from every structure together with HDBSCAN."""
+    """Cluster waters from every structure together with HDBSCAN.
+
+    ``cutoff`` is unused here; callers use it to map waters onto sites.
+    """
     from kinship.watcon.watcon_clustering import cluster_sites
 
     names, blocks = [], []
@@ -47,30 +51,18 @@ def build_shared_sites(
         return {}, empty
 
     combined = np.vstack(blocks)
-    labels = cluster_sites(
-        combined,
-        method="hdbscan",
-        min_samples=min_samples,
-        eps=cutoff,
-    ).assignments
+    clustered = cluster_sites(combined, method="hdbscan", min_samples=min_samples)
+    labels = clustered.assignments
     n_structures = len(coordinates_by_structure)
     name_values = np.asarray(names, dtype=object)
     sites: dict[int, WaterSite] = {}
-    for site_id in np.unique(labels):
-        if int(site_id) == -1:
-            continue
+    for site_id, site in clustered.sites.items():
         mask = labels == site_id
-        members = combined[mask]
-        center = members.mean(axis=0)
-        radii = np.linalg.norm(members - center, axis=1)
         represented = tuple(sorted(set(name_values[mask])))
-        sites[int(site_id)] = WaterSite(
-            site_id=int(site_id),
-            center=center,
+        sites[int(site_id)] = replace(
+            site,
             occupancy=len(represented) / n_structures,
-            radius=float(radii.max(initial=0.0)),
-            spread=np.std(members, axis=0),
-            metadata={"structures": represented, "size": len(members)},
+            metadata={**dict(site.metadata), "structures": represented},
         )
 
     assignments: dict[str, np.ndarray] = {}
