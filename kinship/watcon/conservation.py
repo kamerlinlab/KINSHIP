@@ -129,7 +129,7 @@ def _endpoint_site(
     transform: Optional[tuple[np.ndarray, np.ndarray]] = None,
 ) -> Optional[int]:
     info = _water_info(interaction, endpoint)
-    direct = info.get("site_id", info.get("cluster_id"))
+    direct = info.get("site_id")
     if direct is not None and int(direct) in sites:
         return int(direct)
     coordinate = info.get("center", info.get("coordinate", info.get("coordinates")))

@@ -50,7 +50,7 @@ class TestEndpoint:
         protein = Endpoint.from_residue("ARG", 42, chain="A")
         nucleic = Endpoint.from_residue("DG", 8, chain="B")
         water = Endpoint.from_residue("HOH", 501, chain="W")
-        site = Endpoint.from_residue("WCL", 1001, water_info={"cluster_id": 1001})
+        site = Endpoint.from_residue("WCL", 1001, water_info={"site_id": 1001})
         assert protein.kind == MoleculeKind.PROTEIN
         assert nucleic.kind == MoleculeKind.NUCLEIC_ACID
         assert water.kind == MoleculeKind.WATER

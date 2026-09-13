@@ -49,11 +49,6 @@ class WaterSite:
     def to_dict(self) -> Dict[str, Any]:
         return _serializable(asdict(self))
 
-    @property
-    def cluster_id(self) -> int:
-        """Backward-compatible alias for the original WaterCluster field."""
-        return self.site_id
-
     def to_residue_name(self) -> str:
         return f"WCL{self.site_id}"
 

@@ -443,7 +443,7 @@ class WatConNetwork(KINSHIPNetwork):
             "conservation_score": interaction.occupancy,
         }
         for endpoint in (interaction.endpoint1.water_info, interaction.endpoint2.water_info):
-            water_id = endpoint.get("site_id", endpoint.get("cluster_id", endpoint.get("water_id")))
+            water_id = endpoint.get("site_id", endpoint.get("water_id"))
             if water_id is not None and str(water_id) in self.water_importance_scores:
                 contact["importance_score"] = self.water_importance_scores[str(water_id)]
         return contact

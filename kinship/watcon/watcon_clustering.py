@@ -15,9 +15,6 @@ from kinship.watcon.models import WaterSite, WaterSiteResult
 
 logger = logging.getLogger(__name__)
 
-# Backwards-compatible name; WaterSite is the canonical representation.
-WaterCluster = WaterSite
-
 
 def _coordinates(values: np.ndarray) -> np.ndarray:
     coordinates = np.asarray(values, dtype=float)
