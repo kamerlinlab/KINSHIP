@@ -18,9 +18,21 @@
     options:
       show_source: true
 
-## Clustering
+## Coordinates
+
+::: kinship.watcon.coordinates
+    options:
+      show_source: true
+
+## Coordinate clustering (HDBSCAN / DBSCAN / OPTICS)
 
 ::: kinship.watcon.watcon_clustering
+    options:
+      show_source: true
+
+## Trajectory density sites
+
+::: kinship.watcon.density
     options:
       show_source: true
 

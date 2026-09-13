@@ -21,54 +21,76 @@ def water_contact(coordinate):
            )
 
 
-def test_shared_sites_distinguish_shared_and_unique_locations():
+def test_shared_sites_cluster_across_structures():
     coordinates = {
-        "a": np.array([[0, 0, 0], [5, 0, 0]]),
-        "b": np.array([[0.2, 0, 0]]),
+        "a": np.array([[0, 0, 0], [0.1, 0, 0], [5, 0, 0]]),
+        "b": np.array([[0.2, 0, 0], [5.1, 0, 0], [5.2, 0, 0]]),
     }
 
-    sites, assignments = build_shared_sites(coordinates, cutoff=0.5)
+    sites, assignments = build_shared_sites(coordinates, cutoff=0.5, min_samples=2)
 
     occupancies = sorted(site.occupancy for site in sites.values())
-    assert occupancies == [0.5, 1.0]
-    assert len(assignments["a"]) == 2
-    assert len(assignments["b"]) == 1
+    assert occupancies == [1.0, 1.0]
+    assert set(assignments) == {"a", "b"}
 
 
 def test_alignment_transform_is_applied_before_site_clustering():
     coordinates = {
-        "reference": np.array([[0, 0, 0]]),
-        "shifted": np.array([[10, 0, 0]]),
+        "reference": np.array([[0, 0, 0], [0.1, 0, 0], [5, 0, 0]]),
+        "shifted": np.array([[10.2, 0, 0], [15.1, 0, 0], [15.2, 0, 0]]),
     }
     transforms = {
         "shifted": (np.eye(3), np.array([-10, 0, 0])),
     }
 
-    sites, _ = build_shared_sites(coordinates, cutoff=0.5, transforms=transforms)
+    sites, _ = build_shared_sites(
+        coordinates, cutoff=0.5, transforms=transforms, min_samples=2
+    )
 
-    assert len(sites) == 1
-    assert next(iter(sites.values())).occupancy == 1.0
+    assert len(sites) == 2
+    centers = np.vstack([site.center for site in sites.values()])
+    assert np.min(np.linalg.norm(centers - [0, 0, 0], axis=1)) < 0.5
+    assert np.min(np.linalg.norm(centers - [5, 0, 0], axis=1)) < 0.5
+    assert np.min(np.linalg.norm(centers - [10, 0, 0], axis=1)) > 1.0
 
 
 def test_commonality_is_fraction_of_sites_occupied():
     coordinates = {
-        "both": np.array([[0, 0, 0], [5, 0, 0]]),
-        "one": np.array([[0.1, 0, 0]]),
+        "both": np.array([[0, 0, 0], [0.05, 0, 0], [5, 0, 0], [5.05, 0, 0]]),
+        "one": np.array([[0.1, 0, 0], [0.15, 0, 0]]),
+        "other": np.array([[5.1, 0, 0], [5.15, 0, 0]]),
     }
-    sites, _ = build_shared_sites(coordinates, cutoff=0.5)
+    sites, _ = build_shared_sites(coordinates, cutoff=0.5, min_samples=2)
 
     scores = calculate_commonality(
         coordinates, sites, cutoff=0.5, local_density_radius=None
     )
 
+    assert len(sites) == 2
     assert scores["both"] == 1.0
     assert scores["one"] == 0.5
+    assert scores["other"] == 0.5
+
+
+def test_distant_waters_are_separate_sites_not_one_centroid():
+    """HDBSCAN must not collapse all waters into one protein-core centroid."""
+    coordinates = {
+        "a": np.array([[0, 0, 0], [10, 0, 0], [20, 0, 0]]),
+        "b": np.array([[0.2, 0, 0], [10.2, 0, 0], [20.2, 0, 0]]),
+    }
+
+    sites, _ = build_shared_sites(coordinates, cutoff=1.5, min_samples=2)
+
+    assert len(sites) == 3
+    centers = np.vstack([site.center for site in sites.values()])
+    for expected in ([0, 0, 0], [10, 0, 0], [20, 0, 0]):
+        assert np.min(np.linalg.norm(centers - expected, axis=1)) < 0.5
 
 
 def test_conserved_residue_site_edge_requires_spatial_match():
     coordinates = {
-        "a": np.array([[0, 0, 0]]),
-        "b": np.array([[0.2, 0, 0]]),
+        "a": np.array([[0, 0, 0], [0.1, 0, 0], [5, 0, 0]]),
+        "b": np.array([[0.2, 0, 0], [5.1, 0, 0], [5.2, 0, 0]]),
     }
     interactions = {
         "a": [water_contact([0, 0, 0])],
@@ -81,9 +103,10 @@ def test_conserved_residue_site_edge_requires_spatial_match():
         cutoff=0.5,
         min_conservation=0.75,
         local_density_radius=None,
+        min_samples=2,
     )
 
-    assert len(result.sites) == 1
+    assert len(result.sites) == 2
     assert list(result.edge_conservation.values()) == [1.0]
     assert len(result.conserved_edges) == 1
     assert result.commonality["a"] == pytest.approx(1.0)
@@ -96,3 +119,64 @@ def test_empty_conservation_input():
     assert result.sites == {}
     assert result.commonality == {}
     assert result.conserved_edges == ()
+
+
+def _ca_water_pdb(path, ca_xyz, water_xyz, resid_start=1):
+    lines = []
+    waters = np.asarray(water_xyz, dtype=float).reshape(-1, 3)
+    for index, xyz in enumerate(ca_xyz, start=1):
+        x, y, z = xyz
+        resid = resid_start + index - 1
+        lines.append(
+            f"ATOM  {index:5d}  CA  ALA A{resid:4d}    "
+            f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           C\n"
+        )
+    for offset, xyz in enumerate(waters, start=1):
+        serial = len(ca_xyz) + offset
+        x, y, z = xyz
+        lines.append(
+            f"HETATM{serial:5d}  O   HOH W{offset:4d}    "
+            f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           O\n"
+        )
+    path.write_text("".join(lines))
+
+
+def test_superposition_maps_translated_water_onto_reference(tmp_path):
+    from kinship.alignment.structural import superposition_transform
+    from kinship.watcon.conservation import transform_coordinates
+
+    ca = np.array([[0.0, 0.0, 0.0], [3.8, 0.0, 0.0], [7.6, 1.2, 0.0]])
+    water = np.array([0.0, 2.0, 0.0])
+    shift = np.array([12.0, -4.0, 3.0])
+    reference = tmp_path / "ref.pdb"
+    mobile = tmp_path / "mobile.pdb"
+    _ca_water_pdb(reference, ca, water)
+    _ca_water_pdb(mobile, ca + shift, water + shift)
+
+    rotation, translation = superposition_transform(str(reference), str(mobile))
+    aligned = transform_coordinates(water + shift, rotation, translation)
+
+    np.testing.assert_allclose(aligned.reshape(3), water, atol=1e-4)
+
+
+def test_watcon_auto_aligns_structures_before_clustering(tmp_path):
+    from kinship.watcon.watcon_network import WatConNetwork
+
+    ca = np.array([[0.0, 0.0, 0.0], [3.8, 0.0, 0.0], [7.6, 1.2, 0.0]])
+    waters = np.array([[0.0, 2.0, 0.0], [0.15, 2.1, 0.0], [0.05, 1.9, 0.1]])
+    shift = np.array([15.0, 0.0, 0.0])
+    reference = tmp_path / "ref.pdb"
+    mobile = tmp_path / "mobile.pdb"
+    _ca_water_pdb(reference, ca, waters)
+    _ca_water_pdb(mobile, ca + shift, waters + shift)
+
+    watcon = WatConNetwork("align")
+    watcon.add_structure("ref", topology=str(reference))
+    watcon.add_structure("mobile", topology=str(mobile))
+    result = watcon.analyze_spatial_conservation(min_samples=2)
+
+    assert result.sites
+    centers = np.vstack([site.center for site in result.sites.values()])
+    assert np.min(np.linalg.norm(centers - waters.mean(axis=0), axis=1)) < 0.5
+    assert np.min(np.linalg.norm(centers - (waters.mean(axis=0) + shift), axis=1)) > 5
+    assert all(site.occupancy == 1.0 for site in result.sites.values())

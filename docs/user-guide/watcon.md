@@ -8,19 +8,21 @@ the package.
 ## Individual waters and water sites
 
 Use `water_mode="individual"` when water residue identity is meaningful within
-one structure or trajectory. Use `water_mode="clustered"` to replace transient
-waters with spatial sites (`WCL`) before comparing frames or structures.
+one structure or trajectory. Use `water_mode="clustered"` on a trajectory to
+replace transient waters with density-grid sites (`WCL`).
+
+Across static structures, `analyze_spatial_conservation()` / `analyze()` run
+**HDBSCAN on all water oxygens together** after superposing later PDBs onto
+the first. Trajectory sites are a separate path: `water_mode="clustered"`
+builds a density grid (`compute_density_sites`), not HDBSCAN.
 
 ```python
 from kinship.watcon import WatConNetwork
 
 network = WatConNetwork("hydration")
-network.add_structure(
-    "structure",
-    topology="system.pdb",
-    trajectory="trajectory.dcd",
-    water_mode="clustered",
-)
+network.add_structure("form_a", topology="form_a.pdb")
+network.add_structure("form_b", topology="form_b.pdb")
+result = network.analyze_spatial_conservation()
 ```
 
 ## Network summary
@@ -52,9 +54,9 @@ active_summary = network.summarize_water_network("active_region")
 
 ## Spatial conservation and commonality
 
-Coordinates must be in a common reference frame. Pass structural-alignment
-rotation/translation pairs through `transforms`, or align structures before
-adding them.
+`analyze_spatial_conservation()` superposes each added PDB onto the first
+structure (protein CA, matched by residue number or sequence) before
+clustering. Pass `transforms=` to override that, or pre-align the files.
 
 ```python
 result = network.analyze_spatial_conservation(

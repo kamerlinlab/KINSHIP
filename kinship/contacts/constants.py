@@ -14,6 +14,7 @@ DEFAULT_WATER_NAMES = frozenset({
 MAX_CA_DIST = 20.0  # Maximum CA-CA distance to consider
 MIN_SEQ_SEPARATION = 3  # Minimum sequence separation between residues
 MAX_HEAVY_DIST = 6.0  # Max heavy atom distance for contact scoring
+POLAR_ATOM_NAMES = ("N*", "O*", "SG", "P")  # Solute atoms used for water H-bonds
 
 # Amino acid definitions for interaction type classification
 POSITIVE_SB_RESIDUES = ("LYS", "ARG", "HIP")

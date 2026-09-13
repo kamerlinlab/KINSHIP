@@ -275,36 +275,98 @@ Use `WatConNetwork` for water–water and water–macromolecule contacts. It set
 
 `water_mode`:
 
-- `"individual"` — keep water residue IDs (one structure or one trajectory).
-- `"clustered"` — map waters onto spatial sites (`WCL`) before comparing frames or structures.
+- `"individual"` — keep water residue IDs (default for static structures).
+- `"clustered"` — map waters onto density sites (`WCL`) on a **trajectory**.
 
-Clustering methods for `add_structure(..., water_mode="clustered")` are `"hdbscan"` (default), `"dbscan"`, and `"optics"`. Trajectory density sites use `"density"` via `add_trajectory(..., water_clustering_method="density")`. There is no `"auto"` method.
+Static conservation does not cluster per PDB. After all structures are added, `analyze()` / `analyze_spatial_conservation()` runs **HDBSCAN on all water coordinates together**. Trajectory site finding stays on the density grid (`add_trajectory(..., water_mode="clustered")`).
 
-Structures should be in a common frame for spatial conservation, or pass `transforms` into `analyze_spatial_conservation`.
+`analyze_spatial_conservation()` superposes later PDBs onto the first added structure (protein CA). Pass `transforms=` to override.
 
-### Example 1: Water network summary and spatial conservation
+Crystal `WaterSite.occupancy` is the **fraction of PDBs** in that HDBSCAN site. Trajectory density occupancy is the **fraction of frames** with a water at that grid maximum. `analyze_spatial_conservation()` skips the `"trajectory"` source; do not use it to rank MD sites.
+
+### Example 1: Rank conserved crystal waters (HDBSCAN)
+
+`add_structure` stores oxygens. Clustering happens in `analyze_spatial_conservation()`.
+
+```python
+from kinship.watcon import WatConNetwork
+from kinship.watcon.coordinates import export_sites_to_pdb
+
+watcon = WatConNetwork("xtal_waters")
+watcon.add_structure("form_a", topology="form_a.pdb")
+watcon.add_structure("form_b", topology="form_b.pdb")
+watcon.add_structure("form_c", topology="form_c.pdb")
+
+spatial = watcon.analyze_spatial_conservation(min_conservation=0.5)
+
+ranked = sorted(
+    spatial.sites.values(),
+    key=lambda site: site.occupancy,
+    reverse=True,
+)
+for site in ranked:
+    print(site.site_id, site.occupancy, site.center)
+
+conserved = watcon.find_conserved_water_sites(min_conservation=0.5)
+export_sites_to_pdb(ranked, "conserved_sites.pdb")  # B-factor = occupancy
+print(spatial.sites_dataframe().sort_values("occupancy", ascending=False))
+```
+
+`watcon.shared_sites` is the same dict as `spatial.sites`.
+
+### Example 2: Rank trajectory density sites by frame occupancy
+
+`water_mode="clustered"` builds density-grid sites (`WCL`). Site occupancy (fraction of frames a water sits at that maximum) comes from `compute_density_sites`. `add_trajectory` also stores clustered **contacts**; those occupancies are “fraction of frames the contact is on,” which is not the same number.
+
+**Sites only**
+
+```python
+from MDAnalysis import Universe
+from kinship.watcon.density import compute_density_sites
+from kinship.watcon.coordinates import export_sites_to_pdb
+
+universe = Universe("system.prmtop", "traj.dcd")
+result = compute_density_sites(universe)
+
+ranked = sorted(
+    result.sites.values(),
+    key=lambda site: site.occupancy,
+    reverse=True,
+)
+for site in ranked:
+    print(site.site_id, site.occupancy, site.center)
+
+export_sites_to_pdb(ranked, "traj_sites.pdb")
+```
+
+**Network plus clustered contacts** (`add_trajectory` still requires `target_values` matching the analyzed frame count)
+
+```python
+import numpy as np
+from kinship.watcon import WatConNetwork
+
+n_frames = 500
+watcon = WatConNetwork("md_waters")
+watcon.add_trajectory(
+    topology="system.prmtop",
+    trajectory="traj.dcd",
+    target_values=np.zeros(n_frames),
+    water_mode="clustered",
+)
+
+contacts = watcon.trajectory_result.get_occupancies()
+for key, occupancy in sorted(contacts.items(), key=lambda item: item[1], reverse=True):
+    print(key, occupancy)
+```
+
+### Example 3: Water network summary and spatial conservation
 
 ```python
 watcon = WatConNetwork("PTP_Waters")
 
-watcon.add_structure(
-    "PTP_A",
-    topology="structures/ptp_a.pdb",
-    water_mode="clustered",
-    water_clustering_method="hdbscan",
-)
-watcon.add_structure(
-    "PTP_B",
-    topology="structures/ptp_b.pdb",
-    water_mode="clustered",
-    water_clustering_method="hdbscan",
-)
-watcon.add_structure(
-    "PTP_C",
-    topology="structures/ptp_c.pdb",
-    water_mode="clustered",
-    water_clustering_method="hdbscan",
-)
+watcon.add_structure("PTP_A", topology="structures/ptp_a.pdb")
+watcon.add_structure("PTP_B", topology="structures/ptp_b.pdb")
+watcon.add_structure("PTP_C", topology="structures/ptp_c.pdb")
 
 summary = watcon.summarize_water_network()
 print(summary.interaction_counts)
@@ -339,7 +401,7 @@ watcon.add_structure(
 print(watcon.summarize_water_network("active_region").interaction_counts)
 ```
 
-### Example 2: Water importance along a trajectory
+### Example 4: Water importance along a trajectory
 
 `calculate_water_importance_scores` ranks **water interaction** columns against a continuous target. Call `add_trajectory` first. Frame count after analysis (including `stride`) must match `target_values`.
 
@@ -354,7 +416,6 @@ watcon.add_trajectory(
     target_values=rmsd_values,
     target_type="continuous",
     water_mode="individual",
-    water_clustering_method="density",
 )
 
 importance = watcon.calculate_water_importance_scores(method="mutual_info")
@@ -368,7 +429,7 @@ stats = watcon.analyze()
 print(stats["water_interaction_counts"])
 ```
 
-### Example 3: Two-angle water geometry
+### Example 5: Two-angle water geometry
 
 ```python
 geometry = watcon.classify_water_geometry(
@@ -400,8 +461,8 @@ kin.add_structure("Form_B", topology="ptp_b.pdb")
 protein_conserved = kin.find_conserved_interactions(min_conservation=0.5)
 
 watcon = WatConNetwork("PTP_Waters")
-watcon.add_structure("Form_A", topology="ptp_a.pdb", water_mode="clustered")
-watcon.add_structure("Form_B", topology="ptp_b.pdb", water_mode="clustered")
+watcon.add_structure("Form_A", topology="ptp_a.pdb")
+watcon.add_structure("Form_B", topology="ptp_b.pdb")
 spatial = watcon.analyze_spatial_conservation(min_conservation=0.5)
 
 print(f"Protein-protein conserved: {len(protein_conserved)}")
@@ -606,8 +667,10 @@ Target arrays must have one value per **analyzed** frame (`stride` included).
 # Individual residue IDs: one structure or one trajectory
 watcon.add_structure("md", topology="system.pdb", trajectory="traj.dcd", water_mode="individual")
 
-# Spatial sites when comparing multiple structures or transient waters
-watcon.add_structure("xtal", topology="system.pdb", water_mode="clustered", water_clustering_method="hdbscan")
+# Static conservation: add PDBs, then HDBSCAN all waters together
+watcon.add_structure("xtal_a", topology="form_a.pdb")
+watcon.add_structure("xtal_b", topology="form_b.pdb")
+watcon.analyze_spatial_conservation()
 ```
 
 ### Thresholds
@@ -686,8 +749,8 @@ for key, score in kif.get_top_interactions(n=5):
 
 # Water networks only on WatCon
 watcon = WatConNetwork("PTP_Waters")
-watcon.add_structure("Form_A", topology="structures/Form_A.pdb", water_mode="clustered")
-watcon.add_structure("Form_B", topology="structures/Form_B.pdb", water_mode="clustered")
+watcon.add_structure("Form_A", topology="structures/Form_A.pdb")
+watcon.add_structure("Form_B", topology="structures/Form_B.pdb")
 spatial = watcon.analyze_spatial_conservation(min_conservation=0.5)
 print(f"Step 3: {len(spatial.conserved_edges)} conserved water edges")
 

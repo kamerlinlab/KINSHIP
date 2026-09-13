@@ -31,7 +31,7 @@ from kinship.contacts.detectors.vdw import VanDerWaalsDetector
 from kinship.contacts.detectors.base_pair import BasePairDetector
 from kinship.contacts.detectors.base_stacking import BaseStackingDetector
 from kinship.chemistry import DEFAULT_CHEMISTRY
-from kinship.core.endpoints import MoleculeKind
+from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.contacts.fast.trajectory import analyze_trajectory_fast
 from kinship.contacts.constants import *
 from kinship.preparation.chains import (
@@ -143,6 +143,7 @@ class ContactAnalyzer:
         solvate_radius: float = 8.0,
         water_names: Optional[Dict[str, str]] = DEFAULT_WATER_NAMES,
         n_jobs: int = 1,
+        water_contacts_only: bool = False,
     ) -> ContactResult:
         """
         Analyze contacts in a structure or trajectory.
@@ -177,6 +178,10 @@ class ContactAnalyzer:
             n_jobs: Number of processes for detailed trajectory analysis
                   (default: 1). Use a value > 1 to parallelize frames, or
                   -1 for all CPUs.
+            water_contacts_only: If True, skip solute–solute pairs (protein–
+                  protein, nucleic–nucleic, etc.). Water–water and water–
+                  solute contacts (protein, nucleic acid, ligand, other)
+                  are still detected.
         Returns:
             ContactResult containing detected interactions and scores.
         """
@@ -201,6 +206,7 @@ class ContactAnalyzer:
             water_names=water_names,
             n_jobs=n_jobs,
             trajectory_file=trajectory,
+            water_contacts_only=water_contacts_only,
         )
 
     def analyze_collection(self, inputs, mapping_strategy=None, **options):
@@ -243,6 +249,7 @@ class ContactAnalyzer:
         water_names=DEFAULT_WATER_NAMES,
         n_jobs: int = 1,
         trajectory_file: Optional[str] = None,
+        water_contacts_only: bool = False,
     ) -> ContactResult:
         if water_mode not in ['clustered', 'individual']:
             raise ValueError("water_mode selection is invalid. Valid options are 'clustered' or 'individual'.")
@@ -281,8 +288,9 @@ class ContactAnalyzer:
         if n_frames == 1:
             result = self._analyze_single_frame(
                 universe, first_res, last_res, source_file, water_names,
-                ca_only=False if include_waters else ca_only,
+                ca_only=ca_only,
                 include_waters=include_waters,
+                water_contacts_only=water_contacts_only,
             )
         elif fast:
             # Check if we have a universe with charge information. If not, raise error now before MDAnalysis can.
@@ -300,6 +308,7 @@ class ContactAnalyzer:
                 n_jobs=n_jobs,
                 trajectory_file=trajectory_file,
                 topology=prepped_pdb or source_file,
+                water_contacts_only=water_contacts_only,
             )
         if prepped_pdb:
             result.metadata["prepped_pdb"] = prepped_pdb
@@ -347,6 +356,7 @@ class ContactAnalyzer:
         solvate_protein: bool = False,
         solvate_radius: float = 8.0,
         include_waters: bool = False,
+        water_contacts_only: bool = False,
     ) -> ContactResult:
         """Analyze a single frame/structure."""
         all_interactions = self._contacts_on_current_frame(
@@ -358,6 +368,7 @@ class ContactAnalyzer:
             solvate_protein,
             solvate_radius,
             include_waters,
+            water_contacts_only=water_contacts_only,
         )
         logger.debug(f"Num interactions {len(all_interactions)}")
         self._annotate_interaction_endpoints(all_interactions, universe, water_names)
@@ -387,6 +398,7 @@ class ContactAnalyzer:
         n_jobs: int = 1,
         trajectory_file: Optional[str] = None,
         topology: Optional[str] = None,
+        water_contacts_only: bool = False,
     ) -> ContactResult:
         """Analyze multiple frames in a trajectory (slow, detailed method)."""
         n_frames = len(universe.trajectory)
@@ -403,6 +415,7 @@ class ContactAnalyzer:
             solvate_protein=solvate_protein,
             solvate_radius=solvate_radius,
             include_waters=include_waters,
+            water_contacts_only=water_contacts_only,
         )
         if n_jobs != 1 and len(frame_indices) > 1:
             all_interactions_by_frame = self._contacts_on_trajectory_parallel(
@@ -461,8 +474,13 @@ class ContactAnalyzer:
         solvate_protein: bool,
         solvate_radius: float,
         include_waters: bool,
+        water_contacts_only: bool = False,
     ) -> List[Interaction]:
         """Detect contacts in the universe's current frame."""
+        if water_contacts_only and include_waters:
+            return self._detect_all_water_contacts(
+                universe, water_names, solvate_protein, solvate_radius
+            )
         if solvate_protein:
             available_residues = universe.select_atoms(
                 f"sphzone {solvate_radius} protein"
@@ -473,7 +491,8 @@ class ContactAnalyzer:
             universe, available_residues, include_waters, water_names
         )
         residue_pairs = self._get_candidate_pairs(
-            universe, available_residues, ca_only, water_names, include_waters
+            universe, available_residues, ca_only, water_names, include_waters,
+            water_contacts_only=water_contacts_only,
         )
         logger.debug(f"residue pairs: {len(residue_pairs)}")
         frame_interactions = []
@@ -490,6 +509,76 @@ class ContactAnalyzer:
                 )
             frame_interactions.extend(interactions)
         return frame_interactions
+
+    def _detect_all_water_contacts(
+        self,
+        universe: Universe,
+        water_names,
+        solvate_protein: bool,
+        solvate_radius: float,
+        cutoff: float = 3.5,
+    ) -> List[Interaction]:
+        """Find water H-bonds with one neighbor search (X-ray friendly, no hydrogens)."""
+        from scipy.spatial import cKDTree
+
+        names = " ".join(set(water_names or DEFAULT_WATER_NAMES))
+        waters = universe.select_atoms(f"resname {names} and name O*")
+        if solvate_protein and len(waters):
+            waters = waters.select_atoms(f"sphzone {solvate_radius} protein")
+        if len(waters) == 0:
+            return []
+
+        solute = universe.select_atoms(
+            f"(not resname {names}) and (name {' '.join(POLAR_ATOM_NAMES)}) and not name H*"
+        )
+        interactions = []
+        seen = set()
+
+        def _chain(atom) -> str:
+            return str(getattr(atom, "chainID", "") or "")
+
+        def _part(atom) -> str:
+            if atom.name in {"N", "O", "OXT", "C4'", "C4*", "P"}:
+                return "mc"
+            return "sc"
+
+        def _add(atom_a, atom_b, dist: float) -> None:
+            key = tuple(sorted((
+                (int(atom_a.resid), _chain(atom_a)),
+                (int(atom_b.resid), _chain(atom_b)),
+            )))
+            if key in seen or key[0] == key[1]:
+                return
+            seen.add(key)
+            interactions.append(Interaction(
+                Endpoint.from_residue(
+                    atom_a.resname, int(atom_a.resid), chain=_chain(atom_a), part=_part(atom_a)
+                ),
+                Endpoint.from_residue(
+                    atom_b.resname, int(atom_b.resid), chain=_chain(atom_b), part=_part(atom_b)
+                ),
+                InteractionType.HBOND,
+                distance=float(dist),
+            ))
+
+        if len(solute):
+            neighbors = cKDTree(solute.positions).query_ball_point(waters.positions, cutoff)
+            for water_index, solute_indices in enumerate(neighbors):
+                water = waters[water_index]
+                for solute_index in solute_indices:
+                    partner = solute[solute_index]
+                    dist = float(np.linalg.norm(water.position - partner.position))
+                    _add(water, partner, dist)
+
+        if len(waters) > 1:
+            neighbors = cKDTree(waters.positions).query_ball_point(waters.positions, cutoff)
+            for first, seconds in enumerate(neighbors):
+                for second in seconds:
+                    if second <= first:
+                        continue
+                    dist = float(np.linalg.norm(waters[first].position - waters[second].position))
+                    _add(waters[first], waters[second], dist)
+        return interactions
 
     def _contacts_on_trajectory_parallel(
         self,
@@ -613,6 +702,7 @@ class ContactAnalyzer:
         ca_only: bool,
         water_names: dict,
         include_waters: bool = False,
+        water_contacts_only: bool = False,
     ) -> List[Tuple[int, str, int, str, str]]:
         """Get candidate residue pairs based on representative-atom distance."""
         water_names = set(water_names or DEFAULT_WATER_NAMES)
@@ -620,12 +710,15 @@ class ContactAnalyzer:
             return []
         selection = f"resid {' '.join(map(str, residues))}"
         if ca_only:
-            # One representative atom per supported polymer residue.
-            ag_atoms = universe.select_atoms(
-                f"(name CA C4' C4* P O OW) and {selection}"
-            )
+            # Polymer: one representative atom. Ligands/other: all heavy atoms
+            # so water–ligand contacts are not dropped by the CA/C4'/P filter.
+            polymer = f"(name CA C4' C4* P O OW) and {selection}"
+            if include_waters:
+                other = f"(not protein and not nucleic and not name H*) and {selection}"
+                ag_atoms = universe.select_atoms(f"({polymer}) or ({other})")
+            else:
+                ag_atoms = universe.select_atoms(polymer)
         else:
-            # Select all heavy atoms
             ag_atoms = universe.select_atoms(
                 f"not name H* and {selection}"
             )
@@ -676,6 +769,8 @@ class ContactAnalyzer:
                         continue
                     # Water contacts use the H-bond detector only.
                     label = "WAT"
+                elif water_contacts_only:
+                    continue
                 else:
                     label = "PROT"
                 first, second = ((res1, chain1), (res2, chain2))

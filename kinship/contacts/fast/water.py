@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from kinship.watcon import watcon_clustering
+from kinship.watcon.coordinates import assign_waters_to_sites
 
 
 def build_individual_water_ranges(
@@ -27,7 +27,7 @@ def build_clustered_water_ranges(
 ):
     """Group water atom indices by assigned density site."""
     frame_ranges = dict(residue_ranges)
-    assignments, _, _ = watcon_clustering.assign_waters_to_sites(
+    assignments, _, _ = assign_waters_to_sites(
         water_positions, site_centroids, cutoff
     )
     site_atoms = {}
@@ -61,7 +61,7 @@ def remap_frame_contacts_to_sites(
     zero_trajectory,
 ):
     """Merge individual-water contacts into density-site contacts."""
-    assignments, _, _ = watcon_clustering.assign_waters_to_sites(
+    assignments, _, _ = assign_waters_to_sites(
         water_positions, site_centers, cutoff
     )
     residue_to_site = {

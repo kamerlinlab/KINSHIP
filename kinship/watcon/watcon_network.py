@@ -30,7 +30,6 @@ from kinship.watcon.models import (
     WaterAnalysisSummary,
     WaterCommonalityResult,
     WaterSite,
-    WaterSiteResult,
 )
 
 logger = logging.getLogger(__name__)
@@ -49,8 +48,8 @@ class WatConNetwork(KINSHIPNetwork):
         self.contact_analyzer = ContactAnalyzer(**(contact_analyzer_config or {}))
         self.conserved_threshold = 0.5
         self.water_coordinates: Dict[str, np.ndarray] = {}
-        self.site_results: Dict[str, WaterSiteResult] = {}
-        self.water_clusters: Dict[str, Dict[int, WaterSite]] = {}
+        self.structure_topologies: Dict[str, str] = {}
+        self.shared_sites: Dict[int, WaterSite] = {}
         self.trajectory_target_values: Optional[np.ndarray] = None
         self.regression_analyzer: Optional[RegressionAnalyzer] = None
         self.water_importance_scores: Dict[str, float] = {}
@@ -91,16 +90,13 @@ class WatConNetwork(KINSHIPNetwork):
         topology: Optional[str] = None,
         trajectory: Optional[str] = None,
         water_mode: str = "individual",
-        water_clustering_method: Optional[str] = "hdbscan",
-        cluster_kwargs: Optional[Dict[str, Any]] = None,
         contact_result: Optional[ContactResult] = None,
         active_region_selection: Optional[str] = None,
         **analyze_kwargs,
     ) -> None:
-        """Add mocked contacts, a ContactResult, or analyze a structure."""
+        """Add contacts and store water oxygens. Does not cluster sites."""
         if water_mode not in {"individual", "clustered"}:
             raise ValueError("water_mode must be 'individual' or 'clustered'")
-        cluster_kwargs = dict(cluster_kwargs or {})
 
         if contact_result is None and topology is not None:
             contact_result = self.contact_analyzer.analyze(
@@ -109,6 +105,8 @@ class WatConNetwork(KINSHIPNetwork):
                 fast=True,
                 include_waters=True,
                 water_mode=water_mode,
+                ca_only=True,
+                water_contacts_only=trajectory is None,
                 **analyze_kwargs,
             )
         if contact_result is None:
@@ -127,28 +125,14 @@ class WatConNetwork(KINSHIPNetwork):
 
         if topology is not None:
             from MDAnalysis import Universe
-            from kinship.watcon.watcon_clustering import (
-                cluster_sites,
-                extract_water_coordinates,
-            )
+            from kinship.watcon.coordinates import extract_water_coordinates
 
             universe = Universe(topology, trajectory) if trajectory else Universe(topology)
-            coordinates, frames, water_ids = extract_water_coordinates(universe)
+            coordinates, _, _ = extract_water_coordinates(universe)
             self.water_coordinates[structure_id] = coordinates
+            self.structure_topologies[structure_id] = topology
             if active_region_selection:
                 self._tag_active_region(contacts, universe, active_region_selection)
-            if water_mode == "clustered" and len(coordinates):
-                method = water_clustering_method or "hdbscan"
-                site_result = cluster_sites(
-                    coordinates,
-                    method=method,
-                    frame_indices=frames,
-                    water_ids=water_ids,
-                    structure_id=structure_id,
-                    **cluster_kwargs,
-                )
-                self.site_results[structure_id] = site_result
-                self.water_clusters[structure_id] = dict(site_result.sites)
 
         self.add_result(
             structure_id,
@@ -182,7 +166,6 @@ class WatConNetwork(KINSHIPNetwork):
         target_values: np.ndarray,
         target_type: str = "continuous",
         water_mode: str = "individual",
-        water_clustering_method: str = "density",
         **analyze_kwargs,
     ) -> None:
         """Analyze a trajectory and prepare KIF-style water importance scoring."""
@@ -208,7 +191,6 @@ class WatConNetwork(KINSHIPNetwork):
             trajectory=trajectory,
             contact_result=result,
             water_mode=water_mode,
-            water_clustering_method=water_clustering_method,
         )
         self.regression_analyzer = RegressionAnalyzer(
             contact_result=result,
@@ -266,6 +248,18 @@ class WatConNetwork(KINSHIPNetwork):
                 "per_residue_hydration": dict(summary.per_residue_hydration),
             }
         )
+        static_coordinates = {
+            source_id: coordinates
+            for source_id, coordinates in self.water_coordinates.items()
+            if source_id != "trajectory"
+        }
+        if static_coordinates:
+            spatial = self.analyze_spatial_conservation()
+            generic["water_conservation"] = {
+                "n_sites": len(spatial.sites),
+                "commonality": dict(spatial.commonality),
+                "n_conserved_edges": len(spatial.conserved_edges),
+            }
         return generic
 
     def analyze_spatial_conservation(
@@ -276,27 +270,66 @@ class WatConNetwork(KINSHIPNetwork):
         min_conservation: Optional[float] = None,
         local_density_radius: Optional[float] = 6.0,
         transforms: Optional[Mapping[str, tuple[np.ndarray, np.ndarray]]] = None,
+        min_samples: int = 10,
     ) -> WaterCommonalityResult:
         """Calculate shared water sites, commonality, and conserved edges."""
         threshold = self.conserved_threshold if min_conservation is None else min_conservation
         coordinates = dict(coordinates_by_structure or self.water_coordinates)
         if not coordinates:
             coordinates = self._coordinates_from_interactions()
+        coordinates = {
+            source_id: values
+            for source_id, values in coordinates.items()
+            if source_id != "trajectory"
+        }
+        if transforms is None and coordinates_by_structure is None:
+            transforms = self._superposition_transforms(coordinates)
+
+        structures = {
+            source_id: interactions
+            for source_id, interactions in self.structures.items()
+            if source_id in coordinates
+        }
         self.commonality_result = analyze_conservation(
             coordinates,
-            self.structures,
+            structures,
             cutoff=cutoff,
             min_conservation=threshold,
             local_density_radius=local_density_radius,
             transforms=transforms,
+            min_samples=min_samples,
         )
-        self.water_clusters["shared"] = dict(self.commonality_result.sites)
+        self.shared_sites = dict(self.commonality_result.sites)
         self.water_conservation_scores = {
             str(site_id): score
             for site_id, score in self.commonality_result.site_conservation.items()
         }
         self.water_conserved_interactions = self.commonality_result.conserved_edges
         return self.commonality_result
+
+    def _superposition_transforms(
+        self,
+        coordinates: Mapping[str, np.ndarray],
+    ) -> Optional[Dict[str, tuple[np.ndarray, np.ndarray]]]:
+        """Superpose each static structure onto the first one that has a topology."""
+        topology_ids = [
+            source_id
+            for source_id in coordinates
+            if source_id in self.structure_topologies
+        ]
+        if len(topology_ids) < 2:
+            return None
+        from kinship.alignment.structural import superposition_transform
+
+        reference_id = topology_ids[0]
+        reference_topology = self.structure_topologies[reference_id]
+        transforms: Dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        for source_id in topology_ids[1:]:
+            transforms[source_id] = superposition_transform(
+                reference_topology,
+                self.structure_topologies[source_id],
+            )
+        return transforms
 
     def _coordinates_from_interactions(self) -> Dict[str, np.ndarray]:
         result: Dict[str, np.ndarray] = {}
@@ -403,7 +436,7 @@ class WatConNetwork(KINSHIPNetwork):
             "conservation_score": interaction.occupancy,
         }
         for endpoint in (interaction.endpoint1.water_info, interaction.endpoint2.water_info):
-            water_id = endpoint.get("site_id", endpoint.get("cluster_id", endpoint.get("water_id")))
+            water_id = endpoint.get("site_id", endpoint.get("water_id"))
             if water_id is not None and str(water_id) in self.water_importance_scores:
                 contact["importance_score"] = self.water_importance_scores[str(water_id)]
         return contact

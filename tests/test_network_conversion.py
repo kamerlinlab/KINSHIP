@@ -259,13 +259,13 @@ class TestToWatConNetwork:
         interactions = [
                         Interaction(
                 Endpoint.from_residue('ASP', 25, chain='A', part='sc'),
-                Endpoint.from_residue('WCL', 1001, chain='W', part='sc', water_info={'cluster_id': 1001}),
+                Endpoint.from_residue('WCL', 1001, chain='W', part='sc', water_info={'site_id': 1001}),
                 InteractionType.HBOND,
                 distance=2.7,
             ),
                         Interaction(
-                Endpoint.from_residue('WCL', 1001, chain='W', part='sc', water_info={'cluster_id': 1001}),
-                Endpoint.from_residue('WCL', 1002, chain='W', part='sc', water_info={'cluster_id': 1002}),
+                Endpoint.from_residue('WCL', 1001, chain='W', part='sc', water_info={'site_id': 1001}),
+                Endpoint.from_residue('WCL', 1002, chain='W', part='sc', water_info={'site_id': 1002}),
                 InteractionType.HBOND,
                 distance=2.9,
             ),
@@ -297,14 +297,14 @@ class TestToWatConNetwork:
         assert network.interactions[0].occupancy == pytest.approx(2 / 3)
         assert network.interactions[1].occupancy == pytest.approx(1 / 3)
 
-    def test_water_clusters_are_preserved(self, clustered_water_result):
+    def test_water_sites_are_preserved(self, clustered_water_result):
         network = to_watcon_network(clustered_water_result, name="ClusterNetwork")
 
         assert network.name == "ClusterNetwork"
         assert [interaction.endpoint2.name for interaction in network.interactions] == ["WCL", "WCL"]
-        assert network.interactions[0].endpoint2.water_info == {"cluster_id": 1001}
-        assert network.interactions[1].endpoint1.water_info == {"cluster_id": 1001}
-        assert network.interactions[1].endpoint2.water_info == {"cluster_id": 1002}
+        assert network.interactions[0].endpoint2.water_info == {"site_id": 1001}
+        assert network.interactions[1].endpoint1.water_info == {"site_id": 1001}
+        assert network.interactions[1].endpoint2.water_info == {"site_id": 1002}
         assert network.interactions[0].occupancy == pytest.approx(0.75)
         assert network.interactions[1].occupancy == pytest.approx(0.5)
 

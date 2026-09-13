@@ -45,7 +45,7 @@ class MoleculeKind(str, Enum):
     ) -> "MoleculeKind":
         normalized = name.upper()
         if normalized in _WATER_SITE_NAMES or (
-            water_info and ("site_id" in water_info or "cluster_id" in water_info)
+            water_info and "site_id" in water_info
         ):
             return cls.WATER_SITE
         if normalized in _WATER_NAMES or (water_info and "water_id" in water_info):
