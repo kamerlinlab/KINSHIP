@@ -53,6 +53,7 @@ nav:
     - Contact Analysis: user-guide/contacts.md
     - Trajectory Analysis: user-guide/trajectory.md
     - Shared Network Analysis (KIN): user-guide/shared-network.md
+    - Protein Path Network: user-guide/protein-path-network.md
     - Regression Analysis (KIF): user-guide/regression.md
     - Classification Analysis (KIF): user-guide/classification.md
     - Network Operations: user-guide/network-operations.md

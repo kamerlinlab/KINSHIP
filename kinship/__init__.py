@@ -11,6 +11,7 @@ from kinship.core.interaction import Interaction, InteractionKey
 from kinship.kin.kin_network import KINNetwork
 from kinship.kif.kif_network import KIFNetwork
 from kinship.core.kinship_network import KINSHIPNetwork
+from kinship.core.protein_path_network import ProteinPathNetwork
 
 # Contact analysis module
 from kinship.contacts import (
@@ -75,6 +76,7 @@ __all__ = [
     "KINNetwork", 
     "KIFNetwork",
     "KINSHIPNetwork",
+    "ProteinPathNetwork",
     # Contact analysis
     "InteractionType",
     "ContactAnalyzer",

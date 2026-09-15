@@ -432,8 +432,21 @@ Top 10 most conserved contacts:
     | 50-79% | Partially conserved, may be subfamily-specific |
     | <50% | Structure-specific or variable |
 
+## Protein path graphs
+
+Conserved contacts alone do not let a path walk the backbone. To rank residues by betweenness or compute CPL with peptide hops included, project a KIN network onto a topology with [`ProteinPathNetwork`](protein-path-network.md):
+
+```python
+from kinship import ProteinPathNetwork
+
+paths = ProteinPathNetwork.from_kin(kin, topology="reference.pdb", min_conservation=0.8)
+ranked = paths.rank_nodes()
+print(paths.get_CPL(calculate_path="largest"))
+```
+
 ## See Also
 
+- [Protein Path Network](protein-path-network.md) - Contacts plus covalent neighbors
 - [Network Operations](network-operations.md) - Set operations on networks
 - [Visualization](visualization.md) - Visualize conserved networks
 - [PTP Example](../examples/ptp-analysis.md) - Complete conservation analysis

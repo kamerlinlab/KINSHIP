@@ -108,6 +108,110 @@ def _endpoint_selection(endpoint) -> str:
     return selection
 
 
+def _node_ca_selection(node_id: str, data: Optional[dict] = None) -> str:
+    """PyMOL CA selection from a NAME-NUM-CHAIN graph node."""
+    data = data or {}
+    number = data.get("number")
+    chain = data.get("chain")
+    name = data.get("name")
+    if number is None or chain is None or name is None:
+        parts = str(node_id).split("-")
+        if len(parts) >= 3:
+            name = name or parts[0]
+            number = number or parts[1]
+            chain = chain or parts[-1]
+    selection = f"resi {number}"
+    if chain:
+        selection += f" and chain {chain}"
+    if name:
+        selection += f" and resn {name}"
+    return selection + " and name CA"
+
+
+def _edge_kinds(graph, left: str, right: str) -> set:
+    if not graph.has_edge(left, right):
+        return set()
+    return set(graph[left][right].get("edge_kind", set()))
+
+
+def _append_dash(script: str, name: str, left_sel: str, right_sel: str, color: str, radius: float) -> str:
+    script += f"distance {name}, {left_sel}, {right_sel}\n"
+    script += f"set dash_color, {color}, {name}\n"
+    script += f"set dash_radius, {radius}, {name}\n"
+    script += f"set dash_gap, 0.00, {name}\n"
+    return script
+
+
+def export_graph_paths_to_pymol(
+    graph,
+    paths: List[List[str]],
+    output_path: str,
+    *,
+    disable_paths: bool = True,
+    path_labels: Optional[List[str]] = None,
+) -> None:
+    """Write each residue path as one togglable PyMOL group.
+
+    Every hop of the path is in that group: contacts keep type colors;
+    covalent/peptide hops are black. If a hop is both, both dashes are members
+    of the same group.
+    """
+    script = _generate_pymol_header()
+    script += "# Each path_* group contains all hops of that path (covalent + contacts).\n"
+    script += f"# {len(paths)} path(s) in this file.\n\n"
+    group_names = []
+    for index, path in enumerate(paths, start=1):
+        if len(path) < 2:
+            continue
+        group = f"path_{index:04d}"
+        group_names.append(group)
+        label = ""
+        if path_labels and index - 1 < len(path_labels) and path_labels[index - 1]:
+            label = f" [{path_labels[index - 1]}]"
+        script += f"# {group}{label}: {len(path) - 1} hops; {' -> '.join(path)}\n"
+        members = []
+        for edge_index, (left, right) in enumerate(zip(path, path[1:]), start=1):
+            left_sel = _node_ca_selection(left, graph.nodes.get(left, {}))
+            right_sel = _node_ca_selection(right, graph.nodes.get(right, {}))
+            kinds = _edge_kinds(graph, left, right)
+            interaction_type = "vdw"
+            if graph.has_edge(left, right):
+                interaction_type = str(graph[left][right].get("interaction_type", "vdw"))
+            drew = False
+            if "contact" in kinds:
+                contact_name = f"{group}_e{edge_index:02d}_contact"
+                script = _append_dash(
+                    script,
+                    contact_name,
+                    left_sel,
+                    right_sel,
+                    _get_color(interaction_type),
+                    0.15,
+                )
+                members.append(contact_name)
+                drew = True
+            if "covalent" in kinds:
+                bond_name = f"{group}_e{edge_index:02d}_covalent"
+                script = _append_dash(script, bond_name, left_sel, right_sel, "black", 0.12)
+                members.append(bond_name)
+                drew = True
+            if not drew:
+                hop_name = f"{group}_e{edge_index:02d}"
+                script = _append_dash(script, hop_name, left_sel, right_sel, "gray", 0.10)
+                members.append(hop_name)
+        if members:
+            script += f"group {group}, {' '.join(members)}\n"
+            if disable_paths:
+                script += f"disable {group}\n"
+            script += "\n"
+    if group_names:
+        script += f"group All_Seed_Paths, {' '.join(group_names)}\n"
+        script += "hide labels\n"
+        script += f"# {len(group_names)} paths. Enable one with: enable path_0001\n"
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(output_path).write_text(script)
+
+
 def export_interactions_to_pymol(
     interactions,
     output_path: str,
