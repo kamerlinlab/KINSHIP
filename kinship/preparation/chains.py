@@ -5,16 +5,34 @@ from string import ascii_lowercase, ascii_uppercase
 from MDAnalysis import Universe
 
 _CHAIN_LETTERS = ascii_uppercase + ascii_lowercase
+_PLACEHOLDER_CHAIN_IDS = {"", "SYSTEM", "SYST"}
+
+
+def is_missing_chain_id(value: str) -> bool:
+    """True when a chain field is blank or an MDAnalysis placeholder (not a PDB chain)."""
+    return str(value or "").strip().upper() in _PLACEHOLDER_CHAIN_IDS
+
+
+def chain_id_of_atom(atom) -> str:
+    """PDB ``chainID`` only. Segid is never used; SYSTEM/blank count as missing."""
+    value = str(getattr(atom, "chainID", "") or "").strip()
+    return "" if is_missing_chain_id(value) else value
 
 
 def needs_chain_assignment(universe: Universe) -> bool:
-    """Return True when the topology has no usable PDB chainIDs."""
+    """Return True when protein atoms have no usable PDB chainIDs.
+
+    Ligand/water chain letters are ignored so a blank-chain protein is still
+    assigned A/B/... even if solvent already has a chainID.
+    """
     if len(universe.atoms) == 0:
         return False
     topology = getattr(universe, "_topology", None)
     if topology is None or not hasattr(topology, "chainIDs"):
         return True
-    return all(not str(getattr(atom, "chainID", "") or "").strip() for atom in universe.atoms)
+    protein = universe.select_atoms("protein")
+    atoms = protein.atoms if len(protein) else universe.atoms
+    return all(not chain_id_of_atom(atom) for atom in atoms)
 
 
 def assign_chain_ids(universe: Universe) -> Universe:
