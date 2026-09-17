@@ -61,12 +61,12 @@ print(ranked.head())
 
 Betweenness is **unweighted** so a peptide hop and a contact hop count equally.
 
-## Focus on residues (geodesics through seeds)
+## Focus on residues (shortest paths through seeds)
 
 **Ranking** (`rank_nodes`) uses all-pairs shortest paths that contain the seeds:
 
-- `require="any"`: keep a geodesic if it contains **at least one** seed.
-- `require="all"`: keep a geodesic only if **every** seed lies on that same shortest path.
+- `require="any"`: keep a shortest path if it contains **at least one** seed.
+- `require="all"`: keep a shortest path only if **every** seed lies on that same path.
 
 **PyMOL** draws one object per **top-ranked** residue/edge on that union (default `top_n=10`):
 
@@ -81,7 +81,7 @@ seeds = [11, 19, 109, 130, 144, 145, 175]
 
 ranked = paths.rank_nodes(residues=seeds, require="any")
 paths.visualize(
-    "seed_geodesics.pml",
+    "seed_shortest_paths.pml",
     residues=seeds,
     require="any",
     top_n=10,

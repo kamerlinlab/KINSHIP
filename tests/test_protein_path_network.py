@@ -7,7 +7,7 @@ from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.detectors.base import Interaction
 from kinship.contacts.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
-from kinship.core.protein_path_network import (
+from kinship.protein_path import (
     ProteinPathNetwork,
     seed_pair_geodesics,
     select_paths_for_pymol,
