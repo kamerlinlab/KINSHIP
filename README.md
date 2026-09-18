@@ -57,6 +57,7 @@ KINSHIP provides a comprehensive system for analyzing non-covalent interaction n
 - MDAnalysis, NumPy, Pandas, SciPy, scikit-learn, NetworkX
 - MUSCLE (for MSA alignment)
 - Optional: AP-Net (for ligand analysis)
+- Optional: Cython (compiled fast-path contact scoring; `pip install -e ".[fast]"`)
 
 ### Install from source
 
@@ -65,6 +66,14 @@ git clone https://github.com/kamerlinlab/KINSHIP.git
 cd KINSHIP
 pip install -e .
 ```
+
+For compiled pair scoring on long trajectories, install with a C compiler and Cython, then reinstall:
+
+```bash
+pip install -e ".[fast]"
+```
+
+`n_jobs` parallelizes trajectory frames for both `fast=True` and `fast=False` when topology and trajectory files are on disk.
 
 ## Quick Start
 

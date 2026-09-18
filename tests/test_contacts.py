@@ -741,7 +741,58 @@ class TestContactAnalyzer:
         assert {item.key for item in sequential.interactions} == {
             item.key for item in parallel.interactions
         }
-    
+
+    def test_fast_trajectory_n_jobs_matches_sequential(self, tmp_path):
+        """On-disk fast trajectories must match for n_jobs=1 and n_jobs=2."""
+        from MDAnalysis import Universe, Writer
+
+        pdb_path = tmp_path / "mini_fast.pdb"
+        dcd_path = tmp_path / "mini_fast.dcd"
+        pdb_path.write_text(MINI_PDB_WITH_WATER)
+        universe = Universe(str(pdb_path))
+        with Writer(str(dcd_path), n_atoms=universe.atoms.n_atoms) as writer:
+            writer.write(universe.atoms)
+            universe.atoms.positions = universe.atoms.positions + 0.05
+            writer.write(universe.atoms)
+
+        def loaded():
+            loaded_universe = Universe(str(pdb_path), str(dcd_path))
+            loaded_universe.add_TopologyAttr(
+                "charges", np.zeros(loaded_universe.atoms.n_atoms)
+            )
+            return loaded_universe
+
+        analyzer = ContactAnalyzer(scoring="binary")
+        sequential = analyzer._analyze_universe(
+            loaded(),
+            str(pdb_path),
+            fast=True,
+            include_waters=False,
+            n_jobs=1,
+            trajectory_file=str(dcd_path),
+        )
+        parallel = analyzer._analyze_universe(
+            loaded(),
+            str(pdb_path),
+            fast=True,
+            include_waters=False,
+            n_jobs=2,
+            trajectory_file=str(dcd_path),
+        )
+        assert sequential.metadata["n_jobs"] == 1
+        assert parallel.metadata["n_jobs"] == 2
+        assert sequential.metadata["method"] == "fast"
+        assert {item.key for item in sequential.interactions} == {
+            item.key for item in parallel.interactions
+        }
+        if not sequential.scores.empty:
+            np.testing.assert_allclose(
+                sequential.scores.to_numpy(dtype=float),
+                parallel.scores[sequential.scores.columns].to_numpy(dtype=float),
+                rtol=1e-6,
+                atol=1e-6,
+            )
+
     def test_result_to_dataframe(self, universe):
         """Test converting results to DataFrame."""
         analyzer = ContactAnalyzer()

@@ -5,9 +5,8 @@ import numpy as np
 from kinship.contacts.constants import (
     AROMATIC_RESIDUES,
     CATIONIC_RESIDUES,
-    MAX_HEAVY_DIST,
 )
-from kinship.contacts.fast.scoring import score_residue_distances
+from kinship.contacts.fast.scoring import pack_residue_ranges, score_packed_pairs
 
 
 def build_residue_context(
@@ -73,30 +72,20 @@ def score_frame_pairs(
     contact_min_distances,
 ):
     """Update trajectory arrays with all distance-based contacts in one frame."""
-    for first in residue_ids:
-        if first not in residue_ranges:
-            continue
-        first_distances = distances[residue_ranges[first]]
-        for second in residue_ids:
-            if first == second:
-                continue
-            if first in protein_resids and second in protein_resids:
-                if abs(second - first) < min_sequence_separation:
-                    continue
-            if second not in residue_ranges:
-                continue
-            pair_distances = first_distances[:, residue_ranges[second]]
-            minimum = pair_distances.min()
-            if minimum > MAX_HEAVY_DIST:
-                continue
-            pair = (min(first, second), max(first, second))
-            if pair not in contact_scores:
-                contact_scores[pair] = zero_trajectory.copy()
-                contact_min_distances[pair] = zero_trajectory.copy()
-            contact_scores[pair][frame_index] = score_residue_distances(
-                pair_distances, scorer
-            )
-            contact_min_distances[pair][frame_index] = minimum
+    packed = pack_residue_ranges(residue_ids, residue_ranges, protein_resids)
+    pair_first, pair_second, pair_scores, pair_minima = score_packed_pairs(
+        distances,
+        packed,
+        min_sequence_separation,
+        scorer,
+    )
+    for index in range(pair_first.shape[0]):
+        pair = (int(pair_first[index]), int(pair_second[index]))
+        if pair not in contact_scores:
+            contact_scores[pair] = zero_trajectory.copy()
+            contact_min_distances[pair] = zero_trajectory.copy()
+        contact_scores[pair][frame_index] = float(pair_scores[index])
+        contact_min_distances[pair][frame_index] = float(pair_minima[index])
 
 
 def detect_frame_geometry(

@@ -57,6 +57,7 @@ def build_fast_result(
     cluster_centers_dict,
     pipi_detections,
     catpi_detections,
+    n_jobs=1,
 ):
     # Use clustered scores for result building if in clustered mode,
     # otherwise use the raw individual scores
@@ -265,6 +266,7 @@ def build_fast_result(
             ),
             "pipi_pairs_detected": len(pipi_pairs),
             "catpi_pairs_detected": len(catpi_pairs),
+            "n_jobs": n_jobs,
         },
     )
 

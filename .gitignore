@@ -4,6 +4,8 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.so
+kinship/contacts/fast/_score_pairs.c
+kinship/contacts/fast/_score_pairs.html
 .Python
 build/
 develop-eggs/

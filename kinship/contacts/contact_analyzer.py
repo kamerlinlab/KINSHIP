@@ -175,9 +175,10 @@ class ContactAnalyzer:
                   Default 8.0 Å.
             water_names: Names of water molecules to include.
                   Default is the set of all water names in DEFAULT_CHEMISTRY.
-            n_jobs: Number of processes for detailed trajectory analysis
-                  (default: 1). Use a value > 1 to parallelize frames, or
-                  -1 for all CPUs.
+            n_jobs: Number of processes for trajectory frame scoring
+                  (default: 1). Honored by both fast and detailed analysis.
+                  Use a value > 1 to parallelize frames, or -1 for all CPUs.
+                  Requires on-disk topology and trajectory files.
             water_contacts_only: If True, skip solute–solute pairs (protein–
                   protein, nucleic–nucleic, etc.). Water–water and water–
                   solute contacts (protein, nucleic acid, ligand, other)
@@ -298,7 +299,20 @@ class ContactAnalyzer:
                 raise ValueError("Fast trajectory analysis requires a universe with charge information. Either use a topology "
                 "file with charges (prmtop, tpr, pqr, psf, parm7, mol2) or use fast=False to use the detailed contact analysis.")
             result = analyze_trajectory_fast(
-                self, universe, first_res, last_res, source_file, stride, include_waters, water_mode, solvate_protein, solvate_radius, water_names
+                self,
+                universe,
+                first_res,
+                last_res,
+                source_file,
+                stride,
+                include_waters,
+                water_mode,
+                solvate_protein,
+                solvate_radius,
+                water_names,
+                n_jobs=n_jobs,
+                topology=prepped_pdb or source_file,
+                trajectory_file=trajectory_file,
             )
         else:
             result = self._analyze_trajectory(
