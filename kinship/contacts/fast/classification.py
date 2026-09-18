@@ -2,10 +2,10 @@
 
 from typing import Mapping, Set, Tuple
 
-from kinship.contacts.constants import (
+from kinship.chemistry.registry import (
     HYDROPHOBIC_RESIDUES,
-    NEGATIVE_SB_RESIDUES,
-    POSITIVE_SB_RESIDUES,
+    SALT_NEGATIVE_RESIDUES,
+    SALT_POSITIVE_RESIDUES,
 )
 from kinship.contacts.interaction_types import InteractionType
 
@@ -19,8 +19,8 @@ def classify_fast_pair(
 ) -> InteractionType:
     first = res1_name.upper()
     second = res2_name.upper()
-    if ((first in POSITIVE_SB_RESIDUES and second in NEGATIVE_SB_RESIDUES)
-            or (first in NEGATIVE_SB_RESIDUES and second in POSITIVE_SB_RESIDUES)):
+    if ((first in SALT_POSITIVE_RESIDUES and second in SALT_NEGATIVE_RESIDUES)
+            or (first in SALT_NEGATIVE_RESIDUES and second in SALT_POSITIVE_RESIDUES)):
         return InteractionType.SALT_BRIDGE
     if tuple(sorted((res1_id, res2_id))) in hbond_pairs:
         return InteractionType.HBOND

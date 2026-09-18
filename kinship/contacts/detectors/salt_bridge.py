@@ -13,10 +13,20 @@ from kinship.core.endpoints import Endpoint
 SB_RES_ATOMS_POSITIVE = {
     "LYS": "NZ",
     "ARG": "NE NH1 NH2",
+    "HIP": "ND1 NE2",
+    "HSP": "ND1 NE2",
 }
+_PHOSPHATE_OXYGENS = "OP1 OP2 OP3 O1P O2P O3P O4P"
 SB_RES_ATOMS_NEGATIVE = {
     "ASP": "OD1 OD2",
     "GLU": "OE1 OE2",
+    "AS4": "OD1 OD2",
+    "GL4": "OE1 OE2",
+    "CYM": "SG",
+    "SEP": f"OG {_PHOSPHATE_OXYGENS}",
+    "TPO": f"OG1 {_PHOSPHATE_OXYGENS}",
+    "PTR": f"OH OG {_PHOSPHATE_OXYGENS}",
+    "CSP": f"SG {_PHOSPHATE_OXYGENS}",
 }
 
 
@@ -24,9 +34,9 @@ class SaltBridgeDetector(InteractionDetector):
     """
     Detector for salt bridge interactions.
     
-    Salt bridges form between positively charged residues (LYS, ARG) and
-    negatively charged residues (ASP, GLU), as well as with C-terminal
-    carboxyl groups.
+    Salt bridges form between positively charged residues (LYS, ARG, HIP, HSP)
+    and negatively charged residues (ASP, GLU, CYM, phosphates, AS4/GL4), as well
+    as with C-terminal carboxyl groups.
     
     Attributes:
         cutoff: Distance cutoff in Ångströms (default: 4.5).

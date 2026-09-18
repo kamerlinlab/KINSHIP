@@ -19,11 +19,6 @@ _NUCLEIC_NAMES = {
     "A", "C", "G", "T", "U", "DA", "DC", "DG", "DT", "DU",
     "ADE", "CYT", "GUA", "THY", "URA",
 }
-_PROTEIN_NAMES = {
-    "ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HIS", "HID",
-    "HIE", "HIP", "ILE", "LEU", "LYS", "MET", "PHE", "PRO", "SER", "THR",
-    "TRP", "TYR", "VAL",
-}
 
 
 class MoleculeKind(str, Enum):
@@ -52,7 +47,9 @@ class MoleculeKind(str, Enum):
             return cls.WATER
         if normalized in _NUCLEIC_NAMES:
             return cls.NUCLEIC_ACID
-        if normalized in _PROTEIN_NAMES:
+        from kinship.chemistry.registry import PROTEIN_RESIDUE_NAMES
+
+        if normalized in PROTEIN_RESIDUE_NAMES:
             return cls.PROTEIN
         return cls.OTHER
 

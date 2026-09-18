@@ -29,13 +29,23 @@ SIDECHAIN_H_DONORS = {
     "THR": {"OG1": ["HG1", "1HG", "HOG1"]},
     "TYR": {"OH": ["HH", "HOH"]},
     "HIE": {"NE2": ["HE2", "HNE2"]},
+    "HSE": {"NE2": ["HE2", "HNE2"]},
     "HID": {"ND1": ["HD1", "HND1"]},
+    "HSD": {"ND1": ["HD1", "HND1"]},
     "HIP": {"NE2": ["HE2"], "ND1": ["HD1"]},
+    "HSP": {"NE2": ["HE2"], "ND1": ["HD1"]},
     "HIS": {"ND1": ["HD1"], "NE2": ["HE2"]},  # Ambiguous protonation
     "LYS": {"NZ": ["HZ1", "HZ2", "HZ3", "1HZ", "2HZ", "3HZ"]},
     "LYN": {"NZ": ["HZ2", "HZ3"]},
+    "ARN": {
+        "NE": ["HE", "HNE"],
+        "NH1": ["HH11", "1HH1"],
+        "NH2": ["HH21", "HH22", "1HH2", "2HH2"],
+    },
     "TRP": {"NE1": ["HE1", "HNE1"]},
     "CYS": {"SG": ["HG", "HSG"]},
+    "ASH": {"OD2": ["HD2"]},
+    "GLH": {"OE2": ["HE2"]},
 }
 
 
