@@ -15,6 +15,8 @@ from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector
 CAT_PI_RES_ATOMS_CATION = {
     "LYS": "NZ",
     "ARG": "CZ",
+    "HIP": "CG",
+    "HSP": "CG",
 }
 
 # For ARG, we also need the guanidinium plane atoms
@@ -24,10 +26,15 @@ CAT_PI_RES_ATOMS_CATION_COM = "NH1 NH2 NE"  # Only for ARG
 CAT_PI_RES_ATOMS_PI = {
     "TRP": "CE2 CE3 CH2",  # 6-membered ring
     "TYR": "CG CE1 CE2",
+    "PTR": "CG CE1 CE2",
     "PHE": "CG CE1 CE2",
     "HIE": "CG CD2 CE1",
     "HID": "CG CD2 CE1",
+    "HIP": "CG CD2 CE1",
     "HIS": "CG CD2 CE1",
+    "HSE": "CG CD2 CE1",
+    "HSD": "CG CD2 CE1",
+    "HSP": "CG CD2 CE1",
 }
 
 
@@ -121,8 +128,8 @@ class CationPiDetector(InteractionDetector):
         if delta_theta_1 > self.angle_tolerance:
             return None  # Cation not above/below the ring plane
         
-        # For LYS, we're done
-        if cation_res_name == "LYS":
+        # For ARG, check theta_2 (guanidinium plane orientation)
+        if cation_res_name != "ARG":
             return [Interaction(
                 Endpoint.from_residue(res1_name, res1_num, chain=chain1, part="sc"),
                 Endpoint.from_residue(res2_name, res2_num, chain=chain2, part="sc"),

@@ -7,6 +7,44 @@ from typing import Iterable, Mapping
 
 from kinship.core.endpoints import MoleculeKind
 
+PROTEIN_BACKBONE_ATOMS = frozenset({"N", "CA", "C", "O", "OXT"})
+
+CANONICAL_PROTEIN_RESIDUES = frozenset({
+    "ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HIS",
+    "ILE", "LEU", "LYS", "MET", "PHE", "PRO", "SER", "THR", "TRP", "TYR", "VAL",
+})
+HISTIDINE_RESIDUES = frozenset({"HIS", "HID", "HIE", "HIP", "HSD", "HSE", "HSP"})
+CYSTEINE_RESIDUES = frozenset({"CYS", "CYX", "CYM"})
+PHOSPHO_RESIDUES = frozenset({"SEP", "TPO", "PTR", "CSP"})
+PROTEIN_RESIDUE_NAMES = CANONICAL_PROTEIN_RESIDUES | HISTIDINE_RESIDUES | CYSTEINE_RESIDUES | PHOSPHO_RESIDUES | frozenset({
+    "LYN", "ARN", "ASH", "GLH", "AS4", "GL4",
+})
+
+SALT_POSITIVE_RESIDUES = frozenset({"LYS", "ARG", "HIP", "HSP"})
+SALT_NEGATIVE_RESIDUES = frozenset({
+    "ASP", "GLU", "CYM", "AS4", "GL4",
+}) | PHOSPHO_RESIDUES
+CATIONIC_RESIDUES = frozenset({"LYS", "ARG", "HIP", "HSP"})
+AROMATIC_RESIDUES = frozenset({"TYR", "PHE", "TRP", "PTR"}) | HISTIDINE_RESIDUES
+HYDROPHOBIC_RESIDUES = frozenset({
+    "ALA", "VAL", "LEU", "ILE", "PRO", "PHE", "CYS", "CYX", "MET", "TRP",
+})
+POLAR_RESIDUES = frozenset({
+    "SER", "THR", "ASN", "GLN", "CYS", "TYR", "ASH", "GLH",
+}) | HISTIDINE_RESIDUES
+
+PROTEIN_ONE_LETTER = {
+    "ALA": "A", "ARG": "R", "ASN": "N", "ASP": "D", "CYS": "C",
+    "GLU": "E", "GLN": "Q", "GLY": "G", "HIS": "H", "ILE": "I",
+    "LEU": "L", "LYS": "K", "MET": "M", "PHE": "F", "PRO": "P",
+    "SER": "S", "THR": "T", "TRP": "W", "TYR": "Y", "VAL": "V",
+    "HID": "H", "HIE": "H", "HIP": "H", "HSD": "H", "HSE": "H", "HSP": "H",
+    "CYX": "C", "CYM": "C", "CSP": "C",
+    "LYN": "K", "ARN": "R",
+    "ASH": "D", "AS4": "D", "GLH": "E", "GL4": "E",
+    "SEP": "S", "TPO": "T", "PTR": "Y",
+}
+
 
 @dataclass(frozen=True)
 class ResidueChemistry:
@@ -44,12 +82,9 @@ class ChemistryRegistry:
 
 def _build_default_registry() -> ChemistryRegistry:
     registry = ChemistryRegistry()
-    protein_backbone = frozenset({"N", "CA", "C", "O", "OXT"})
     registry.register(
-        {"ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HIS", "HID",
-         "HIE", "HIP", "ILE", "LEU", "LYS", "MET", "PHE", "PRO", "SER", "THR",
-         "TRP", "TYR", "VAL"},
-        ResidueChemistry(kind=MoleculeKind.PROTEIN, backbone_atoms=protein_backbone),
+        PROTEIN_RESIDUE_NAMES,
+        ResidueChemistry(kind=MoleculeKind.PROTEIN, backbone_atoms=PROTEIN_BACKBONE_ATOMS),
     )
     registry.register(
         {"A", "DA", "ADE"},

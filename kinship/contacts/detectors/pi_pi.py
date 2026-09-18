@@ -16,10 +16,15 @@ from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector
 PI_PI_RES_ATOMS = {
     "TYR": "CG CE1 CE2",
     "PHE": "CG CE1 CE2",
+    "PTR": "CG CE1 CE2",
     "TRP": "CG CD2 NE1",  # 5-membered ring
     "HIE": "CG CD2 CE1",
     "HID": "CG CD2 CE1",
+    "HIP": "CG CD2 CE1",
     "HIS": "CG CD2 CE1",
+    "HSE": "CG CD2 CE1",
+    "HSD": "CG CD2 CE1",
+    "HSP": "CG CD2 CE1",
 }
 
 

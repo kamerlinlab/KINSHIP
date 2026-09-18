@@ -8,6 +8,8 @@ converting between amino acid naming conventions.
 from typing import Dict, List, Tuple, Optional
 from pathlib import Path
 
+from kinship.chemistry.registry import PROTEIN_ONE_LETTER
+
 # Amino acid conversion dictionaries
 ONE_TO_THREE = {
     'A': 'ALA', 'R': 'ARG', 'N': 'ASN', 'D': 'ASP', 'C': 'CYS',
@@ -18,15 +20,10 @@ ONE_TO_THREE = {
 }
 
 THREE_TO_ONE = {
-    'ALA': 'A', 'ARG': 'R', 'ASN': 'N', 'ASP': 'D', 'CYS': 'C',
-    'GLU': 'E', 'GLN': 'Q', 'GLY': 'G', 'HIS': 'H', 'ILE': 'I',
-    'LEU': 'L', 'LYS': 'K', 'MET': 'M', 'PHE': 'F', 'PRO': 'P',
-    'SER': 'S', 'THR': 'T', 'TRP': 'W', 'TYR': 'Y', 'VAL': 'V',
-    # Non-standard residues
-    'HIE': 'H', 'HID': 'H', 'HIP': 'H', 'HSD': 'H', 'HSE': 'H', 'HSP': 'H',
-    'CYX': 'C', 'CYM': 'C', 'CSS': 'C',
-    'MSE': 'M',  # Selenomethionine
-    'UNK': 'X', 'ACE': 'X', 'NME': 'X',  # Caps
+    **PROTEIN_ONE_LETTER,
+    'MSE': 'M',
+    'CSS': 'C',
+    'UNK': 'X', 'ACE': 'X', 'NME': 'X',
 }
 
 

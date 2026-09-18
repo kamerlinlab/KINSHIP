@@ -9,11 +9,7 @@ from kinship.contacts.detectors.base import InteractionDetector, Interaction, re
 from kinship.core.endpoints import Endpoint
 
 
-# Hydrophobic residues
-HYDROPHOBIC_RESIDUES = (
-    "ALA", "VAL", "LEU", "ILE", "PRO", "TRP", "PHE",
-    "CYS", "CYX", "MET",
-)
+from kinship.chemistry.registry import HYDROPHOBIC_RESIDUES
 
 
 class HydrophobicDetector(InteractionDetector):

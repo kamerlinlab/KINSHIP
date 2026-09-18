@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 import numpy as np
 from MDAnalysis import Universe
 
+from kinship.chemistry.registry import PROTEIN_RESIDUE_NAMES
 from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.preparation.chains import chain_id_of_atom, is_missing_chain_id
 from kinship.protein_path.constants import (
@@ -77,10 +78,8 @@ def protein_residues(universe: Universe):
     """Protein residues in ``universe`` (amino-acid fallback if needed)."""
     protein = universe.select_atoms("protein")
     if len(protein) == 0:
-        protein = universe.select_atoms(
-            "resname ALA ARG ASN ASP CYS GLN GLU GLY HIS HID HIE HIP "
-            "ILE LEU LYS MET PHE PRO SER THR TRP TYR VAL CYX CYM"
-        )
+        names = " ".join(sorted(PROTEIN_RESIDUE_NAMES))
+        protein = universe.select_atoms(f"resname {names}")
     return protein.residues
 
 
