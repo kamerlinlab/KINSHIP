@@ -67,7 +67,7 @@ cd KINSHIP
 pip install -e .
 ```
 
-For compiled pair scoring on long trajectories, install with a C compiler and Cython, then reinstall:
+For faster pair scoring (relevant for longer trajectories), install with a C compiler and Cython, then reinstall:
 
 ```bash
 pip install -e ".[fast]"
