@@ -38,11 +38,22 @@ from kinship.protein_path.topology import (
     covalent_neighbors_from_universe,
     protein_nodes_from_universe,
 )
-from kinship.preparation.chains import assign_chain_ids, needs_chain_assignment
+from kinship.preparation.prep_topology import assign_chain_ids, needs_chain_assignment
 from kinship.visualization.pymol_export import (
     export_graph_paths_to_pymol,
     write_dual_pymol,
 )
+
+
+def _residue_scores_by_metric(ranked) -> dict:
+    """Separate sphere scores so betweenness and degree are not mixed."""
+    scores = {"betweenness": {}, "degree": {}}
+    if ranked.empty:
+        return scores
+    for row in ranked.itertuples():
+        scores["betweenness"][row.node_id] = float(row.betweenness)
+        scores["degree"][row.node_id] = float(row.degree)
+    return scores
 
 
 class ProteinPathNetwork(KINSHIPNetwork):
@@ -268,7 +279,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
         return kept
 
     def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
-        """Write path/contact dashes and residue spheres as a pair of ``.pml`` files."""
+        """Write path dashes plus residue spheres scaled by betweenness and by degree."""
         if format.lower() != "pymol":
             raise ValueError("Residue-focused visualization currently supports PyMOL")
 
@@ -279,19 +290,13 @@ class ProteinPathNetwork(KINSHIPNetwork):
             if residues is None
             else self.to_networkx(residues=residues, require=require)
         )
-        ranked = rank_graph_nodes(graph)
-        residue_scores = {}
-        if not ranked.empty:
-            residue_scores = {
-                row.node_id: float(row.betweenness) + 0.01 * float(row.degree)
-                for row in ranked.itertuples()
-            }
+        residue_score_files = _residue_scores_by_metric(rank_graph_nodes(graph))
 
         if residues is None:
             write_dual_pymol(
                 output_path,
                 interactions=self.focused_interactions(),
-                residue_scores=residue_scores,
+                residue_score_files=residue_score_files,
             )
             return
 
@@ -300,7 +305,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
         disable_paths = kwargs.pop("disable_paths", True)
         write_dual_pymol(
             output_path,
-            residue_scores=residue_scores,
+            residue_score_files=residue_score_files,
             write_interactions=lambda path: export_graph_paths_to_pymol(
                 full,
                 paths,

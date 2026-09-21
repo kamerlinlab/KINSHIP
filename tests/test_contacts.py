@@ -892,6 +892,59 @@ class TestContactAnalyzer:
         )
 
 
+def _pdb_chain_column(path: Path) -> list[str]:
+    chains = []
+    for line in Path(path).read_text().splitlines():
+        if line.startswith(("ATOM", "HETATM")):
+            chains.append(line[21].strip())
+    return chains
+
+
+def _pqr_chain_column(path: Path) -> list[str]:
+    chains = []
+    for line in Path(path).read_text().splitlines():
+        if not line.startswith(("ATOM", "HETATM")):
+            continue
+        fields = line.split()
+        assert len(fields) == 11, line
+        chains.append(fields[4])
+    return chains
+
+
+def test_prepped_pqr_chain_ids_match_pdb(tmp_path):
+    """Chain letters in a prepped PQR must match the prepped PDB atom for atom."""
+    from MDAnalysis import Universe
+
+    from kinship.preparation.prep_topology import (
+        assign_chain_ids,
+        load_prepped_universe,
+        write_prepped_pdb,
+        write_prepped_pqr,
+    )
+
+    src = tmp_path / "homodimer.pdb"
+    src.write_text(_homodimer_pdb_duplicate_resids())
+    universe = Universe(str(src))
+    universe.add_TopologyAttr(
+        "charges", np.linspace(-0.5, 0.5, universe.atoms.n_atoms)
+    )
+    assign_chain_ids(universe)
+
+    pdb_path = tmp_path / "homodimer_prepped.pdb"
+    pqr_path = tmp_path / "homodimer_prepped.pqr"
+    write_prepped_pdb(universe, pdb_path)
+    write_prepped_pqr(universe, pqr_path)
+
+    pdb_chains = _pdb_chain_column(pdb_path)
+    pqr_chains = _pqr_chain_column(pqr_path)
+    assert pdb_chains == pqr_chains
+    assert set(pqr_chains) == {"A", "B"}
+
+    reloaded_pdb = Universe(str(pdb_path))
+    reloaded_pqr = load_prepped_universe(pqr_path)
+    assert list(reloaded_pqr.atoms.chainIDs) == list(reloaded_pdb.atoms.chainIDs)
+
+
 def _homodimer_pdb_duplicate_resids() -> str:
     """Two ALA 1–5 copies, blank chainIDs, close enough for inter-copy contacts."""
     atom_offsets = (

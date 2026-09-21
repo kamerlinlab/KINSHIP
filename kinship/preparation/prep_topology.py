@@ -97,12 +97,83 @@ def write_prepped_pdb(universe: Universe, path: str | Path) -> str:
     return _write_prepped_frame0(universe, path)
 
 
+def _pqr_atom_line(atom, serial: int) -> str:
+    """Whitespace PQR record with the same chain letter a PDB writer would use.
+
+    MDAnalysis ``PQRWriter`` reads ``chainids`` (not ``chainIDs``) and otherwise
+    falls back to segid. Assigned chains live on ``chainIDs`` while segid stays
+    ``SYSTEM``, so that writer emits a blank chain column.
+    """
+    name = str(atom.name or "X")
+    if len(name) < 4:
+        name = " " + name
+    chain = chain_id_of_atom(atom) or " "
+    resname = str(atom.resname or "UNK")[:3]
+    record = str(getattr(atom, "record_type", "ATOM") or "ATOM")
+    if record not in {"ATOM", "HETATM"}:
+        record = "ATOM"
+    pos = atom.position
+    return (
+        f"{record:<6}{serial:5d} {name:<4} {resname:<4}{chain[:1]}"
+        f"{int(atom.resid):4d}    {pos[0]:8.3f}{pos[1]:8.3f}{pos[2]:8.3f}"
+        f" {float(atom.charge):7.4f} {float(atom.radius):6.4f}\n"
+    )
+
+
 def write_prepped_pqr(universe: Universe, path: str | Path) -> str:
     """Write frame 0 as PQR so chainIDs and charges both survive a reload."""
     if not universe_has_charges(universe):
         raise ValueError("Cannot write PQR without per-atom charges")
     _ensure_pqr_radii(universe)
-    return _write_prepped_frame0(universe, path)
+    output = Path(path)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    frame = universe.trajectory.frame
+    universe.trajectory[0]
+    try:
+        lines = ["REMARK   PQR file written by KINSHIP\n"]
+        lines.extend(
+            _pqr_atom_line(atom, index)
+            for index, atom in enumerate(universe.atoms, start=1)
+        )
+        output.write_text("".join(lines))
+    finally:
+        universe.trajectory[frame]
+    return str(output)
+
+
+def load_prepped_universe(path: str | Path, trajectory: str | Path | None = None) -> Universe:
+    """Load a prepped PDB or PQR, restoring chainIDs that the PQR parser stores as segids."""
+    args = [str(path)]
+    if trajectory is not None:
+        args.append(str(trajectory))
+    universe = Universe(*args)
+    if str(path).lower().endswith(".pqr"):
+        _promote_pqr_chain_ids(universe)
+    return universe
+
+
+def _promote_pqr_chain_ids(universe: Universe) -> None:
+    """Copy PQR chain letters from segid onto chainIDs.
+
+    The MDAnalysis PQR parser keeps the chain column as segid and does not
+    create ``chainIDs``. Placeholder segids (``SYSTEM``) stay blank.
+    """
+    if hasattr(universe.atoms, "chainIDs") and any(
+        chain_id_of_atom(atom) for atom in universe.atoms
+    ):
+        return
+    if not hasattr(universe.atoms, "segids"):
+        return
+    letters = []
+    for segid in universe.atoms.segids:
+        text = str(segid or "").strip()
+        letters.append("" if is_missing_chain_id(text) else text[:1])
+    if not any(letters):
+        return
+    if hasattr(universe.atoms, "chainIDs"):
+        universe.atoms.chainIDs = letters
+    else:
+        universe.add_TopologyAttr("chainIDs", letters)
 
 
 def prepped_pdb_path(source_file: str) -> str:

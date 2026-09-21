@@ -36,6 +36,7 @@ from kinship.contacts.fast.trajectory import analyze_trajectory_fast
 from kinship.contacts.constants import *
 from kinship.preparation.prep_topology import (
     assign_chain_ids,
+    load_prepped_universe,
     needs_chain_assignment,
     prepped_pdb_path,
     prepped_pqr_path,
@@ -275,10 +276,7 @@ class ContactAnalyzer:
                 prepped_pdb = prepped_pdb_path(source_file)
                 write_prepped_pdb(universe, prepped_pdb)
             logger.info("Assigned missing chainIDs and wrote %s", prepped_pdb)
-            if trajectory_file:
-                universe = Universe(prepped_pdb, trajectory_file)
-            else:
-                universe = Universe(prepped_pdb)
+            universe = load_prepped_universe(prepped_pdb, trajectory_file)
 
         # Determine residue range
         all_resids = universe.residues.resids
