@@ -270,7 +270,7 @@ def export_residue_spheres_to_pymol(
     residue_scores: Dict,
     output_path: str,
     *,
-    min_scale: float = 0.2,
+    min_scale: float = 0.0,
     max_scale: float = 1.0,
 ) -> None:
     """Show spheres on CA / C4' / water O* using KIF's PyMOL commands.
