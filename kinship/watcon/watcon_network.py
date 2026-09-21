@@ -416,12 +416,31 @@ class WatConNetwork(KINSHIPNetwork):
     def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
         if format.lower() != "pymol":
             raise ValueError("WatCon visualization currently supports only 'pymol'")
-        from kinship.visualization.pymol_export import export_interactions_to_pymol
+        from kinship.visualization.pymol_export import (
+            residue_scores_from_interactions,
+            write_dual_pymol,
+        )
 
-        export_interactions_to_pymol(
-            self.interactions,
+        scores = self.water_importance_scores or None
+        residue_scores = residue_scores_from_interactions(self.interactions, scores)
+        if self.water_importance_scores:
+            for interaction in self.interactions:
+                for endpoint in (interaction.endpoint1, interaction.endpoint2):
+                    if not endpoint.is_water:
+                        continue
+                    water_id = str(
+                        endpoint.water_info.get(
+                            "site_id",
+                            endpoint.water_info.get("water_id", endpoint.number),
+                        )
+                    )
+                    if water_id in self.water_importance_scores:
+                        residue_scores[endpoint] = self.water_importance_scores[water_id]
+        write_dual_pymol(
             output_path,
-            scores=self.water_importance_scores or None,
+            interactions=self.interactions,
+            scores=scores,
+            residue_scores=residue_scores,
             min_score=kwargs.pop("min_score", 0.0),
             color_by_type=kwargs.pop("color_by_type", True),
         )

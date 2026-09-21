@@ -212,6 +212,126 @@ def export_graph_paths_to_pymol(
     Path(output_path).write_text(script)
 
 
+def dual_pymol_paths(output_path: str | Path) -> Tuple[Path, Path]:
+    """``foo.pml`` / ``foo`` → ``foo_interactions.pml`` and ``foo_residues.pml``."""
+    path = Path(output_path)
+    stem = path.stem if path.suffix.lower() == ".pml" else path.name
+    directory = path.parent if str(path.parent) != "" else Path(".")
+    return directory / f"{stem}_interactions.pml", directory / f"{stem}_residues.pml"
+
+
+def _interaction_score(interaction, scores: Optional[Dict]) -> float:
+    if not scores:
+        return float(interaction.occupancy)
+    return float(
+        scores.get(
+            interaction.key,
+            scores.get(
+                interaction.key.to_token(),
+                scores.get(interaction.to_string(), interaction.occupancy),
+            ),
+        )
+    )
+
+
+def residue_scores_from_interactions(interactions, scores: Optional[Dict] = None) -> Dict:
+    """Max incident interaction score per endpoint."""
+    best: Dict[str, tuple] = {}
+    for interaction in interactions:
+        score = _interaction_score(interaction, scores)
+        for endpoint in (interaction.endpoint1, interaction.endpoint2):
+            key = endpoint.node_id()
+            previous = best.get(key)
+            if previous is None or score > previous[1]:
+                best[key] = (endpoint, score)
+    return {endpoint: score for endpoint, score in best.values()}
+
+
+def _sphere_anchor(key) -> tuple[str, str]:
+    """Residue number and atom name used by KIF-style sphere commands."""
+    from kinship.core.endpoints import MoleculeKind
+
+    if hasattr(key, "kind") and hasattr(key, "number"):
+        number = str(key.number)
+        if getattr(key, "atom", None):
+            return number, str(key.atom)
+        if key.kind == MoleculeKind.NUCLEIC_ACID:
+            return number, "C4'"
+        if key.kind in {MoleculeKind.WATER, MoleculeKind.WATER_SITE}:
+            return number, "O*"
+        return number, "CA"
+    parts = str(key).split("-")
+    if len(parts) >= 2 and parts[1].lstrip("-").isdigit():
+        return parts[1], "CA"
+    return str(key), "CA"
+
+
+def export_residue_spheres_to_pymol(
+    residue_scores: Dict,
+    output_path: str,
+    *,
+    min_scale: float = 0.2,
+    max_scale: float = 1.0,
+) -> None:
+    """Show spheres on CA / C4' / water O* using KIF's PyMOL commands.
+
+    Matches ``project_pymol_per_res_scores`` in KIF: ``show spheres`` and
+    ``set sphere_scale`` on ``resi N and name CA``, then ``sele All_Spheres``.
+    """
+    script = _generate_pymol_header()
+    script += "# Residue spheres scaled by ranking or interaction score\n"
+    script += "set sphere_color, red\n\n"
+    if not residue_scores:
+        script += "# No scored residues\n"
+    else:
+        scales = _rescale_scores(dict(residue_scores), new_max=max_scale, new_min=min_scale)
+        by_atom: Dict[str, list] = {}
+        for key, score in residue_scores.items():
+            number, atom = _sphere_anchor(key)
+            selection = f"resi {number} and name {atom}"
+            size = float(scales[key])
+            script += f"show spheres, {selection}\n"
+            script += f"set sphere_scale, {size:.4f}, {selection}\n"
+            script += f"# score: {float(score):.6g}\n"
+            by_atom.setdefault(atom, []).append(number)
+        unions = []
+        for atom, numbers in by_atom.items():
+            joined = "+".join(str(number) for number in numbers)
+            unions.append(f"(resi {joined} and name {atom})")
+        script += f"\nsele All_Spheres, {' or '.join(unions)}\n"
+    path = Path(output_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(script)
+
+
+def write_dual_pymol(
+    output_path: str | Path,
+    *,
+    interactions=None,
+    scores: Optional[Dict] = None,
+    residue_scores: Optional[Dict] = None,
+    min_score: float = 0.0,
+    color_by_type: bool = True,
+    write_interactions=None,
+) -> Tuple[Path, Path]:
+    """Write interaction dashes and residue spheres as a pair of ``.pml`` files."""
+    interactions_path, residues_path = dual_pymol_paths(output_path)
+    if write_interactions is not None:
+        write_interactions(str(interactions_path))
+    else:
+        export_interactions_to_pymol(
+            interactions or (),
+            str(interactions_path),
+            scores=scores,
+            min_score=min_score,
+            color_by_type=color_by_type,
+        )
+    if residue_scores is None:
+        residue_scores = residue_scores_from_interactions(interactions or (), scores)
+    export_residue_spheres_to_pymol(residue_scores, str(residues_path))
+    return interactions_path, residues_path
+
+
 def export_interactions_to_pymol(
     interactions,
     output_path: str,
@@ -247,7 +367,9 @@ def export_interactions_to_pymol(
         script += f"set dash_color, {color}, {name}\n"
         script += f"# score: {score:.6g}; key: {interaction.key.to_token()}\n"
     script += "\ngroup All_Interactions, interaction*\n"
-    script += "set dash_gap, 0.00, All_Interactions\nhide labels\n"
+    script += "set dash_gap, 0.00, All_Interactions\n"
+    script += "set dash_round_ends, off, All_Interactions\n"
+    script += "hide labels\n"
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(script)

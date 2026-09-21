@@ -284,10 +284,10 @@ class KINNetwork(KINSHIPNetwork):
         min_conservation = kwargs.pop('min_conservation', None)
         conserved = self.find_conserved_interactions(min_conservation)
         if format.lower() == "pymol":
-            from kinship.visualization.pymol_export import export_interactions_to_pymol
-            export_interactions_to_pymol(
-                conserved,
+            from kinship.visualization.pymol_export import write_dual_pymol
+            write_dual_pymol(
                 output_path,
+                interactions=conserved,
                 scores={interaction.key: interaction.occupancy for interaction in conserved},
                 min_score=min_conservation or 0.0,
             )
