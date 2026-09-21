@@ -374,7 +374,10 @@ class KIFNetwork(KINSHIPNetwork):
         
         top_scores = dict(self.get_top_interactions(n=top_n))
         if format.lower() == "pymol":
-            from kinship.visualization.pymol_export import export_interactions_to_pymol
+            from kinship.visualization.pymol_export import (
+                residue_scores_from_interactions,
+                write_dual_pymol,
+            )
 
             selected = [
                 interaction
@@ -382,10 +385,21 @@ class KIFNetwork(KINSHIPNetwork):
                 if interaction.key.to_token() in top_scores
                 or interaction.to_string() in top_scores
             ]
-            export_interactions_to_pymol(
-                selected,
+            residue_importance = self.calculate_residue_importance()
+            residue_scores = {}
+            for interaction in selected:
+                for endpoint in (interaction.endpoint1, interaction.endpoint2):
+                    score = residue_importance.get(endpoint.node_id())
+                    if score is not None:
+                        residue_scores[endpoint] = max(
+                            residue_scores.get(endpoint, score), score
+                        )
+            write_dual_pymol(
                 output_path,
+                interactions=selected,
                 scores=top_scores,
+                residue_scores=residue_scores
+                or residue_scores_from_interactions(selected, top_scores),
             )
             return
         super().visualize(output_path, format=format, **kwargs)

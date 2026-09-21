@@ -265,7 +265,9 @@ def test_visualize_focused_shortest_path_contacts(tmp_path):
         maximal_only=True,
         min_hops=1,
     )
-    text = output.read_text()
+    text = (tmp_path / "focus_interactions.pml").read_text()
+    assert (tmp_path / "focus_residues.pml").exists()
+    assert "sphere_scale" in (tmp_path / "focus_residues.pml").read_text()
     assert "path_0001" in text
     assert "resi 1" in text
     assert "resi 3" in text
@@ -275,7 +277,7 @@ def test_visualize_focused_shortest_path_contacts(tmp_path):
     backbone = ProteinPathNetwork.from_structure(topology, interactions=[])
     peptide = tmp_path / "peptide.pml"
     backbone.visualize(str(peptide), residues=[1, 3], require="all", disable_paths=False)
-    peptide_text = peptide.read_text()
+    peptide_text = (tmp_path / "peptide_interactions.pml").read_text()
     assert "dash_color, black" in peptide_text
     assert "group path_0001" in peptide_text
     assert "All_Seed_Paths" in peptide_text
@@ -334,6 +336,6 @@ def test_visualize_caps_n_paths(tmp_path):
     network.visualize(
         str(output), residues=[1], require="any", n_paths=1, min_hops=2, endpoints="any"
     )
-    text = output.read_text()
+    text = (tmp_path / "capped_interactions.pml").read_text()
     assert "path_0001" in text
     assert "path_0002" not in text

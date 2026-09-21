@@ -7,7 +7,7 @@ from kinship.contacts.detectors.base_pair import BasePairDetector
 from kinship.core import MoleculeKind, Endpoint, Interaction
 from kinship.kif import KIFNetwork
 from kinship.kin import KINNetwork
-from kinship.visualization import export_interactions_to_pymol
+from kinship.visualization import export_interactions_to_pymol, write_dual_pymol
 from kinship.preparation import InputCollection, InputSource, PreparationPipeline
 
 
@@ -92,6 +92,31 @@ def test_shared_pymol_projection_is_entity_aware(tmp_path):
     script = output.read_text()
     assert "name C4'" in script
     assert "resi 501 and chain W and resn HOH and name O*" in script
+
+
+def test_visualize_writes_interaction_and_residue_pymol_files(tmp_path):
+    from kinship.core.interaction_network import InteractionNetwork
+
+    network = InteractionNetwork("demo")
+    network.add_interaction(interaction())
+    interactions_path, residues_path = write_dual_pymol(
+        tmp_path / "network.pml",
+        interactions=network.interactions,
+    )
+    assert interactions_path.name == "network_interactions.pml"
+    assert residues_path.name == "network_residues.pml"
+    assert "distance interaction" in interactions_path.read_text()
+    spheres = residues_path.read_text()
+    assert "show spheres, resi" in spheres
+    assert "set sphere_scale" in spheres
+    assert "name CA" in spheres
+    assert "All_Spheres" in spheres
+    assert "set sphere_color, red" in spheres
+
+    network.visualize(str(tmp_path / "from_network.pml"))
+    assert (tmp_path / "from_network_interactions.pml").exists()
+    assert (tmp_path / "from_network_residues.pml").exists()
+    assert not (tmp_path / "from_network.pml").exists()
 
 
 def _atom(serial, name, residue, chain, resid, xyz):

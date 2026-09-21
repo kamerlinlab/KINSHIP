@@ -167,7 +167,18 @@ class KINSHIPNetwork(InteractionNetwork):
                 - color_by_importance: Color edges by importance score (trajectory analysis)
         """
         if format.lower() == "pymol":
-            self._generate_pymol_script(output_path, **kwargs)
+            from kinship.visualization.pymol_export import write_dual_pymol
+
+            scores = kwargs.pop("scores", None)
+            if scores is None:
+                scores = getattr(self, "importance_scores", None)
+            write_dual_pymol(
+                output_path,
+                interactions=self.interactions,
+                scores=scores,
+                min_score=kwargs.get("min_frequency", 0.0),
+                color_by_type=kwargs.get("color_by", "type") == "type",
+            )
         elif format.lower() == "chimerax":
             self._generate_chimerax_script(output_path, **kwargs)
         else:

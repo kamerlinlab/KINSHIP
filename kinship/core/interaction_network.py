@@ -365,10 +365,17 @@ class InteractionNetwork:
         return G
 
     def to_pymol(self, output_path: str, **kwargs) -> None:
-        """Project this network through the shared molecule-aware exporter."""
-        from kinship.visualization.pymol_export import export_interactions_to_pymol
+        """Write interaction and residue-sphere PyMOL scripts."""
+        from kinship.visualization.pymol_export import write_dual_pymol
 
-        export_interactions_to_pymol(self.interactions, output_path, **kwargs)
+        write_dual_pymol(
+            output_path,
+            interactions=self.interactions,
+            scores=kwargs.get("scores"),
+            residue_scores=kwargs.get("residue_scores"),
+            min_score=kwargs.get("min_score", 0.0),
+            color_by_type=kwargs.get("color_by_type", True),
+        )
 
     def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
         if format.lower() != "pymol":
