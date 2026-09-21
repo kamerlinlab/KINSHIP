@@ -793,6 +793,40 @@ class TestContactAnalyzer:
                 atol=1e-6,
             )
 
+    def test_fast_chain_prep_writes_pqr_and_keeps_charges(self, tmp_path):
+        """prmtop-style charges must survive chain assignment via a prepped PQR."""
+        from MDAnalysis import Universe, Writer
+        from kinship.preparation.prep_topology import universe_has_charges
+
+        pdb_path = tmp_path / "blank_chain.pdb"
+        dcd_path = tmp_path / "blank_chain.dcd"
+        pdb_path.write_text(MINI_PDB_WITH_WATER.replace(" ALA A", " ALA ").replace(" HOH A", " HOH "))
+        universe = Universe(str(pdb_path))
+        universe.add_TopologyAttr("charges", np.zeros(universe.atoms.n_atoms))
+        with Writer(str(dcd_path), n_atoms=universe.atoms.n_atoms) as writer:
+            writer.write(universe.atoms)
+            writer.write(universe.atoms)
+
+        loaded = Universe(str(pdb_path), str(dcd_path))
+        loaded.add_TopologyAttr("charges", np.ones(loaded.atoms.n_atoms))
+        assert universe_has_charges(loaded)
+
+        analyzer = ContactAnalyzer(scoring="binary")
+        result = analyzer._analyze_universe(
+            loaded,
+            str(pdb_path),
+            fast=True,
+            include_waters=False,
+            n_jobs=1,
+            trajectory_file=str(dcd_path),
+        )
+        prepped = Path(result.metadata["prepped_pdb"])
+        assert prepped.suffix == ".pqr"
+        assert prepped.exists()
+        reloaded = Universe(str(prepped), str(dcd_path))
+        assert universe_has_charges(reloaded)
+        assert result.metadata.get("method") == "fast"
+
     def test_result_to_dataframe(self, universe):
         """Test converting results to DataFrame."""
         analyzer = ContactAnalyzer()

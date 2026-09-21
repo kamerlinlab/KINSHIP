@@ -312,6 +312,40 @@ class TestHDF5Serialization:
         finally:
             filepath.unlink()
     
+    def test_hdf5_numpy_int64_residue_numbers(self):
+        """Fast-path residue IDs are NumPy int64 and must round-trip through HDF5."""
+        result = ContactResult(
+            interactions=[
+                Interaction(
+                    Endpoint.from_residue("ARG", np.int64(90), part="sc"),
+                    Endpoint.from_residue(
+                        "HOH",
+                        np.int64(501),
+                        part="sc",
+                        water_info={
+                            "water_id": np.int64(501),
+                            "contributing_waters": [np.int64(501), np.int64(502)],
+                        },
+                    ),
+                    InteractionType.HBOND,
+                    distance=float(np.float64(2.8)),
+                )
+            ],
+            scores=None,
+            scoring_type="sigmoid",
+            source_file="traj.nc",
+            metadata={"n_frames": np.int64(10)},
+        )
+        with tempfile.NamedTemporaryFile(suffix=".h5", delete=False) as f:
+            filepath = Path(f.name)
+        try:
+            result.save(filepath)
+            loaded = ContactResult.load(filepath)
+            assert loaded.interactions[0].endpoint1.number == 90
+            assert loaded.interactions[0].endpoint2.number == 501
+        finally:
+            filepath.unlink()
+
     def test_hdf5_scores_preserved(self, sample_result):
         """Test that scores DataFrame is preserved in HDF5."""
         with tempfile.NamedTemporaryFile(suffix=".h5", delete=False) as f:

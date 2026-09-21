@@ -13,6 +13,30 @@ from enum import Enum
 from typing import Any, Mapping, Optional
 
 
+def _native_value(value: Any) -> Any:
+    """Convert NumPy scalars (and nested containers) to JSON-safe Python types."""
+    if isinstance(value, dict):
+        return {str(k): _native_value(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [_native_value(v) for v in value]
+    if getattr(value, "ndim", None) not in (None, 0) and hasattr(value, "tolist"):
+        return _native_value(value.tolist())
+    item = getattr(value, "item", None)
+    if callable(item) and not isinstance(value, (bytes, str)):
+        try:
+            value = item()
+        except (ValueError, TypeError, AttributeError):
+            pass
+    return value
+
+
+def _native_number(number: int | str) -> int | str:
+    value = _native_value(number)
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
 _WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O", "SPC", "OW"}
 _WATER_SITE_NAMES = {"WCL"}
 _NUCLEIC_NAMES = {
@@ -94,13 +118,13 @@ class Endpoint:
         return cls(
             kind=kind or MoleculeKind.from_name(name, merged or None),
             name=name,
-            number=number,
+            number=_native_number(number),
             chain=chain,
             part=part,
             atom=atom,
-            sequence_position=sequence_position,
+            sequence_position=_native_number(sequence_position) if sequence_position is not None else None,
             coordinate=resolved_coordinate,
-            attributes=merged,
+            attributes=_native_value(merged),
         )
 
     @property
@@ -128,13 +152,17 @@ class Endpoint:
         return {
             "kind": self.kind.value,
             "name": self.name,
-            "number": self.number,
+            "number": _native_number(self.number),
             "chain": self.chain,
             "part": self.part,
             "atom": self.atom,
-            "sequence_position": self.sequence_position,
+            "sequence_position": (
+                _native_number(self.sequence_position)
+                if self.sequence_position is not None
+                else None
+            ),
             "coordinate": list(self.coordinate) if self.coordinate is not None else None,
-            "attributes": dict(self.attributes),
+            "attributes": _native_value(dict(self.attributes)),
         }
 
     @classmethod

@@ -34,11 +34,14 @@ from kinship.chemistry import DEFAULT_CHEMISTRY
 from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.contacts.fast.trajectory import analyze_trajectory_fast
 from kinship.contacts.constants import *
-from kinship.preparation.chains import (
+from kinship.preparation.prep_topology import (
     assign_chain_ids,
     needs_chain_assignment,
     prepped_pdb_path,
+    prepped_pqr_path,
+    universe_has_charges,
     write_prepped_pdb,
+    write_prepped_pqr,
 )
 
 logger = logging.getLogger(__name__)
@@ -258,8 +261,19 @@ class ContactAnalyzer:
         prepped_pdb = None
         if needs_chain_assignment(universe):
             assign_chain_ids(universe)
-            prepped_pdb = prepped_pdb_path(source_file)
-            write_prepped_pdb(universe, prepped_pdb)
+            # PDB drops charges. Fast trajectory analysis needs them, so write PQR
+            # when the original topology (prmtop, psf, …) already had charges.
+            write_pqr = (
+                fast
+                and len(universe.trajectory) > 1
+                and universe_has_charges(universe)
+            )
+            if write_pqr:
+                prepped_pdb = prepped_pqr_path(source_file)
+                write_prepped_pqr(universe, prepped_pdb)
+            else:
+                prepped_pdb = prepped_pdb_path(source_file)
+                write_prepped_pdb(universe, prepped_pdb)
             logger.info("Assigned missing chainIDs and wrote %s", prepped_pdb)
             if trajectory_file:
                 universe = Universe(prepped_pdb, trajectory_file)
