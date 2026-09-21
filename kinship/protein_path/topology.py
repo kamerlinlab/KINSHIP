@@ -10,7 +10,7 @@ from MDAnalysis import Universe
 
 from kinship.chemistry.registry import PROTEIN_RESIDUE_NAMES
 from kinship.core.endpoints import Endpoint, MoleculeKind
-from kinship.preparation.chains import chain_id_of_atom, is_missing_chain_id
+from kinship.preparation.prep_topology import chain_id_of_atom, is_missing_chain_id
 from kinship.protein_path.constants import (
     CYS_NAMES,
     DISULFIDE_SG_CUTOFF,

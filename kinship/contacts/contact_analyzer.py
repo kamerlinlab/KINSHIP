@@ -34,11 +34,15 @@ from kinship.chemistry import DEFAULT_CHEMISTRY
 from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.contacts.fast.trajectory import analyze_trajectory_fast
 from kinship.contacts.constants import *
-from kinship.preparation.chains import (
+from kinship.preparation.prep_topology import (
     assign_chain_ids,
+    load_prepped_universe,
     needs_chain_assignment,
     prepped_pdb_path,
+    prepped_pqr_path,
+    universe_has_charges,
     write_prepped_pdb,
+    write_prepped_pqr,
 )
 
 logger = logging.getLogger(__name__)
@@ -175,9 +179,10 @@ class ContactAnalyzer:
                   Default 8.0 Å.
             water_names: Names of water molecules to include.
                   Default is the set of all water names in DEFAULT_CHEMISTRY.
-            n_jobs: Number of processes for detailed trajectory analysis
-                  (default: 1). Use a value > 1 to parallelize frames, or
-                  -1 for all CPUs.
+            n_jobs: Number of processes for trajectory frame scoring
+                  (default: 1). Honored by both fast and detailed analysis.
+                  Use a value > 1 to parallelize frames, or -1 for all CPUs.
+                  Requires on-disk topology and trajectory files.
             water_contacts_only: If True, skip solute–solute pairs (protein–
                   protein, nucleic–nucleic, etc.). Water–water and water–
                   solute contacts (protein, nucleic acid, ligand, other)
@@ -257,13 +262,21 @@ class ContactAnalyzer:
         prepped_pdb = None
         if needs_chain_assignment(universe):
             assign_chain_ids(universe)
-            prepped_pdb = prepped_pdb_path(source_file)
-            write_prepped_pdb(universe, prepped_pdb)
-            logger.info("Assigned missing chainIDs and wrote %s", prepped_pdb)
-            if trajectory_file:
-                universe = Universe(prepped_pdb, trajectory_file)
+            # PDB drops charges. Fast trajectory analysis needs them, so write PQR
+            # when the original topology (prmtop, psf, …) already had charges.
+            write_pqr = (
+                fast
+                and len(universe.trajectory) > 1
+                and universe_has_charges(universe)
+            )
+            if write_pqr:
+                prepped_pdb = prepped_pqr_path(source_file)
+                write_prepped_pqr(universe, prepped_pdb)
             else:
-                universe = Universe(prepped_pdb)
+                prepped_pdb = prepped_pdb_path(source_file)
+                write_prepped_pdb(universe, prepped_pdb)
+            logger.info("Assigned missing chainIDs and wrote %s", prepped_pdb)
+            universe = load_prepped_universe(prepped_pdb, trajectory_file)
 
         # Determine residue range
         all_resids = universe.residues.resids
@@ -298,7 +311,20 @@ class ContactAnalyzer:
                 raise ValueError("Fast trajectory analysis requires a universe with charge information. Either use a topology "
                 "file with charges (prmtop, tpr, pqr, psf, parm7, mol2) or use fast=False to use the detailed contact analysis.")
             result = analyze_trajectory_fast(
-                self, universe, first_res, last_res, source_file, stride, include_waters, water_mode, solvate_protein, solvate_radius, water_names
+                self,
+                universe,
+                first_res,
+                last_res,
+                source_file,
+                stride,
+                include_waters,
+                water_mode,
+                solvate_protein,
+                solvate_radius,
+                water_names,
+                n_jobs=n_jobs,
+                topology=prepped_pdb or source_file,
+                trajectory_file=trajectory_file,
             )
         else:
             result = self._analyze_trajectory(

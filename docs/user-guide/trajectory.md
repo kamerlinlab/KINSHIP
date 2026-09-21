@@ -198,6 +198,7 @@ result = analyzer.analyze(
     "system.prmtop",
     "trajectory.dcd",
     fast=True,  # Default: faster but simplified detection
+    n_jobs=4,   # Frame-level processes; needs on-disk trajectory files
 )
 
 # Detailed mode detects all interaction types precisely

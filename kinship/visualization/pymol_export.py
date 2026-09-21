@@ -270,7 +270,7 @@ def export_residue_spheres_to_pymol(
     residue_scores: Dict,
     output_path: str,
     *,
-    min_scale: float = 0.2,
+    min_scale: float = 0.0,
     max_scale: float = 1.0,
 ) -> None:
     """Show spheres on CA / C4' / water O* using KIF's PyMOL commands.
@@ -310,11 +310,16 @@ def write_dual_pymol(
     interactions=None,
     scores: Optional[Dict] = None,
     residue_scores: Optional[Dict] = None,
+    residue_score_files: Optional[Dict[str, Dict]] = None,
     min_score: float = 0.0,
     color_by_type: bool = True,
     write_interactions=None,
 ) -> Tuple[Path, Path]:
-    """Write interaction dashes and residue spheres as a pair of ``.pml`` files."""
+    """Write interaction dashes and residue spheres as ``.pml`` files.
+
+    ``residue_score_files`` writes one sphere script per entry,
+    ``{stem}_residues_{label}.pml``, instead of the single residues file.
+    """
     interactions_path, residues_path = dual_pymol_paths(output_path)
     if write_interactions is not None:
         write_interactions(str(interactions_path))
@@ -326,9 +331,16 @@ def write_dual_pymol(
             min_score=min_score,
             color_by_type=color_by_type,
         )
-    if residue_scores is None:
-        residue_scores = residue_scores_from_interactions(interactions or (), scores)
-    export_residue_spheres_to_pymol(residue_scores, str(residues_path))
+    if residue_score_files is not None:
+        for label, scores_for_file in residue_score_files.items():
+            export_residue_spheres_to_pymol(
+                scores_for_file or {},
+                str(residues_path.with_name(f"{residues_path.stem}_{label}.pml")),
+            )
+    else:
+        if residue_scores is None:
+            residue_scores = residue_scores_from_interactions(interactions or (), scores)
+        export_residue_spheres_to_pymol(residue_scores, str(residues_path))
     return interactions_path, residues_path
 
 

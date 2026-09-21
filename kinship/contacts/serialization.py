@@ -30,6 +30,21 @@ from kinship.core.endpoints import Endpoint
 SERIALIZATION_VERSION = "2.0.0"
 
 
+def _json_default(obj: Any) -> Any:
+    """Encode NumPy scalars/arrays so HDF5/JSON dumps do not fail on int64."""
+    if isinstance(obj, np.generic):
+        return obj.item()
+    if isinstance(obj, np.ndarray):
+        return obj.tolist()
+    if isinstance(obj, (set, frozenset)):
+        return list(obj)
+    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+
+
+def _dumps(obj: Any) -> str:
+    return json.dumps(obj, default=_json_default)
+
+
 def _interaction_to_dict(interaction: Interaction) -> Dict[str, Any]:
     """Convert a Interaction to a dictionary."""
     return {
@@ -130,7 +145,7 @@ def save_json(result: "ContactResult", filepath: Union[str, Path]) -> None:
     
     # Write to file
     with open(filepath, "w") as f:
-        json.dump(data, f, indent=2)
+        json.dump(data, f, indent=2, default=_json_default)
 
 
 def load_json(filepath: Union[str, Path]) -> "ContactResult":
@@ -266,7 +281,7 @@ def save_hdf5(result: "ContactResult", filepath: Union[str, Path]) -> None:
         f.attrs["n_frames"] = result.n_frames
         
         # Store metadata dict as JSON string
-        f.attrs["metadata_json"] = json.dumps(result.metadata)
+        f.attrs["metadata_json"] = _dumps(result.metadata)
         
         # Interactions group
         interactions_grp = f.create_group("interactions")
@@ -324,21 +339,21 @@ def save_hdf5(result: "ContactResult", filepath: Union[str, Path]) -> None:
             )
             interactions_grp.create_dataset(
                 "metadata_json",
-                data=np.array([json.dumps(i.metadata) for i in result.interactions], dtype=string_type),
+                data=np.array([_dumps(i.metadata) for i in result.interactions], dtype=string_type),
             )
             interactions_grp.create_dataset(
                 "res1_water_info_json",
-                data=np.array([json.dumps(i.endpoint1.water_info or {}) for i in result.interactions], dtype=string_type),
+                data=np.array([_dumps(i.endpoint1.water_info or {}) for i in result.interactions], dtype=string_type),
             )
             interactions_grp.create_dataset(
                 "res2_water_info_json",
-                data=np.array([json.dumps(i.endpoint2.water_info or {}) for i in result.interactions], dtype=string_type),
+                data=np.array([_dumps(i.endpoint2.water_info or {}) for i in result.interactions], dtype=string_type),
             )
             interactions_grp.create_dataset(
                 "endpoints_json",
                 data=np.array(
                     [
-                        json.dumps({"endpoint1": i.endpoint1.to_dict(), "endpoint2": i.endpoint2.to_dict()})
+                        _dumps({"endpoint1": i.endpoint1.to_dict(), "endpoint2": i.endpoint2.to_dict()})
                         for i in result.interactions
                     ],
                     dtype=string_type,

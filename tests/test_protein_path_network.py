@@ -266,8 +266,13 @@ def test_visualize_focused_shortest_path_contacts(tmp_path):
         min_hops=1,
     )
     text = (tmp_path / "focus_interactions.pml").read_text()
-    assert (tmp_path / "focus_residues.pml").exists()
-    assert "sphere_scale" in (tmp_path / "focus_residues.pml").read_text()
+    betweenness = (tmp_path / "focus_residues_betweenness.pml").read_text()
+    degree = (tmp_path / "focus_residues_degree.pml").read_text()
+    assert not (tmp_path / "focus_residues.pml").exists()
+    assert "sphere_scale" in betweenness
+    assert "sphere_scale" in degree
+    assert "# score:" in betweenness
+    assert betweenness != degree
     assert "path_0001" in text
     assert "resi 1" in text
     assert "resi 3" in text

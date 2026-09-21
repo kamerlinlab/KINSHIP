@@ -741,7 +741,92 @@ class TestContactAnalyzer:
         assert {item.key for item in sequential.interactions} == {
             item.key for item in parallel.interactions
         }
-    
+
+    def test_fast_trajectory_n_jobs_matches_sequential(self, tmp_path):
+        """On-disk fast trajectories must match for n_jobs=1 and n_jobs=2."""
+        from MDAnalysis import Universe, Writer
+
+        pdb_path = tmp_path / "mini_fast.pdb"
+        dcd_path = tmp_path / "mini_fast.dcd"
+        pdb_path.write_text(MINI_PDB_WITH_WATER)
+        universe = Universe(str(pdb_path))
+        with Writer(str(dcd_path), n_atoms=universe.atoms.n_atoms) as writer:
+            writer.write(universe.atoms)
+            universe.atoms.positions = universe.atoms.positions + 0.05
+            writer.write(universe.atoms)
+
+        def loaded():
+            loaded_universe = Universe(str(pdb_path), str(dcd_path))
+            loaded_universe.add_TopologyAttr(
+                "charges", np.zeros(loaded_universe.atoms.n_atoms)
+            )
+            return loaded_universe
+
+        analyzer = ContactAnalyzer(scoring="binary")
+        sequential = analyzer._analyze_universe(
+            loaded(),
+            str(pdb_path),
+            fast=True,
+            include_waters=False,
+            n_jobs=1,
+            trajectory_file=str(dcd_path),
+        )
+        parallel = analyzer._analyze_universe(
+            loaded(),
+            str(pdb_path),
+            fast=True,
+            include_waters=False,
+            n_jobs=2,
+            trajectory_file=str(dcd_path),
+        )
+        assert sequential.metadata["n_jobs"] == 1
+        assert parallel.metadata["n_jobs"] == 2
+        assert sequential.metadata["method"] == "fast"
+        assert {item.key for item in sequential.interactions} == {
+            item.key for item in parallel.interactions
+        }
+        if not sequential.scores.empty:
+            np.testing.assert_allclose(
+                sequential.scores.to_numpy(dtype=float),
+                parallel.scores[sequential.scores.columns].to_numpy(dtype=float),
+                rtol=1e-6,
+                atol=1e-6,
+            )
+
+    def test_fast_chain_prep_writes_pqr_and_keeps_charges(self, tmp_path):
+        """prmtop-style charges must survive chain assignment via a prepped PQR."""
+        from MDAnalysis import Universe, Writer
+        from kinship.preparation.prep_topology import universe_has_charges
+
+        pdb_path = tmp_path / "blank_chain.pdb"
+        dcd_path = tmp_path / "blank_chain.dcd"
+        pdb_path.write_text(MINI_PDB_WITH_WATER.replace(" ALA A", " ALA ").replace(" HOH A", " HOH "))
+        universe = Universe(str(pdb_path))
+        universe.add_TopologyAttr("charges", np.zeros(universe.atoms.n_atoms))
+        with Writer(str(dcd_path), n_atoms=universe.atoms.n_atoms) as writer:
+            writer.write(universe.atoms)
+            writer.write(universe.atoms)
+
+        loaded = Universe(str(pdb_path), str(dcd_path))
+        loaded.add_TopologyAttr("charges", np.ones(loaded.atoms.n_atoms))
+        assert universe_has_charges(loaded)
+
+        analyzer = ContactAnalyzer(scoring="binary")
+        result = analyzer._analyze_universe(
+            loaded,
+            str(pdb_path),
+            fast=True,
+            include_waters=False,
+            n_jobs=1,
+            trajectory_file=str(dcd_path),
+        )
+        prepped = Path(result.metadata["prepped_pdb"])
+        assert prepped.suffix == ".pqr"
+        assert prepped.exists()
+        reloaded = Universe(str(prepped), str(dcd_path))
+        assert universe_has_charges(reloaded)
+        assert result.metadata.get("method") == "fast"
+
     def test_result_to_dataframe(self, universe):
         """Test converting results to DataFrame."""
         analyzer = ContactAnalyzer()
@@ -805,6 +890,59 @@ class TestContactAnalyzer:
             {interaction.endpoint1.chain, interaction.endpoint2.chain} == {"A", "B"}
             for interaction in result.interactions
         )
+
+
+def _pdb_chain_column(path: Path) -> list[str]:
+    chains = []
+    for line in Path(path).read_text().splitlines():
+        if line.startswith(("ATOM", "HETATM")):
+            chains.append(line[21].strip())
+    return chains
+
+
+def _pqr_chain_column(path: Path) -> list[str]:
+    chains = []
+    for line in Path(path).read_text().splitlines():
+        if not line.startswith(("ATOM", "HETATM")):
+            continue
+        fields = line.split()
+        assert len(fields) == 11, line
+        chains.append(fields[4])
+    return chains
+
+
+def test_prepped_pqr_chain_ids_match_pdb(tmp_path):
+    """Chain letters in a prepped PQR must match the prepped PDB atom for atom."""
+    from MDAnalysis import Universe
+
+    from kinship.preparation.prep_topology import (
+        assign_chain_ids,
+        load_prepped_universe,
+        write_prepped_pdb,
+        write_prepped_pqr,
+    )
+
+    src = tmp_path / "homodimer.pdb"
+    src.write_text(_homodimer_pdb_duplicate_resids())
+    universe = Universe(str(src))
+    universe.add_TopologyAttr(
+        "charges", np.linspace(-0.5, 0.5, universe.atoms.n_atoms)
+    )
+    assign_chain_ids(universe)
+
+    pdb_path = tmp_path / "homodimer_prepped.pdb"
+    pqr_path = tmp_path / "homodimer_prepped.pqr"
+    write_prepped_pdb(universe, pdb_path)
+    write_prepped_pqr(universe, pqr_path)
+
+    pdb_chains = _pdb_chain_column(pdb_path)
+    pqr_chains = _pqr_chain_column(pqr_path)
+    assert pdb_chains == pqr_chains
+    assert set(pqr_chains) == {"A", "B"}
+
+    reloaded_pdb = Universe(str(pdb_path))
+    reloaded_pqr = load_prepped_universe(pqr_path)
+    assert list(reloaded_pqr.atoms.chainIDs) == list(reloaded_pdb.atoms.chainIDs)
 
 
 def _homodimer_pdb_duplicate_resids() -> str:
