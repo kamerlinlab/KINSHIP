@@ -38,16 +38,11 @@ from kinship.protein_path.topology import (
     covalent_neighbors_from_universe,
     protein_nodes_from_universe,
 )
-<<<<<<< HEAD
 from kinship.preparation.chains import assign_chain_ids, needs_chain_assignment
 from kinship.visualization.pymol_export import (
     export_graph_paths_to_pymol,
     write_dual_pymol,
 )
-=======
-from kinship.preparation.prep_topology import assign_chain_ids, needs_chain_assignment
-from kinship.visualization.pymol_export import export_graph_paths_to_pymol
->>>>>>> a475a8d (Fast contact method tested, working for protein systems)
 
 
 class ProteinPathNetwork(KINSHIPNetwork):
