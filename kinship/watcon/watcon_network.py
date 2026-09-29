@@ -128,7 +128,20 @@ class WatConNetwork(KINSHIPNetwork):
             from kinship.watcon.coordinates import extract_water_coordinates
 
             universe = Universe(topology, trajectory) if trajectory else Universe(topology)
-            coordinates, _, _ = extract_water_coordinates(universe)
+            water_limit = None
+            reference = analyze_kwargs.get("active_region_reference")
+            if reference and analyze_kwargs.get("active_region_only", True):
+                from kinship.contacts.constants import DEFAULT_WATER_NAMES
+                from kinship.contacts.fast.active_region import active_region_selections
+
+                _, water_limit, _ = active_region_selections(
+                    universe,
+                    reference,
+                    float(analyze_kwargs.get("active_region_radius", 8.0)),
+                    use_com=bool(analyze_kwargs.get("active_region_com", False)),
+                    water_names=analyze_kwargs.get("water_names") or DEFAULT_WATER_NAMES,
+                )
+            coordinates, _, _ = extract_water_coordinates(universe, selection=water_limit)
             self.water_coordinates[structure_id] = coordinates
             self.structure_topologies[structure_id] = topology
             if active_region_selection:

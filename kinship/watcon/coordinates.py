@@ -35,11 +35,17 @@ def extract_water_coordinates(
         water_selection = f"({water_selection}) and ({selection})"
     waters = universe.select_atoms(water_selection, updating=bool(selection))
 
+    from kinship.contacts.fast.active_region import (
+        abort_if_too_many_waters,
+        water_molecule_count,
+    )
+
     requested = None if frames is None else set(frames)
     coordinates, frame_indices, water_ids = [], [], []
     for frame_index, _ in enumerate(universe.trajectory):
         if requested is not None and frame_index not in requested:
             continue
+        abort_if_too_many_waters(water_molecule_count(waters))
         coordinates.extend(waters.positions.copy())
         frame_indices.extend([frame_index] * len(waters))
         water_ids.extend(waters.resids.astype(int))

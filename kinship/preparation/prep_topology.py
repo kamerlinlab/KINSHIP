@@ -107,16 +107,18 @@ def _pqr_atom_line(atom, serial: int) -> str:
     name = str(atom.name or "X")
     if len(name) < 4:
         name = " " + name
-    chain = chain_id_of_atom(atom) or " "
+    chain = (chain_id_of_atom(atom) or " ")[:1]
     resname = str(atom.resname or "UNK")[:3]
     record = str(getattr(atom, "record_type", "ATOM") or "ATOM")
     if record not in {"ATOM", "HETATM"}:
         record = "ATOM"
     pos = atom.position
+    # Whitespace-separated fields. A fixed-width chain+resid column glues
+    # "A" and "1000" into "A1000", which the PQR parser cannot unpack.
     return (
-        f"{record:<6}{serial:5d} {name:<4} {resname:<4}{chain[:1]}"
-        f"{int(atom.resid):4d}    {pos[0]:8.3f}{pos[1]:8.3f}{pos[2]:8.3f}"
-        f" {float(atom.charge):7.4f} {float(atom.radius):6.4f}\n"
+        f"{record:<4} {serial:6d} {name:<4}  {resname:<3} {chain}"
+        f" {int(atom.resid):4d}   {pos[0]:-8.3f} {pos[1]:-8.3f}"
+        f" {pos[2]:-8.3f} {float(atom.charge):-7.4f} {float(atom.radius):6.4f}\n"
     )
 
 

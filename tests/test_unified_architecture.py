@@ -94,6 +94,54 @@ def test_shared_pymol_projection_is_entity_aware(tmp_path):
     assert "resi 501 and chain W and resn HOH and name O*" in script
 
 
+def test_pymol_ligand_selection_ignores_chain_and_places_sites(tmp_path):
+    from kinship.core.endpoints import MoleculeKind
+
+    interaction_value = Interaction(
+        endpoint1=Endpoint(MoleculeKind.OTHER, "atp", 59, "A"),
+        endpoint2=Endpoint(
+            MoleculeKind.WATER_SITE,
+            "WCL",
+            1001,
+            coordinate=(1.0, 2.0, 3.5),
+            attributes={"site_id": 1001},
+        ),
+        interaction_type=InteractionType.VDW,
+    )
+    output = tmp_path / "ligand.pml"
+    export_interactions_to_pymol([interaction_value], output)
+    script = output.read_text()
+    assert "pseudoatom lig_ATP_59, resi 59 and resn ATP and not name H*" in script
+    assert "chain A" not in script
+    assert "name CA" not in script
+    assert "pseudoatom wcl_1001, pos=[1.000,2.000,3.500]" in script
+    assert "distance interaction1, lig_ATP_59, wcl_1001" in script
+
+
+def test_pymol_protein_ligand_dash_does_not_use_ligand_ca(tmp_path):
+    from kinship.core.endpoints import MoleculeKind
+
+    interaction_value = Interaction(
+        endpoint1=Endpoint(MoleculeKind.OTHER, "atp", 59, "A"),
+        endpoint2=Endpoint(MoleculeKind.PROTEIN, "THR", 37, "X"),
+        interaction_type=InteractionType.HBOND,
+    )
+    interactions_path, residues_path = write_dual_pymol(
+        tmp_path / "ligand.pml",
+        interactions=[interaction_value],
+    )
+    dashes = interactions_path.read_text()
+    assert "pseudoatom lig_ATP_59, resi 59 and resn ATP and not name H*" in dashes
+    assert (
+        "distance interaction1, lig_ATP_59, "
+        "resi 37 and chain X and resn THR and name CA"
+    ) in dashes
+    assert dashes.count("distance interaction1") == 1
+    spheres = residues_path.read_text()
+    assert "show spheres, lig_ATP_59" in spheres
+    assert "resi 59 and name CA" not in spheres
+
+
 def test_visualize_writes_interaction_and_residue_pymol_files(tmp_path):
     from kinship.core.interaction_network import InteractionNetwork
 

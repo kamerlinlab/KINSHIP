@@ -148,6 +148,11 @@ class ContactAnalyzer:
         water_names: Optional[Dict[str, str]] = DEFAULT_WATER_NAMES,
         n_jobs: int = 1,
         water_contacts_only: bool = False,
+        active_region_reference: Optional[str] = None,
+        active_region_radius: float = 8.0,
+        active_region_com: bool = False,
+        active_region_only: bool = True,
+        water_density_threshold: float = 0.5,
     ) -> ContactResult:
         """
         Analyze contacts in a structure or trajectory.
@@ -187,6 +192,10 @@ class ContactAnalyzer:
                   protein, nucleic–nucleic, etc.). Water–water and water–
                   solute contacts (protein, nucleic acid, ligand, other)
                   are still detected.
+            water_density_threshold: Minimum average number of waters in a
+                  grid cell for that cell to become a clustered site.
+                  A water that stays in one cell for every frame contributes
+                  1. Default 0.5.
         Returns:
             ContactResult containing detected interactions and scores.
         """
@@ -212,6 +221,11 @@ class ContactAnalyzer:
             n_jobs=n_jobs,
             trajectory_file=trajectory,
             water_contacts_only=water_contacts_only,
+            active_region_reference=active_region_reference,
+            active_region_radius=active_region_radius,
+            active_region_com=active_region_com,
+            active_region_only=active_region_only,
+            water_density_threshold=water_density_threshold,
         )
 
     def analyze_collection(self, inputs, mapping_strategy=None, **options):
@@ -255,6 +269,11 @@ class ContactAnalyzer:
         n_jobs: int = 1,
         trajectory_file: Optional[str] = None,
         water_contacts_only: bool = False,
+        active_region_reference: Optional[str] = None,
+        active_region_radius: float = 8.0,
+        active_region_com: bool = False,
+        active_region_only: bool = True,
+        water_density_threshold: float = 0.5,
     ) -> ContactResult:
         if water_mode not in ['clustered', 'individual']:
             raise ValueError("water_mode selection is invalid. Valid options are 'clustered' or 'individual'.")
@@ -325,6 +344,11 @@ class ContactAnalyzer:
                 n_jobs=n_jobs,
                 topology=prepped_pdb or source_file,
                 trajectory_file=trajectory_file,
+                active_region_reference=active_region_reference,
+                active_region_radius=active_region_radius,
+                active_region_com=active_region_com,
+                active_region_only=active_region_only,
+                water_density_threshold=water_density_threshold,
             )
         else:
             result = self._analyze_trajectory(
@@ -553,6 +577,12 @@ class ContactAnalyzer:
             waters = waters.select_atoms(f"sphzone {solvate_radius} protein")
         if len(waters) == 0:
             return []
+        from kinship.contacts.fast.active_region import (
+            abort_if_too_many_waters,
+            water_molecule_count,
+        )
+
+        abort_if_too_many_waters(water_molecule_count(waters))
 
         solute = universe.select_atoms(
             f"(not resname {names}) and (name {' '.join(POLAR_ATOM_NAMES)}) and not name H*"
@@ -616,7 +646,6 @@ class ContactAnalyzer:
         frame_kwargs: dict,
     ) -> List[List[Interaction]]:
         """Analyze frames in parallel. Each worker loads its own Universe."""
-        from joblib import Parallel, delayed
         from MDAnalysis.coordinates.memory import MemoryReader
 
         trajectory = trajectory_file or getattr(universe.trajectory, "filename", None)
@@ -641,22 +670,24 @@ class ContactAnalyzer:
             n_jobs,
             len(frame_indices),
         )
-        return Parallel(n_jobs=n_jobs)(
-            delayed(_contacts_on_trajectory_frame)(
-                self,
-                topology,
-                trajectory,
-                idx,
-                frame_kwargs,
-            )
-            for idx in frame_indices
+        from kinship.contacts.fast.parallel import run_parallel
+
+        return run_parallel(
+            [
+                (
+                    _contacts_on_trajectory_frame,
+                    (self, topology, trajectory, idx, frame_kwargs),
+                )
+                for idx in frame_indices
+            ],
+            n_jobs,
         )
 
-    def _determine_hbond_pairs_fast(self, universe: Universe, stride: int = 1):
+    def _determine_hbond_pairs_fast(self, universe: Universe, stride: int = 1, n_jobs: int = 1):
         """Compatibility delegate for fast protein H-bond indexing."""
         from kinship.contacts.fast.hbonds import determine_hbond_pairs
 
-        return determine_hbond_pairs(universe, stride)
+        return determine_hbond_pairs(universe, stride, n_jobs=n_jobs)
 
     def _determine_water_region_hbond_pairs(
         self,
@@ -665,12 +696,13 @@ class ContactAnalyzer:
         solvate_protein: bool,
         stride: int = 1,
         solvate_radius: float = 8.0,
+        n_jobs: int = 1,
     ):
         """Compatibility delegate for water-region H-bond indexing."""
         from kinship.contacts.fast.hbonds import determine_water_region_hbond_pairs
 
         return determine_water_region_hbond_pairs(
-            universe, water_names, solvate_protein, stride, solvate_radius
+            universe, water_names, solvate_protein, stride, solvate_radius, n_jobs=n_jobs
         )
 
     def _determine_interaction_type_fast(
@@ -751,6 +783,16 @@ class ContactAnalyzer:
 
         if len(ag_atoms) == 0:
             return []
+        if include_waters:
+            from kinship.contacts.fast.active_region import (
+                abort_if_too_many_waters,
+                water_molecule_count,
+            )
+
+            water_atoms = ag_atoms.select_atoms(
+                f"resname {' '.join(water_names)}"
+            )
+            abort_if_too_many_waters(water_molecule_count(water_atoms))
         logger.debug(f"Selected {len(ag_atoms)} atoms for candidate pair analysis")
 
         # Calculate atom distances

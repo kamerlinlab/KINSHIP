@@ -945,6 +945,34 @@ def test_prepped_pqr_chain_ids_match_pdb(tmp_path):
     assert list(reloaded_pqr.atoms.chainIDs) == list(reloaded_pdb.atoms.chainIDs)
 
 
+def test_prepped_pqr_resid_over_999_reloads(tmp_path):
+    """Residue numbers >= 1000 must stay a separate PQR field from the chain."""
+    from MDAnalysis import Universe
+
+    from kinship.preparation.prep_topology import write_prepped_pqr
+
+    pdb = tmp_path / "high_resid.pdb"
+    pdb.write_text(
+        "ATOM      1  O   WAT A   1      44.019  28.634  -6.868  1.00  0.00           O\n"
+        "END\n"
+    )
+    universe = Universe(str(pdb))
+    universe.residues[0].resid = 1000
+    universe.add_TopologyAttr("charges", [-0.834])
+    pqr = tmp_path / "high_resid.pqr"
+    write_prepped_pqr(universe, pqr)
+    fields = [
+        line.split()
+        for line in pqr.read_text().splitlines()
+        if line.startswith(("ATOM", "HETATM"))
+    ]
+    assert all(len(row) == 11 for row in fields)
+    assert fields[0][4] == "A"
+    assert fields[0][5] == "1000"
+    reloaded = Universe(str(pqr))
+    assert int(reloaded.atoms[0].resid) == 1000
+
+
 def _homodimer_pdb_duplicate_resids() -> str:
     """Two ALA 1–5 copies, blank chainIDs, close enough for inter-copy contacts."""
     atom_offsets = (
@@ -1175,6 +1203,81 @@ class TestBinaryVsSigmoid:
         
         # At least 80% overlap expected
         assert len(overlap) >= 0.8 * min(len(binary_pairs), len(sigmoid_pairs))
+
+
+def test_merge_pads_contacts_that_have_no_trajectory_scores():
+    import pandas as pd
+
+    trajectory = ContactResult(
+        interactions=[
+            Interaction(
+                Endpoint.from_residue("ALA", 1),
+                Endpoint.from_residue("GLY", 2),
+                InteractionType.VDW,
+            )
+        ],
+        scores=pd.DataFrame({"ALA1 GLY2 vdw sc-sc": [0.2, 0.0, 0.8]}),
+        scoring_type="sigmoid",
+    )
+    ligand = ContactResult(
+        interactions=[
+            Interaction(
+                Endpoint.from_residue("ATP", 59, chain="A"),
+                Endpoint.from_residue("LYS", 10, chain="A"),
+                InteractionType.HBOND,
+            )
+        ],
+        scores=None,
+    )
+    merged = trajectory.merge(ligand, name="trajectory_with_ligand")
+    assert len(merged.interactions) == 2
+    assert merged.scores.shape == (3, 2)
+    assert merged.scores.iloc[:, 1].tolist() == [1.0, 1.0, 1.0]
+
+
+def test_merge_attaches_water_sites_to_the_ligand_node():
+    from kinship.contacts.interaction_types import InteractionType
+    from kinship.core.endpoints import Endpoint, MoleculeKind
+
+    sites = ContactResult(
+        interactions=[
+            Interaction(
+                Endpoint.from_residue("atp", 59, chain="X"),
+                Endpoint(
+                    MoleculeKind.WATER_SITE,
+                    "WCL",
+                    1001,
+                    coordinate=(1.0, 2.0, 3.0),
+                    attributes={"site_id": 1001},
+                ),
+                InteractionType.VDW,
+            )
+        ]
+    )
+    ligand = ContactResult(
+        interactions=[
+            Interaction(
+                Endpoint.from_residue("atp", 59, chain="A"),
+                Endpoint.from_residue("THR", 37, chain="X"),
+                InteractionType.HBOND,
+            )
+        ],
+        metadata={"source": "ligand_analysis", "ligand_name": "atp"},
+    )
+    merged = sites.merge(ligand, name="trajectory_with_ligand")
+    ligand_edges = [
+        interaction
+        for interaction in merged.interactions
+        if any(endpoint.name == "atp" and endpoint.chain == "A" for endpoint in (
+            interaction.endpoint1, interaction.endpoint2
+        ))
+    ]
+    assert len(ligand_edges) == 2
+    assert any(
+        endpoint.name == "WCL"
+        for interaction in ligand_edges
+        for endpoint in (interaction.endpoint1, interaction.endpoint2)
+    )
 
 
 if __name__ == "__main__":

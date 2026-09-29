@@ -14,11 +14,14 @@ def build_residue_context(
 ):
     """Build residue atom ranges and geometry-detector candidate pairs."""
     residue_names = {
-        residue.resid: residue.resname.upper() for residue in universe.residues
+        int(residue.resid): str(residue.resname) for residue in universe.residues
     }
     protein_resids = protein_heavy.resids
     residue_ranges = {}
-    for residue_id in range(first_res, last_res + 1):
+    # Include every solute in the atom group, not only first_res–last_res.
+    # A ligand numbered past the last protein residue is otherwise unscored,
+    # so its waters never become WCL sites.
+    for residue_id in {int(resid) for resid in np.asarray(protein_resids).ravel()}:
         atom_indices = np.where(protein_resids == residue_id)[0]
         if len(atom_indices):
             residue_ranges[residue_id] = atom_indices
@@ -64,14 +67,12 @@ def score_frame_pairs(
     residue_ranges,
     distances,
     protein_resids,
-    frame_index,
     min_sequence_separation,
     scorer,
-    zero_trajectory,
-    contact_scores,
-    contact_min_distances,
+    frame_scores,
+    frame_minima,
 ):
-    """Update trajectory arrays with all distance-based contacts in one frame."""
+    """Record this frame's distance-based contacts without storing other frames."""
     packed = pack_residue_ranges(residue_ids, residue_ranges, protein_resids)
     pair_first, pair_second, pair_scores, pair_minima = score_packed_pairs(
         distances,
@@ -79,37 +80,39 @@ def score_frame_pairs(
         min_sequence_separation,
         scorer,
     )
+    frame_scores.clear()
+    frame_minima.clear()
     for index in range(pair_first.shape[0]):
         pair = (int(pair_first[index]), int(pair_second[index]))
-        if pair not in contact_scores:
-            contact_scores[pair] = zero_trajectory.copy()
-            contact_min_distances[pair] = zero_trajectory.copy()
-        contact_scores[pair][frame_index] = float(pair_scores[index])
-        contact_min_distances[pair][frame_index] = float(pair_minima[index])
+        frame_scores[pair] = float(pair_scores[index])
+        frame_minima[pair] = float(pair_minima[index])
 
 
 def detect_frame_geometry(
     *,
     universe,
     frame_index,
-    zero_trajectory,
     pipi_candidates,
     pipi_detector,
     catpi_candidates,
     catpi_detector,
     pipi_detections,
     catpi_detections,
+    pipi_touched=None,
+    catpi_touched=None,
 ):
-    """Update binary pi-pi and cation-pi trajectories for one frame."""
+    """Record pi-pi and cation-pi hits without a value for every frame."""
+    from kinship.contacts.fast.score_trace import ScoreTrace
+
     if pipi_detector:
         for pair in pipi_candidates:
             if pipi_detector.detect(*pair, universe):
-                pipi_detections.setdefault(pair, zero_trajectory.copy())[
-                    frame_index
-                ] = 1.0
+                pipi_detections.setdefault(pair, ScoreTrace()).add(frame_index, 1.0)
+                if pipi_touched is not None:
+                    pipi_touched.append(pair)
     if catpi_detector:
         for pair in catpi_candidates:
             if catpi_detector.detect(*pair, universe):
-                catpi_detections.setdefault(pair, zero_trajectory.copy())[
-                    frame_index
-                ] = 1.0
+                catpi_detections.setdefault(pair, ScoreTrace()).add(frame_index, 1.0)
+                if catpi_touched is not None:
+                    catpi_touched.append(pair)

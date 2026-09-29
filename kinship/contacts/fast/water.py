@@ -51,16 +51,17 @@ def remap_frame_contacts_to_sites(
     water_resids,
     site_centers,
     cutoff,
-    contact_scores,
-    contact_distances,
+    frame_scores,
+    frame_distances,
     clustered_scores,
-    clustered_distances,
     contributing_waters,
     hbond_pairs,
     clustered_hbond_pairs,
-    zero_trajectory,
+    touched=None,
 ):
-    """Merge individual-water contacts into density-site contacts."""
+    """Merge this frame's water contacts into density-site contacts."""
+    from kinship.contacts.fast.score_trace import ScoreTrace
+
     assignments, _, _ = assign_waters_to_sites(
         water_positions, site_centers, cutoff
     )
@@ -69,8 +70,8 @@ def remap_frame_contacts_to_sites(
         for index, site_id in enumerate(assignments)
         if site_id != -1
     }
-    for pair, scores in contact_scores.items():
-        if scores[frame_index] == 0:
+    for pair, score in frame_scores.items():
+        if not score:
             continue
         first, second = pair
         mapped_first = residue_to_site.get(int(first), int(first))
@@ -82,16 +83,11 @@ def remap_frame_contacts_to_sites(
         if not first_is_water and not second_is_water:
             continue
         cluster_pair = tuple(sorted((mapped_first, mapped_second)))
-        if cluster_pair not in clustered_scores:
-            clustered_scores[cluster_pair] = zero_trajectory.copy()
-            clustered_distances[cluster_pair] = zero_trajectory.copy()
-            contributing_waters[cluster_pair] = set()
-        clustered_scores[cluster_pair][frame_index] = max(
-            clustered_scores[cluster_pair][frame_index], scores[frame_index]
-        )
-        clustered_distances[cluster_pair][frame_index] = contact_distances[pair][
-            frame_index
-        ]
+        trace = clustered_scores.setdefault(cluster_pair, ScoreTrace())
+        trace.add(frame_index, score, frame_distances.get(pair))
+        if touched is not None:
+            touched.append(cluster_pair)
+        contributing_waters.setdefault(cluster_pair, set())
         if first_is_water:
             contributing_waters[cluster_pair].add(int(first))
         if second_is_water:

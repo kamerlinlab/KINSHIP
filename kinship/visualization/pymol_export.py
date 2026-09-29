@@ -21,7 +21,7 @@ INTERACTION_COLORS = {
     'cation_pi': 'purple',
     'cationpi': 'purple',
     'basepair': 'cyan',
-    'basestacking': 'green',
+    'basestacking': 'forest',
     'vdw': 'gray',
     'other': 'white',
     'unknown': 'white',
@@ -92,20 +92,83 @@ def _endpoint_selection(endpoint) -> str:
     """Choose a PyMOL anchor appropriate for an entity kind."""
     from kinship.core.endpoints import MoleculeKind
 
+    if endpoint.kind == MoleculeKind.WATER_SITE:
+        # Site centers are not residues in the topology. export writes a
+        # pseudoatom with this object name.
+        return f"wcl_{endpoint.number}"
     selection = f"resi {endpoint.number}"
-    if endpoint.chain:
+    # Ligand chain letters in the contact record often disagree with the
+    # structure (a prmtop frame can be chain X while the script says A).
+    # Residue name plus number still finds the ligand. PDB residue names are
+    # uppercase; PyMOL stores them that way.
+    if endpoint.kind not in {MoleculeKind.LIGAND, MoleculeKind.OTHER} and endpoint.chain:
         selection += f" and chain {endpoint.chain}"
     if endpoint.name:
-        selection += f" and resn {endpoint.name}"
+        selection += f" and resn {endpoint.name.upper()}"
     if endpoint.atom:
         return selection + f" and name {endpoint.atom}"
     if endpoint.kind == MoleculeKind.PROTEIN:
         return selection + " and name CA"
     if endpoint.kind == MoleculeKind.NUCLEIC_ACID:
         return f"({selection}) and name C4'"
-    if endpoint.kind in {MoleculeKind.WATER, MoleculeKind.WATER_SITE}:
+    if endpoint.kind == MoleculeKind.WATER:
         return selection + " and name O*"
-    return selection
+    # One object at the ligand heavy-atom centroid. A residue selection would
+    # make PyMOL draw a dash from the protein CA to every ligand atom.
+    return _ligand_object_name(endpoint)
+
+
+def _ligand_object_name(endpoint) -> str:
+    return f"lig_{str(endpoint.name).upper()}_{endpoint.number}"
+
+
+def _uses_ligand_centroid(endpoint) -> bool:
+    from kinship.core.endpoints import MoleculeKind
+
+    return endpoint.kind in {MoleculeKind.LIGAND, MoleculeKind.OTHER} and not endpoint.atom
+
+
+def _ligand_pseudoatoms(endpoints) -> str:
+    """One hidden pseudoatom per ligand, at the center of its heavy atoms."""
+    seen = set()
+    lines = []
+    for endpoint in endpoints:
+        if not _uses_ligand_centroid(endpoint):
+            continue
+        obj = _ligand_object_name(endpoint)
+        if obj in seen:
+            continue
+        seen.add(obj)
+        selection = (
+            f"resi {endpoint.number} and resn {str(endpoint.name).upper()} and not name H*"
+        )
+        lines.append(
+            f"pseudoatom {obj}, {selection}, name=C, resn={str(endpoint.name).upper()}, "
+            f"resi={endpoint.number}\n"
+        )
+        lines.append(f"hide everything, {obj}\n")
+    return "".join(lines)
+
+
+def _water_site_pseudoatoms(interactions) -> str:
+    """One pseudoatom per clustered water site, placed at its center."""
+    from kinship.core.endpoints import MoleculeKind
+
+    seen = set()
+    lines = []
+    for interaction in interactions:
+        for endpoint in (interaction.endpoint1, interaction.endpoint2):
+            if endpoint.kind != MoleculeKind.WATER_SITE or endpoint.number in seen:
+                continue
+            if endpoint.coordinate is None:
+                continue
+            seen.add(endpoint.number)
+            x, y, z = endpoint.coordinate
+            lines.append(
+                f"pseudoatom wcl_{endpoint.number}, pos=[{x:.3f},{y:.3f},{z:.3f}], "
+                "resn=WCL, name=O\n"
+            )
+    return "".join(lines)
 
 
 def _node_ca_selection(node_id: str, data: Optional[dict] = None) -> str:
@@ -273,32 +336,32 @@ def export_residue_spheres_to_pymol(
     min_scale: float = 0.0,
     max_scale: float = 1.0,
 ) -> None:
-    """Show spheres on CA / C4' / water O* using KIF's PyMOL commands.
+    """Show spheres on each endpoint's anchor atom.
 
-    Matches ``project_pymol_per_res_scores`` in KIF: ``show spheres`` and
-    ``set sphere_scale`` on ``resi N and name CA``, then ``sele All_Spheres``.
+    Protein uses CA, nucleic acid uses C4', water uses O*. A ligand is one
+    sphere at the center of its heavy atoms. ``sele All_Spheres`` collects them.
     """
     script = _generate_pymol_header()
     script += "# Residue spheres scaled by ranking or interaction score\n"
     script += "set sphere_color, red\n\n"
+    script += _ligand_pseudoatoms(residue_scores)
     if not residue_scores:
         script += "# No scored residues\n"
     else:
         scales = _rescale_scores(dict(residue_scores), new_max=max_scale, new_min=min_scale)
-        by_atom: Dict[str, list] = {}
+        selections = []
         for key, score in residue_scores.items():
-            number, atom = _sphere_anchor(key)
-            selection = f"resi {number} and name {atom}"
+            if hasattr(key, "kind") and hasattr(key, "number"):
+                selection = _endpoint_selection(key)
+            else:
+                number, atom = _sphere_anchor(key)
+                selection = f"resi {number} and name {atom}"
             size = float(scales[key])
             script += f"show spheres, {selection}\n"
             script += f"set sphere_scale, {size:.4f}, {selection}\n"
             script += f"# score: {float(score):.6g}\n"
-            by_atom.setdefault(atom, []).append(number)
-        unions = []
-        for atom, numbers in by_atom.items():
-            joined = "+".join(str(number) for number in numbers)
-            unions.append(f"(resi {joined} and name {atom})")
-        script += f"\nsele All_Spheres, {' or '.join(unions)}\n"
+            selections.append(f"({selection})")
+        script += f"\nsele All_Spheres, {' or '.join(selections)}\n"
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(script)
@@ -368,6 +431,12 @@ def export_interactions_to_pymol(
         {index: score for index, (_, score) in enumerate(selected)}
     )
     script = _generate_pymol_header()
+    script += _ligand_pseudoatoms(
+        endpoint
+        for interaction, _score in selected
+        for endpoint in (interaction.endpoint1, interaction.endpoint2)
+    )
+    script += _water_site_pseudoatoms(interaction for interaction, _score in selected)
     for index, (interaction, score) in enumerate(selected, start=1):
         name = f"interaction{index}"
         color = _get_color(interaction.interaction_type.value) if color_by_type else "red"

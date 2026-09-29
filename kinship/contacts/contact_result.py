@@ -12,6 +12,57 @@ from kinship.contacts.detectors.base import Interaction
 from kinship.contacts.interaction_types import InteractionType
 
 
+def _retarget_ligand_sites(interactions: List[Interaction], ligand_result: "ContactResult") -> List[Interaction]:
+    """Point trajectory contacts at the ligand endpoint used by a SAPT result.
+
+    Clustered water contacts take the chain from the topology. The ligand
+    analyzer uses the chain given to ``to_contact_result``. Those only form
+    one graph node when the endpoint identity matches.
+    """
+    from dataclasses import replace
+
+    if ligand_result.metadata.get("source") != "ligand_analysis":
+        return list(interactions)
+    ligand_name = str(ligand_result.metadata.get("ligand_name") or "")
+    ligand = None
+    for interaction in ligand_result.interactions:
+        for endpoint in (interaction.endpoint1, interaction.endpoint2):
+            if ligand_name and endpoint.name.upper() == ligand_name.upper():
+                ligand = endpoint
+                break
+        if ligand is not None:
+            break
+    if ligand is None:
+        return list(interactions)
+
+    def same_residue(endpoint) -> bool:
+        if endpoint.is_water:
+            return False
+        try:
+            same_number = int(endpoint.number) == int(ligand.number)
+        except (TypeError, ValueError):
+            same_number = endpoint.number == ligand.number
+        return same_number and endpoint.name.upper() == ligand.name.upper()
+
+    rewritten = []
+    for interaction in interactions:
+        updates = {}
+        if same_residue(interaction.endpoint1):
+            updates["endpoint1"] = ligand
+        if same_residue(interaction.endpoint2):
+            updates["endpoint2"] = ligand
+        rewritten.append(replace(interaction, **updates) if updates else interaction)
+    return rewritten
+
+
+def _present_on_every_frame(interactions: List[Interaction], n_frames: int) -> pd.DataFrame:
+    """Score columns for contacts that have no trajectory of their own."""
+    columns = [interaction.to_string() for interaction in interactions]
+    if n_frames == 0 or not columns:
+        return pd.DataFrame(index=range(n_frames), columns=columns)
+    return pd.DataFrame(1.0, index=range(n_frames), columns=columns)
+
+
 @dataclass
 class ContactResult:
     """
@@ -269,15 +320,23 @@ class ContactResult:
             >>> # Now use in KIN/KIF analysis
             >>> classifier = ClassificationAnalyzer({"bound": merged, "apo": apo_result})
         """
-        # Merge interactions
-        merged_interactions = list(self.interactions) + list(other.interactions)
+        # Merge interactions. Water-site contacts use the topology chain;
+        # ligand SAPT contacts use the chain passed to the ligand analyzer.
+        # Attach site edges to that ligand endpoint so they are the same node.
+        merged_interactions = _retarget_ligand_sites(self.interactions, other) + list(
+            other.interactions
+        )
         
-        # Merge scores DataFrames if both have them
+        # Merge scores DataFrames if both have them. A result with no score
+        # table is a single structure, so those contacts are present on every
+        # frame of the other result.
         merged_scores = None
         if self.scores is not None and other.scores is not None:
-            # Check if same number of frames
             if len(self.scores) == len(other.scores):
-                merged_scores = pd.concat([self.scores, other.scores], axis=1)
+                merged_scores = pd.concat(
+                    [self.scores.reset_index(drop=True), other.scores.reset_index(drop=True)],
+                    axis=1,
+                )
             else:
                 warnings.warn(
                     f"Cannot merge scores: different number of frames "
@@ -285,9 +344,21 @@ class ContactResult:
                     "Scores will be None in merged result."
                 )
         elif self.scores is not None:
-            merged_scores = self.scores.copy()
+            merged_scores = pd.concat(
+                [
+                    self.scores.reset_index(drop=True),
+                    _present_on_every_frame(other.interactions, len(self.scores)),
+                ],
+                axis=1,
+            )
         elif other.scores is not None:
-            merged_scores = other.scores.copy()
+            merged_scores = pd.concat(
+                [
+                    _present_on_every_frame(self.interactions, len(other.scores)),
+                    other.scores.reset_index(drop=True),
+                ],
+                axis=1,
+            )
         
         # Merge metadata
         merged_metadata = {

@@ -11,6 +11,7 @@ from typing import Dict, List, Optional, Tuple, Union, Any
 from pathlib import Path
 from collections import defaultdict
 
+from kinship.contacts.constants import DEFAULT_WATER_NAMES
 from kinship.core.interaction_network import Interaction, InteractionNetwork
 from kinship.core.endpoints import Endpoint
 from kinship.contacts.interaction_types import InteractionType
@@ -392,6 +393,11 @@ class LigandInteractionAnalyzer:
             for residue in chain:
                 if residue.resname.strip() == ligand_resname:
                     continue  # Skip ligand
+                # Waters are clustered separately (WCL sites). A prmtop frame
+                # written as ATOM records has a blank hetero flag, so resname
+                # is what keeps those molecules out of the SAPT contacts.
+                if residue.resname.strip().upper() in DEFAULT_WATER_NAMES:
+                    continue
                 if not residue.id[0].strip() == '':  # Skip heteroatoms other than ligand
                     continue
                     

@@ -13,6 +13,18 @@ from kinship.contacts.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
 
 
+def measured_minimum(pair, distances) -> float:
+    """Smallest positive recorded distance for a pair, or 0 when none was scored."""
+    values = distances.get((int(pair[0]), int(pair[1])))
+    if values is None:
+        return 0.0
+    positive = np.asarray(values)
+    positive = positive[positive > 0]
+    if positive.size == 0:
+        return 0.0
+    return float(positive.min())
+
+
 def unique_interactions(frames: Iterable[Iterable[Interaction]]) -> list[Interaction]:
     by_key = {}
     for interactions in frames:
@@ -49,9 +61,7 @@ def build_fast_result(
     protein_resids,
     hbond_map,
     all_contact_scores,
-    all_contact_min_dists,
     clustered_contact_scores,
-    clustered_contact_min_dists,
     clustered_pair_to_water_resids,
     clustered_hbond_pairs,
     cluster_centers_dict,
@@ -63,13 +73,11 @@ def build_fast_result(
     # otherwise use the raw individual scores
     if include_waters and water_mode == "clustered":
         scores_for_result = clustered_contact_scores
-        dists_for_result = clustered_contact_min_dists
         # Pre-populate residue_names for all cluster site IDs
         for site_id in cluster_centers_dict.keys():
             residue_names[site_id] = "WCL"
     else:
         scores_for_result = all_contact_scores
-        dists_for_result = all_contact_min_dists
 
     # Convert to labeled contacts with interaction types
     print("Determining interaction types...")
@@ -89,7 +97,7 @@ def build_fast_result(
             # When in clustered mode, skip individual water residues (keep only cluster interactions)
 
 
-        avg_score = contact_scores.mean()
+        avg_score = contact_scores.mean(trajectory_length)
         if avg_score < 0.1:
             continue
 
@@ -150,11 +158,8 @@ def build_fast_result(
 
         # Create contact label
         contact_label = f"{res1_name.upper()}{res1} {res2_name.upper()}{res2} {int_type.to_string()} {res1_part}-{res2_part}"
-        contact_labels_scores[contact_label] = contact_scores
-
-        #distances_cur = all_contact_min_dists[(res1, res2)]
-        distances_cur = dists_for_result[(res1, res2)]
-        min_dist = distances_cur[distances_cur > 0].min()   
+        contact_labels_scores[contact_label] = contact_scores.densify(trajectory_length)
+        min_dist = contact_scores.minimum_distance()   
 
         def endpoint_info(resid, resname, is_water):
             if resname == "WCL":
@@ -186,14 +191,14 @@ def build_fast_result(
         # Create Interaction object
         interaction = Interaction(
             Endpoint.from_residue(
-                res1_name.upper(),
+                res1_name,
                 res1,
                 chain=endpoint_chain(res1),
                 part=res1_part,
                 water_info=endpoint_info(res1, res1_name, is_water1),
             ),
             Endpoint.from_residue(
-                res2_name.upper(),
+                res2_name,
                 res2,
                 chain=endpoint_chain(res2),
                 part=res2_part,
@@ -207,41 +212,41 @@ def build_fast_result(
     # Add any pi-pi or cation-pi interactions that weren't caught by distance scoring
     # (in case they have low sigmoid scores but valid geometric interactions)
     for (res1, res2), detection_scores in pipi_detections.items():
-        if (res1, res2) not in all_contact_scores or all_contact_scores[(res1, res2)].mean() < 0.1:
-            if detection_scores.mean() >= 0.1:  # At least 10% occupancy
+        score_trace = all_contact_scores.get((res1, res2))
+        if score_trace is None or score_trace.mean(trajectory_length) < 0.1:
+            if detection_scores.mean(trajectory_length) >= 0.1:
                 res1_name = residue_names.get(res1, "UNK")
                 res2_name = residue_names.get(res2, "UNK")
                 contact_label = f"{res1}{res1_name.upper()}-{res2}{res2_name.upper()}_pipi"
-                contact_labels_scores[contact_label] = detection_scores
-                distances_cur = all_contact_min_dists[(res1, res2)]
-                min_dist = distances_cur[distances_cur > 0].min()
+                contact_labels_scores[contact_label] = detection_scores.densify(trajectory_length)
                 interaction = Interaction(
-                    Endpoint.from_residue(res1_name.upper(), res1),
-                    Endpoint.from_residue(res2_name.upper(), res2),
+                    Endpoint.from_residue(res1_name, res1),
+                    Endpoint.from_residue(res2_name, res2),
                     InteractionType.PI_PI,
-                    distance=min_dist,
+                    distance=0.0 if score_trace is None else score_trace.minimum_distance(),
                 )
                 interactions.append(interaction)
 
     for (res1, res2), detection_scores in catpi_detections.items():
-        if (res1, res2) not in all_contact_scores or all_contact_scores[(res1, res2)].mean() < 0.1:
-            if detection_scores.mean() >= 0.1:  # At least 10% occupancy
+        score_trace = all_contact_scores.get((res1, res2))
+        if score_trace is None or score_trace.mean(trajectory_length) < 0.1:
+            if detection_scores.mean(trajectory_length) >= 0.1:
                 res1_name = residue_names.get(res1, "UNK")
                 res2_name = residue_names.get(res2, "UNK")
                 contact_label = f"{res1}{res1_name.upper()}-{res2}{res2_name.upper()}_cationpi"
-                contact_labels_scores[contact_label] = detection_scores
-                distances_cur = all_contact_min_dists[(res1, res2)]
-                min_dist = distances_cur[distances_cur > 0].min()   
+                contact_labels_scores[contact_label] = detection_scores.densify(trajectory_length)
                 interaction = Interaction(
-                    Endpoint.from_residue(res1_name.upper(), res1),
-                    Endpoint.from_residue(res2_name.upper(), res2),
+                    Endpoint.from_residue(res1_name, res1),
+                    Endpoint.from_residue(res2_name, res2),
                     InteractionType.CATION_PI,
-                    distance=min_dist,
+                    distance=0.0 if score_trace is None else score_trace.minimum_distance(),
                 )
                 interactions.append(interaction)
 
     scores_df = pd.DataFrame(contact_labels_scores)
-    print(f"Found {len(interactions)} contacts (including {len(pipi_pairs)} pi-pi, {len(catpi_pairs)} cation-pi)")
+    n_pipi = sum(item.interaction_type == InteractionType.PI_PI for item in interactions)
+    n_catpi = sum(item.interaction_type == InteractionType.CATION_PI for item in interactions)
+    print(f"Found {len(interactions)} contacts (including {n_pipi} pi-pi, {n_catpi} cation-pi)")
 
     return ContactResult(
         interactions=interactions,
