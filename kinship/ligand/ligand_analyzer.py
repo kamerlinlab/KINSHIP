@@ -23,6 +23,86 @@ from kinship.ligand.interaction_classifier import (
 )
 
 
+_Z_TO_ELEMENT = {1: "H", 6: "C", 7: "N", 8: "O", 9: "F", 12: "Mg", 15: "P", 16: "S"}
+_HEAVY_BOND_CUTOFF = 1.35
+
+
+def _atom_name(names: Optional[List[str]], index: int) -> Optional[str]:
+    if not names or index < 0 or index >= len(names):
+        return None
+    name = str(names[index]).strip()
+    return name or None
+
+
+def _elements_from_numbers(atomic_numbers) -> List[str]:
+    if atomic_numbers is None:
+        return []
+    return [_Z_TO_ELEMENT.get(int(number), "?") for number in atomic_numbers]
+
+
+def _bonded_heavy_index(index, pair_element, elements, coordinates):
+    """Heavy atom for this index. A hydrogen is replaced by the atom it is bound to."""
+    element = str(pair_element).upper()
+    if elements is not None and index < len(elements):
+        element = str(elements[index]).upper()
+    if element != "H":
+        return index
+    if coordinates is None or elements is None or index >= len(coordinates):
+        return None
+    origin = np.asarray(coordinates[index], dtype=float)
+    best_index = None
+    best_distance = _HEAVY_BOND_CUTOFF
+    for other, other_element in enumerate(elements):
+        if other == index or str(other_element).upper() == "H":
+            continue
+        if other >= len(coordinates):
+            continue
+        distance = float(np.linalg.norm(np.asarray(coordinates[other], dtype=float) - origin))
+        if distance < best_distance:
+            best_index = other
+            best_distance = distance
+    return best_index
+
+
+def _contact_heavy_atoms(
+    pairs: List[Tuple[int, int]],
+    elements_a: List[str],
+    elements_b: List[str],
+    totals: List[float],
+    ligand_atom_names: Optional[List[str]],
+    protein_atom_names: Optional[List[str]],
+    ligand_elements: Optional[List[str]] = None,
+    protein_elements: Optional[List[str]] = None,
+    ligand_coordinates=None,
+    protein_coordinates=None,
+) -> Tuple[Optional[str], Optional[str]]:
+    """Ligand and protein heavy atoms of the strongest pair in one contact.
+
+    A hydrogen-bond pair is drawn from the heavy atom bound to that hydrogen,
+    not from the proton and not from the ligand centroid.
+    """
+    ranked = []
+    for (ligand_index, protein_index), element_a, element_b, total in zip(
+        pairs, elements_a, elements_b, totals
+    ):
+        ligand_heavy = _bonded_heavy_index(
+            ligand_index, element_a, ligand_elements, ligand_coordinates
+        )
+        protein_heavy = _bonded_heavy_index(
+            protein_index, element_b, protein_elements, protein_coordinates
+        )
+        if ligand_heavy is None or protein_heavy is None:
+            continue
+        ranked.append((total, ligand_heavy, protein_heavy))
+    if not ranked:
+        return None, None
+    _, ligand_index, protein_index = min(ranked, key=lambda item: item[0])
+    return (
+        _atom_name(ligand_atom_names, ligand_index),
+        _atom_name(protein_atom_names, protein_index),
+    )
+
+
 @dataclass
 class ResidueInteraction:
     """
@@ -40,6 +120,8 @@ class ResidueInteraction:
     n_atom_pairs: int  # Number of contributing atom pairs
     atom_pairs: List[Tuple[int, int]] = field(default_factory=list)  # (ligand_idx, protein_idx)
     distance: float = 0.0  # Minimum distance
+    ligand_atom: Optional[str] = None  # Heavy atom on the ligand for this contact
+    protein_atom: Optional[str] = None  # Heavy atom on the protein residue
     
     @property
     def energy_per_pair(self) -> float:
@@ -253,9 +335,15 @@ class LigandInteractionResult:
             # Create Interaction
             interaction = Interaction(
                 Endpoint.from_residue(
-                    self.ligand_name, ligand_resnum, chain=ligand_chain, part="wc"
+                    self.ligand_name,
+                    ligand_resnum,
+                    chain=ligand_chain,
+                    part="wc",
+                    atom=res_int.ligand_atom,
                 ),
-                Endpoint.from_residue(res_name, res_num, chain=chain, part="sc"),
+                Endpoint.from_residue(
+                    res_name, res_num, chain=chain, part="sc", atom=res_int.protein_atom
+                ),
                 res_int.interaction_type,
                 distance=res_int.distance,
                 metadata={
@@ -488,9 +576,15 @@ class LigandInteractionAnalyzer:
         
         # Aggregate to residue level
         residue_interactions = self._aggregate_to_residues(
-            pair_energies, 
+            pair_energies,
             atom_to_residue,
             protein_data.residue_ids,
+            ligand_atom_names=ligand_data.atom_names,
+            protein_atom_names=protein_data.atom_names,
+            ligand_elements=_elements_from_numbers(ligand_data.atomic_numbers),
+            protein_elements=_elements_from_numbers(protein_data.atomic_numbers),
+            ligand_coordinates=ligand_data.coordinates,
+            protein_coordinates=protein_data.coordinates,
         )
         
         # Calculate totals
@@ -551,6 +645,12 @@ class LigandInteractionAnalyzer:
             pair_energies,
             atom_to_residue,
             protein.residue_ids,
+            ligand_atom_names=ligand.atom_names,
+            protein_atom_names=protein.atom_names,
+            ligand_elements=_elements_from_numbers(ligand.atomic_numbers),
+            protein_elements=_elements_from_numbers(protein.atomic_numbers),
+            ligand_coordinates=ligand.coordinates,
+            protein_coordinates=protein.coordinates,
         )
         
         # Calculate totals
@@ -579,6 +679,12 @@ class LigandInteractionAnalyzer:
         pair_energies: List[AtomPairEnergy],
         atom_to_residue: Dict[int, str],
         residue_ids: List[str],
+        ligand_atom_names: Optional[List[str]] = None,
+        protein_atom_names: Optional[List[str]] = None,
+        ligand_elements: Optional[List[str]] = None,
+        protein_elements: Optional[List[str]] = None,
+        ligand_coordinates=None,
+        protein_coordinates=None,
     ) -> List[ResidueInteraction]:
         """
         Aggregate atom-pair energies to residue-level interactions.
@@ -586,7 +692,8 @@ class LigandInteractionAnalyzer:
         # Group by residue
         residue_data = defaultdict(lambda: {
             'elst': 0.0, 'exch': 0.0, 'ind': 0.0, 'disp': 0.0,
-            'pairs': [], 'distances': [], 'elements_a': [], 'elements_b': []
+            'pairs': [], 'distances': [], 'elements_a': [], 'elements_b': [],
+            'pair_totals': [],
         })
         
         for pair in pair_energies:
@@ -605,6 +712,7 @@ class LigandInteractionAnalyzer:
             data['distances'].append(pair.distance)
             data['elements_a'].append(pair.element_a)
             data['elements_b'].append(pair.element_b)
+            data['pair_totals'].append(pair.total)
         
         # Create ResidueInteraction objects
         interactions = []
@@ -638,6 +746,18 @@ class LigandInteractionAnalyzer:
                 elem_a, elem_b = 'C', 'C'
             
             min_dist = min(data['distances']) if data['distances'] else 999.0
+            ligand_atom, protein_atom = _contact_heavy_atoms(
+                data['pairs'],
+                data['elements_a'],
+                data['elements_b'],
+                data['pair_totals'],
+                ligand_atom_names,
+                protein_atom_names,
+                ligand_elements,
+                protein_elements,
+                ligand_coordinates,
+                protein_coordinates,
+            )
             
             interaction_type = self.classifier.classify_simple(
                 sapt, elem_a, elem_b, min_dist
@@ -657,6 +777,8 @@ class LigandInteractionAnalyzer:
                 n_atom_pairs=len(data['pairs']),
                 atom_pairs=data['pairs'],
                 distance=min_dist,
+                ligand_atom=ligand_atom,
+                protein_atom=protein_atom,
             ))
         
         # Sort by energy (most attractive first)

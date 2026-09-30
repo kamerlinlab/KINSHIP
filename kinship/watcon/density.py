@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import warnings
+from dataclasses import replace
 from pathlib import Path
 from typing import Optional, Sequence
 
@@ -25,19 +27,22 @@ def compute_density_sites(
     *,
     water_selection: Optional[str] = None,
     alignment_selection: Optional[str] = "protein and name CA",
-    delta: float = 1.0,
-    threshold: float = 0.5,
+    delta: float = 0.5,
+    threshold: float = 1.0,
     assignment_cutoff: float = 1.5,
     output_path: Optional[str] = None,
+    site_id_offset: int = 0,
+    water_model: str = "TIP3P",
     retain_observations: bool = True,
 ) -> WaterSiteResult:
     """Find local maxima in an MDAnalysis water-density grid.
 
-    ``threshold`` is the average number of selected waters in a grid cell.
-    A water that stays in one cell for the whole trajectory contributes 1.
-    The grid covers every frame of ``water_selection``. An active-region
-    ``sphzone`` moves with its reference, so a box taken from one frame
-    drops the rest of the shell.
+    The grid is converted to ``water_model`` bulk units before peaks are
+    chosen. ``threshold`` is a minimum on those units, where 1 is bulk
+    density, the same scale as the written DX file. Spacing is ``delta``
+    (default 0.5 Å). The grid covers every frame of ``water_selection``.
+    An active-region ``sphzone`` moves with its reference, so a box taken
+    from one frame drops the rest of the shell.
 
     Occupancy on the resulting sites is the fraction of trajectory frames
     assigned to each maximum.
@@ -93,13 +98,20 @@ def compute_density_sites(
         zdim=zdim,
     ).run()
     grid = density_analysis.results.density
-    counts = _average_counts(grid)
-    meta["max_count"] = float(counts.max()) if counts.size else 0.0
-    maxima = counts == maximum_filter(counts, footprint=np.ones((3, 3, 3)))
-    indices = np.argwhere(maxima & (counts >= threshold))
+    # Same numbers that are written to the DX. A cutoff on density*delta**3
+    # asks for several times bulk water inside one 0.5 Å cell, which drops
+    # every peak that is still obvious on the map.
+    density_unit = _convert_water_density(grid, water_model)
+    meta["water_model"] = density_unit
+    density_values = np.asarray(grid.grid, dtype=float)
+    meta["max_count"] = float(density_values.max()) if density_values.size else 0.0
+    maxima = density_values == maximum_filter(density_values, size=3)
+    indices = np.argwhere(maxima & (density_values >= threshold))
     coordinates = np.asarray([grid.origin + index * grid.delta for index in indices])
     centers = {site_id: coordinate for site_id, coordinate in enumerate(as_xyz(coordinates))}
-    grid_density = {site_id: float(counts[tuple(index)]) for site_id, index in enumerate(indices)}
+    grid_density = {
+        site_id: float(density_values[tuple(index)]) for site_id, index in enumerate(indices)
+    }
 
     if retain_observations:
         water_coordinates, frame_indices, water_ids = extract_water_coordinates(
@@ -122,7 +134,7 @@ def compute_density_sites(
         water_ids = np.array([], dtype=int)
         assignments = np.array([], dtype=int)
         metadata = {
-            site_id: {"grid_density": density_value}
+            site_id: {"grid_density": density_value, "occupancy": density_value}
             for site_id, density_value in grid_density.items()
         }
     result = WaterSiteResult(
@@ -135,9 +147,47 @@ def compute_density_sites(
         metadata=meta,
     )
     if output_path:
-        grid.export(str(Path(output_path).with_suffix(".dx")), type="double")
-        export_sites_to_pdb(result.sites.values(), str(Path(output_path).with_suffix(".pdb")))
+        dx_path = Path(output_path).with_suffix(".dx")
+        hotspot_path = Path(output_path).with_suffix(".pdb")
+        dx_path.parent.mkdir(parents=True, exist_ok=True)
+        grid.export(str(dx_path), type="double")
+        export_sites_to_pdb(
+            (
+                replace(site, site_id=int(site_id_offset) + int(site.site_id))
+                for site in result.sites.values()
+            ),
+            str(hotspot_path),
+        )
+        meta["density_dx"] = str(dx_path)
+        meta["density_sites"] = str(hotspot_path)
+        if aligned_path:
+            # The grid is in the protein-aligned frame, not the input trajectory.
+            aligned_pdb = hotspot_path.with_name(f"{hotspot_path.stem}_aligned.pdb")
+            universe.trajectory[0]
+            universe.atoms.write(str(aligned_pdb))
+            meta["density_aligned_pdb"] = str(aligned_pdb)
     return result
+
+
+def _convert_water_density(grid, water_model: str) -> str:
+    """Rescale a density grid to ``water_model`` bulk units.
+
+    MDAnalysis names are ``TIP3P``, ``TIP4P``, ``SPC``, and ``water``. The
+    default is TIP3P. Leaving that default in place warns, because the map
+    could be wrong for a different solvent.
+    """
+    aliases = {"TIP3P": "TIP3P", "TIP4P": "TIP4P", "SPC": "SPC", "WATER": "water"}
+    requested = str(water_model).strip()
+    unit = aliases.get(requested.upper(), requested)
+    if unit == "TIP3P":
+        warnings.warn(
+            "Water density was converted assuming TIP3P. Pass water_model "
+            "('TIP4P', 'SPC', or 'water') if the solvent model is different.",
+            UserWarning,
+            stacklevel=3,
+        )
+    grid.convert_density(unit)
+    return unit
 
 
 def _selection_box(universe, atomgroup, padding: float = 2.0):
@@ -168,14 +218,3 @@ def _selection_box(universe, atomgroup, padding: float = 2.0):
     return center, float(span[0]), float(span[1]), float(span[2])
 
 
-def _average_counts(grid) -> np.ndarray:
-    """Average number of atoms in each cell.
-
-    ``Density.grid`` is atoms per Å³. Multiplying by the cell volume returns
-    the histogram average, so the site cutoff is a water count rather than a
-    density in Å⁻³.
-    """
-    edges = grid.edges
-    widths = [np.diff(np.asarray(edge, dtype=float)) for edge in edges]
-    volume = widths[0][:, None, None] * widths[1][None, :, None] * widths[2][None, None, :]
-    return np.asarray(grid.grid, dtype=float) * volume

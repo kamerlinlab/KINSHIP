@@ -116,6 +116,59 @@ def test_pymol_ligand_selection_ignores_chain_and_places_sites(tmp_path):
     assert "name CA" not in script
     assert "pseudoatom wcl_1001, pos=[1.000,2.000,3.500]" in script
     assert "distance interaction1, lig_ATP_59, wcl_1001" in script
+    assert "show spheres, wcl_1001" in script
+
+
+def test_pymol_ligand_dash_uses_the_contact_heavy_atom(tmp_path):
+    from kinship.core.endpoints import MoleculeKind
+
+    interaction_value = Interaction(
+        endpoint1=Endpoint(MoleculeKind.OTHER, "atp", 59, "A", atom="O2A"),
+        endpoint2=Endpoint(MoleculeKind.PROTEIN, "THR", 37, "X", atom="OG1"),
+        interaction_type=InteractionType.HBOND,
+    )
+    output = tmp_path / "ligand.pml"
+    export_interactions_to_pymol([interaction_value], output)
+    script = output.read_text()
+    assert 'resi 59 and resn ATP and name "O2A"' in script
+    assert 'resi 37 and chain X and resn THR and name "OG1"' in script
+    assert "lig_ATP_59" not in script
+    assert "name CA" not in script
+
+
+def test_contact_heavy_atoms_skip_hydrogens():
+    from kinship.ligand.ligand_analyzer import _contact_heavy_atoms
+
+    ligand_atom, protein_atom = _contact_heavy_atoms(
+        [(0, 0), (1, 1), (2, 2)],
+        ["H", "N", "O"],
+        ["O", "H", "N"],
+        [-5.0, -4.0, -1.0],
+        ["H1", "N6", "O2A"],
+        ["OG1", "HG1", "N"],
+    )
+    assert ligand_atom == "O2A"
+    assert protein_atom == "N"
+
+
+def test_contact_heavy_atoms_follow_hydrogen_to_its_parent():
+    import numpy as np
+    from kinship.ligand.ligand_analyzer import _contact_heavy_atoms
+
+    ligand_atom, protein_atom = _contact_heavy_atoms(
+        [(0, 0), (2, 2)],
+        ["H", "O"],
+        ["H", "N"],
+        [-8.0, -1.0],
+        ["H1", "N6", "O2A"],
+        ["HG1", "OG1", "N"],
+        ligand_elements=["H", "N", "O"],
+        protein_elements=["H", "O", "N"],
+        ligand_coordinates=np.array([[0.0, 0.0, 0.0], [0.9, 0.0, 0.0], [4.0, 0.0, 0.0]]),
+        protein_coordinates=np.array([[2.0, 0.0, 0.0], [2.9, 0.0, 0.0], [6.0, 0.0, 0.0]]),
+    )
+    assert ligand_atom == "N6"
+    assert protein_atom == "OG1"
 
 
 def test_pymol_protein_ligand_dash_does_not_use_ligand_ca(tmp_path):
@@ -140,6 +193,110 @@ def test_pymol_protein_ligand_dash_does_not_use_ligand_ca(tmp_path):
     spheres = residues_path.read_text()
     assert "show spheres, lig_ATP_59" in spheres
     assert "resi 59 and name CA" not in spheres
+
+
+def test_pymol_residue_file_draws_water_sites_as_spheres(tmp_path):
+    from kinship.core.endpoints import MoleculeKind
+
+    interaction_value = Interaction(
+        endpoint1=Endpoint(MoleculeKind.OTHER, "atp", 59, "A"),
+        endpoint2=Endpoint(
+            MoleculeKind.WATER_SITE,
+            "WCL",
+            1001,
+            coordinate=(1.0, 2.0, 3.5),
+        ),
+        interaction_type=InteractionType.VDW,
+    )
+    _interactions_path, residues_path = write_dual_pymol(
+        tmp_path / "sites.pml",
+        interactions=[interaction_value],
+    )
+    spheres = residues_path.read_text()
+    assert "pseudoatom wcl_1001, pos=[1.000,2.000,3.500]" in spheres
+    assert "show spheres, wcl_1001" in spheres
+
+
+def _dash_radius(script: str, name: str) -> float:
+    prefix = "set dash_radius, "
+    for line in script.splitlines():
+        if line.startswith(prefix) and line.endswith(f", {name}"):
+            return float(line[len(prefix):].split(",", 1)[0])
+    raise AssertionError(f"{name} has no dash radius")
+
+
+def test_interaction_dashes_scale_within_ligand_and_occupancy(tmp_path):
+    weak_ligand = Interaction(
+        endpoint1=Endpoint(MoleculeKind.OTHER, "ATP", 59, "A", atom="O2A"),
+        endpoint2=Endpoint(MoleculeKind.PROTEIN, "THR", 37, "X", atom="OG1"),
+        interaction_type=InteractionType.HBOND,
+        metadata={"source": "ligand_analysis", "total_energy": -1.0},
+    )
+    strong_ligand = Interaction(
+        endpoint1=Endpoint(MoleculeKind.OTHER, "ATP", 59, "A", atom="N6"),
+        endpoint2=Endpoint(MoleculeKind.PROTEIN, "SER", 31, "X", atom="OG"),
+        interaction_type=InteractionType.HBOND,
+        metadata={"source": "ligand_analysis", "total_energy": -10.0},
+    )
+    rare_water = Interaction(
+        endpoint1=Endpoint(
+            MoleculeKind.WATER_SITE, "WCL", 1001, coordinate=(1.0, 2.0, 3.0)
+        ),
+        endpoint2=Endpoint(MoleculeKind.PROTEIN, "ALA", 10, "X"),
+        interaction_type=InteractionType.VDW,
+        occupancy=0.1,
+    )
+    common_water = Interaction(
+        endpoint1=Endpoint(
+            MoleculeKind.WATER_SITE, "WCL", 1002, coordinate=(1.0, 2.0, 4.0)
+        ),
+        endpoint2=Endpoint(MoleculeKind.PROTEIN, "ALA", 11, "X"),
+        interaction_type=InteractionType.VDW,
+        occupancy=1.0,
+    )
+    output = tmp_path / "scaled.pml"
+    export_interactions_to_pymol(
+        [weak_ligand, strong_ligand, rare_water, common_water],
+        output,
+    )
+    script = output.read_text()
+    assert _dash_radius(script, "interaction1") == _dash_radius(script, "interaction3")
+    assert _dash_radius(script, "interaction2") == _dash_radius(script, "interaction4")
+    assert _dash_radius(script, "interaction2") > _dash_radius(script, "interaction1")
+    assert "# score: ligand 10" in script
+    assert "# score: occupancy 0.1" in script
+
+
+def test_water_importance_scales_site_dashes(tmp_path):
+    low = Interaction(
+        endpoint1=Endpoint(
+            MoleculeKind.WATER_SITE,
+            "WCL",
+            1001,
+            coordinate=(0.0, 0.0, 0.0),
+            attributes={"site_id": 1001},
+        ),
+        endpoint2=Endpoint(MoleculeKind.PROTEIN, "ALA", 10, "X"),
+        interaction_type=InteractionType.HBOND,
+        occupancy=1.0,
+    )
+    high = Interaction(
+        endpoint1=Endpoint(
+            MoleculeKind.WATER_SITE,
+            "WCL",
+            1002,
+            coordinate=(0.0, 0.0, 1.0),
+            attributes={"site_id": 1002},
+        ),
+        endpoint2=Endpoint(MoleculeKind.PROTEIN, "ALA", 11, "X"),
+        interaction_type=InteractionType.HBOND,
+        occupancy=1.0,
+    )
+    output = tmp_path / "importance.pml"
+    export_interactions_to_pymol([low, high], output, scores={"1001": 0.1, "1002": 0.9})
+    script = output.read_text()
+    assert _dash_radius(script, "interaction2") > _dash_radius(script, "interaction1")
+    assert "# score: water 0.9" in script
 
 
 def test_visualize_writes_interaction_and_residue_pymol_files(tmp_path):

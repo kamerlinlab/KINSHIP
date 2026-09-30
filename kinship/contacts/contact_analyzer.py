@@ -152,7 +152,10 @@ class ContactAnalyzer:
         active_region_radius: float = 8.0,
         active_region_com: bool = False,
         active_region_only: bool = True,
-        water_density_threshold: float = 0.5,
+        water_density_threshold: float = 1.0,
+        water_density_delta: float = 0.5,
+        water_density_output: Optional[str] = "water_density",
+        water_model: str = "TIP3P",
     ) -> ContactResult:
         """
         Analyze contacts in a structure or trajectory.
@@ -192,10 +195,18 @@ class ContactAnalyzer:
                   protein, nucleic–nucleic, etc.). Water–water and water–
                   solute contacts (protein, nucleic acid, ligand, other)
                   are still detected.
-            water_density_threshold: Minimum average number of waters in a
-                  grid cell for that cell to become a clustered site.
-                  A water that stays in one cell for every frame contributes
-                  1. Default 0.5.
+            water_density_threshold: Minimum bulk-relative density for a
+                  local maximum to become a clustered site. 1 is bulk water,
+                  the same scale as the DX file. Default 1.0.
+            water_density_delta: Density grid spacing in Å. Default 0.5.
+            water_density_output: Stem for the clustered-mode density files
+                  written in the working directory. Writes ``<stem>.dx`` and
+                  hotspot ``<stem>.pdb``. Default ``water_density``. Pass
+                  None to skip the files.
+            water_model: Solvent model used to scale the density map to bulk
+                  units (``TIP3P``, ``TIP4P``, ``SPC``, or ``water``). Default
+                  ``TIP3P``. A warning is issued when this default is left
+                  unchanged.
         Returns:
             ContactResult containing detected interactions and scores.
         """
@@ -226,6 +237,9 @@ class ContactAnalyzer:
             active_region_com=active_region_com,
             active_region_only=active_region_only,
             water_density_threshold=water_density_threshold,
+            water_density_delta=water_density_delta,
+            water_density_output=water_density_output,
+            water_model=water_model,
         )
 
     def analyze_collection(self, inputs, mapping_strategy=None, **options):
@@ -273,7 +287,10 @@ class ContactAnalyzer:
         active_region_radius: float = 8.0,
         active_region_com: bool = False,
         active_region_only: bool = True,
-        water_density_threshold: float = 0.5,
+        water_density_threshold: float = 1.0,
+        water_density_delta: float = 0.5,
+        water_density_output: Optional[str] = "water_density",
+        water_model: str = "TIP3P",
     ) -> ContactResult:
         if water_mode not in ['clustered', 'individual']:
             raise ValueError("water_mode selection is invalid. Valid options are 'clustered' or 'individual'.")
@@ -349,6 +366,9 @@ class ContactAnalyzer:
                 active_region_com=active_region_com,
                 active_region_only=active_region_only,
                 water_density_threshold=water_density_threshold,
+                water_density_delta=water_density_delta,
+                water_density_output=water_density_output,
+                water_model=water_model,
             )
         else:
             result = self._analyze_trajectory(

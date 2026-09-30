@@ -68,7 +68,10 @@ def analyze_trajectory_fast(
     active_region_radius: float = 8.0,
     active_region_com: bool = False,
     active_region_only: bool = True,
-    water_density_threshold: float = 0.5,
+    water_density_threshold: float = 1.0,
+    water_density_delta: float = 0.5,
+    water_density_output: Optional[str] = "water_density",
+    water_model: str = "TIP3P",
 ) -> ContactResult:
     """
     Fast vectorized trajectory analysis (KIF-style).
@@ -154,14 +157,18 @@ def analyze_trajectory_fast(
         oxygen_selection = None
         if water_selection:
             oxygen_selection = f"({water_selection}) and name O*"
+        site_offset = int(universe.residues.resids.max()) + 1
         density_result = compute_density_sites(
             universe,
             water_names,
             water_selection=oxygen_selection,
             threshold=water_density_threshold,
+            delta=water_density_delta,
+            output_path=water_density_output,
+            site_id_offset=site_offset,
+            water_model=water_model,
             retain_observations=False,
         )
-        site_offset = int(universe.residues.resids.max()) + 1
         cluster_centers_dict = {
             site_offset + index: center
             for index, center in enumerate(density_result.centers.values())
@@ -169,11 +176,17 @@ def analyze_trajectory_fast(
         aligned_trajectory = (density_result.metadata or {}).get("aligned_trajectory")
         density_meta = density_result.metadata or {}
         logger.info(
-            "Found %s water density sites (max %.3f waters/voxel, threshold %.3f)",
+            "Found %s water density sites (max %.3f bulk, threshold %.3f)",
             len(cluster_centers_dict),
             float(density_meta.get("max_count", 0.0)),
             float(density_meta.get("threshold", water_density_threshold)),
         )
+        if density_meta.get("density_dx"):
+            logger.info(
+                "Wrote water density grid to %s and hotspots to %s",
+                density_meta["density_dx"],
+                density_meta["density_sites"],
+            )
 
     (
         residue_names,

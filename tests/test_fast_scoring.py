@@ -243,14 +243,26 @@ def test_persistent_shell_water_is_a_density_site(tmp_path):
     _, water_sel, _ = active_region_selections(
         universe, "resname ATP", 8.0, use_com=False, water_names=["WAT"]
     )
-    result = compute_density_sites(
-        universe,
-        ["WAT"],
-        water_selection=f"({water_sel}) and name O*",
-        alignment_selection="protein and name CA",
-    )
+    import warnings
+
+    with pytest.warns(UserWarning, match="TIP3P"):
+        result = compute_density_sites(
+            universe,
+            ["WAT"],
+            water_selection=f"({water_sel}) and name O*",
+            alignment_selection="protein and name CA",
+            output_path=str(tmp_path / "water_density"),
+            site_id_offset=1000,
+        )
+    assert result.metadata["water_model"] == "TIP3P"
     assert len(result.sites) == 1
     assert result.metadata["max_count"] >= 0.5
+    dx_path = tmp_path / "water_density.dx"
+    hotspot_path = tmp_path / "water_density.pdb"
+    assert dx_path.is_file() and dx_path.stat().st_size > 0
+    hotspot = hotspot_path.read_text()
+    assert "WCL" in hotspot
+    assert "1000" in hotspot
 
 
 def test_density_grid_follows_a_moving_active_region(tmp_path):
@@ -280,14 +292,21 @@ def test_density_grid_follows_a_moving_active_region(tmp_path):
     _, water_sel, _ = active_region_selections(
         universe, "resname ATP", 8.0, use_com=False, water_names=["WAT"]
     )
-    result = compute_density_sites(
-        universe,
-        ["WAT"],
-        water_selection=f"({water_sel}) and name O*",
-        alignment_selection="protein and name CA",
-        threshold=0.4,
-        retain_observations=False,
-    )
+    import warnings
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", UserWarning)
+        result = compute_density_sites(
+            universe,
+            ["WAT"],
+            water_selection=f"({water_sel}) and name O*",
+            alignment_selection="protein and name CA",
+            threshold=0.4,
+            water_model="TIP4P",
+            retain_observations=False,
+        )
+    assert result.metadata["water_model"] == "TIP4P"
+    assert not any("assuming TIP3P" in str(item.message) for item in caught)
     centers = np.asarray(list(result.centers.values()))
     assert len(centers) == 2
     assert ((np.abs(centers[:, 0] - 3.0) < 1.5).any())
