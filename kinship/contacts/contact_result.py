@@ -34,10 +34,7 @@ def _retarget_ligand_sites(interactions: List[Interaction], ligand_result: "Cont
             break
     if ligand is None:
         return list(interactions)
-    # Trajectory contacts do not know which ligand atom they touch. Keep the
-    # residue identity, and leave the atom unset so they are not all drawn to
-    # whichever SAPT contact happened to be first.
-    ligand = replace(ligand, atom=None)
+    ligand = replace(ligand, atom=None)  # residue identity only; no single ligand atom
 
     def same_residue(endpoint) -> bool:
         if endpoint.is_water:

@@ -6,6 +6,8 @@ import os
 
 import numpy as np
 
+from kinship.contacts.constants import MAX_WATER_MOLECULES
+
 
 def active_region_selections(
     universe,
@@ -78,25 +80,16 @@ def solute_heavy_selection(
     return f"not name H* and ({window})"
 
 
-# Bulk water is about 0.033 molecules per Å³, so an 8 Å sphere holds ~70 waters.
-# sphzone 8 Å around a ligand is a few hundred. A whole-protein shell or a
-# solvent box is tens of thousands and is what exhausts memory in the distance
-# matrix, the hydrogen-bond table, and the per-frame coordinate lists.
-MAX_WATER_MOLECULES = 4000
-
-
 def abort_if_too_many_waters(n_waters: int, *, limit: int = MAX_WATER_MOLECULES) -> None:
-    """Stop before contact, density, or hydrogen-bond work on a huge water set.
-
-    An 8 Å sphere stays far under ``limit``. A full solvent box does not.
-    """
+    """Stop before distance, density, or hydrogen-bond work on a full solvent box."""
     count = int(n_waters)
     if count <= int(limit):
         return
     raise RuntimeError(
         f"Stopping: {count} waters would be included in the contact calculation "
         f"(limit {int(limit)}). An 8 Å water sphere stays under this limit. "
-        "Pass active_region_reference to restrict the waters."
+        "Pass active_region_reference to restrict the waters, or raise "
+        "MAX_WATER_MOLECULES in kinship/contacts/constants.py."
     )
 
 
@@ -134,11 +127,7 @@ def abort_if_pairwise_matrix_too_large(
     n_jobs: int = 1,
     available: int | None = None,
 ) -> None:
-    """Stop before allocating a distance matrix that would exhaust RAM.
-
-    Raise rather than SIGKILL. A killed worker leaves the process pool waiting
-    on semaphores that no longer exist.
-    """
+    """Raise before a distance matrix would exhaust RAM and kill a worker."""
     if n_atoms <= 0 or not pairwise_matrix_exceeds_memory(
         n_atoms, n_jobs=n_jobs, available=available
     ):

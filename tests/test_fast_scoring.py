@@ -106,35 +106,71 @@ def test_oversized_distance_matrix_raises():
         abort_if_pairwise_matrix_too_large(10_000, n_jobs=4, available=1_000_000)
 
 
+def _return_value(value):
+    return value
+
+
+def _fail_worker():
+    raise RuntimeError("worker failed")
+
+
+def _sleep_worker():
+    import time
+
+    time.sleep(30)
+    return "slow"
+
+
+def _exit_worker():
+    import os
+
+    os._exit(1)
+
+
 def test_parallel_failure_does_not_wait_for_other_workers():
     import time
 
-    from kinship.contacts.fast.parallel import _parallel_fail, _parallel_sleep, run_parallel
+    from kinship.contacts.fast.parallel import run_parallel
 
     started = time.monotonic()
     with pytest.raises(RuntimeError, match="worker failed"):
-        run_parallel([(_parallel_sleep, ()), (_parallel_fail, ())], n_jobs=2)
+        run_parallel([(_sleep_worker, ()), (_fail_worker, ())], n_jobs=2)
     assert time.monotonic() - started < 12
 
 
 def test_parallel_dead_worker_stops_the_parent():
     import time
 
-    from kinship.contacts.fast.parallel import _parallel_die, _parallel_sleep, run_parallel
+    from kinship.contacts.fast.parallel import run_parallel
 
     started = time.monotonic()
     with pytest.raises(Exception) as caught:
-        run_parallel([(_parallel_sleep, ()), (_parallel_die, ())], n_jobs=2)
+        run_parallel([(_sleep_worker, ()), (_exit_worker, ())], n_jobs=2)
     assert time.monotonic() - started < 12
     message = str(caught.value).lower()
     assert "worker" in message or "terminated" in message or "died" in message
 
 
 def test_parallel_returns_results_in_order():
-    from kinship.contacts.fast.parallel import _parallel_value, run_parallel
+    from kinship.contacts.fast.parallel import run_parallel
 
-    assert run_parallel([(_parallel_value, (1,)), (_parallel_value, (2,))], n_jobs=2) == [1, 2]
-    assert run_parallel([(_parallel_value, ("only",))], n_jobs=4) == ["only"]
+    assert run_parallel([(_return_value, (1,)), (_return_value, (2,))], n_jobs=2) == [1, 2]
+    assert run_parallel([(_return_value, ("only",))], n_jobs=4) == ["only"]
+
+
+def test_parallel_prints_worker_status(capsys, tmp_path):
+    from kinship.contacts.fast.parallel import run_parallel
+
+    run_parallel(
+        [(_return_value, (1,)), (_return_value, (2,))],
+        n_jobs=2,
+        status_dir=str(tmp_path),
+    )
+    message = capsys.readouterr().out
+    assert "Initiating 2 parallelized workers" in message
+    assert f"Writing intermediate files to {tmp_path}" in message
+    assert "Halting parallelized workers" in message
+    assert "SystemExit" not in message
 
 
 def test_active_region_limits_waters_and_memory_guard(tmp_path):
@@ -174,7 +210,7 @@ def test_active_region_limits_waters_and_memory_guard(tmp_path):
     try:
         abort_if_too_many_waters(MAX_WATER_MOLECULES + 1)
     except RuntimeError as exc:
-        assert "8" in str(exc)
+        assert "kinship/contacts/constants.py" in str(exc)
     else:
         raise AssertionError("expected the water-count guard to stop")
 

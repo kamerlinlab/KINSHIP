@@ -7,6 +7,7 @@ from typing import Iterable, Sequence
 import numpy as np
 import pandas as pd
 
+from kinship.contacts.constants import MIN_MEAN_CONTACT_SCORE
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.detectors.base import Interaction
 from kinship.contacts.interaction_types import InteractionType
@@ -98,7 +99,7 @@ def build_fast_result(
 
 
         avg_score = contact_scores.mean(trajectory_length)
-        if avg_score < 0.1:
+        if avg_score < MIN_MEAN_CONTACT_SCORE:
             continue
 
 
@@ -213,8 +214,8 @@ def build_fast_result(
     # (in case they have low sigmoid scores but valid geometric interactions)
     for (res1, res2), detection_scores in pipi_detections.items():
         score_trace = all_contact_scores.get((res1, res2))
-        if score_trace is None or score_trace.mean(trajectory_length) < 0.1:
-            if detection_scores.mean(trajectory_length) >= 0.1:
+        if score_trace is None or score_trace.mean(trajectory_length) < MIN_MEAN_CONTACT_SCORE:
+            if detection_scores.mean(trajectory_length) >= MIN_MEAN_CONTACT_SCORE:
                 res1_name = residue_names.get(res1, "UNK")
                 res2_name = residue_names.get(res2, "UNK")
                 contact_label = f"{res1}{res1_name.upper()}-{res2}{res2_name.upper()}_pipi"
@@ -229,8 +230,8 @@ def build_fast_result(
 
     for (res1, res2), detection_scores in catpi_detections.items():
         score_trace = all_contact_scores.get((res1, res2))
-        if score_trace is None or score_trace.mean(trajectory_length) < 0.1:
-            if detection_scores.mean(trajectory_length) >= 0.1:
+        if score_trace is None or score_trace.mean(trajectory_length) < MIN_MEAN_CONTACT_SCORE:
+            if detection_scores.mean(trajectory_length) >= MIN_MEAN_CONTACT_SCORE:
                 res1_name = residue_names.get(res1, "UNK")
                 res2_name = residue_names.get(res2, "UNK")
                 contact_label = f"{res1}{res1_name.upper()}-{res2}{res2_name.upper()}_cationpi"

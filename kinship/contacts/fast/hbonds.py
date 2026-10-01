@@ -56,8 +56,22 @@ def _collect_hbonds(universe, selection: str, stride: int, n_jobs: int = 1, fram
         "frames": list(range(0, len(universe.trajectory), stride)) if frames is None else list(frames)
     }
     if n_jobs != 1:
+        from MDAnalysis.analysis.backends import BackendMultiprocessing
+
+        from kinship.contacts.fast.parallel import _worker_init
+
+        class _QuietPool(BackendMultiprocessing):
+            """Multiprocessing pool whose workers exit without a SystemExit traceback."""
+
+            def apply(self, func, computations):
+                from multiprocessing import Pool
+
+                with Pool(processes=self.n_workers, initializer=_worker_init) as pool:
+                    return pool.map(func, computations)
+
         run_kwargs["n_workers"] = int(n_jobs)
-        run_kwargs["backend"] = "multiprocessing"
+        run_kwargs["backend"] = _QuietPool(int(n_jobs))
+        run_kwargs["unsupported_backend"] = True
     hbonds.run(**run_kwargs)
     return hbonds.results.hbonds
 
@@ -86,12 +100,19 @@ def _map_hbonds(universe, selection: str, stride: int, n_jobs: int) -> HbondMap:
     """Index residue pairs in blocks so the observation table is not the whole trajectory."""
     hbond_map: HbondMap = {}
     frames = list(range(0, len(universe.trajectory), stride))
+    parallel = n_jobs != 1 and len(frames) > 1
+    if parallel:
+        print(f"Initiating {int(n_jobs)} parallelized workers")
     block = 500
-    for start in range(0, len(frames), block):
-        observations = _collect_hbonds(
-            universe, selection, stride, n_jobs=n_jobs, frames=frames[start:start + block]
-        )
-        hbond_map.update(_parts_by_residue(universe, observations))
+    try:
+        for start in range(0, len(frames), block):
+            observations = _collect_hbonds(
+                universe, selection, stride, n_jobs=n_jobs, frames=frames[start:start + block]
+            )
+            hbond_map.update(_parts_by_residue(universe, observations))
+    finally:
+        if parallel:
+            print("Halting parallelized workers")
     return hbond_map
 
 

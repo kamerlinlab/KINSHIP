@@ -195,6 +195,16 @@ class ContactAnalyzer:
                   protein, nucleic–nucleic, etc.). Water–water and water–
                   solute contacts (protein, nucleic acid, ligand, other)
                   are still detected.
+            active_region_reference: MDAnalysis selection whose neighborhood
+                  is analyzed (for example ``resname ATP``). The reference
+                  is kept even when it is a ligand. None analyzes the
+                  residue window instead of a sphere.
+            active_region_radius: Sphere radius in Å around that reference.
+                  Default 8.0.
+            active_region_com: If True, the sphere is centered on the
+                  reference center of mass from the current frame.
+            active_region_only: If True and a reference is set, only that
+                  sphere is scored. Default True.
             water_density_threshold: Minimum bulk-relative density for a
                   local maximum to become a clustered site. 1 is bulk water,
                   the same scale as the DX file. Default 1.0.

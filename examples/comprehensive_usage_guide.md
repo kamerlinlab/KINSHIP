@@ -278,6 +278,39 @@ Use `WatConNetwork` for water–water and water–macromolecule contacts. It set
 - `"individual"` — keep water residue IDs (default for static structures).
 - `"clustered"` — map waters onto density sites (`WCL`) on a **trajectory**.
 
+### Ligands and the active-region sphere
+
+Two different arguments both say "active region." They do different jobs.
+
+`active_region_reference` limits which atoms are scored. Pass an MDAnalysis selection, usually the ligand (`"resname ATP"` or `"resname atp"`). With `active_region_only=True` (the default), the run keeps:
+
+- the reference itself, even when it is not protein
+- protein heavy atoms inside `active_region_radius` (default 8 Å)
+- waters inside that same sphere
+
+`active_region_com=True` centers that sphere on the reference center of mass at the frame where analysis starts, and the center stays fixed. Leave it false to follow the reference atoms with `sphzone`.
+
+`active_region_selection` does not change what is calculated. After contacts exist, it tags ones whose macromolecule residue falls in that selection so `summarize_water_network("active_region")` can filter them.
+
+In clustered mode the ligand is solute, not water. Water–ligand and water–water pairs are scored with the same sigmoid as protein contacts, then moved onto the `WCL` sites those waters were assigned to. A water–water pair becomes one `WCL`–`WCL` contact when the two waters sit at different sites. Protein–ligand geometry from this loop is not kept; add those with `LigandInteractionAnalyzer` and merge. Contact score is occupancy (fraction of frames). `calculate_water_importance_scores` ranks those same contact columns against a target when you have one.
+
+There is no maximum site count. Fewer peaks survive a higher `water_density_threshold` (default 1.0, bulk water on the DX scale). `water_density_delta` (default 0.5 Å) sets the grid spacing. Both are arguments of `analyze` and `add_trajectory`.
+
+The fast path refuses more than `MAX_WATER_MOLECULES` (4000) waters in one frame. Raise that in `kinship/contacts/constants.py`. The same file holds `MIN_MEAN_CONTACT_SCORE` (0.1), the mean score below which a contact is dropped.
+
+```python
+watcon.add_trajectory(
+    topology="system.prmtop",
+    trajectory="traj.dcd",
+    target_values=np.zeros(n_frames),
+    water_mode="clustered",
+    active_region_reference="resname ATP",
+    active_region_radius=8.0,
+    water_density_threshold=1.0,
+    water_density_delta=0.5,
+)
+```
+
 Static conservation does not cluster per PDB. After all structures are added, `analyze()` / `analyze_spatial_conservation()` runs **HDBSCAN on all water coordinates together**. Trajectory site finding stays on the density grid (`add_trajectory(..., water_mode="clustered")`).
 
 `analyze_spatial_conservation()` superposes later PDBs onto the first added structure (protein CA). Pass `transforms=` to override.

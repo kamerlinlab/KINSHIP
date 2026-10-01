@@ -37,15 +37,9 @@ def compute_density_sites(
 ) -> WaterSiteResult:
     """Find local maxima in an MDAnalysis water-density grid.
 
-    The grid is converted to ``water_model`` bulk units before peaks are
-    chosen. ``threshold`` is a minimum on those units, where 1 is bulk
-    density, the same scale as the written DX file. Spacing is ``delta``
-    (default 0.5 Å). The grid covers every frame of ``water_selection``.
-    An active-region ``sphzone`` moves with its reference, so a box taken
-    from one frame drops the rest of the shell.
-
-    Occupancy on the resulting sites is the fraction of trajectory frames
-    assigned to each maximum.
+    ``threshold`` is a minimum on the ``water_model`` bulk scale, where 1 is
+    bulk density, the same scale as the DX file. The grid covers every frame
+    of ``water_selection`` plus 2 Å, because an updating ``sphzone`` moves.
     """
     from MDAnalysis.analysis import align, density
     from scipy.ndimage import maximum_filter
@@ -75,8 +69,6 @@ def compute_density_sites(
     abort_if_water_group_too_large(universe, waters)
     meta = {"threshold": threshold, "delta": delta}
     if aligned_path:
-        # Workers must score this file. Site centers are in the aligned frame,
-        # and the original trajectory is not.
         meta["aligned_trajectory"] = aligned_path
     box = _selection_box(universe, waters)
     if box is None:
@@ -86,8 +78,6 @@ def compute_density_sites(
         )
     center, xdim, ydim, zdim = box
 
-    # padding=0: the box already includes the margin, and a positive padding
-    # only emits a warning for a user-defined grid.
     density_analysis = density.DensityAnalysis(
         waters,
         delta=delta,
@@ -98,9 +88,6 @@ def compute_density_sites(
         zdim=zdim,
     ).run()
     grid = density_analysis.results.density
-    # Same numbers that are written to the DX. A cutoff on density*delta**3
-    # asks for several times bulk water inside one 0.5 Å cell, which drops
-    # every peak that is still obvious on the map.
     density_unit = _convert_water_density(grid, water_model)
     meta["water_model"] = density_unit
     density_values = np.asarray(grid.grid, dtype=float)
@@ -161,7 +148,6 @@ def compute_density_sites(
         meta["density_dx"] = str(dx_path)
         meta["density_sites"] = str(hotspot_path)
         if aligned_path:
-            # The grid is in the protein-aligned frame, not the input trajectory.
             aligned_pdb = hotspot_path.with_name(f"{hotspot_path.stem}_aligned.pdb")
             universe.trajectory[0]
             universe.atoms.write(str(aligned_pdb))
@@ -170,12 +156,7 @@ def compute_density_sites(
 
 
 def _convert_water_density(grid, water_model: str) -> str:
-    """Rescale a density grid to ``water_model`` bulk units.
-
-    MDAnalysis names are ``TIP3P``, ``TIP4P``, ``SPC``, and ``water``. The
-    default is TIP3P. Leaving that default in place warns, because the map
-    could be wrong for a different solvent.
-    """
+    """Rescale a density grid to bulk units. The default, TIP3P, warns."""
     aliases = {"TIP3P": "TIP3P", "TIP4P": "TIP4P", "SPC": "SPC", "WATER": "water"}
     requested = str(water_model).strip()
     unit = aliases.get(requested.upper(), requested)
@@ -191,12 +172,7 @@ def _convert_water_density(grid, water_model: str) -> str:
 
 
 def _selection_box(universe, atomgroup, padding: float = 2.0):
-    """Box that contains ``atomgroup`` on every frame, plus ``padding`` Å.
-
-    DensityAnalysis otherwise sizes its grid from the current frame. An
-    updating ``sphzone`` follows a moving ligand, so waters from the other
-    frames land outside that box and never enter the histogram.
-    """
+    """Box around ``atomgroup`` on every frame, plus ``padding`` Å."""
     lo = np.full(3, np.inf)
     hi = np.full(3, -np.inf)
     saw_atoms = False

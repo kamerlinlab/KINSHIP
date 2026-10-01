@@ -8,6 +8,8 @@ from array import array
 
 import numpy as np
 
+from kinship.contacts.constants import MIN_MEAN_CONTACT_SCORE
+
 HIT_DTYPE = np.dtype([
     ("kind", np.uint8),
     ("res1", np.int32),
@@ -120,7 +122,8 @@ def reload_kept_hits(path: str, traces: dict, kind: int, offset: int, n_frames: 
     if not path or not os.path.exists(path) or os.path.getsize(path) == 0:
         return
     kept = {
-        pair for pair, trace in traces.items() if trace.mean(n_frames) >= 0.1
+        pair for pair, trace in traces.items()
+        if trace.mean(n_frames) >= MIN_MEAN_CONTACT_SCORE
     }
     if not kept:
         return

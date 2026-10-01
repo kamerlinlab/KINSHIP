@@ -119,19 +119,14 @@ def analyze_trajectory_fast(
         )
     )
 
-    water_heavy = None
-    if include_waters:
-        if restrict_region:
-            water_heavy = universe.select_atoms(water_selection, updating=True)
-        elif solvate_protein:
-            water_heavy = universe.select_atoms(
-                f"resname {' '.join([f for f in water_names])} and not name H* and sphzone {solvate_radius} protein",
-                updating=True,
-            )
-        else:
-            water_heavy = universe.select_atoms(
-                f"resname {' '.join([f for f in water_names])} and not name H*"
-            )
+    water_heavy = _water_atomgroup(
+        universe,
+        water_names,
+        include_waters=include_waters,
+        selection=water_selection if restrict_region else None,
+        solvate_protein=solvate_protein,
+        solvate_radius=solvate_radius,
+    )
 
     if include_waters and water_heavy is not None:
         abort_if_water_group_too_large(universe, water_heavy)
@@ -316,16 +311,15 @@ def analyze_trajectory_fast(
         offset = 0
         for chunk in chunk_results:
             protein_resids = chunk["protein_resids"]
-            _merge_traces(all_contact_scores, chunk["contact_scores"], offset)
-            _merge_traces(pipi_detections, chunk["pipi"], offset)
-            _merge_traces(catpi_detections, chunk["catpi"], offset)
-            _merge_traces(clustered_contact_scores, chunk["clustered_scores"], offset)
-            reload_kept_hits(chunk["hit_log"], all_contact_scores, KIND_CONTACT, offset, trajectory_length)
-            reload_kept_hits(chunk["hit_log"], pipi_detections, KIND_PIPI, offset, trajectory_length)
-            reload_kept_hits(chunk["hit_log"], catpi_detections, KIND_CATPI, offset, trajectory_length)
-            reload_kept_hits(
-                chunk["hit_log"], clustered_contact_scores, KIND_CLUSTERED, offset, trajectory_length
+            tables = (
+                (all_contact_scores, chunk["contact_scores"], KIND_CONTACT),
+                (pipi_detections, chunk["pipi"], KIND_PIPI),
+                (catpi_detections, chunk["catpi"], KIND_CATPI),
+                (clustered_contact_scores, chunk["clustered_scores"], KIND_CLUSTERED),
             )
+            for dest, source, kind in tables:
+                _merge_traces(dest, source, offset)
+                reload_kept_hits(chunk["hit_log"], dest, kind, offset, trajectory_length)
             for pair, waters in chunk["contributing_waters"].items():
                 clustered_pair_to_water_resids.setdefault(pair, set()).update(waters)
             clustered_hbond_pairs.update(chunk["clustered_hbond_pairs"])
@@ -366,6 +360,29 @@ def analyze_trajectory_fast(
         from kinship.contacts.fast.parallel import reap_worker_processes
 
         reap_worker_processes()
+
+
+def _water_atomgroup(
+    universe,
+    water_names,
+    *,
+    include_waters: bool,
+    selection: Optional[str],
+    solvate_protein: bool,
+    solvate_radius: float,
+):
+    """Heavy atoms of the waters included in this run, or None."""
+    if not include_waters:
+        return None
+    if selection:
+        return universe.select_atoms(selection, updating=True)
+    names = " ".join(water_names)
+    if solvate_protein:
+        return universe.select_atoms(
+            f"resname {names} and not name H* and sphzone {solvate_radius} protein",
+            updating=True,
+        )
+    return universe.select_atoms(f"resname {names} and not name H*")
 
 
 def _trajectory_filename(universe: Universe, trajectory_file: Optional[str]) -> Optional[str]:
@@ -427,35 +444,28 @@ def _score_frames_parallel(topology, trajectory_file, frame_indices, n_jobs, chu
             for chunk in chunks
         ],
         n_jobs,
+        status_dir=chunk_kwargs.get("spill_dir"),
     )
 
 
 def _score_frames_worker(topology, trajectory_file, frame_indices, chunk_kwargs):
     universe = Universe(topology, trajectory_file)
-    first_res = chunk_kwargs["first_res"]
-    biggest_res = chunk_kwargs["biggest_res"]
     protein_heavy = universe.select_atoms(
         solute_heavy_selection(
             chunk_kwargs.get("protein_selection"),
-            first_res,
-            biggest_res,
+            chunk_kwargs["first_res"],
+            chunk_kwargs["biggest_res"],
             chunk_kwargs.get("reference_resids") or (),
         )
     )
-    water_heavy = None
-    if chunk_kwargs["include_waters"]:
-        water_names = chunk_kwargs["water_names"]
-        if chunk_kwargs.get("water_selection"):
-            water_heavy = universe.select_atoms(chunk_kwargs["water_selection"], updating=True)
-        elif chunk_kwargs["solvate_protein"]:
-            water_heavy = universe.select_atoms(
-                f"resname {' '.join([f for f in water_names])} and not name H* and sphzone {chunk_kwargs['solvate_radius']} protein",
-                updating=True,
-            )
-        else:
-            water_heavy = universe.select_atoms(
-                f"resname {' '.join([f for f in water_names])} and not name H*"
-            )
+    water_heavy = _water_atomgroup(
+        universe,
+        chunk_kwargs["water_names"],
+        include_waters=chunk_kwargs["include_waters"],
+        selection=chunk_kwargs.get("water_selection"),
+        solvate_protein=chunk_kwargs["solvate_protein"],
+        solvate_radius=chunk_kwargs["solvate_radius"],
+    )
     return _score_frame_chunk(
         universe,
         protein_heavy,
@@ -471,13 +481,8 @@ def _score_frame_chunk(
     water_heavy,
     frame_indices,
     *,
-    first_res,
-    biggest_res,
     include_waters,
     water_mode,
-    solvate_protein,
-    solvate_radius,
-    water_names,
     residue_ranges,
     min_sequence_separation,
     scorer,
@@ -488,13 +493,9 @@ def _score_frame_chunk(
     cluster_centers_dict,
     hbond_pairs,
     cutoff,
-    protein_selection=None,
-    water_selection=None,
-    reference_resids=None,
     spill_dir=None,
+    **_unused,
 ):
-    del protein_selection, water_selection, reference_resids
-    del first_res, biggest_res, solvate_protein, solvate_radius, water_names
     n_local = len(frame_indices)
     log_name = f"hits-{frame_indices[0] if frame_indices else 0}.bin"
     hit_log = HitLog(os.path.join(spill_dir or tempfile.gettempdir(), log_name))

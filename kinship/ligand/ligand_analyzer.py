@@ -731,13 +731,6 @@ class LigandInteractionAnalyzer:
                 disp=data['disp'],
             )
             
-            # Use most common element pair for classification
-            # Find the strongest contributing pair
-            pair_totals = [
-                data['elst'] + data['exch'] + data['ind'] + data['disp']
-            ]
-            
-            # Simple classification based on aggregated SAPT
             if len(data['elements_a']) > 0:
                 # Get most frequent element pair
                 elem_a = max(set(data['elements_a']), key=data['elements_a'].count)

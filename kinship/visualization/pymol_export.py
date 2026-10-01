@@ -98,14 +98,10 @@ def _endpoint_selection(endpoint) -> str:
     from kinship.core.endpoints import MoleculeKind
 
     if endpoint.kind == MoleculeKind.WATER_SITE:
-        # Site centers are not residues in the topology. export writes a
-        # pseudoatom with this object name.
         return f"wcl_{endpoint.number}"
     selection = f"resi {endpoint.number}"
-    # Ligand chain letters in the contact record often disagree with the
-    # structure (a prmtop frame can be chain X while the script says A).
-    # Residue name plus number still finds the ligand. PDB residue names are
-    # uppercase; PyMOL stores them that way.
+    # Omit the chain for a ligand: the contact chain and the structure chain
+    # often disagree, and PyMOL stores residue names in uppercase.
     if endpoint.kind not in {MoleculeKind.LIGAND, MoleculeKind.OTHER} and endpoint.chain:
         selection += f" and chain {endpoint.chain}"
     if endpoint.name:
@@ -118,8 +114,7 @@ def _endpoint_selection(endpoint) -> str:
         return f"({selection}) and name C4'"
     if endpoint.kind == MoleculeKind.WATER:
         return selection + " and name O*"
-    # One object at the ligand heavy-atom centroid. A residue selection would
-    # make PyMOL draw a dash from the protein CA to every ligand atom.
+    # Centroid object. Selecting the whole residue draws a dash to every atom.
     return _ligand_object_name(endpoint)
 
 
@@ -165,12 +160,7 @@ def _iter_endpoints(items):
 
 
 def _water_site_pseudoatoms(items) -> str:
-    """One pseudoatom per clustered water site, placed at its center.
-
-    The site is shown as a sphere here. The residue script also scales that
-    sphere, but creating it only in the interaction script left ``show spheres,
-    wcl_*`` with nothing to draw when that object did not exist yet.
-    """
+    """One sphere per clustered water site, at its center."""
     from kinship.core.endpoints import MoleculeKind
 
     seen = set()
@@ -303,51 +293,42 @@ def dual_pymol_paths(output_path: str | Path) -> Tuple[Path, Path]:
     return directory / f"{stem}_interactions.pml", directory / f"{stem}_residues.pml"
 
 
-def _mapped_score(interaction, scores: Optional[Dict]):
+def _table_value(scores: Optional[Dict], *keys):
     if not scores:
         return None
-    for key in (interaction.key, interaction.key.to_token(), interaction.to_string()):
+    for key in keys:
+        if key is None:
+            continue
         if key in scores:
             return float(scores[key])
+        text = str(key)
+        if text != key and text in scores:
+            return float(scores[text])
     return None
 
 
-def _water_importance(interaction, scores: Optional[Dict]):
-    """WatCon importance keyed by site id, when that table was passed as scores."""
-    if not scores:
-        return None
+def _display_score(interaction, scores: Optional[Dict], *, ligand_energy: bool = True) -> tuple[str, float]:
+    """Dash score and the family it is rescaled with.
+
+    An explicit per-interaction score wins. Otherwise a ligand contact uses
+    attractive SAPT energy, a water contact uses WatCon importance when that
+    table was passed, and every other contact uses occupancy. Families are
+    rescaled separately because kcal/mol and occupancy are different units.
+    """
+    mapped = _table_value(
+        scores, interaction.key, interaction.key.to_token(), interaction.to_string()
+    )
+    if mapped is not None:
+        return "score", abs(mapped)
+    if ligand_energy and "total_energy" in (interaction.metadata or {}):
+        return "ligand", max(0.0, -float(interaction.metadata["total_energy"]))
     for endpoint in (interaction.endpoint1, interaction.endpoint2):
         if not endpoint.is_water:
             continue
         info = endpoint.water_info or {}
-        for candidate in (info.get("site_id"), info.get("water_id"), endpoint.number):
-            if candidate is None:
-                continue
-            if candidate in scores:
-                return float(scores[candidate])
-            if str(candidate) in scores:
-                return float(scores[str(candidate)])
-    return None
-
-
-def _display_score(interaction, scores: Optional[Dict]) -> tuple[str, float]:
-    """Score used to set dash thickness, and the family it belongs to.
-
-    An explicit per-interaction score wins. Otherwise a ligand contact uses
-    the magnitude of its attractive SAPT energy, a water contact uses its
-    WatCon importance when that was provided, and every other contact uses
-    occupancy. Families are rescaled separately because kcal/mol and
-    occupancy are not the same unit.
-    """
-    mapped = _mapped_score(interaction, scores)
-    if mapped is not None:
-        return "score", abs(mapped)
-    metadata = interaction.metadata or {}
-    if "total_energy" in metadata:
-        return "ligand", max(0.0, -float(metadata["total_energy"]))
-    water = _water_importance(interaction, scores)
-    if water is not None:
-        return "water", abs(water)
+        water = _table_value(scores, info.get("site_id"), info.get("water_id"), endpoint.number)
+        if water is not None:
+            return "water", abs(water)
     return "occupancy", float(interaction.occupancy)
 
 
@@ -369,14 +350,8 @@ def _family_radii(scored, *, new_min: float = 0.05, new_max: float = 0.3) -> Dic
 
 
 def _interaction_score(interaction, scores: Optional[Dict]) -> float:
-    """Score for residue spheres. Ligand energies stay on the dashes."""
-    mapped = _mapped_score(interaction, scores)
-    if mapped is not None:
-        return abs(mapped)
-    water = _water_importance(interaction, scores)
-    if water is not None:
-        return abs(water)
-    return float(interaction.occupancy)
+    """Residue-sphere score. Ligand energies stay on the dashes."""
+    return _display_score(interaction, scores, ligand_energy=False)[1]
 
 
 def residue_scores_from_interactions(interactions, scores: Optional[Dict] = None) -> Dict:
