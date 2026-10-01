@@ -133,7 +133,7 @@ def _ligand_pseudoatoms(endpoints) -> str:
     seen = set()
     lines = []
     for endpoint in endpoints:
-        if not _uses_ligand_centroid(endpoint):
+        if not hasattr(endpoint, "kind") or not _uses_ligand_centroid(endpoint):
             continue
         obj = _ligand_object_name(endpoint)
         if obj in seen:
@@ -151,11 +151,15 @@ def _ligand_pseudoatoms(endpoints) -> str:
 
 
 def _iter_endpoints(items):
+    """Endpoints from interactions, endpoint objects, or a score dict's keys.
+
+    Residue rankings keyed by ``NAME-NUM-CHAIN`` strings are not endpoints.
+    """
     for item in items:
         if hasattr(item, "endpoint1"):
             yield item.endpoint1
             yield item.endpoint2
-        else:
+        elif hasattr(item, "kind"):
             yield item
 
 
