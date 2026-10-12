@@ -136,6 +136,149 @@ def test_pymol_ligand_dash_uses_the_contact_heavy_atom(tmp_path):
     assert "name CA" not in script
 
 
+def test_water_ligand_dash_uses_atoms_that_contact_the_site(tmp_path):
+    from MDAnalysis import Universe
+
+    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.core.endpoints import MoleculeKind
+
+    pdb = tmp_path / "atp.pdb"
+    pdb.write_text(
+        _atom(1, "O2A", "ATP", "A", 59, (0.2, 0.0, 0.0))
+        + _atom(2, "N1", "ATP", "A", 59, (0.4, 0.0, 0.0))
+        + _atom(3, "C2", "ATP", "A", 59, (12.0, 0.0, 0.0))
+        + _atom(4, "O", "WAT", "W", 1, (0.0, 0.0, 0.0))
+        + "END\n"
+    )
+    interaction_value = Interaction(
+        endpoint1=Endpoint(MoleculeKind.OTHER, "ATP", 59, "A"),
+        endpoint2=Endpoint(
+            MoleculeKind.WATER_SITE,
+            "WCL",
+            1001,
+            coordinate=(0.0, 0.0, 0.0),
+            attributes={"site_id": 1001},
+        ),
+        interaction_type=InteractionType.VDW,
+    )
+    pinned = assign_ligand_trajectory_atoms([interaction_value], Universe(str(pdb)))
+    assert pinned[0].endpoint1.atom is None
+    assert pinned[0].metadata["ligand_atoms"] == ["N1", "O2A"]
+    script = tmp_path / "ligand.pml"
+    export_interactions_to_pymol(pinned, script)
+    text = script.read_text()
+    assert 'name "O2A"' in text
+    assert 'name "N1"' in text
+    assert 'name "C2"' not in text
+    assert "lig_ATP_59" not in text
+    assert "wcl_1001" in text
+
+
+def test_hbond_dash_uses_the_acceptor_not_a_closer_carbon(tmp_path):
+    from MDAnalysis import Universe
+
+    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.core.endpoints import MoleculeKind
+
+    pdb = tmp_path / "atp.pdb"
+    pdb.write_text(
+        _atom(1, "C2", "ATP", "A", 59, (1.4, 0.0, 0.0))
+        + _atom(2, "O2A", "ATP", "A", 59, (2.8, 0.0, 0.0))
+        + _atom(3, "O", "WAT", "W", 1, (0.0, 0.0, 0.0))
+        + _atom(4, "H1", "WAT", "W", 1, (0.96, 0.0, 0.0))
+        + "END\n"
+    )
+    interaction_value = Interaction(
+        endpoint1=Endpoint(MoleculeKind.OTHER, "ATP", 59, "A"),
+        endpoint2=Endpoint(
+            MoleculeKind.WATER_SITE,
+            "WCL",
+            1001,
+            coordinate=(0.0, 0.0, 0.0),
+        ),
+        interaction_type=InteractionType.HBOND,
+    )
+    pinned = assign_ligand_trajectory_atoms([interaction_value], Universe(str(pdb)))
+    assert pinned[0].metadata["ligand_atoms"] == ["O2A"]
+
+
+def test_hbond_site_does_not_shrink_the_water_selection(tmp_path):
+    from MDAnalysis import Universe
+
+    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.core.endpoints import MoleculeKind
+
+    pdb = tmp_path / "atp.pdb"
+    pdb.write_text(
+        _atom(1, "O2A", "ATP", "A", 59, (2.8, 0.0, 0.0))
+        + _atom(2, "N1", "ATP", "A", 59, (10.2, 0.0, 0.0))
+        + _atom(3, "O", "WAT", "W", 1, (0.0, 0.0, 0.0))
+        + _atom(4, "H1", "WAT", "W", 1, (0.96, 0.0, 0.0))
+        + _atom(5, "O", "WAT", "W", 2, (10.0, 0.0, 0.0))
+        + "END\n"
+    )
+    hbond = Interaction(
+        endpoint1=Endpoint(MoleculeKind.OTHER, "ATP", 59, "A"),
+        endpoint2=Endpoint(
+            MoleculeKind.WATER_SITE, "WCL", 1001, coordinate=(0.0, 0.0, 0.0)
+        ),
+        interaction_type=InteractionType.HBOND,
+    )
+    contact = Interaction(
+        endpoint1=Endpoint(MoleculeKind.OTHER, "ATP", 59, "A"),
+        endpoint2=Endpoint(
+            MoleculeKind.WATER_SITE, "WCL", 1002, coordinate=(10.0, 0.0, 0.0)
+        ),
+        interaction_type=InteractionType.VDW,
+    )
+    pinned = assign_ligand_trajectory_atoms([hbond, contact], Universe(str(pdb)))
+    assert pinned[0].metadata["ligand_atoms"] == ["O2A"]
+    assert pinned[1].metadata["ligand_atoms"] == ["N1"]
+
+
+def test_water_ligand_dash_matches_lowercase_ligand_resname(tmp_path):
+    from MDAnalysis import Universe
+
+    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.core.endpoints import MoleculeKind
+
+    pdb = tmp_path / "atp.pdb"
+    pdb.write_text(
+        _atom(1, "O2A", "atp", "A", 59, (0.2, 0.0, 0.0))
+        + _atom(2, "C2", "atp", "A", 59, (12.0, 0.0, 0.0))
+        + _atom(3, "O", "WAT", "W", 1, (0.0, 0.0, 0.0))
+        + "END\n"
+    )
+    interaction_value = Interaction(
+        endpoint1=Endpoint(MoleculeKind.OTHER, "atp", 59, "A"),
+        endpoint2=Endpoint(
+            MoleculeKind.WATER_SITE,
+            "WCL",
+            1001,
+            coordinate=(0.0, 0.0, 0.0),
+        ),
+        interaction_type=InteractionType.VDW,
+    )
+    pinned = assign_ligand_trajectory_atoms([interaction_value], Universe(str(pdb)))
+    assert pinned[0].metadata["ligand_atoms"] == ["O2A"]
+
+
+def test_hbond_heavy_atoms_are_not_carbon():
+    from kinship.ligand.ligand_analyzer import _contact_heavy_atoms
+
+    ligand_atom, protein_atom = _contact_heavy_atoms(
+        [(0, 0), (1, 1)],
+        ["C", "O"],
+        ["O", "N"],
+        [-8.0, -3.0],
+        ["C2", "O2G"],
+        ["O", "N"],
+        heavy_elements={"N", "O", "F", "S"},
+    )
+    assert ligand_atom == "O2G"
+    assert protein_atom == "N"
+
+
 def test_contact_heavy_atoms_skip_hydrogens():
     from kinship.ligand.ligand_analyzer import _contact_heavy_atoms
 
@@ -308,8 +451,10 @@ def test_visualize_writes_interaction_and_residue_pymol_files(tmp_path):
         tmp_path / "network.pml",
         interactions=network.interactions,
     )
-    assert interactions_path.name == "network_interactions.pml"
-    assert residues_path.name == "network_residues.pml"
+    assert interactions_path.name == "network_occupancy_interactions.pml"
+    assert residues_path.name == "network_occupancy_residues.pml"
+    assert interactions_path.parent.name == "visualization"
+    assert interactions_path.read_text().startswith("# Score: Occupancy:")
     assert "distance interaction" in interactions_path.read_text()
     spheres = residues_path.read_text()
     assert "show spheres, resi" in spheres
@@ -319,8 +464,9 @@ def test_visualize_writes_interaction_and_residue_pymol_files(tmp_path):
     assert "set sphere_color, red" in spheres
 
     network.visualize(str(tmp_path / "from_network.pml"))
-    assert (tmp_path / "from_network_interactions.pml").exists()
-    assert (tmp_path / "from_network_residues.pml").exists()
+    viz = tmp_path / "visualization"
+    assert (viz / "from_network_occupancy_interactions.pml").exists()
+    assert (viz / "from_network_occupancy_residues.pml").exists()
     assert not (tmp_path / "from_network.pml").exists()
 
 

@@ -10,7 +10,7 @@ import pandas as pd
 
 from kinship.analysis.regression import RegressionAnalyzer
 from kinship.contacts.contact_analyzer import ContactAnalyzer
-from kinship.contacts.contact_result import ContactResult
+from kinship.contacts.contact_result import ContactResult, assign_ligand_trajectory_atoms
 from kinship.contacts.detectors.base import Interaction
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.scoring import WATCON_PRESET
@@ -99,16 +99,15 @@ class WatConNetwork(KINSHIPNetwork):
             raise ValueError("water_mode must be 'individual' or 'clustered'")
 
         if contact_result is None and topology is not None:
-            contact_result = self.contact_analyzer.analyze(
-                topology,
-                trajectory,
-                fast=True,
-                include_waters=True,
-                water_mode=water_mode,
-                ca_only=True,
-                water_contacts_only=trajectory is None,
+            options = {
+                "fast": True,
+                "include_waters": True,
+                "water_mode": water_mode,
+                "ca_only": True,
+                "water_contacts_only": trajectory is None,
                 **analyze_kwargs,
-            )
+            }
+            contact_result = self.contact_analyzer.analyze(topology, trajectory, **options)
         if contact_result is None:
             contact_result = ContactResult(
                 interactions=list(interactions or []),
@@ -141,6 +140,20 @@ class WatConNetwork(KINSHIPNetwork):
                     use_com=bool(analyze_kwargs.get("active_region_com", False)),
                     water_names=analyze_kwargs.get("water_names") or DEFAULT_WATER_NAMES,
                 )
+            contacts = assign_ligand_trajectory_atoms(
+                contacts,
+                universe,
+                water_selection=water_limit,
+                stride=int((contact_result.metadata or {}).get("stride") or 1),
+            )
+            contact_result = ContactResult(
+                interactions=contacts,
+                scores=contact_result.scores,
+                scoring_type=contact_result.scoring_type,
+                source_file=contact_result.source_file,
+                metadata=contact_result.metadata,
+                score_channels=contact_result.score_channels,
+            )
             coordinates, _, _ = extract_water_coordinates(universe, selection=water_limit)
             self.water_coordinates[structure_id] = coordinates
             self.structure_topologies[structure_id] = topology
@@ -456,6 +469,9 @@ class WatConNetwork(KINSHIPNetwork):
             residue_scores=residue_scores,
             min_score=kwargs.pop("min_score", 0.0),
             color_by_type=kwargs.pop("color_by_type", True),
+            score_name=(
+                "watcon_importance" if self.water_importance_scores else "watcon_occupancy"
+            ),
         )
 
     def _interaction_to_contact(self, interaction: Interaction) -> Dict[str, Any]:

@@ -64,6 +64,12 @@ def _bonded_heavy_index(index, pair_element, elements, coordinates):
     return best_index
 
 
+def _element_at(index, elements, fallback: str) -> str:
+    if elements is not None and 0 <= index < len(elements):
+        return str(elements[index]).upper()
+    return str(fallback).upper()
+
+
 def _contact_heavy_atoms(
     pairs: List[Tuple[int, int]],
     elements_a: List[str],
@@ -75,12 +81,15 @@ def _contact_heavy_atoms(
     protein_elements: Optional[List[str]] = None,
     ligand_coordinates=None,
     protein_coordinates=None,
+    heavy_elements: Optional[set] = None,
 ) -> Tuple[Optional[str], Optional[str]]:
     """Ligand and protein heavy atoms of the strongest pair in one contact.
 
-    A hydrogen-bond pair is drawn from the heavy atom bound to that hydrogen,
-    not from the proton and not from the ligand centroid.
+    A hydrogen is drawn from the heavy atom it is bound to. ``heavy_elements``
+    keeps only pairs whose heavy atoms are both in that set, so an H-bond is
+    not drawn from a carbon.
     """
+    allowed = {element.upper() for element in heavy_elements} if heavy_elements else None
     ranked = []
     for (ligand_index, protein_index), element_a, element_b, total in zip(
         pairs, elements_a, elements_b, totals
@@ -92,6 +101,12 @@ def _contact_heavy_atoms(
             protein_index, element_b, protein_elements, protein_coordinates
         )
         if ligand_heavy is None or protein_heavy is None:
+            continue
+        ligand_element = _element_at(ligand_heavy, ligand_elements, element_a)
+        protein_element = _element_at(protein_heavy, protein_elements, element_b)
+        if allowed is not None and (
+            ligand_element not in allowed or protein_element not in allowed
+        ):
             continue
         ranked.append((total, ligand_heavy, protein_heavy))
     if not ranked:
@@ -384,7 +399,7 @@ class LigandInteractionAnalyzer:
     4. Aggregate atom-pair energies to residue-level interactions
     
     Example:
-        >>> analyzer = LigandInteractionAnalyzer(apnet_model_dir="/path/to/AP-Net/models")
+        >>> analyzer = LigandInteractionAnalyzer()
         >>> result = analyzer.analyze_pdb("complex.pdb", ligand_resname="LIG")
         >>> print(result.summary())
         >>> network = result.to_interaction_network()
@@ -392,7 +407,7 @@ class LigandInteractionAnalyzer:
     
     def __init__(
         self,
-        apnet_model_dir: Union[str, Path],
+        apnet_model_dir: Optional[Union[str, Path]] = None,
         classifier: Optional[InteractionClassifier] = None,
         distance_cutoff: float = 8.0,
         energy_threshold: float = -0.1,
@@ -401,7 +416,8 @@ class LigandInteractionAnalyzer:
         Initialize the analyzer.
         
         Args:
-            apnet_model_dir: Path to AP-Net models directory
+            apnet_model_dir: Path to AP-Net models. Defaults to ``AP-Net/models``
+                next to the kinship package.
             classifier: Custom interaction classifier (uses default if None)
             distance_cutoff: Maximum distance for interactions (Å)
             energy_threshold: Minimum |energy| to consider as interaction
@@ -739,7 +755,7 @@ class LigandInteractionAnalyzer:
                 elem_a, elem_b = 'C', 'C'
             
             min_dist = min(data['distances']) if data['distances'] else 999.0
-            ligand_atom, protein_atom = _contact_heavy_atoms(
+            atom_args = (
                 data['pairs'],
                 data['elements_a'],
                 data['elements_b'],
@@ -751,13 +767,20 @@ class LigandInteractionAnalyzer:
                 ligand_coordinates,
                 protein_coordinates,
             )
-            
             interaction_type = self.classifier.classify_simple(
                 sapt, elem_a, elem_b, min_dist
             )
-            
             if interaction_type is None:
                 interaction_type = InteractionType.VDW
+            if interaction_type == InteractionType.HBOND:
+                ligand_atom, protein_atom = _contact_heavy_atoms(
+                    *atom_args, heavy_elements={"N", "O", "F", "S"}
+                )
+                if ligand_atom is None or protein_atom is None:
+                    interaction_type = InteractionType.VDW
+                    ligand_atom, protein_atom = _contact_heavy_atoms(*atom_args)
+            else:
+                ligand_atom, protein_atom = _contact_heavy_atoms(*atom_args)
             
             interactions.append(ResidueInteraction(
                 residue_id=residue_id,

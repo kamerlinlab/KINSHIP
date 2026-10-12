@@ -585,7 +585,7 @@ print(f"Interactions important for all metrics: {len(universal)}")
 
 ## PyMOL Visualization
 
-Load the structure in PyMOL, then run `@script.pml`. Network `visualize` methods write dash objects through `export_interactions_to_pymol`. Colors follow interaction type; dash radius follows the score (occupancy, conservation, or importance). Protein anchors use CA, waters use O, nucleic acids use C4'.
+Load the structure in PyMOL, then run the script. Each `visualize` call writes into a `visualization` directory next to the path you pass. The score is in the filename and the first line of the script, so KIF importance, KIN conservation, WatCon occupancy, and WatCon importance do not overwrite each other. For `kin.visualize("results/kin_conserved.pml")` the dashes are `results/visualization/kin_conserved_kin_conservation_interactions.pml`. Colors follow interaction type; dash radius follows that score. Protein anchors use CA, waters use O, nucleic acids use C4'.
 
 ### Conserved protein interactions (KIN)
 

@@ -28,7 +28,6 @@ analyzer = ContactAnalyzer(scoring="sigmoid")
 result = analyzer.analyze_complex(
     topology="complex.pdb",
     ligand_resname="LIG",          # Required: residue name of ligand
-    apnet_model_dir="/path/to/models",  # Path to AP-Net model files
 )
 
 print(f"PP contacts: {result.metadata.get('n_pp_contacts')}")
@@ -44,7 +43,7 @@ Convert ligand analysis results to ContactResult format:
 from kinship.ligand import LigandInteractionAnalyzer
 
 # Standalone ligand analysis
-lig_analyzer = LigandInteractionAnalyzer(apnet_model_dir="/path/to/models")
+lig_analyzer = LigandInteractionAnalyzer()
 lig_result = lig_analyzer.analyze_pdb("complex.pdb", ligand_resname="ATP")
 
 # Convert to ContactResult
@@ -83,7 +82,6 @@ analyzer = ContactAnalyzer(scoring="sigmoid")
 bound = analyzer.analyze_complex(
     "bound_complex.pdb",
     ligand_resname="LIG",
-    apnet_model_dir="/path/to/models"
 )
 
 # Analyze apo structure (PP contacts only)
@@ -122,7 +120,6 @@ for pdb, ic50 in [("complex1.pdb", 0.5), ("complex2.pdb", 2.1), ...]:
     results[pdb] = analyzer.analyze_complex(
         pdb,
         ligand_resname="LIG",
-        apnet_model_dir="/path/to/models"
     )
     activities[pdb] = ic50
 
@@ -153,7 +150,6 @@ for species in ["human", "mouse", "rat"]:
     orthologs[species] = analyzer.analyze_complex(
         f"{species}_complex.pdb",
         ligand_resname="LIG",
-        apnet_model_dir="/path/to/models"
     )
 
 # Conservation analysis
@@ -227,7 +223,7 @@ def analyze_complex(
 | `ligand_resname` | `str` | Residue name of ligand (e.g., "LIG", "ATP") |
 | `trajectory` | `Optional[str]` | Path to trajectory (optional) |
 | `ligand_analyzer` | `Optional[LigandInteractionAnalyzer]` | Pre-configured analyzer |
-| `apnet_model_dir` | `Optional[str]` | Path to AP-Net models |
+| `apnet_model_dir` | `Optional[str]` | Override for `AP-Net/models` next to the kinship package |
 | `ligand_resnum` | `int` | Residue number for ligand (default: 9999) |
 | `min_ligand_energy` | `float` | Energy threshold (default: -0.5 kcal/mol) |
 | `**kwargs` | | Additional args for `analyze()` |

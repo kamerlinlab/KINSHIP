@@ -265,10 +265,14 @@ def test_visualize_focused_shortest_path_contacts(tmp_path):
         maximal_only=True,
         min_hops=1,
     )
-    text = (tmp_path / "focus_interactions.pml").read_text()
-    betweenness = (tmp_path / "focus_residues_betweenness.pml").read_text()
-    degree = (tmp_path / "focus_residues_degree.pml").read_text()
-    assert not (tmp_path / "focus_residues.pml").exists()
+    viz = tmp_path / "visualization"
+    text = (viz / "focus_paths_interactions.pml").read_text()
+    betweenness = (viz / "focus_betweenness_residues.pml").read_text()
+    degree = (viz / "focus_degree_residues.pml").read_text()
+    assert not (viz / "focus_residues.pml").exists()
+    assert text.startswith("# Score: Protein-path dashes.")
+    assert betweenness.startswith("# Score: Protein-path betweenness")
+    assert degree.startswith("# Score: Protein-path degree")
     assert "sphere_scale" in betweenness
     assert "sphere_scale" in degree
     assert "# score:" in betweenness
@@ -282,7 +286,7 @@ def test_visualize_focused_shortest_path_contacts(tmp_path):
     backbone = ProteinPathNetwork.from_structure(topology, interactions=[])
     peptide = tmp_path / "peptide.pml"
     backbone.visualize(str(peptide), residues=[1, 3], require="all", disable_paths=False)
-    peptide_text = (tmp_path / "peptide_interactions.pml").read_text()
+    peptide_text = (tmp_path / "visualization" / "peptide_paths_interactions.pml").read_text()
     assert "dash_color, black" in peptide_text
     assert "group path_0001" in peptide_text
     assert "All_Seed_Paths" in peptide_text
@@ -341,6 +345,6 @@ def test_visualize_caps_n_paths(tmp_path):
     network.visualize(
         str(output), residues=[1], require="any", n_paths=1, min_hops=2, endpoints="any"
     )
-    text = (tmp_path / "capped_interactions.pml").read_text()
+    text = (tmp_path / "visualization" / "capped_paths_interactions.pml").read_text()
     assert "path_0001" in text
     assert "path_0002" not in text

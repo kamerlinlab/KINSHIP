@@ -290,6 +290,7 @@ class KINNetwork(KINSHIPNetwork):
                 interactions=conserved,
                 scores={interaction.key: interaction.occupancy for interaction in conserved},
                 min_score=min_conservation or 0.0,
+                score_name="kin_conservation",
             )
             return
         super().visualize(output_path, format=format, **kwargs)

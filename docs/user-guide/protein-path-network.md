@@ -87,6 +87,9 @@ paths.visualize(
     top_n=10,
     disable_paths=True,  # enable path_0001 in PyMOL
 )
+# visualization/seed_shortest_paths_paths_interactions.pml
+# visualization/seed_shortest_paths_betweenness_residues.pml
+# visualization/seed_shortest_paths_degree_residues.pml
 ```
 
 ## Notes

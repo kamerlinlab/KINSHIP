@@ -1047,8 +1047,8 @@ class ContactAnalyzer:
             ligand_resname: Residue name of the ligand (e.g., "LIG", "ATP").
             trajectory: Optional path to trajectory file.
             ligand_analyzer: Pre-configured LigandInteractionAnalyzer.
-                            If None, will create one using apnet_model_dir.
-            apnet_model_dir: Path to AP-Net models (required if ligand_analyzer is None).
+                            If None, one is created from the installed AP-Net models.
+            apnet_model_dir: Override for the AP-Net models directory.
             ligand_resnum: Residue number to assign to ligand for contact labeling.
             min_ligand_energy: Minimum energy threshold for ligand contacts.
             **kwargs: Additional arguments passed to analyze().
@@ -1062,7 +1062,6 @@ class ContactAnalyzer:
             >>> bound = analyzer.analyze_complex(
             ...     "complex.pdb",
             ...     ligand_resname="LIG",
-            ...     apnet_model_dir="/path/to/apnet/models"
             ... )
             >>> 
             >>> # Analyze apo structure
@@ -1087,11 +1086,6 @@ class ContactAnalyzer:
         
         # Create or validate ligand analyzer
         if ligand_analyzer is None:
-            if apnet_model_dir is None:
-                raise ValueError(
-                    "Either ligand_analyzer or apnet_model_dir must be provided "
-                    "for ligand contact analysis."
-                )
             from kinship.ligand import LigandInteractionAnalyzer
             ligand_analyzer = LigandInteractionAnalyzer(
                 apnet_model_dir=apnet_model_dir,

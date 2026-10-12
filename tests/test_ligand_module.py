@@ -86,6 +86,14 @@ class TestLigandModuleImports:
         """Test that LigandInteractionAnalyzer can be imported."""
         from kinship.ligand import LigandInteractionAnalyzer
         assert LigandInteractionAnalyzer is not None
+
+    def test_default_apnet_models_live_beside_the_package(self):
+        from kinship.ligand.apnet_predictor import default_apnet_model_dir
+
+        models = default_apnet_model_dir()
+        assert models.name == "models"
+        assert models.parent.name == "AP-Net"
+        assert (models / "Elst_paper1").is_dir()
     
     def test_interaction_classifier_import(self):
         """Test that InteractionClassifier can be imported."""

@@ -93,21 +93,12 @@ print(f"MDAnalysis version: {MDAnalysis.__version__}")
 
 For protein-ligand analysis with AP-Net energy decomposition:
 
-1. Download AP-Net models:
-
-```bash
-# Models are included in kinship/ligand/apnet_models/
-# Or download separately from the AP-Net repository
-```
-
-2. Verify AP-Net setup:
+The weights live in `AP-Net/models` next to the `kinship` package. `LigandInteractionAnalyzer()` uses that directory, so a model path is only needed to point somewhere else.
 
 ```python
 from kinship.ligand import LigandInteractionAnalyzer
-from pathlib import Path
 
-models_dir = Path("kinship/ligand/apnet_models")
-analyzer = LigandInteractionAnalyzer(apnet_model_dir=models_dir)
+analyzer = LigandInteractionAnalyzer()
 print("AP-Net ready!")
 ```
 

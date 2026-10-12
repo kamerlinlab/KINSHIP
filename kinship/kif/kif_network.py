@@ -400,6 +400,7 @@ class KIFNetwork(KINSHIPNetwork):
                 scores=top_scores,
                 residue_scores=residue_scores
                 or residue_scores_from_interactions(selected, top_scores),
+                score_name="kif_importance",
             )
             return
         super().visualize(output_path, format=format, **kwargs)

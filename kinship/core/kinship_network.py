@@ -172,12 +172,19 @@ class KINSHIPNetwork(InteractionNetwork):
             scores = kwargs.pop("scores", None)
             if scores is None:
                 scores = getattr(self, "importance_scores", None)
+            using_importance = scores is not None and scores is getattr(
+                self, "importance_scores", None
+            )
             write_dual_pymol(
                 output_path,
                 interactions=self.interactions,
                 scores=scores,
                 min_score=kwargs.get("min_frequency", 0.0),
                 color_by_type=kwargs.get("color_by", "type") == "type",
+                score_name=kwargs.pop(
+                    "score_name",
+                    "kif_importance" if using_importance else "occupancy",
+                ),
             )
         elif format.lower() == "chimerax":
             self._generate_chimerax_script(output_path, **kwargs)
