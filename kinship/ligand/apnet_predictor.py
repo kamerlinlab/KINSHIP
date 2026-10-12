@@ -43,6 +43,11 @@ class MoleculeData:
     residue_ids: Optional[List[str]] = None  # For protein: "ResName-ResNum-Chain"
 
 
+def default_apnet_model_dir() -> Path:
+    """Weights shipped next to the kinship package: ``<install>/AP-Net/models``."""
+    return Path(__file__).resolve().parents[2] / "AP-Net" / "models"
+
+
 class APNetPredictor:
     """
     Wrapper for AP-Net to predict per-atom-pair SAPT0 interaction energies.
@@ -69,7 +74,7 @@ class APNetPredictor:
     
     def __init__(
         self,
-        model_dir: Union[str, Path],
+        model_dir: Optional[Union[str, Path]] = None,
         n_ensemble: int = 8,
         cutoff: float = 8.0,
         acsf_nmu: int = 43,
@@ -81,7 +86,8 @@ class APNetPredictor:
         Initialize AP-Net predictor.
         
         Args:
-            model_dir: Path to AP-Net models directory (containing Elst_paper1/, etc.)
+            model_dir: Path to AP-Net models (``Elst_paper1/`` and the rest).
+                Defaults to ``AP-Net/models`` next to the kinship package.
             n_ensemble: Number of ensemble members per component (default 8)
             cutoff: Distance cutoff in Angstroms (default 8.0)
             acsf_nmu: ACSF hyperparameter (number of radial gaussians)
@@ -89,7 +95,12 @@ class APNetPredictor:
             acsf_eta: ACSF hyperparameter (gaussian width)
             apsf_eta: APSF hyperparameter (gaussian width)
         """
-        self.model_dir = Path(model_dir)
+        self.model_dir = Path(model_dir) if model_dir is not None else default_apnet_model_dir()
+        if not self.model_dir.is_dir():
+            raise FileNotFoundError(
+                f"AP-Net models not found at {self.model_dir}. "
+                "They belong in AP-Net/models next to the kinship package."
+            )
         self.n_ensemble = n_ensemble
         self.cutoff = cutoff
         self.acsf_nmu = acsf_nmu

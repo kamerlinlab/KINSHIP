@@ -62,13 +62,13 @@ def main():
     # Create sigmoid scorer with custom parameters
     # - midpoint: distance at which score = 0.5 (default: 4.0Å)
     # - steepness: controls transition sharpness (default: 5.0)
-    # - dist_cutoff: maximum distance to consider (default: 6.0Å)
+    # - cutoff: maximum distance to consider (default: 6.0Å)
     
     sigmoid_analyzer = ContactAnalyzer(
         scoring="sigmoid",
         midpoint=4.0,
         steepness=5.0,
-        dist_cutoff=6.0,
+        cutoff=6.0,
     )
     
     sigmoid_result = sigmoid_analyzer.analyze(str(pdb_file))
@@ -83,7 +83,7 @@ def main():
     print("-" * 40)
     
     binary_scorer = BinaryScorer(cutoff=4.5)
-    sigmoid_scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, dist_cutoff=6.0)
+    sigmoid_scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, cutoff=6.0)
     
     print("\nDistance  | Binary Score | Sigmoid Score")
     print("-" * 45)
@@ -137,10 +137,10 @@ def main():
     print("-" * 40)
     
     # Create a very strict sigmoid scorer (sharp transition at 3.5Å)
-    strict_scorer = SigmoidScorer(midpoint=3.5, steepness=10.0, dist_cutoff=5.0)
+    strict_scorer = SigmoidScorer(midpoint=3.5, steepness=10.0, cutoff=5.0)
     
     # Create a lenient scorer (gradual transition at 5.0Å)
-    lenient_scorer = SigmoidScorer(midpoint=5.0, steepness=3.0, dist_cutoff=8.0)
+    lenient_scorer = SigmoidScorer(midpoint=5.0, steepness=3.0, cutoff=8.0)
     
     print("\nComparing custom scorers at various distances:")
     print("Distance  | Strict (3.5Å, k=10) | Lenient (5.0Å, k=3)")

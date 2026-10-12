@@ -91,8 +91,8 @@ class KIFNetwork(KINSHIPNetwork):
         """
         Add interactions directly from a trajectory with associated target variable values."""
 
-        result = self.contact_analyzer.analyze(
-            topology, trajectory, include_waters=False, **analyze_kwargs)
+        options = {"include_waters": False, **analyze_kwargs}
+        result = self.contact_analyzer.analyze(topology, trajectory, **options)
         self.add_result("trajectory", result, replace="trajectory" in self.results)
         self.target_values = np.asarray(target_values)
         self.target_type = target_type
@@ -400,6 +400,7 @@ class KIFNetwork(KINSHIPNetwork):
                 scores=top_scores,
                 residue_scores=residue_scores
                 or residue_scores_from_interactions(selected, top_scores),
+                score_name="kif_importance",
             )
             return
         super().visualize(output_path, format=format, **kwargs)

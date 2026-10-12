@@ -16,15 +16,10 @@ The ligand module provides detailed protein-ligand interaction analysis:
 ### Analyzing a Complex
 
 ```python
-from pathlib import Path
 from kinship.ligand import LigandInteractionAnalyzer
 
-# Path to AP-Net models
-models_dir = Path("kinship/ligand/apnet_models")
-
-# Create analyzer
+# Models are AP-Net/models next to the kinship package.
 analyzer = LigandInteractionAnalyzer(
-    apnet_model_dir=models_dir,
     distance_cutoff=8.0,
     energy_threshold=-0.1,
 )
@@ -50,7 +45,6 @@ print(f"Residues in binding site: {len(result.residue_interactions)}")
 from kinship.ligand import LigandInteractionAnalyzer
 
 analyzer = LigandInteractionAnalyzer(
-    apnet_model_dir="path/to/apnet_models",
     classifier=None,  # Use default classifier
     distance_cutoff=8.0,  # Maximum interaction distance (Å)
     energy_threshold=-0.1,  # Minimum energy for detection (kcal/mol)
@@ -168,10 +162,7 @@ classifier = InteractionClassifier(
 )
 
 # Use with analyzer
-analyzer = LigandInteractionAnalyzer(
-    apnet_model_dir=models_dir,
-    classifier=classifier,
-)
+analyzer = LigandInteractionAnalyzer(classifier=classifier)
 ```
 
 ### Classification Rules
@@ -237,7 +228,7 @@ pp_analyzer = ContactAnalyzer(scoring="binary")
 pp_result = pp_analyzer.analyze("complex.pdb")
 
 # Analyze protein-ligand contacts
-pl_analyzer = LigandInteractionAnalyzer(apnet_model_dir=models_dir)
+pl_analyzer = LigandInteractionAnalyzer()
 pl_result = pl_analyzer.analyze_pdb(
     "complex.pdb",
     ligand_resname="LIG",

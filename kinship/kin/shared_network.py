@@ -154,13 +154,16 @@ class SharedNetworkResult:
         )
         
         if mode == "conserved":
+            options = {
+                "min_conservation": min_conservation,
+                "weighted": False,
+                **kwargs,
+            }
             export_conserved_network_to_pymol(
                 shared_contacts=self.shared_contacts,
                 structure=structure,
                 output_path=output_path,
-                min_conservation=min_conservation,
-                weighted=False,  # Uniform edges for conserved
-                **kwargs,
+                **options,
             )
         elif mode == "full":
             export_full_network_to_pymol(

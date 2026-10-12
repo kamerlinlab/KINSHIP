@@ -1,40 +1,39 @@
 """Per-frame residue indexing, scoring, and geometric detector checks."""
 
-import numpy as np
-
 from kinship.contacts.constants import (
     AROMATIC_RESIDUES,
     CATIONIC_RESIDUES,
 )
-from kinship.contacts.fast.scoring import pack_residue_ranges, score_packed_pairs
+from kinship.contacts.fast.hits import KIND_CATPI, KIND_PIPI
+from kinship.contacts.fast.pairs import score_residue_pairs
 
 
-def build_residue_context(
-    universe, protein_heavy, first_res, last_res, min_sequence_separation
-):
-    """Build residue atom ranges and geometry-detector candidate pairs."""
-    residue_names = {
-        residue.resid: residue.resname.upper() for residue in universe.residues
-    }
-    protein_resids = protein_heavy.resids
-    residue_ranges = {}
-    for residue_id in range(first_res, last_res + 1):
-        atom_indices = np.where(protein_resids == residue_id)[0]
-        if len(atom_indices):
-            residue_ranges[residue_id] = atom_indices
+def build_residue_context(universe, first_res, last_res, min_sequence_separation, water_names=()):
+    """Residue names and geometry-detector candidate pairs.
 
-    aromatic = {
-        residue_id
-        for residue_id, name in residue_names.items()
-        if first_res <= residue_id <= last_res
-        and name.upper() in AROMATIC_RESIDUES
-    }
-    cationic = {
-        residue_id
-        for residue_id, name in residue_names.items()
-        if first_res <= residue_id <= last_res
-        and name.upper() in CATIONIC_RESIDUES
-    }
+    Waters are stored under unique contact IDs so a wrapped GRO resid cannot
+    overwrite a solute name.
+    """
+    from kinship.contacts.constants import WATER_CONTACT_ID_BASE
+
+    water_set = set(water_names)
+    residue_names = {}
+    aromatic = set()
+    cationic = set()
+    for residue in universe.residues:
+        name = str(residue.resname)
+        if name in water_set:
+            residue_names[WATER_CONTACT_ID_BASE + int(residue.resindex)] = name
+            continue
+        residue_id = int(residue.resid)
+        residue_names[residue_id] = name
+        if not (first_res <= residue_id <= last_res):
+            continue
+        upper = name.upper()
+        if upper in AROMATIC_RESIDUES:
+            aromatic.add(residue_id)
+        if upper in CATIONIC_RESIDUES:
+            cationic.add(residue_id)
     pipi_pairs = {
         (first, second)
         for first in aromatic
@@ -50,7 +49,6 @@ def build_residue_context(
     }
     return (
         residue_names,
-        residue_ranges,
         aromatic,
         cationic,
         pipi_pairs,
@@ -60,56 +58,45 @@ def build_residue_context(
 
 def score_frame_pairs(
     *,
-    residue_ids,
-    residue_ranges,
-    distances,
+    positions,
+    atom_resids,
     protein_resids,
-    frame_index,
     min_sequence_separation,
     scorer,
-    zero_trajectory,
-    contact_scores,
-    contact_min_distances,
+    frame_scores,
+    frame_minima,
 ):
-    """Update trajectory arrays with all distance-based contacts in one frame."""
-    packed = pack_residue_ranges(residue_ids, residue_ranges, protein_resids)
-    pair_first, pair_second, pair_scores, pair_minima = score_packed_pairs(
-        distances,
-        packed,
+    """Record this frame's distance-based contacts without storing other frames."""
+    pair_first, pair_second, pair_scores, pair_minima = score_residue_pairs(
+        positions,
+        atom_resids,
+        protein_resids,
         min_sequence_separation,
         scorer,
     )
+    frame_scores.clear()
+    frame_minima.clear()
     for index in range(pair_first.shape[0]):
         pair = (int(pair_first[index]), int(pair_second[index]))
-        if pair not in contact_scores:
-            contact_scores[pair] = zero_trajectory.copy()
-            contact_min_distances[pair] = zero_trajectory.copy()
-        contact_scores[pair][frame_index] = float(pair_scores[index])
-        contact_min_distances[pair][frame_index] = float(pair_minima[index])
+        frame_scores[pair] = float(pair_scores[index])
+        frame_minima[pair] = float(pair_minima[index])
 
 
 def detect_frame_geometry(
     *,
     universe,
-    frame_index,
-    zero_trajectory,
     pipi_candidates,
     pipi_detector,
     catpi_candidates,
     catpi_detector,
-    pipi_detections,
-    catpi_detections,
+    hits,
 ):
-    """Update binary pi-pi and cation-pi trajectories for one frame."""
+    """Record this frame's pi-pi and cation-pi detections."""
     if pipi_detector:
         for pair in pipi_candidates:
             if pipi_detector.detect(*pair, universe):
-                pipi_detections.setdefault(pair, zero_trajectory.copy())[
-                    frame_index
-                ] = 1.0
+                hits.add(KIND_PIPI, pair, 1.0)
     if catpi_detector:
         for pair in catpi_candidates:
             if catpi_detector.detect(*pair, universe):
-                catpi_detections.setdefault(pair, zero_trajectory.copy())[
-                    frame_index
-                ] = 1.0
+                hits.add(KIND_CATPI, pair, 1.0)

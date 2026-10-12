@@ -8,6 +8,8 @@ scripts for 3D visualization.
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 
+from kinship.contacts.constants import DEFAULT_WATER_NAMES
+
 
 # Interaction type color mapping
 INTERACTION_COLORS = {
@@ -21,7 +23,7 @@ INTERACTION_COLORS = {
     'cation_pi': 'purple',
     'cationpi': 'purple',
     'basepair': 'cyan',
-    'basestacking': 'green',
+    'basestacking': 'forest',
     'vdw': 'gray',
     'other': 'white',
     'unknown': 'white',
@@ -70,9 +72,28 @@ def _rescale_scores(
     return rescaled
 
 
-def _generate_pymol_header() -> str:
+_SCORE_NOTES = {
+    "kif_importance": "KIF importance: association of each contact with the trajectory target.",
+    "kin_conservation": "KIN conservation: fraction of structures in which the contact is present.",
+    "watcon_importance": "WatCon importance: association of each water contact with the trajectory target.",
+    "watcon_occupancy": (
+        "WatCon occupancy: fraction of frames the contact is present. "
+        "Ligand dashes use SAPT energy and are scaled separately."
+    ),
+    "occupancy": "Occupancy: fraction of frames the contact is present.",
+    "betweenness": "Protein-path betweenness of each residue.",
+    "degree": "Protein-path degree of each residue.",
+    "paths": "Protein-path dashes. Contact hops keep their type color; covalent hops are black.",
+}
+
+
+def _generate_pymol_header(score_name: Optional[str] = None) -> str:
     """Generate standard PyMOL script header."""
-    header = "# KINSHIP Network Visualization Script\n"
+    header = ""
+    if score_name:
+        note = _SCORE_NOTES.get(score_name, score_name)
+        header += f"# Score: {note}\n#\n"
+    header += "# KINSHIP Network Visualization Script\n"
     header += "# To use this script:\n"
     header += "# 1. Load your PDB file in PyMOL\n"
     header += "# 2. Run: @filename.pml in the PyMOL command line\n"
@@ -88,24 +109,104 @@ def _generate_pymol_header() -> str:
     return header
 
 
+def _pymol_atom(name: str) -> str:
+    """Quote an atom name so characters such as ' survive in a PyMOL selection."""
+    return '"' + str(name).replace('"', "") + '"'
+
+
 def _endpoint_selection(endpoint) -> str:
     """Choose a PyMOL anchor appropriate for an entity kind."""
     from kinship.core.endpoints import MoleculeKind
 
+    if endpoint.kind == MoleculeKind.WATER_SITE:
+        return f"wcl_{endpoint.number}"
     selection = f"resi {endpoint.number}"
-    if endpoint.chain:
+    # Omit the chain for a ligand: the contact chain and the structure chain
+    # often disagree, and PyMOL stores residue names in uppercase.
+    if endpoint.kind not in {MoleculeKind.LIGAND, MoleculeKind.OTHER} and endpoint.chain:
         selection += f" and chain {endpoint.chain}"
     if endpoint.name:
-        selection += f" and resn {endpoint.name}"
+        selection += f" and resn {endpoint.name.upper()}"
     if endpoint.atom:
-        return selection + f" and name {endpoint.atom}"
+        return selection + f" and name {_pymol_atom(endpoint.atom)}"
     if endpoint.kind == MoleculeKind.PROTEIN:
         return selection + " and name CA"
     if endpoint.kind == MoleculeKind.NUCLEIC_ACID:
         return f"({selection}) and name C4'"
-    if endpoint.kind in {MoleculeKind.WATER, MoleculeKind.WATER_SITE}:
+    if endpoint.kind == MoleculeKind.WATER:
         return selection + " and name O*"
-    return selection
+    # Centroid object. Selecting the whole residue draws a dash to every atom.
+    return _ligand_object_name(endpoint)
+
+
+def _ligand_object_name(endpoint) -> str:
+    return f"lig_{str(endpoint.name).upper()}_{endpoint.number}"
+
+
+def _uses_ligand_centroid(endpoint) -> bool:
+    from kinship.core.endpoints import MoleculeKind
+
+    return endpoint.kind in {MoleculeKind.LIGAND, MoleculeKind.OTHER} and not endpoint.atom
+
+
+def _ligand_pseudoatoms(endpoints, skip=()) -> str:
+    """One hidden pseudoatom per ligand, at the center of its heavy atoms."""
+    skipped = set(skip)
+    seen = set()
+    lines = []
+    for endpoint in endpoints:
+        if id(endpoint) in skipped:
+            continue
+        if not hasattr(endpoint, "kind") or not _uses_ligand_centroid(endpoint):
+            continue
+        obj = _ligand_object_name(endpoint)
+        if obj in seen:
+            continue
+        seen.add(obj)
+        selection = (
+            f"resi {endpoint.number} and resn {str(endpoint.name).upper()} and not name H*"
+        )
+        lines.append(
+            f"pseudoatom {obj}, {selection}, name=C, resn={str(endpoint.name).upper()}, "
+            f"resi={endpoint.number}\n"
+        )
+        lines.append(f"hide everything, {obj}\n")
+    return "".join(lines)
+
+
+def _iter_endpoints(items):
+    """Endpoints from interactions, endpoint objects, or a score dict's keys.
+
+    Residue rankings keyed by ``NAME-NUM-CHAIN`` strings are not endpoints.
+    """
+    for item in items:
+        if hasattr(item, "endpoint1"):
+            yield item.endpoint1
+            yield item.endpoint2
+        elif hasattr(item, "kind"):
+            yield item
+
+
+def _water_site_pseudoatoms(items) -> str:
+    """One sphere per clustered water site, at its center."""
+    from kinship.core.endpoints import MoleculeKind
+
+    seen = set()
+    lines = []
+    for endpoint in _iter_endpoints(items):
+        if endpoint.kind != MoleculeKind.WATER_SITE or endpoint.number in seen:
+            continue
+        if endpoint.coordinate is None:
+            continue
+        seen.add(endpoint.number)
+        x, y, z = endpoint.coordinate
+        lines.append(
+            f"pseudoatom wcl_{endpoint.number}, pos=[{x:.3f},{y:.3f},{z:.3f}], "
+            "resn=WCL, name=O\n"
+        )
+        lines.append(f"show spheres, wcl_{endpoint.number}\n")
+        lines.append(f"hide nonbonded, wcl_{endpoint.number}\n")
+    return "".join(lines)
 
 
 def _node_ca_selection(node_id: str, data: Optional[dict] = None) -> str:
@@ -149,6 +250,7 @@ def export_graph_paths_to_pymol(
     *,
     disable_paths: bool = True,
     path_labels: Optional[List[str]] = None,
+    score_name: str = "paths",
 ) -> None:
     """Write each residue path as one togglable PyMOL group.
 
@@ -156,7 +258,7 @@ def export_graph_paths_to_pymol(
     covalent/peptide hops are black. If a hop is both, both dashes are members
     of the same group.
     """
-    script = _generate_pymol_header()
+    script = _generate_pymol_header(score_name)
     script += "# Each path_* group contains all hops of that path (covalent + contacts).\n"
     script += f"# {len(paths)} path(s) in this file.\n\n"
     group_names = []
@@ -212,26 +314,86 @@ def export_graph_paths_to_pymol(
     Path(output_path).write_text(script)
 
 
-def dual_pymol_paths(output_path: str | Path) -> Tuple[Path, Path]:
-    """``foo.pml`` / ``foo`` → ``foo_interactions.pml`` and ``foo_residues.pml``."""
+def _visualization_location(output_path: str | Path) -> Tuple[Path, str]:
+    """Directory and stem for one visualize() call.
+
+    ``results/ptp.pml`` lands in ``results/visualization/`` so KIF, KIN, and
+    WatCon scripts are not left beside each other under the same filename.
+    """
     path = Path(output_path)
     stem = path.stem if path.suffix.lower() == ".pml" else path.name
-    directory = path.parent if str(path.parent) != "" else Path(".")
-    return directory / f"{stem}_interactions.pml", directory / f"{stem}_residues.pml"
+    parent = path.parent if str(path.parent) not in {"", "."} else Path(".")
+    return parent / "visualization", stem
+
+
+def dual_pymol_paths(output_path: str | Path, score_name: str = "occupancy") -> Tuple[Path, Path]:
+    """``foo.pml`` → ``visualization/foo_<score>_interactions.pml`` and the residue file."""
+    directory, stem = _visualization_location(output_path)
+    return (
+        directory / f"{stem}_{score_name}_interactions.pml",
+        directory / f"{stem}_{score_name}_residues.pml",
+    )
+
+
+def _table_value(scores: Optional[Dict], *keys):
+    if not scores:
+        return None
+    for key in keys:
+        if key is None:
+            continue
+        if key in scores:
+            return float(scores[key])
+        text = str(key)
+        if text != key and text in scores:
+            return float(scores[text])
+    return None
+
+
+def _display_score(interaction, scores: Optional[Dict], *, ligand_energy: bool = True) -> tuple[str, float]:
+    """Dash score and the family it is rescaled with.
+
+    An explicit per-interaction score wins. Otherwise a ligand contact uses
+    attractive SAPT energy, a water contact uses WatCon importance when that
+    table was passed, and every other contact uses occupancy. Families are
+    rescaled separately because kcal/mol and occupancy are different units.
+    """
+    mapped = _table_value(
+        scores, interaction.key, interaction.key.to_token(), interaction.to_string()
+    )
+    if mapped is not None:
+        return "score", abs(mapped)
+    if ligand_energy and "total_energy" in (interaction.metadata or {}):
+        return "ligand", max(0.0, -float(interaction.metadata["total_energy"]))
+    for endpoint in (interaction.endpoint1, interaction.endpoint2):
+        if not endpoint.is_water:
+            continue
+        info = endpoint.water_info or {}
+        water = _table_value(scores, info.get("site_id"), info.get("water_id"), endpoint.number)
+        if water is not None:
+            return "water", abs(water)
+    return "occupancy", float(interaction.occupancy)
+
+
+def _family_radii(scored, *, new_min: float = 0.05, new_max: float = 0.3) -> Dict[int, float]:
+    """Map each selected interaction index to a radius, rescaled within its family."""
+    families: Dict[str, list] = {}
+    for index, (_interaction, family, score) in enumerate(scored):
+        families.setdefault(family, []).append((index, score))
+    radii: Dict[int, float] = {}
+    for items in families.values():
+        radii.update(
+            _rescale_scores(
+                {index: score for index, score in items},
+                new_max=new_max,
+                new_min=new_min,
+            )
+        )
+    return radii
 
 
 def _interaction_score(interaction, scores: Optional[Dict]) -> float:
-    if not scores:
-        return float(interaction.occupancy)
-    return float(
-        scores.get(
-            interaction.key,
-            scores.get(
-                interaction.key.to_token(),
-                scores.get(interaction.to_string(), interaction.occupancy),
-            ),
-        )
-    )
+    """Residue-sphere score. Ligand energies stay on the dashes."""
+    return _display_score(interaction, scores, ligand_energy=False)[1]
 
 
 def residue_scores_from_interactions(interactions, scores: Optional[Dict] = None) -> Dict:
@@ -272,33 +434,38 @@ def export_residue_spheres_to_pymol(
     *,
     min_scale: float = 0.0,
     max_scale: float = 1.0,
+    score_name: Optional[str] = None,
 ) -> None:
-    """Show spheres on CA / C4' / water O* using KIF's PyMOL commands.
+    """Show spheres on each endpoint's anchor atom.
 
-    Matches ``project_pymol_per_res_scores`` in KIF: ``show spheres`` and
-    ``set sphere_scale`` on ``resi N and name CA``, then ``sele All_Spheres``.
+    Protein uses CA, nucleic acid uses C4', water uses O*. Ligand contacts
+    are drawn as atom-level dashes, not a center-of-mass sphere.
+    ``sele All_Spheres`` collects the remaining spheres.
     """
-    script = _generate_pymol_header()
+    script = _generate_pymol_header(score_name)
     script += "# Residue spheres scaled by ranking or interaction score\n"
     script += "set sphere_color, red\n\n"
+    script += _water_site_pseudoatoms(residue_scores)
     if not residue_scores:
         script += "# No scored residues\n"
     else:
         scales = _rescale_scores(dict(residue_scores), new_max=max_scale, new_min=min_scale)
-        by_atom: Dict[str, list] = {}
+        selections = []
         for key, score in residue_scores.items():
-            number, atom = _sphere_anchor(key)
-            selection = f"resi {number} and name {atom}"
+            if hasattr(key, "kind") and _uses_ligand_centroid(key):
+                continue
+            if hasattr(key, "kind") and hasattr(key, "number"):
+                selection = _endpoint_selection(key)
+            else:
+                number, atom = _sphere_anchor(key)
+                selection = f"resi {number} and name {atom}"
             size = float(scales[key])
             script += f"show spheres, {selection}\n"
             script += f"set sphere_scale, {size:.4f}, {selection}\n"
             script += f"# score: {float(score):.6g}\n"
-            by_atom.setdefault(atom, []).append(number)
-        unions = []
-        for atom, numbers in by_atom.items():
-            joined = "+".join(str(number) for number in numbers)
-            unions.append(f"(resi {joined} and name {atom})")
-        script += f"\nsele All_Spheres, {' or '.join(unions)}\n"
+            selections.append(f"({selection})")
+        if selections:
+            script += f"\nsele All_Spheres, {' or '.join(selections)}\n"
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(script)
@@ -314,13 +481,18 @@ def write_dual_pymol(
     min_score: float = 0.0,
     color_by_type: bool = True,
     write_interactions=None,
+    score_name: str = "occupancy",
 ) -> Tuple[Path, Path]:
     """Write interaction dashes and residue spheres as ``.pml`` files.
 
+    Files go in a ``visualization`` directory next to ``output_path``. The
+    score name is in the filename and the first line of each script.
     ``residue_score_files`` writes one sphere script per entry,
-    ``{stem}_residues_{label}.pml``, instead of the single residues file.
+    ``{stem}_{label}_residues.pml``, instead of the single residues file.
     """
-    interactions_path, residues_path = dual_pymol_paths(output_path)
+    directory, stem = _visualization_location(output_path)
+    interactions_path = directory / f"{stem}_{score_name}_interactions.pml"
+    residues_path = directory / f"{stem}_{score_name}_residues.pml"
     if write_interactions is not None:
         write_interactions(str(interactions_path))
     else:
@@ -330,18 +502,48 @@ def write_dual_pymol(
             scores=scores,
             min_score=min_score,
             color_by_type=color_by_type,
+            score_name=score_name,
         )
     if residue_score_files is not None:
         for label, scores_for_file in residue_score_files.items():
             export_residue_spheres_to_pymol(
                 scores_for_file or {},
-                str(residues_path.with_name(f"{residues_path.stem}_{label}.pml")),
+                str(directory / f"{stem}_{label}_residues.pml"),
+                score_name=label,
             )
     else:
         if residue_scores is None:
             residue_scores = residue_scores_from_interactions(interactions or (), scores)
-        export_residue_spheres_to_pymol(residue_scores, str(residues_path))
+        export_residue_spheres_to_pymol(
+            residue_scores, str(residues_path), score_name=score_name
+        )
     return interactions_path, residues_path
+
+
+def _interaction_dashes(interaction) -> list:
+    """One dash, or one per ligand atom recorded across the trajectory."""
+    from dataclasses import replace
+
+    atoms = list((interaction.metadata or {}).get("ligand_atoms") or [])
+    ends = (interaction.endpoint1, interaction.endpoint2)
+    ligand_index = next(
+        (index for index, endpoint in enumerate(ends) if _uses_ligand_centroid(endpoint)),
+        None,
+    )
+    if not atoms or ligand_index is None:
+        return [(
+            None,
+            f"{_endpoint_selection(ends[0])}, {_endpoint_selection(ends[1])}",
+        )]
+    dashes = []
+    for atom_name in atoms:
+        pinned = list(ends)
+        pinned[ligand_index] = replace(ends[ligand_index], atom=atom_name)
+        dashes.append((
+            atom_name,
+            f"{_endpoint_selection(pinned[0])}, {_endpoint_selection(pinned[1])}",
+        ))
+    return dashes
 
 
 def export_interactions_to_pymol(
@@ -351,33 +553,62 @@ def export_interactions_to_pymol(
     scores: Optional[Dict] = None,
     min_score: float = 0.0,
     color_by_type: bool = True,
+    score_name: Optional[str] = None,
 ) -> None:
-    """Project molecule-neutral interactions into a PyMOL script."""
+    """Project molecule-neutral interactions into a PyMOL script.
+
+    Dash radius follows the interaction score. Ligand contacts use attractive
+    SAPT energy, water contacts use a WatCon importance score when one was
+    passed, and the rest use occupancy. Each of those is scaled on its own
+    so a value in kcal/mol is not compared with a fraction of frames.
+    """
     score_values = scores or {}
     selected = []
     for interaction in interactions:
-        score = float(
-            score_values.get(
-                interaction.key,
-                score_values.get(interaction.key.to_token(), interaction.occupancy),
-            )
-        )
-        if score >= min_score:
-            selected.append((interaction, score))
-    radii = _rescale_scores(
-        {index: score for index, (_, score) in enumerate(selected)}
+        family, score = _display_score(interaction, score_values)
+        # min_score is an occupancy/importance cutoff. Ligand energies are
+        # already in kcal/mol and were filtered when the contact was built.
+        if family != "ligand" and score < min_score:
+            continue
+        selected.append((interaction, family, score))
+    radii = _family_radii(selected)
+    script = _generate_pymol_header(score_name)
+    traced = {
+        id(endpoint)
+        for interaction, _family, _score in selected
+        if (interaction.metadata or {}).get("ligand_atoms")
+        for endpoint in (interaction.endpoint1, interaction.endpoint2)
+        if _uses_ligand_centroid(endpoint)
+    }
+    script += _ligand_pseudoatoms(
+        (
+            endpoint
+            for interaction, _family, _score in selected
+            for endpoint in (interaction.endpoint1, interaction.endpoint2)
+        ),
+        skip=traced,
     )
-    script = _generate_pymol_header()
-    for index, (interaction, score) in enumerate(selected, start=1):
+    script += _water_site_pseudoatoms(
+        interaction for interaction, _family, _score in selected
+    )
+    for index, (interaction, family, score) in enumerate(selected, start=1):
         name = f"interaction{index}"
         color = _get_color(interaction.interaction_type.value) if color_by_type else "red"
-        script += (
-            f"distance {name}, {_endpoint_selection(interaction.endpoint1)}, "
-            f"{_endpoint_selection(interaction.endpoint2)}\n"
-        )
-        script += f"set dash_radius, {radii.get(index - 1, 0.15)}, {name}\n"
-        script += f"set dash_color, {color}, {name}\n"
-        script += f"# score: {score:.6g}; key: {interaction.key.to_token()}\n"
+        script += f"# score: {family} {score:.6g}; key: {interaction.key.to_token()}\n"
+        dashes = _interaction_dashes(interaction)
+        if len(dashes) > 1:
+            script += (
+                "# ligand atoms that form this contact across the trajectory: "
+                + " ".join(atom_name for atom_name, _selection in dashes)
+                + "\n"
+            )
+        for dash_index, (atom_name, selection) in enumerate(dashes, start=1):
+            dash_name = name if len(dashes) == 1 else f"{name}_{dash_index}"
+            if atom_name:
+                script += f"# ligand atom: {atom_name}\n"
+            script += f"distance {dash_name}, {selection}\n"
+            script += f"set dash_radius, {radii.get(index - 1, 0.15)}, {dash_name}\n"
+            script += f"set dash_color, {color}, {dash_name}\n"
     script += "\ngroup All_Interactions, interaction*\n"
     script += "set dash_gap, 0.00, All_Interactions\n"
     script += "set dash_round_ends, off, All_Interactions\n"
@@ -523,8 +754,7 @@ def export_conserved_network_to_pymol(
     export_network_to_pymol(
         contacts=contacts,
         output_path=output_path,
-        weighted=weighted,
-        **kwargs,
+        **{"weighted": weighted, **kwargs},
     )
 
 
@@ -609,8 +839,7 @@ def export_contact_result_to_pymol(
     export_network_to_pymol(
         contacts=contacts,
         output_path=output_path,
-        weighted=weighted,
-        **kwargs,
+        **{"weighted": weighted, **kwargs},
     )
 
 
@@ -666,7 +895,7 @@ def _get_atom_name(residue_name: str, is_water: bool = False) -> str:
     Returns:
         Atom name string for PyMOL commands
     """
-    if is_water or residue_name.upper() in ('HOH', 'WAT', 'H2O', 'TIP3', 'SPC', 'OW', 'WCL'):
+    if is_water or residue_name.upper() in DEFAULT_WATER_NAMES or residue_name.upper() == "WCL":
         return 'O'  # Oxygen atom for water
     else:
         return 'CA'  # Alpha carbon for proteins
@@ -674,8 +903,7 @@ def _get_atom_name(residue_name: str, is_water: bool = False) -> str:
 
 def _detect_water_residue(residue_name: str) -> bool:
     """Detect if a residue is water or solvent."""
-    water_names = {'HOH', 'WAT', 'H2O', 'TIP3', 'SPC', 'OW', 'O', 'WCL'}
-    return residue_name.upper() in water_names
+    return residue_name.upper() in DEFAULT_WATER_NAMES or residue_name.upper() in {"WCL", "O"}
 
 
 def export_water_network_to_pymol(

@@ -10,7 +10,7 @@ import pandas as pd
 
 from kinship.analysis.regression import RegressionAnalyzer
 from kinship.contacts.contact_analyzer import ContactAnalyzer
-from kinship.contacts.contact_result import ContactResult
+from kinship.contacts.contact_result import ContactResult, assign_ligand_trajectory_atoms
 from kinship.contacts.detectors.base import Interaction
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.scoring import WATCON_PRESET
@@ -91,7 +91,7 @@ class WatConNetwork(KINSHIPNetwork):
         trajectory: Optional[str] = None,
         water_mode: str = "individual",
         contact_result: Optional[ContactResult] = None,
-        active_region_selection: Optional[str] = None,
+        tag_selection: Optional[str] = None,
         **analyze_kwargs,
     ) -> None:
         """Add contacts and store water oxygens. Does not cluster sites."""
@@ -99,16 +99,15 @@ class WatConNetwork(KINSHIPNetwork):
             raise ValueError("water_mode must be 'individual' or 'clustered'")
 
         if contact_result is None and topology is not None:
-            contact_result = self.contact_analyzer.analyze(
-                topology,
-                trajectory,
-                fast=True,
-                include_waters=True,
-                water_mode=water_mode,
-                ca_only=True,
-                water_contacts_only=trajectory is None,
+            options = {
+                "fast": True,
+                "include_waters": True,
+                "water_mode": water_mode,
+                "ca_only": True,
+                "water_contacts_only": trajectory is None,
                 **analyze_kwargs,
-            )
+            }
+            contact_result = self.contact_analyzer.analyze(topology, trajectory, **options)
         if contact_result is None:
             contact_result = ContactResult(
                 interactions=list(interactions or []),
@@ -128,11 +127,38 @@ class WatConNetwork(KINSHIPNetwork):
             from kinship.watcon.coordinates import extract_water_coordinates
 
             universe = Universe(topology, trajectory) if trajectory else Universe(topology)
-            coordinates, _, _ = extract_water_coordinates(universe)
+            water_limit = None
+            reference = analyze_kwargs.get("active_region")
+            if reference and analyze_kwargs.get("active_region_only", True):
+                from kinship.contacts.constants import DEFAULT_WATER_NAMES
+                from kinship.contacts.fast.active_region import active_region_selections
+
+                _, water_limit, _ = active_region_selections(
+                    universe,
+                    reference,
+                    float(analyze_kwargs.get("active_region_radius", 8.0)),
+                    use_com=bool(analyze_kwargs.get("active_region_com", False)),
+                    water_names=analyze_kwargs.get("water_names") or DEFAULT_WATER_NAMES,
+                )
+            contacts = assign_ligand_trajectory_atoms(
+                contacts,
+                universe,
+                water_selection=water_limit,
+                stride=int((contact_result.metadata or {}).get("stride") or 1),
+            )
+            contact_result = ContactResult(
+                interactions=contacts,
+                scores=contact_result.scores,
+                scoring_type=contact_result.scoring_type,
+                source_file=contact_result.source_file,
+                metadata=contact_result.metadata,
+                score_channels=contact_result.score_channels,
+            )
+            coordinates, _, _ = extract_water_coordinates(universe, selection=water_limit)
             self.water_coordinates[structure_id] = coordinates
             self.structure_topologies[structure_id] = topology
-            if active_region_selection:
-                self._tag_active_region(contacts, universe, active_region_selection)
+            if tag_selection:
+                self._tag_active_region(contacts, universe, tag_selection)
 
         self.add_result(
             structure_id,
@@ -171,14 +197,13 @@ class WatConNetwork(KINSHIPNetwork):
         """Analyze a trajectory and prepare KIF-style water importance scoring."""
         if target_type not in {"continuous", "categorical"}:
             raise ValueError("target_type must be 'continuous' or 'categorical'")
-        result = self.contact_analyzer.analyze(
-            topology,
-            trajectory,
-            fast=True,
-            include_waters=True,
-            water_mode=water_mode,
+        options = {
+            "fast": True,
+            "include_waters": True,
+            "water_mode": water_mode,
             **analyze_kwargs,
-        )
+        }
+        result = self.contact_analyzer.analyze(topology, trajectory, **options)
         if result.scores is None or len(result.scores) != len(target_values):
             frames = 0 if result.scores is None else len(result.scores)
             raise ValueError(
@@ -266,7 +291,7 @@ class WatConNetwork(KINSHIPNetwork):
         self,
         *,
         coordinates_by_structure: Optional[Mapping[str, np.ndarray]] = None,
-        cutoff: float = 1.5,
+        site_cutoff: float = 1.5,
         min_conservation: Optional[float] = None,
         local_density_radius: Optional[float] = 6.0,
         transforms: Optional[Mapping[str, tuple[np.ndarray, np.ndarray]]] = None,
@@ -293,7 +318,7 @@ class WatConNetwork(KINSHIPNetwork):
         self.commonality_result = analyze_conservation(
             coordinates,
             structures,
-            cutoff=cutoff,
+            site_cutoff=site_cutoff,
             min_conservation=threshold,
             local_density_radius=local_density_radius,
             transforms=transforms,
@@ -443,6 +468,9 @@ class WatConNetwork(KINSHIPNetwork):
             residue_scores=residue_scores,
             min_score=kwargs.pop("min_score", 0.0),
             color_by_type=kwargs.pop("color_by_type", True),
+            score_name=(
+                "watcon_importance" if self.water_importance_scores else "watcon_occupancy"
+            ),
         )
 
     def _interaction_to_contact(self, interaction: Interaction) -> Dict[str, Any]:

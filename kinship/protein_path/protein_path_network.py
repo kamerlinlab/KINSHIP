@@ -306,6 +306,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
         write_dual_pymol(
             output_path,
             residue_score_files=residue_score_files,
+            score_name="paths",
             write_interactions=lambda path: export_graph_paths_to_pymol(
                 full,
                 paths,

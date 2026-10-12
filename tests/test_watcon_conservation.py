@@ -27,7 +27,7 @@ def test_shared_sites_cluster_across_structures():
         "b": np.array([[0.2, 0, 0], [5.1, 0, 0], [5.2, 0, 0]]),
     }
 
-    sites, assignments = build_shared_sites(coordinates, cutoff=0.5, min_samples=2)
+    sites, assignments = build_shared_sites(coordinates, site_cutoff=0.5, min_samples=2)
 
     occupancies = sorted(site.occupancy for site in sites.values())
     assert occupancies == [1.0, 1.0]
@@ -44,7 +44,7 @@ def test_alignment_transform_is_applied_before_site_clustering():
     }
 
     sites, _ = build_shared_sites(
-        coordinates, cutoff=0.5, transforms=transforms, min_samples=2
+        coordinates, site_cutoff=0.5, transforms=transforms, min_samples=2
     )
 
     assert len(sites) == 2
@@ -60,10 +60,10 @@ def test_commonality_is_fraction_of_sites_occupied():
         "one": np.array([[0.1, 0, 0], [0.15, 0, 0]]),
         "other": np.array([[5.1, 0, 0], [5.15, 0, 0]]),
     }
-    sites, _ = build_shared_sites(coordinates, cutoff=0.5, min_samples=2)
+    sites, _ = build_shared_sites(coordinates, site_cutoff=0.5, min_samples=2)
 
     scores = calculate_commonality(
-        coordinates, sites, cutoff=0.5, local_density_radius=None
+        coordinates, sites, site_cutoff=0.5, local_density_radius=None
     )
 
     assert len(sites) == 2
@@ -79,7 +79,7 @@ def test_distant_waters_are_separate_sites_not_one_centroid():
         "b": np.array([[0.2, 0, 0], [10.2, 0, 0], [20.2, 0, 0]]),
     }
 
-    sites, _ = build_shared_sites(coordinates, cutoff=1.5, min_samples=2)
+    sites, _ = build_shared_sites(coordinates, site_cutoff=1.5, min_samples=2)
 
     assert len(sites) == 3
     centers = np.vstack([site.center for site in sites.values()])
@@ -100,7 +100,7 @@ def test_conserved_residue_site_edge_requires_spatial_match():
     result = analyze_conservation(
         coordinates,
         interactions,
-        cutoff=0.5,
+        site_cutoff=0.5,
         min_conservation=0.75,
         local_density_radius=None,
         min_samples=2,

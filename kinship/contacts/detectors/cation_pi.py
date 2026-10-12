@@ -48,7 +48,7 @@ class CationPiDetector(InteractionDetector):
     Based on definitions from: https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8338773/
     
     Attributes:
-        dist_cutoff: Maximum cation-to-ring-center distance (default: 6.0 Å).
+        cutoff: Maximum cation-to-ring-center distance (default: 6.0 Å).
         angle_tolerance: Allowed deviation from ideal angles (default: 30°).
     """
     
@@ -56,8 +56,8 @@ class CationPiDetector(InteractionDetector):
     THETA_2_STACKED_IDEAL = 0  # For ARG stacked
     THETA_2_TSHAPED_IDEAL = 90  # For ARG T-shaped
     
-    def __init__(self, dist_cutoff: float = 6.0, angle_tolerance: float = 30.0):
-        self.dist_cutoff = dist_cutoff
+    def __init__(self, cutoff: float = 6.0, angle_tolerance: float = 30.0):
+        self.cutoff = cutoff
         self.angle_tolerance = angle_tolerance
     
     @property
@@ -112,7 +112,7 @@ class CationPiDetector(InteractionDetector):
         pi_com = pi_atoms.center_of_mass()
         cp_dist = np.linalg.norm(pi_com - cation_atom.positions[0])
         
-        if cp_dist > self.dist_cutoff:
+        if cp_dist > self.cutoff:
             return None
         
         # Angle calculations

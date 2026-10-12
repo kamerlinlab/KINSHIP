@@ -95,9 +95,7 @@ VHZ_PTR:
 ## Step 2: Ligand Interaction Analysis
 
 ```python
-# Initialize AP-Net analyzer
-apnet_models = Path("kinship/ligand/apnet_models")
-ligand_analyzer = LigandInteractionAnalyzer(apnet_model_dir=apnet_models)
+ligand_analyzer = LigandInteractionAnalyzer()
 
 # Analyze protein-ligand interactions
 ligand_results = {}

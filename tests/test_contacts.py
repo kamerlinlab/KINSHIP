@@ -124,7 +124,7 @@ class TestScorers:
     
     def test_sigmoid_scorer_single_distance(self):
         """Test sigmoid scorer with single distance."""
-        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, dist_cutoff=6.0)
+        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, cutoff=6.0)
         
         # Close contact (below midpoint)
         score_close = scorer.score(2.0)
@@ -140,7 +140,7 @@ class TestScorers:
     
     def test_sigmoid_scorer_array(self):
         """Test sigmoid scorer with distance array."""
-        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, dist_cutoff=6.0)
+        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, cutoff=6.0)
         
         distances = np.array([2.0, 3.0, 5.0, 7.0])
         total_score = scorer.score_array(distances)
@@ -655,7 +655,7 @@ class TestContactAnalyzer:
         assert not any(label == "PROT" for *_, label in pairs)
 
         found = analyzer._detect_all_water_contacts(
-            universe, DEFAULT_WATER_NAMES, solvate_protein=False, solvate_radius=8.0
+            universe, DEFAULT_WATER_NAMES, water_shell_radius=None
         )
         partners = {
             interaction.endpoint1.number if not interaction.endpoint1.is_water
@@ -684,7 +684,6 @@ class TestContactAnalyzer:
             "mini_with_water.pdb",
             fast=False,
             include_waters=False,
-            solvate_protein=True,
         )
         assert not any(
             interaction.endpoint1.is_water or interaction.endpoint2.is_water
@@ -714,7 +713,6 @@ class TestContactAnalyzer:
             "mini_with_water.pdb",
             fast=False,
             include_waters=True,
-            solvate_protein=True,
         )
         assert calls
 
@@ -730,11 +728,11 @@ class TestContactAnalyzer:
         analyzer = ContactAnalyzer(interaction_types=[InteractionType.HBOND])
         sequential = analyzer._analyze_universe(
             universe, "mini_with_water.pdb", fast=False, include_waters=False,
-            solvate_protein=False, n_jobs=1,
+            n_jobs=1,
         )
         parallel = analyzer._analyze_universe(
             universe, "mini_with_water.pdb", fast=False, include_waters=False,
-            solvate_protein=False, n_jobs=2,
+            n_jobs=2,
         )
         assert sequential.metadata["n_jobs"] == 1
         assert parallel.metadata["n_jobs"] == 2
@@ -769,7 +767,7 @@ class TestContactAnalyzer:
             fast=True,
             include_waters=False,
             n_jobs=1,
-            trajectory_file=str(dcd_path),
+            trajectory=str(dcd_path),
         )
         parallel = analyzer._analyze_universe(
             loaded(),
@@ -777,7 +775,7 @@ class TestContactAnalyzer:
             fast=True,
             include_waters=False,
             n_jobs=2,
-            trajectory_file=str(dcd_path),
+            trajectory=str(dcd_path),
         )
         assert sequential.metadata["n_jobs"] == 1
         assert parallel.metadata["n_jobs"] == 2
@@ -818,7 +816,7 @@ class TestContactAnalyzer:
             fast=True,
             include_waters=False,
             n_jobs=1,
-            trajectory_file=str(dcd_path),
+            trajectory=str(dcd_path),
         )
         prepped = Path(result.metadata["prepped_pdb"])
         assert prepped.suffix == ".pqr"
@@ -945,6 +943,34 @@ def test_prepped_pqr_chain_ids_match_pdb(tmp_path):
     assert list(reloaded_pqr.atoms.chainIDs) == list(reloaded_pdb.atoms.chainIDs)
 
 
+def test_prepped_pqr_resid_over_999_reloads(tmp_path):
+    """Residue numbers >= 1000 must stay a separate PQR field from the chain."""
+    from MDAnalysis import Universe
+
+    from kinship.preparation.prep_topology import write_prepped_pqr
+
+    pdb = tmp_path / "high_resid.pdb"
+    pdb.write_text(
+        "ATOM      1  O   WAT A   1      44.019  28.634  -6.868  1.00  0.00           O\n"
+        "END\n"
+    )
+    universe = Universe(str(pdb))
+    universe.residues[0].resid = 1000
+    universe.add_TopologyAttr("charges", [-0.834])
+    pqr = tmp_path / "high_resid.pqr"
+    write_prepped_pqr(universe, pqr)
+    fields = [
+        line.split()
+        for line in pqr.read_text().splitlines()
+        if line.startswith(("ATOM", "HETATM"))
+    ]
+    assert all(len(row) == 11 for row in fields)
+    assert fields[0][4] == "A"
+    assert fields[0][5] == "1000"
+    reloaded = Universe(str(pqr))
+    assert int(reloaded.atoms[0].resid) == 1000
+
+
 def _homodimer_pdb_duplicate_resids() -> str:
     """Two ALA 1–5 copies, blank chainIDs, close enough for inter-copy contacts."""
     atom_offsets = (
@@ -1009,6 +1035,39 @@ def _dna_universe():
     universe.add_TopologyAttr("segids", ["A", "B"])
     universe.atoms.positions = coords
     return universe
+
+
+class TestAnalyzeKeywords:
+    """Breaking keyword names, validation, unused-option warnings, kwargs merge."""
+
+    def _tiny_pdb(self, tmp_path):
+        pdb = tmp_path / "one.pdb"
+        pdb.write_text(
+            "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+            "END\n"
+        )
+        return pdb
+
+    def test_stride_must_be_at_least_one(self, tmp_path):
+        analyzer = ContactAnalyzer()
+        with pytest.raises(ValueError, match="stride"):
+            analyzer.analyze(str(self._tiny_pdb(tmp_path)), stride=0)
+
+    def test_n_jobs_cannot_be_zero(self, tmp_path):
+        analyzer = ContactAnalyzer()
+        with pytest.raises(ValueError, match="n_jobs"):
+            analyzer.analyze(str(self._tiny_pdb(tmp_path)), n_jobs=0)
+
+    def test_unused_n_jobs_warns_on_single_frame(self, tmp_path):
+        analyzer = ContactAnalyzer()
+        with pytest.warns(UserWarning, match="n_jobs has no effect"):
+            analyzer.analyze(str(self._tiny_pdb(tmp_path)), n_jobs=2)
+
+    def test_kin_add_structure_merges_include_waters(self, tmp_path):
+        from kinship.kin.kin_network import KINNetwork
+
+        network = KINNetwork()
+        network.add_structure("s", topology=str(self._tiny_pdb(tmp_path)), include_waters=False)
 
 
 class TestNucleicAcidChainAwarePairs:
@@ -1081,7 +1140,7 @@ class TestPiPiAndCationPi:
     
     def test_pipi_geometric_criteria(self, universe):
         """Test that pi-pi detection uses correct geometric criteria."""
-        detector = PiPiDetector(dist_cutoff=7.2, detailed_classification=True)
+        detector = PiPiDetector(cutoff=7.2, detailed_classification=True)
         
         # Find all aromatic residues
         aromatic = universe.select_atoms("resname TYR PHE TRP").residues
@@ -1102,7 +1161,7 @@ class TestPiPiAndCationPi:
     
     def test_cationpi_geometric_criteria(self, universe):
         """Test that cation-pi detection uses correct geometric criteria."""
-        detector = CationPiDetector(dist_cutoff=6.0, angle_tolerance=30.0)
+        detector = CationPiDetector(cutoff=6.0, angle_tolerance=30.0)
         
         # Find all cationic and aromatic residues
         cationic = universe.select_atoms("resname LYS ARG").residues
@@ -1175,6 +1234,81 @@ class TestBinaryVsSigmoid:
         
         # At least 80% overlap expected
         assert len(overlap) >= 0.8 * min(len(binary_pairs), len(sigmoid_pairs))
+
+
+def test_merge_pads_contacts_that_have_no_trajectory_scores():
+    import pandas as pd
+
+    trajectory = ContactResult(
+        interactions=[
+            Interaction(
+                Endpoint.from_residue("ALA", 1),
+                Endpoint.from_residue("GLY", 2),
+                InteractionType.VDW,
+            )
+        ],
+        scores=pd.DataFrame({"ALA1 GLY2 vdw sc-sc": [0.2, 0.0, 0.8]}),
+        scoring_type="sigmoid",
+    )
+    ligand = ContactResult(
+        interactions=[
+            Interaction(
+                Endpoint.from_residue("ATP", 59, chain="A"),
+                Endpoint.from_residue("LYS", 10, chain="A"),
+                InteractionType.HBOND,
+            )
+        ],
+        scores=None,
+    )
+    merged = trajectory.merge(ligand, name="trajectory_with_ligand")
+    assert len(merged.interactions) == 2
+    assert merged.scores.shape == (3, 2)
+    assert merged.scores.iloc[:, 1].tolist() == [1.0, 1.0, 1.0]
+
+
+def test_merge_attaches_water_sites_to_the_ligand_node():
+    from kinship.contacts.interaction_types import InteractionType
+    from kinship.core.endpoints import Endpoint, MoleculeKind
+
+    sites = ContactResult(
+        interactions=[
+            Interaction(
+                Endpoint.from_residue("atp", 59, chain="X"),
+                Endpoint(
+                    MoleculeKind.WATER_SITE,
+                    "WCL",
+                    1001,
+                    coordinate=(1.0, 2.0, 3.0),
+                    attributes={"site_id": 1001},
+                ),
+                InteractionType.VDW,
+            )
+        ]
+    )
+    ligand = ContactResult(
+        interactions=[
+            Interaction(
+                Endpoint.from_residue("atp", 59, chain="A"),
+                Endpoint.from_residue("THR", 37, chain="X"),
+                InteractionType.HBOND,
+            )
+        ],
+        metadata={"source": "ligand_analysis", "ligand_name": "atp"},
+    )
+    merged = sites.merge(ligand, name="trajectory_with_ligand")
+    ligand_edges = [
+        interaction
+        for interaction in merged.interactions
+        if any(endpoint.name == "atp" and endpoint.chain == "A" for endpoint in (
+            interaction.endpoint1, interaction.endpoint2
+        ))
+    ]
+    assert len(ligand_edges) == 2
+    assert any(
+        endpoint.name == "WCL"
+        for interaction in ligand_edges
+        for endpoint in (interaction.endpoint1, interaction.endpoint2)
+    )
 
 
 if __name__ == "__main__":

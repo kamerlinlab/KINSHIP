@@ -82,18 +82,18 @@ class HydrogenBondDetector(InteractionDetector):
     donor-hydrogen-acceptor angle.
     
     Attributes:
-        dist_cutoff: Maximum donor-acceptor distance (default: 3.5 Å).
+        cutoff: Maximum donor-acceptor distance (default: 3.5 Å).
         angle_ideal: Ideal D-H-A angle (default: 180°).
         angle_tolerance: Allowed deviation from ideal angle (default: 45°).
     """
     
     def __init__(
         self,
-        dist_cutoff: float = 3.5,
+        cutoff: float = 3.5,
         angle_ideal: float = 180.0,
         angle_tolerance: float = 45.0,
     ):
-        self.dist_cutoff = dist_cutoff
+        self.cutoff = cutoff
         self.angle_ideal = angle_ideal
         self.angle_tolerance = angle_tolerance
     
@@ -258,7 +258,7 @@ class HydrogenBondDetector(InteractionDetector):
             )
 
 
-            if d_a_dist.min() > self.dist_cutoff:
+            if d_a_dist.min() > self.cutoff:
                 continue
             
             # Try to find hydrogens - first standard names, then distance-based

@@ -1,0 +1,68 @@
+{
+  "fast_protein_sigmoid": {
+    "seconds": 3.79,
+    "peak_mb": 281.2,
+    "worker_peak_mb": 1.2,
+    "interactions": 599
+  },
+  "fast_protein_binary": {
+    "seconds": 3.9,
+    "peak_mb": 286.3,
+    "worker_peak_mb": 1.2,
+    "interactions": 658
+  },
+  "fast_individual_region": {
+    "seconds": 7.63,
+    "peak_mb": 374.1,
+    "worker_peak_mb": 1.2,
+    "interactions": 2811
+  },
+  "fast_clustered_region": {
+    "seconds": 7.05,
+    "peak_mb": 381.2,
+    "worker_peak_mb": 1.2,
+    "interactions": 2968
+  },
+  "fast_individual_shell": {
+    "seconds": 8.6,
+    "peak_mb": 486.2,
+    "worker_peak_mb": 1.2,
+    "interactions": 937
+  },
+  "fast_protein_sigmoid_parallel": {
+    "seconds": 5.77,
+    "peak_mb": 305.0,
+    "worker_peak_mb": 271.2,
+    "interactions": 599
+  },
+  "fast_clustered_region_parallel": {
+    "seconds": 8.91,
+    "peak_mb": 466.9,
+    "worker_peak_mb": 489.8,
+    "interactions": 2968
+  },
+  "detailed_protein": {
+    "seconds": 206.5,
+    "peak_mb": 300.4,
+    "worker_peak_mb": 1.2,
+    "interactions": 854
+  },
+  "detailed_waters": {
+    "seconds": 42.82,
+    "peak_mb": 371.7,
+    "worker_peak_mb": 1.2,
+    "interactions": 107
+  },
+  "detailed_protein_parallel": {
+    "seconds": 112.21,
+    "peak_mb": 257.8,
+    "worker_peak_mb": 290.5,
+    "interactions": 854
+  },
+  "single_frame": {
+    "seconds": 53.42,
+    "peak_mb": 219.4,
+    "worker_peak_mb": 1.2,
+    "interactions": 490
+  }
+}

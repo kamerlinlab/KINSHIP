@@ -37,7 +37,17 @@ def _native_number(number: int | str) -> int | str:
     return value
 
 
-_WATER_NAMES = {"WAT", "HOH", "TIP3", "TIP4", "TIP5", "SOL", "H2O", "SPC", "OW"}
+DEFAULT_WATER_NAMES = frozenset({
+    "WAT",
+    "HOH",
+    "TIP3",
+    "TIP4",
+    "TIP5",
+    "SOL",
+    "H2O",
+    "SPC",
+    "OW",
+})
 _WATER_SITE_NAMES = {"WCL"}
 _NUCLEIC_NAMES = {
     "A", "C", "G", "T", "U", "DA", "DC", "DG", "DT", "DU",
@@ -67,7 +77,7 @@ class MoleculeKind(str, Enum):
             water_info and "site_id" in water_info
         ):
             return cls.WATER_SITE
-        if normalized in _WATER_NAMES or (water_info and "water_id" in water_info):
+        if normalized in DEFAULT_WATER_NAMES or (water_info and "water_id" in water_info):
             return cls.WATER
         if normalized in _NUCLEIC_NAMES:
             return cls.NUCLEIC_ACID

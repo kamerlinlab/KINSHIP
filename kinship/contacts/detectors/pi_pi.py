@@ -40,7 +40,7 @@ class PiPiDetector(InteractionDetector):
     Based on definitions from: https://link.springer.com/article/10.1007/s12539-015-0263-z
     
     Attributes:
-        dist_cutoff: Maximum center-of-mass distance (default: 7.2 Å).
+        cutoff: Maximum center-of-mass distance (default: 7.2 Å).
         detailed_classification: Whether to report specific pi-pi types.
     """
     
@@ -48,8 +48,8 @@ class PiPiDetector(InteractionDetector):
     GAMMA_STACK_RANGE = (-30, 30)  # Parallel/stacked
     GAMMA_TSHAPED_RANGE = (50, 130)  # T-shaped
     
-    def __init__(self, dist_cutoff: float = 7.2, detailed_classification: bool = False):
-        self.dist_cutoff = dist_cutoff
+    def __init__(self, cutoff: float = 7.2, detailed_classification: bool = False):
+        self.cutoff = cutoff
         self.detailed_classification = detailed_classification
     
     @property
@@ -92,7 +92,7 @@ class PiPiDetector(InteractionDetector):
         res2_com = res2_atoms.center_of_mass()
         com_dist = np.linalg.norm(res1_com - res2_com)
         
-        if com_dist > self.dist_cutoff:
+        if com_dist > self.cutoff:
             return None
         
         # Calculate normal vectors and angles

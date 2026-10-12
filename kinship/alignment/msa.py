@@ -7,6 +7,7 @@ Provides MSA computation using MUSCLE and loading from FASTA files.
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple, Union
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import os
@@ -227,16 +228,12 @@ class MSAAligner:
         if len(sequences) < 2:
             raise ValueError("Need at least 2 sequences to align")
         
-        # Write sequences to temp file
-        with tempfile.NamedTemporaryFile(
-            mode='w', suffix='.fasta', delete=False
-        ) as f:
+        scratch = tempfile.mkdtemp(prefix="kinship-msa-", dir=os.getcwd())
+        input_file = os.path.join(scratch, "input.fasta")
+        output_file = os.path.join(scratch, "output.afa")
+        with open(input_file, "w") as f:
             for name, seq in sequences.items():
                 f.write(f">{name}\n{seq}\n")
-            input_file = f.name
-        
-        # Create output temp file
-        output_file = tempfile.mktemp(suffix='.afa')
         
         try:
             # Build MUSCLE command
@@ -263,14 +260,11 @@ class MSAAligner:
             # Parse output
             msa = self.load(output_file)
             msa.method = "muscle"
-            return msa
-            
-        finally:
-            # Clean up temp files
-            if os.path.exists(input_file):
-                os.unlink(input_file)
-            if os.path.exists(output_file):
-                os.unlink(output_file)
+        except BaseException:
+            print(f"Alignment failed; scratch files kept for inspection: {scratch}")
+            raise
+        shutil.rmtree(scratch, ignore_errors=True)
+        return msa
     
     def align_pdb_files(
         self,
