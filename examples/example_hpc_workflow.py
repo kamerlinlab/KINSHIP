@@ -42,7 +42,7 @@ def example_hpc_job_script():
     print("=" * 70)
     
     # In a real HPC job, you would analyze a trajectory:
-    # result = analyzer.analyze_trajectory("topology.pdb", "trajectory.dcd")
+    # result = analyzer.analyze("topology.pdb", "trajectory.dcd")
     
     # For this example, we'll use a static structure
     test_pdb = Path(__file__).parent.parent / "tests" / "1XTS_with_H.pdb"
@@ -187,10 +187,10 @@ from kinship.contacts import ContactAnalyzer
 
 # Analyze trajectory
 analyzer = ContactAnalyzer(scoring="sigmoid")
-result = analyzer.analyze_trajectory(
-    topology="protein.pdb",
-    trajectory="trajectory.dcd",
-    step=10,  # Every 10th frame for speed
+result = analyzer.analyze(
+    "protein.pdb",
+    "trajectory.dcd",
+    stride=10,
 )
 
 # Save results (HDF5 is best for large results)

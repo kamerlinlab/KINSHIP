@@ -88,7 +88,8 @@ class KINNetwork(KINSHIPNetwork):
                 metadata={"source_id": structure_id},
             )
         elif topology is not None:
-            result = self.contact_analyzer.analyze(topology, trajectory, include_waters=False, **analyze_kwargs)
+            options = {"include_waters": False, **analyze_kwargs}
+            result = self.contact_analyzer.analyze(topology, trajectory, **options)
         else:
             raise ValueError("Provide interactions or topology")
         self.add_result(structure_id, result, replace=structure_id in self.results)

@@ -25,6 +25,9 @@ from modes import run_mode
 start = time.perf_counter()
 result = run_mode({name!r}, Path({workdir!r}))
 elapsed = time.perf_counter() - start
+from joblib.externals.loky import reusable_executor
+if reusable_executor._executor is not None:
+    reusable_executor._executor.shutdown(wait=True)
 scale = 1 if sys.platform == "darwin" else 1024
 own = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * scale
 children = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * scale

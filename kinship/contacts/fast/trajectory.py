@@ -12,37 +12,38 @@ from typing import Dict, List, Optional, Set, Tuple
 import numpy as np
 import pandas as pd
 from MDAnalysis import Universe
-from MDAnalysis.analysis.distances import distance_array
 from MDAnalysis.coordinates.memory import MemoryReader
 
+from kinship.contacts.constants import SITE_CUTOFF
 from kinship.contacts.contact_result import ContactResult
+from kinship.contacts.options import water_shell_clause
+from kinship.core.progress import progress
 from kinship.contacts.fast.active_region import (
-    abort_if_pairwise_matrix_too_large,
     abort_if_too_many_waters,
-    abort_if_water_group_too_large,
     active_region_selections,
+    inspect_water_trajectory,
     solute_heavy_selection,
     water_molecule_count,
 )
+from kinship.contacts.fast.config import FastConfig
 from kinship.contacts.fast.frame_geometry import (
     build_residue_context,
     detect_frame_geometry,
     score_frame_pairs,
 )
-from kinship.contacts.fast.result_builder import build_fast_result
-from kinship.contacts.fast.score_trace import (
+from kinship.contacts.fast.hbonds import map_hbonds, water_region_selection
+from kinship.contacts.fast.hits import (
     KIND_CATPI,
     KIND_CLUSTERED,
     KIND_CONTACT,
     KIND_PIPI,
-    HitLog,
-    ScoreTrace,
-    reload_kept_hits,
+    FrameHits,
+    HitRecorder,
+    load_kept_scores,
+    merge_traces,
 )
-from kinship.contacts.fast.water import (
-    build_individual_water_ranges,
-    remap_frame_contacts_to_sites,
-)
+from kinship.contacts.fast.result_builder import build_fast_result
+from kinship.contacts.fast.water import remap_frame_contacts_to_sites, water_atom_contact_ids
 from kinship.contacts.interaction_types import InteractionType
 from kinship.watcon.density import compute_density_sites
 
@@ -58,41 +59,28 @@ def analyze_trajectory_fast(
     stride: int = 1,
     include_waters: bool = False,
     water_mode: str = "individual",
-    solvate_protein: bool = True,
-    solvate_radius: float = 8.0,
+    water_shell_radius: Optional[float] = 8.0,
     water_names: dict = None,
     n_jobs: int = 1,
     topology: Optional[str] = None,
-    trajectory_file: Optional[str] = None,
-    active_region_reference: Optional[str] = None,
+    trajectory: Optional[str] = None,
+    active_region: Optional[str] = None,
     active_region_radius: float = 8.0,
     active_region_com: bool = False,
     active_region_only: bool = True,
-    water_density_threshold: float = 1.0,
-    water_density_delta: float = 0.5,
-    water_density_output: Optional[str] = "water_density",
+    site_density_threshold: float = 1.0,
+    site_grid_spacing: float = 0.5,
+    site_output: Optional[str] = "water_density",
+    site_cutoff: float = SITE_CUTOFF,
     water_model: str = "TIP3P",
+    scratch_dir: Optional[str] = None,
+    verbose: bool = True,
 ) -> ContactResult:
-    """
-    Fast vectorized trajectory analysis (KIF-style).
-
-    This method is much faster than the detailed method because:
-    1. H-bond analysis is run once upfront for the entire trajectory
-    2. Heavy atom distances are calculated vectorized per frame
-    3. Contact scoring uses the PyContact sigmoid function
-    4. Pi-pi and cation-pi are detected only for relevant residue pairs
-
-    Interaction types detected: salt bridge, hbond, hydrophobic, pi-pi, cation-pi, vdw.
-
-    Frame scoring can be parallelized with joblib when n_jobs != 1 and the
-    topology/trajectory live on disk.
-    """
-    # Density maxima sit on a 1 Å grid, so a water can be farther than 1 Å
-    # from the voxel center. This matches compute_density_sites.
-    cutoff = 1.5
+    """Fast vectorized trajectory analysis (KIF-style)."""
     n_frames = len(universe.trajectory)
     frame_indices = list(range(0, n_frames, stride))
     trajectory_length = len(frame_indices)
+    water_names = tuple(water_names or ())
 
     biggest_protein_res = max(universe.select_atoms("name CA").resids)
     biggest_res = min(last_res, biggest_protein_res)
@@ -100,36 +88,32 @@ def analyze_trajectory_fast(
     protein_selection = None
     water_selection = None
     hbond_selection = None
-    reference_resids: list[int] = []
-    restrict_region = active_region_only and active_region_reference
+    reference_resids: tuple[int, ...] = ()
+    restrict_region = active_region_only and active_region
     if restrict_region:
         protein_selection, water_selection, hbond_selection = active_region_selections(
             universe,
-            active_region_reference,
+            active_region,
             active_region_radius,
             use_com=active_region_com,
             water_names=water_names,
         )
-        reference_resids = sorted(
-            {int(resid) for resid in universe.select_atoms(active_region_reference).resids}
+        reference_resids = tuple(
+            sorted({int(resid) for resid in universe.select_atoms(active_region).resids})
         )
     protein_heavy = universe.select_atoms(
-        solute_heavy_selection(
-            protein_selection, first_res, biggest_res, reference_resids
-        )
+        solute_heavy_selection(protein_selection, first_res, biggest_res, reference_resids)
     )
-
     water_heavy = _water_atomgroup(
         universe,
         water_names,
         include_waters=include_waters,
         selection=water_selection if restrict_region else None,
-        solvate_protein=solvate_protein,
-        solvate_radius=solvate_radius,
+        water_shell_radius=water_shell_radius,
     )
 
-    if include_waters and water_heavy is not None:
-        abort_if_water_group_too_large(universe, water_heavy)
+    if include_waters and water_heavy is not None and water_mode != "clustered":
+        inspect_water_trajectory(universe, water_heavy)
 
     if include_waters and water_heavy is not None and len(protein_heavy) and len(water_heavy) == 0:
         return ContactResult(
@@ -137,197 +121,167 @@ def analyze_trajectory_fast(
             scores=pd.DataFrame(),
             scoring_type=analyzer.scorer.name,
             source_file=source_file,
-            metadata={
-                "first_res": first_res,
-                "last_res": last_res,
-                "n_frames": 0,
-                "n_jobs": n_jobs,
-            },
+            metadata={"first_res": first_res, "last_res": last_res, "n_frames": 0, "n_jobs": n_jobs},
         )
 
+    work_dir = scratch_dir or os.getcwd()
+    os.makedirs(work_dir, exist_ok=True)
+    scratch_dir = tempfile.mkdtemp(prefix="kinship-", dir=work_dir)
     cluster_centers_dict = {}
     aligned_trajectory = None
-    if include_waters and water_mode == "clustered":
-        logger.info("Computing water density sites...")
-        oxygen_selection = None
-        if water_selection:
-            oxygen_selection = f"({water_selection}) and name O*"
-        site_offset = int(universe.residues.resids.max()) + 1
-        density_result = compute_density_sites(
-            universe,
-            water_names,
-            water_selection=oxygen_selection,
-            threshold=water_density_threshold,
-            delta=water_density_delta,
-            output_path=water_density_output,
-            site_id_offset=site_offset,
-            water_model=water_model,
-            retain_observations=False,
-        )
-        cluster_centers_dict = {
-            site_offset + index: center
-            for index, center in enumerate(density_result.centers.values())
-        }
-        aligned_trajectory = (density_result.metadata or {}).get("aligned_trajectory")
-        density_meta = density_result.metadata or {}
-        logger.info(
-            "Found %s water density sites (max %.3f bulk, threshold %.3f)",
-            len(cluster_centers_dict),
-            float(density_meta.get("max_count", 0.0)),
-            float(density_meta.get("threshold", water_density_threshold)),
-        )
-        if density_meta.get("density_dx"):
-            logger.info(
-                "Wrote water density grid to %s and hotspots to %s",
-                density_meta["density_dx"],
-                density_meta["density_sites"],
-            )
-
-    (
-        residue_names,
-        residue_ranges,
-        aromatic_residues,
-        cationic_residues,
-        pipi_candidate_pairs,
-        catpi_candidate_pairs,
-    ) = build_residue_context(
-        universe,
-        protein_heavy,
-        first_res,
-        biggest_res,
-        analyzer.min_sequence_separation,
-    )
-
-    logger.info(
-        f"Found {len(aromatic_residues)} aromatic residues, {len(cationic_residues)} cationic residues"
-    )
-    logger.info(
-        f"Pi-pi candidate pairs: {len(pipi_candidate_pairs)}, Cation-pi candidate pairs: {len(catpi_candidate_pairs)}"
-    )
-
-    logger.info("Running H-bond analysis on trajectory...")
-    if hbond_selection:
-        from kinship.contacts.fast.hbonds import _map_hbonds
-
-        hbond_map = _map_hbonds(universe, hbond_selection, stride, n_jobs)
-    else:
-        hbond_map = analyzer._determine_hbond_pairs_fast(universe, stride, n_jobs=n_jobs)
-        if include_waters:
-            logger.info("Running water-region H-bond analysis...")
-            water_hbond_map = analyzer._determine_water_region_hbond_pairs(
+    score_universe = universe
+    try:
+        if include_waters and water_mode == "clustered":
+            logger.info("Computing water density sites...")
+            oxygen_selection = f"({water_selection}) and name O*" if water_selection else None
+            site_offset = int(universe.residues.resids.max()) + 1
+            density_result = compute_density_sites(
                 universe,
                 water_names,
-                solvate_protein,
-                stride=stride,
-                solvate_radius=solvate_radius,
-                n_jobs=n_jobs,
+                water_selection=oxygen_selection,
+                site_density_threshold=site_density_threshold,
+                site_grid_spacing=site_grid_spacing,
+                site_output=site_output,
+                site_cutoff=site_cutoff,
+                site_id_offset=site_offset,
+                water_model=water_model,
+                retain_observations=False,
+                scratch_dir=scratch_dir,
+                topology=topology or source_file,
             )
-            hbond_map.update(water_hbond_map)
+            cluster_centers_dict = {
+                site_offset + index: center
+                for index, center in enumerate(density_result.centers.values())
+            }
+            aligned_trajectory = (density_result.metadata or {}).get("aligned_trajectory")
+            density_meta = density_result.metadata or {}
+            logger.info(
+                "Found %s water density sites (max %.3f bulk, threshold %.3f)",
+                len(cluster_centers_dict),
+                float(density_meta.get("max_count", 0.0)),
+                float(density_meta.get("site_density_threshold", site_density_threshold)),
+            )
+            if density_meta.get("density_dx"):
+                logger.info(
+                    "Wrote water density grid to %s and hotspots to %s",
+                    density_meta["density_dx"],
+                    density_meta["density_sites"],
+                )
 
-    hbond_pairs = set(hbond_map.keys())
-    logger.info(f"Found {len(hbond_pairs)} H-bond pairs")
-
-    pipi_detector = analyzer.detectors.get(InteractionType.PI_PI)
-    catpi_detector = analyzer.detectors.get(InteractionType.CATION_PI)
-
-    print(
-        f"Analyzing contacts across {trajectory_length} frames"
-        + (f" with {n_jobs} processes..." if n_jobs != 1 else "...")
-    )
-
-    topology_path = topology or source_file
-    trajectory_path = aligned_trajectory or _trajectory_filename(universe, trajectory_file)
-    use_parallel = (
-        n_jobs != 1
-        and trajectory_length > 1
-        and _can_parallelize(universe, topology_path, trajectory_path)
-    )
-    if n_jobs != 1 and trajectory_length > 1 and not use_parallel:
-        warnings.warn(
-            "n_jobs>1 needs on-disk topology/trajectory files; running sequentially.",
-            UserWarning,
+        (
+            residue_names,
+            aromatic_residues,
+            cationic_residues,
+            pipi_candidate_pairs,
+            catpi_candidate_pairs,
+        ) = build_residue_context(
+            universe,
+            first_res,
+            biggest_res,
+            analyzer.min_sequence_separation,
+            water_names=water_names,
+        )
+        logger.info(
+            "Found %s aromatic residues, %s cationic residues",
+            len(aromatic_residues),
+            len(cationic_residues),
         )
 
-    spill_dir = tempfile.mkdtemp(prefix="kinship-hits-", dir=os.getcwd())
-    chunk_kwargs = dict(
-        first_res=first_res,
-        biggest_res=biggest_res,
-        include_waters=include_waters,
-        water_mode=water_mode,
-        solvate_protein=solvate_protein,
-        solvate_radius=solvate_radius,
-        water_names=water_names,
-        residue_ranges=residue_ranges,
-        min_sequence_separation=analyzer.min_sequence_separation,
-        scorer=analyzer.scorer,
-        pipi_candidate_pairs=list(pipi_candidate_pairs),
-        catpi_candidate_pairs=list(catpi_candidate_pairs),
-        pipi_detector=pipi_detector,
-        catpi_detector=catpi_detector,
-        cluster_centers_dict=cluster_centers_dict,
-        hbond_pairs=hbond_pairs,
-        cutoff=cutoff,
-        protein_selection=protein_selection,
-        water_selection=water_selection,
-        reference_resids=reference_resids,
-        spill_dir=spill_dir,
-    )
-
-    n_heavy = len(protein_heavy) + (len(water_heavy) if water_heavy is not None else 0)
-    abort_if_pairwise_matrix_too_large(n_heavy, n_jobs=n_jobs if use_parallel else 1)
-
-    try:
-        if use_parallel:
-            logger.info(
-                "Fast trajectory analysis using %s process(es) over %s frames",
-                n_jobs,
-                trajectory_length,
+        topology_path = topology or source_file
+        trajectory_path = aligned_trajectory or _trajectory_filename(universe, trajectory)
+        use_parallel = (
+            n_jobs != 1
+            and trajectory_length > 1
+            and _can_parallelize(universe, topology_path, trajectory_path)
+        )
+        if n_jobs != 1 and trajectory_length > 1 and not use_parallel:
+            warnings.warn(
+                "n_jobs>1 needs on-disk topology/trajectory files; running sequentially.",
+                UserWarning,
             )
+        if aligned_trajectory and not use_parallel:
+            score_universe = Universe(topology_path, aligned_trajectory)
+            protein_heavy = score_universe.select_atoms(
+                solute_heavy_selection(
+                    protein_selection, first_res, biggest_res, reference_resids
+                )
+            )
+            water_heavy = _water_atomgroup(
+                score_universe,
+                water_names,
+                include_waters=include_waters,
+                selection=water_selection if restrict_region else None,
+                water_shell_radius=water_shell_radius,
+            )
+
+        logger.info("Running H-bond analysis on trajectory...")
+        if not hbond_selection:
+            hbond_selection = (
+                water_region_selection(water_names, water_shell_radius)
+                if include_waters
+                else "protein"
+            )
+        hbond_map = map_hbonds(
+            score_universe if aligned_trajectory else universe,
+            hbond_selection,
+            stride,
+            n_jobs if use_parallel else 1,
+            topology=topology_path,
+            trajectory=trajectory_path,
+            water_names=water_names if include_waters else None,
+        )
+        logger.info("Found %s H-bond pairs", len(hbond_map))
+
+        config = FastConfig(
+            first_res=first_res,
+            biggest_res=biggest_res,
+            include_waters=include_waters,
+            water_mode=water_mode,
+            water_shell_radius=water_shell_radius,
+            water_names=water_names,
+            min_sequence_separation=analyzer.min_sequence_separation,
+            scorer=analyzer.scorer,
+            pipi_candidate_pairs=tuple(pipi_candidate_pairs),
+            catpi_candidate_pairs=tuple(catpi_candidate_pairs),
+            pipi_detector=analyzer.detectors.get(InteractionType.PI_PI),
+            catpi_detector=analyzer.detectors.get(InteractionType.CATION_PI),
+            cluster_centers=cluster_centers_dict,
+            hbond_pairs=frozenset(hbond_map.keys()),
+            protein_selection=protein_selection,
+            water_selection=water_selection,
+            reference_resids=reference_resids,
+            scratch_dir=scratch_dir,
+            site_cutoff=site_cutoff,
+            verbose=verbose,
+        )
+        progress(
+            f"Analyzing contacts across {trajectory_length} frames"
+            + (f" with {n_jobs} processes..." if n_jobs != 1 else "..."),
+            verbose=verbose,
+        )
+        if use_parallel:
             chunk_results = _score_frames_parallel(
-                topology_path,
-                trajectory_path,
-                frame_indices,
-                n_jobs,
-                chunk_kwargs,
+                topology_path, trajectory_path, frame_indices, n_jobs, config
             )
         else:
             chunk_results = [
                 _score_frame_chunk(
-                    universe,
-                    protein_heavy,
-                    water_heavy,
-                    frame_indices,
-                    **chunk_kwargs,
+                    score_universe, protein_heavy, water_heavy, frame_indices, config
                 )
             ]
 
-        all_contact_scores: Dict[Tuple[int, int], ScoreTrace] = {}
-        pipi_detections: Dict[Tuple[int, int], ScoreTrace] = {}
-        catpi_detections: Dict[Tuple[int, int], ScoreTrace] = {}
-        clustered_contact_scores: Dict[Tuple[int, int], ScoreTrace] = {}
+        traces = merge_traces(chunk["traces"] for chunk in chunk_results)
+        load_kept_scores([chunk["hit_log"] for chunk in chunk_results], traces, trajectory_length)
         clustered_pair_to_water_resids: Dict[Tuple[int, int], Set[int]] = {}
         clustered_hbond_pairs: Set[Tuple[int, int]] = set()
-        protein_resids = protein_heavy.resids
-        offset = 0
         for chunk in chunk_results:
-            protein_resids = chunk["protein_resids"]
-            tables = (
-                (all_contact_scores, chunk["contact_scores"], KIND_CONTACT),
-                (pipi_detections, chunk["pipi"], KIND_PIPI),
-                (catpi_detections, chunk["catpi"], KIND_CATPI),
-                (clustered_contact_scores, chunk["clustered_scores"], KIND_CLUSTERED),
-            )
-            for dest, source, kind in tables:
-                _merge_traces(dest, source, offset)
-                reload_kept_hits(chunk["hit_log"], dest, kind, offset, trajectory_length)
             for pair, waters in chunk["contributing_waters"].items():
                 clustered_pair_to_water_resids.setdefault(pair, set()).update(waters)
             clustered_hbond_pairs.update(chunk["clustered_hbond_pairs"])
-            offset += chunk["n_frames"]
 
-        return build_fast_result(
+        result = build_fast_result(
             analyzer=analyzer,
-            universe=universe,
+            universe=score_universe,
             source_file=source_file,
             first_res=first_res,
             last_res=last_res,
@@ -337,29 +291,24 @@ def analyze_trajectory_fast(
             include_waters=include_waters,
             water_mode=water_mode,
             residue_names=residue_names,
-            protein_resids=protein_resids,
+            protein_resids=chunk_results[-1]["protein_resids"],
             hbond_map=hbond_map,
-            all_contact_scores=all_contact_scores,
-            clustered_contact_scores=clustered_contact_scores,
+            all_contact_scores=traces[KIND_CONTACT],
+            clustered_contact_scores=traces[KIND_CLUSTERED],
             clustered_pair_to_water_resids=clustered_pair_to_water_resids,
             clustered_hbond_pairs=clustered_hbond_pairs,
             cluster_centers_dict=cluster_centers_dict,
-            pipi_detections=pipi_detections,
-            catpi_detections=catpi_detections,
+            pipi_detections=traces[KIND_PIPI],
+            catpi_detections=traces[KIND_CATPI],
             n_jobs=n_jobs,
+            verbose=verbose,
         )
-    finally:
-        shutil.rmtree(spill_dir, ignore_errors=True)
-        if aligned_trajectory and os.path.abspath(str(aligned_trajectory)) != os.path.abspath(
-            str(trajectory_file or "")
-        ):
-            try:
-                os.remove(aligned_trajectory)
-            except OSError:
-                pass
-        from kinship.contacts.fast.parallel import reap_worker_processes
+    except BaseException:
+        print(f"Analysis failed; scratch files kept for inspection:\n  {scratch_dir}")
+        raise
 
-        reap_worker_processes()
+    shutil.rmtree(scratch_dir, ignore_errors=True)
+    return result
 
 
 def _water_atomgroup(
@@ -368,8 +317,7 @@ def _water_atomgroup(
     *,
     include_waters: bool,
     selection: Optional[str],
-    solvate_protein: bool,
-    solvate_radius: float,
+    water_shell_radius: Optional[float],
 ):
     """Heavy atoms of the waters included in this run, or None."""
     if not include_waters:
@@ -377,16 +325,14 @@ def _water_atomgroup(
     if selection:
         return universe.select_atoms(selection, updating=True)
     names = " ".join(water_names)
-    if solvate_protein:
-        return universe.select_atoms(
-            f"resname {names} and not name H* and sphzone {solvate_radius} protein",
-            updating=True,
-        )
-    return universe.select_atoms(f"resname {names} and not name H*")
+    return universe.select_atoms(
+        f"resname {names} and not name H*{water_shell_clause(water_shell_radius)}",
+        updating=True,
+    )
 
 
-def _trajectory_filename(universe: Universe, trajectory_file: Optional[str]) -> Optional[str]:
-    path = trajectory_file or getattr(universe.trajectory, "filename", None)
+def _trajectory_filename(universe: Universe, trajectory: Optional[str]) -> Optional[str]:
+    path = trajectory or getattr(universe.trajectory, "filename", None)
     if isinstance(path, (list, tuple)):
         path = path[0] if path else None
     if isinstance(path, bytes):
@@ -394,8 +340,8 @@ def _trajectory_filename(universe: Universe, trajectory_file: Optional[str]) -> 
     return path
 
 
-def _can_parallelize(universe: Universe, topology: Optional[str], trajectory_file: Optional[str]) -> bool:
-    if not topology or not trajectory_file:
+def _can_parallelize(universe: Universe, topology: Optional[str], trajectory: Optional[str]) -> bool:
+    if not topology or not trajectory:
         return False
     if isinstance(universe.trajectory, MemoryReader):
         return False
@@ -403,10 +349,10 @@ def _can_parallelize(universe: Universe, topology: Optional[str], trajectory_fil
 
 
 def _split_chunks(items: List[int], n_jobs: int) -> List[List[int]]:
+    from kinship.contacts.options import cpu_count
+
     n_items = len(items)
-    if n_jobs < 0:
-        n_jobs = os.cpu_count() or 1
-    n_jobs = max(1, min(int(n_jobs), n_items))
+    n_jobs = max(1, min(cpu_count(n_jobs), n_items))
     sizes = [n_items // n_jobs] * n_jobs
     for index in range(n_items % n_jobs):
         sizes[index] += 1
@@ -419,60 +365,37 @@ def _split_chunks(items: List[int], n_jobs: int) -> List[List[int]]:
     return chunks
 
 
-def _spill_dirty(log: HitLog, kind: int, traces: dict, pairs: list) -> None:
-    for pair in pairs:
-        trace = traces.get(pair)
-        if trace is None or not trace.dirty:
-            continue
-        frames, values = trace.drain()
-        for frame, value in zip(frames, values):
-            log.write(kind, pair[0], pair[1], frame, value)
-
-
-def _merge_traces(dest: dict, source: dict, offset: int) -> None:
-    for pair, trace in source.items():
-        dest.setdefault(pair, ScoreTrace()).merge(trace, offset)
-
-
-def _score_frames_parallel(topology, trajectory_file, frame_indices, n_jobs, chunk_kwargs):
+def _score_frames_parallel(topology, trajectory, frame_indices, n_jobs, config: FastConfig):
     from kinship.contacts.fast.parallel import run_parallel
 
-    chunks = _split_chunks(frame_indices, n_jobs)
-    return run_parallel(
-        [
-            (_score_frames_worker, (topology, trajectory_file, chunk, chunk_kwargs))
-            for chunk in chunks
-        ],
-        n_jobs,
-        status_dir=chunk_kwargs.get("spill_dir"),
-    )
+    tasks = []
+    first_position = 0
+    for chunk in _split_chunks(frame_indices, n_jobs):
+        tasks.append((_score_frames_worker, (topology, trajectory, chunk, first_position, config)))
+        first_position += len(chunk)
+    return run_parallel(tasks, n_jobs, status_dir=config.scratch_dir, verbose=config.verbose)
 
 
-def _score_frames_worker(topology, trajectory_file, frame_indices, chunk_kwargs):
-    universe = Universe(topology, trajectory_file)
+def _score_frames_worker(topology, trajectory, frame_indices, first_position, config: FastConfig):
+    from kinship.contacts.fast.parallel import worker_universe
+
+    universe = worker_universe(topology, trajectory)
     protein_heavy = universe.select_atoms(
         solute_heavy_selection(
-            chunk_kwargs.get("protein_selection"),
-            chunk_kwargs["first_res"],
-            chunk_kwargs["biggest_res"],
-            chunk_kwargs.get("reference_resids") or (),
+            config.protein_selection,
+            config.first_res,
+            config.biggest_res,
+            config.reference_resids,
         )
     )
     water_heavy = _water_atomgroup(
         universe,
-        chunk_kwargs["water_names"],
-        include_waters=chunk_kwargs["include_waters"],
-        selection=chunk_kwargs.get("water_selection"),
-        solvate_protein=chunk_kwargs["solvate_protein"],
-        solvate_radius=chunk_kwargs["solvate_radius"],
+        config.water_names,
+        include_waters=config.include_waters,
+        selection=config.water_selection,
+        water_shell_radius=config.water_shell_radius,
     )
-    return _score_frame_chunk(
-        universe,
-        protein_heavy,
-        water_heavy,
-        frame_indices,
-        **chunk_kwargs,
-    )
+    return _score_frame_chunk(universe, protein_heavy, water_heavy, frame_indices, config, first_position)
 
 
 def _score_frame_chunk(
@@ -480,29 +403,11 @@ def _score_frame_chunk(
     protein_heavy,
     water_heavy,
     frame_indices,
-    *,
-    include_waters,
-    water_mode,
-    residue_ranges,
-    min_sequence_separation,
-    scorer,
-    pipi_candidate_pairs,
-    catpi_candidate_pairs,
-    pipi_detector,
-    catpi_detector,
-    cluster_centers_dict,
-    hbond_pairs,
-    cutoff,
-    spill_dir=None,
-    **_unused,
+    config: FastConfig,
+    first_position: int = 0,
 ):
     n_local = len(frame_indices)
-    log_name = f"hits-{frame_indices[0] if frame_indices else 0}.bin"
-    hit_log = HitLog(os.path.join(spill_dir or tempfile.gettempdir(), log_name))
-    contact_scores = {}
-    pipi_detections = {}
-    catpi_detections = {}
-    clustered_scores = {}
+    recorder = HitRecorder(os.path.join(config.scratch_dir, f"hits-{first_position}.bin"))
     contributing_waters = {}
     clustered_hbond_pairs = set()
     solute_resids = protein_heavy.resids
@@ -513,68 +418,49 @@ def _score_frame_chunk(
 
     for local_index, trajectory_index in enumerate(frame_indices):
         universe.trajectory[trajectory_index]
-        if include_waters:
+        if config.include_waters:
             water_positions = water_heavy.positions
-            water_resids_frame = water_heavy.resids
             abort_if_too_many_waters(water_molecule_count(water_heavy))
-            protein_offset = len(protein_heavy)
-            frame_residue_ranges = build_individual_water_ranges(
-                residue_ranges, water_resids_frame, protein_offset
-            )
-            all_heavy_positions = np.vstack((protein_heavy.positions, water_positions))
-            res_arr = np.unique(np.concatenate((protein_heavy.resids, water_resids_frame)))
+            positions = np.vstack((protein_heavy.positions, water_positions))
+            atom_resids = np.concatenate((protein_heavy.resids, water_atom_contact_ids(water_heavy)))
+            water_contact_ids = water_atom_contact_ids(water_heavy)
         else:
             water_positions = None
-            water_resids_frame = None
-            frame_residue_ranges = residue_ranges
-            all_heavy_positions = protein_heavy.positions
-            res_arr = np.unique(protein_heavy.resids)
+            positions = protein_heavy.positions
+            atom_resids = protein_heavy.resids
+            water_contact_ids = None
 
-        abort_if_pairwise_matrix_too_large(len(all_heavy_positions), n_jobs=1)
-        heavy_atom_dists = distance_array(all_heavy_positions, all_heavy_positions)
         score_frame_pairs(
-            residue_ids=res_arr,
-            residue_ranges=frame_residue_ranges,
-            distances=heavy_atom_dists,
+            positions=positions,
+            atom_resids=atom_resids,
             protein_resids=sequence_resids,
-            min_sequence_separation=min_sequence_separation,
-            scorer=scorer,
+            min_sequence_separation=config.min_sequence_separation,
+            scorer=config.scorer,
             frame_scores=frame_scores,
             frame_minima=frame_minima,
         )
-        pipi_touched = []
-        catpi_touched = []
+        hits = FrameHits()
         detect_frame_geometry(
             universe=universe,
-            frame_index=local_index,
-            pipi_candidates=pipi_candidate_pairs,
-            pipi_detector=pipi_detector,
-            catpi_candidates=catpi_candidate_pairs,
-            catpi_detector=catpi_detector,
-            pipi_detections=pipi_detections,
-            catpi_detections=catpi_detections,
-            pipi_touched=pipi_touched,
-            catpi_touched=catpi_touched,
+            pipi_candidates=config.pipi_candidate_pairs,
+            pipi_detector=config.pipi_detector,
+            catpi_candidates=config.catpi_candidate_pairs,
+            catpi_detector=config.catpi_detector,
+            hits=hits,
         )
-        clustered_touched = []
-        if include_waters and water_mode == "clustered":
+        if config.include_waters and config.water_mode == "clustered":
             remap_frame_contacts_to_sites(
-                frame_index=local_index,
                 water_positions=water_positions,
-                water_resids=water_resids_frame,
-                site_centers=cluster_centers_dict,
-                cutoff=cutoff,
+                water_resids=water_contact_ids,
+                site_centers=config.cluster_centers,
+                cutoff=config.site_cutoff,
                 frame_scores=frame_scores,
                 frame_distances=frame_minima,
-                clustered_scores=clustered_scores,
+                hits=hits,
                 contributing_waters=contributing_waters,
-                hbond_pairs=hbond_pairs,
+                hbond_pairs=config.hbond_pairs,
                 clustered_hbond_pairs=clustered_hbond_pairs,
-                touched=clustered_touched,
             )
-            # Protein–protein pairs stay on the residue table. Ligand–water
-            # pairs are kept only after they have been remapped onto sites,
-            # so a ligand does not keep a second set of geometric contacts.
             kept_scores = {
                 pair: score
                 for pair, score in frame_scores.items()
@@ -582,29 +468,20 @@ def _score_frame_chunk(
             }
         else:
             kept_scores = frame_scores
-        contact_touched = []
         for pair, score in kept_scores.items():
-            contact_scores.setdefault(pair, ScoreTrace()).add(
-                local_index, score, frame_minima.get(pair)
-            )
-            contact_touched.append(pair)
-        _spill_dirty(hit_log, KIND_CONTACT, contact_scores, contact_touched)
-        _spill_dirty(hit_log, KIND_PIPI, pipi_detections, pipi_touched)
-        _spill_dirty(hit_log, KIND_CATPI, catpi_detections, catpi_touched)
-        _spill_dirty(hit_log, KIND_CLUSTERED, clustered_scores, clustered_touched)
-        del heavy_atom_dists
+            hits.add(KIND_CONTACT, pair, score, frame_minima.get(pair))
+        recorder.record(first_position + local_index, hits)
         if (local_index + 1) % 100 == 0:
-            print(f"  Processed {local_index + 1}/{n_local} frames...")
+            progress(
+                f"  Processed {local_index + 1}/{n_local} frames...",
+                verbose=config.verbose,
+            )
 
-    hit_log.close()
+    recorder.close()
     return {
-        "n_frames": n_local,
         "protein_resids": solute_resids,
-        "contact_scores": contact_scores,
-        "pipi": pipi_detections,
-        "catpi": catpi_detections,
-        "clustered_scores": clustered_scores,
+        "traces": recorder.traces,
         "contributing_waters": contributing_waters,
         "clustered_hbond_pairs": clustered_hbond_pairs,
-        "hit_log": hit_log.path,
+        "hit_log": recorder.path,
     }

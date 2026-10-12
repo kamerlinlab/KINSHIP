@@ -61,7 +61,7 @@ def residue_id(interaction, first=True):
 
 `ContactAnalyzer` is the detection engine. Networks wrap it; you can also use it alone and convert the result.
 
-Constructor arguments are `scoring`, `interaction_types`, `min_sequence_separation`, and `max_ca_distance`. Detector cutoffs are not passed as `distance_cutoff` / `hbond_angle_cutoff`.
+Constructor arguments are `scoring`, `interaction_types`, `min_sequence_separation`, and `max_ca_distance`. Sigmoid `cutoff` is a scorer argument (`ContactAnalyzer(scoring="sigmoid", cutoff=6.0)`). Detector cutoffs are not passed as `distance_cutoff` / `hbond_angle_cutoff`.
 
 ```python
 from kinship import ContactAnalyzer, InteractionType
@@ -76,7 +76,7 @@ print(result.to_dataframe().head())
 hbonds = result.filter_by_type([InteractionType.HBOND])
 
 # Trajectory: fast vectorized path by default
-traj = analyzer.analyze("top.pdb", "traj.xtc", stride=10, fast=True)
+traj = analyzer.analyze("top.pdb", "traj.xtc", stride=10, fast=True, n_jobs=-1)
 ```
 
 Exclude van der Waals (noisy; often a fallback for leftover close pairs):
@@ -280,21 +280,23 @@ Use `WatConNetwork` for water–water and water–macromolecule contacts. It set
 
 ### Ligands and the active-region sphere
 
-Two different arguments both say "active region." They do different jobs.
+`active_region` and `tag_selection` are different jobs.
 
-`active_region_reference` limits which atoms are scored. Pass an MDAnalysis selection, usually the ligand (`"resname ATP"` or `"resname atp"`). With `active_region_only=True` (the default), the run keeps:
+`active_region` limits which atoms are scored. Pass an MDAnalysis selection, usually the ligand (`"resname ATP"` or `"resname atp"`). With `active_region_only=True` (the default), the run keeps:
 
 - the reference itself, even when it is not protein
 - protein heavy atoms inside `active_region_radius` (default 8 Å)
 - waters inside that same sphere
 
-`active_region_com=True` centers that sphere on the reference center of mass at the frame where analysis starts, and the center stays fixed. Leave it false to follow the reference atoms with `sphzone`.
+`active_region_com=True` centers that sphere on the reference center of mass from frame 0, fixed for the whole run. Leave it false to follow the reference atoms with `sphzone`.
 
-`active_region_selection` does not change what is calculated. After contacts exist, it tags ones whose macromolecule residue falls in that selection so `summarize_water_network("active_region")` can filter them.
+Without an active region, `water_shell_radius` (default 8.0 Å) keeps waters in a shell around protein atoms. Pass `None` for every water.
+
+`tag_selection` does not change what is calculated. After contacts exist, it tags ones whose macromolecule residue falls in that selection so `summarize_water_network("active_region")` can filter them.
 
 In clustered mode the ligand is solute, not water. Water–ligand and water–water pairs are scored with the same sigmoid as protein contacts, then moved onto the `WCL` sites those waters were assigned to. A water–water pair becomes one `WCL`–`WCL` contact when the two waters sit at different sites. Protein–ligand geometry from this loop is not kept; add those with `LigandInteractionAnalyzer` and merge. Contact score is occupancy (fraction of frames). `calculate_water_importance_scores` ranks those same contact columns against a target when you have one.
 
-There is no maximum site count. Fewer peaks survive a higher `water_density_threshold` (default 1.0, bulk water on the DX scale). `water_density_delta` (default 0.5 Å) sets the grid spacing. Both are arguments of `analyze` and `add_trajectory`.
+There is no maximum site count. Fewer peaks survive a higher `site_density_threshold` (default 1.0, bulk water on the DX scale). `site_grid_spacing` (default 0.5 Å) sets the grid spacing. Both are arguments of `analyze` and `add_trajectory`.
 
 The fast path refuses more than `MAX_WATER_MOLECULES` (4000) waters in one frame. Raise that in `kinship/contacts/constants.py`. The same file holds `MIN_MEAN_CONTACT_SCORE` (0.1), the mean score below which a contact is dropped.
 
@@ -304,10 +306,10 @@ watcon.add_trajectory(
     trajectory="traj.dcd",
     target_values=np.zeros(n_frames),
     water_mode="clustered",
-    active_region_reference="resname ATP",
+    active_region="resname ATP",
     active_region_radius=8.0,
-    water_density_threshold=1.0,
-    water_density_delta=0.5,
+    site_density_threshold=1.0,
+    site_grid_spacing=0.5,
 )
 ```
 
@@ -359,7 +361,11 @@ from kinship.watcon.density import compute_density_sites
 from kinship.watcon.coordinates import export_sites_to_pdb
 
 universe = Universe("system.prmtop", "traj.dcd")
-result = compute_density_sites(universe)
+result = compute_density_sites(
+    universe,
+    site_density_threshold=1.0,
+    site_grid_spacing=0.5,
+)
 
 ranked = sorted(
     result.sites.values(),
@@ -407,7 +413,7 @@ print(summary.graph_density)
 print(summary.to_dataframe().head())
 
 spatial = watcon.analyze_spatial_conservation(
-    cutoff=1.5,
+    site_cutoff=1.5,
     min_conservation=0.5,
     local_density_radius=6.0,
 )
@@ -429,7 +435,7 @@ watcon.add_structure(
     "active-site",
     topology="system.pdb",
     water_mode="individual",
-    active_region_selection="protein and around 8 (resid 42)",
+    tag_selection="protein and around 8 (resid 42)",
 )
 print(watcon.summarize_water_network("active_region").interaction_counts)
 ```
@@ -723,10 +729,10 @@ spatial = watcon.analyze_spatial_conservation(min_conservation=0.75)
 
 ```python
 # Fast protein trajectory (default). Fewer chemistry types; leftover pairs → VDW.
-kif.add_trajectory(..., fast=True, stride=10)
+kif.add_trajectory(..., fast=True, stride=10, n_jobs=-1)
 
 # Detailed detectors (nucleic acids, interaction_types including/excluding VDW)
-kif.add_trajectory(..., fast=False, stride=10)
+kif.add_trajectory(..., fast=False, stride=10, n_jobs=-1)
 
 # Nucleic-acid trajectories already fall back to detailed analysis.
 ```

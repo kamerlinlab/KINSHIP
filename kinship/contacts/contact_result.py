@@ -185,7 +185,7 @@ def assign_ligand_trajectory_atoms(
     water_selection: Optional[str] = None,
     stride: int = 1,
     contact_cutoff: float = 6.0,
-    assignment_cutoff: float = 1.5,
+    site_cutoff: float = 1.5,
 ) -> List[Interaction]:
     """Draw each water–ligand contact to the ligand atoms that form it.
 
@@ -225,7 +225,9 @@ def assign_ligand_trajectory_atoms(
         reference = universe.select_atoms("protein and name CA")
         if len(reference) >= 3:
             universe._kinship_align_reference = reference.positions.copy()
-        print(f"Assigning ligand atoms across {len(frame_indices)} frames")
+        from kinship.core.progress import progress
+
+        progress(f"Assigning ligand atoms across {len(frame_indices)} frames")
 
     pair_keys = {
         (int(water.number), (str(ligand.name).upper(), ligand.number))
@@ -244,7 +246,7 @@ def assign_ligand_trajectory_atoms(
         if len(waters) == 0:
             continue
         assignments, _, _ = assign_waters_to_sites(
-            waters.positions, sites, assignment_cutoff
+            waters.positions, sites, site_cutoff
         )
         for site_id, ligand_key in pair_keys:
             site_atoms = waters[assignments == site_id]
@@ -706,7 +708,7 @@ class ContactResult:
             format: Format to use. If None, auto-detect from extension.
         
         Example:
-            >>> result = analyzer.analyze_trajectory("protein.pdb", "traj.dcd")
+            >>> result = analyzer.analyze("protein.pdb", "traj.dcd")
             >>> result.save("contacts.h5")  # Save for later
         """
         from kinship.contacts import serialization

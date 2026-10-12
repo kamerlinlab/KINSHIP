@@ -4,8 +4,6 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.so
-kinship/contacts/fast/_score_pairs.c
-kinship/contacts/fast/_score_pairs.html
 .Python
 build/
 develop-eggs/
@@ -13,6 +11,7 @@ dist/
 downloads/
 eggs/
 .eggs/
+.scratch/
 lib/
 lib64/
 parts/
@@ -56,3 +55,6 @@ density_clusters*
 # Temporary files
 /tmp/
 *.tmp
+/kinship-aligned-*.dcd
+/kinship-*
+tests/baseline/tmp*/

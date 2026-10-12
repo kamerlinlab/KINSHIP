@@ -8,6 +8,8 @@ scripts for 3D visualization.
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple, Union
 
+from kinship.contacts.constants import DEFAULT_WATER_NAMES
+
 
 # Interaction type color mapping
 INTERACTION_COLORS = {
@@ -436,20 +438,22 @@ def export_residue_spheres_to_pymol(
 ) -> None:
     """Show spheres on each endpoint's anchor atom.
 
-    Protein uses CA, nucleic acid uses C4', water uses O*. A ligand is one
-    sphere at the center of its heavy atoms. ``sele All_Spheres`` collects them.
+    Protein uses CA, nucleic acid uses C4', water uses O*. Ligand contacts
+    are drawn as atom-level dashes, not a center-of-mass sphere.
+    ``sele All_Spheres`` collects the remaining spheres.
     """
     script = _generate_pymol_header(score_name)
     script += "# Residue spheres scaled by ranking or interaction score\n"
     script += "set sphere_color, red\n\n"
     script += _water_site_pseudoatoms(residue_scores)
-    script += _ligand_pseudoatoms(residue_scores)
     if not residue_scores:
         script += "# No scored residues\n"
     else:
         scales = _rescale_scores(dict(residue_scores), new_max=max_scale, new_min=min_scale)
         selections = []
         for key, score in residue_scores.items():
+            if hasattr(key, "kind") and _uses_ligand_centroid(key):
+                continue
             if hasattr(key, "kind") and hasattr(key, "number"):
                 selection = _endpoint_selection(key)
             else:
@@ -460,7 +464,8 @@ def export_residue_spheres_to_pymol(
             script += f"set sphere_scale, {size:.4f}, {selection}\n"
             script += f"# score: {float(score):.6g}\n"
             selections.append(f"({selection})")
-        script += f"\nsele All_Spheres, {' or '.join(selections)}\n"
+        if selections:
+            script += f"\nsele All_Spheres, {' or '.join(selections)}\n"
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(script)
@@ -749,8 +754,7 @@ def export_conserved_network_to_pymol(
     export_network_to_pymol(
         contacts=contacts,
         output_path=output_path,
-        weighted=weighted,
-        **kwargs,
+        **{"weighted": weighted, **kwargs},
     )
 
 
@@ -835,8 +839,7 @@ def export_contact_result_to_pymol(
     export_network_to_pymol(
         contacts=contacts,
         output_path=output_path,
-        weighted=weighted,
-        **kwargs,
+        **{"weighted": weighted, **kwargs},
     )
 
 
@@ -892,7 +895,7 @@ def _get_atom_name(residue_name: str, is_water: bool = False) -> str:
     Returns:
         Atom name string for PyMOL commands
     """
-    if is_water or residue_name.upper() in ('HOH', 'WAT', 'H2O', 'TIP3', 'SPC', 'OW', 'WCL'):
+    if is_water or residue_name.upper() in DEFAULT_WATER_NAMES or residue_name.upper() == "WCL":
         return 'O'  # Oxygen atom for water
     else:
         return 'CA'  # Alpha carbon for proteins
@@ -900,8 +903,7 @@ def _get_atom_name(residue_name: str, is_water: bool = False) -> str:
 
 def _detect_water_residue(residue_name: str) -> bool:
     """Detect if a residue is water or solvent."""
-    water_names = {'HOH', 'WAT', 'H2O', 'TIP3', 'SPC', 'OW', 'O', 'WCL'}
-    return residue_name.upper() in water_names
+    return residue_name.upper() in DEFAULT_WATER_NAMES or residue_name.upper() in {"WCL", "O"}
 
 
 def export_water_network_to_pymol(

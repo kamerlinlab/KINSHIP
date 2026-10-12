@@ -23,7 +23,7 @@ def parse_args():
     parser.add_argument("--chain", default="A", help="Chain used for the MSA (default: A)")
     parser.add_argument("--min-conservation", type=float, default=0.6)
     parser.add_argument(
-        "--cutoff",
+        "--site-cutoff",
         type=float,
         default=1.5,
         help="Radius (Å) for mapping waters and contacts onto HDBSCAN sites",
@@ -68,7 +68,7 @@ def main():
 
     print(f"Superposing onto {reference} and clustering with HDBSCAN...")
     spatial = watcon.analyze_spatial_conservation(
-        cutoff=args.cutoff,
+        site_cutoff=args.site_cutoff,
         min_conservation=args.min_conservation,
     )
     sites = {
@@ -106,9 +106,9 @@ def main():
     scores = {}
     for interaction in ref_water_contacts:
         site_id = (
-            _endpoint_site(interaction, 1, spatial.sites, args.cutoff)
+            _endpoint_site(interaction, 1, spatial.sites, args.site_cutoff)
             if interaction.endpoint1.is_water
-            else _endpoint_site(interaction, 2, spatial.sites, args.cutoff)
+            else _endpoint_site(interaction, 2, spatial.sites, args.site_cutoff)
         )
         if site_id is not None:
             scores[interaction.key] = spatial.site_conservation.get(site_id, 0.0)

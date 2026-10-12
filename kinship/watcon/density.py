@@ -10,7 +10,7 @@ from typing import Optional, Sequence
 import numpy as np
 from MDAnalysis import Universe
 
-from kinship.contacts.constants import DEFAULT_WATER_NAMES
+from kinship.contacts.constants import DEFAULT_WATER_NAMES, SITE_CUTOFF
 from kinship.watcon.coordinates import (
     as_xyz,
     assign_waters_to_sites,
@@ -27,30 +27,48 @@ def compute_density_sites(
     *,
     water_selection: Optional[str] = None,
     alignment_selection: Optional[str] = "protein and name CA",
-    delta: float = 0.5,
-    threshold: float = 1.0,
-    assignment_cutoff: float = 1.5,
-    output_path: Optional[str] = None,
+    site_grid_spacing: float = 0.5,
+    site_density_threshold: float = 1.0,
+    site_cutoff: float = SITE_CUTOFF,
+    site_output: Optional[str] = None,
     site_id_offset: int = 0,
     water_model: str = "TIP3P",
     retain_observations: bool = True,
+    scratch_dir: Optional[str] = None,
+    topology: Optional[str] = None,
+    box=None,
 ) -> WaterSiteResult:
     """Find local maxima in an MDAnalysis water-density grid.
 
-    ``threshold`` is a minimum on the ``water_model`` bulk scale, where 1 is
-    bulk density, the same scale as the DX file. The grid covers every frame
-    of ``water_selection`` plus 2 Å, because an updating ``sphzone`` moves.
+    ``site_density_threshold`` is a minimum on the ``water_model`` bulk scale,
+    where 1 is bulk density, the same scale as the DX file. The grid covers
+    every frame of ``water_selection`` plus 2 Å, because an updating
+    ``sphzone`` moves.
+
+    Alignment writes a DCD into ``scratch_dir`` (the working directory if
+    omitted) and opens a separate Universe on it. The caller's Universe is
+    left on its original trajectory.
     """
     from MDAnalysis.analysis import align, density
     from scipy.ndimage import maximum_filter
 
-    if threshold < 0 or delta <= 0:
-        raise ValueError("threshold must be non-negative and delta must be positive")
+    from kinship.contacts.fast.active_region import inspect_water_trajectory
+
+    if site_density_threshold < 0 or site_grid_spacing <= 0:
+        raise ValueError(
+            "site_density_threshold must be non-negative and site_grid_spacing must be positive"
+        )
+    work = universe
     aligned_path = None
     if alignment_selection:
+        import os
         import tempfile
 
-        aligned = tempfile.NamedTemporaryFile(suffix=".dcd", delete=False)
+        scratch = scratch_dir or os.getcwd()
+        os.makedirs(scratch, exist_ok=True)
+        aligned = tempfile.NamedTemporaryFile(
+            prefix="kinship-aligned-", suffix=".dcd", dir=scratch, delete=False
+        )
         aligned.close()
         align.AlignTraj(
             universe,
@@ -60,17 +78,21 @@ def compute_density_sites(
             in_memory=False,
         ).run()
         aligned_path = aligned.name
-        universe.load_new(aligned_path, in_memory=False)
-
-    from kinship.contacts.fast.active_region import abort_if_water_group_too_large
+        topology_file = topology or getattr(universe, "filename", None)
+        if not topology_file:
+            raise ValueError("Density alignment needs a topology path.")
+        work = Universe(topology_file, aligned_path)
 
     selection = water_selection or f"resname {' '.join(water_names)} and name O*"
-    waters = universe.select_atoms(selection, updating=True)
-    abort_if_water_group_too_large(universe, waters)
-    meta = {"threshold": threshold, "delta": delta}
+    waters = work.select_atoms(selection, updating=True)
+    meta = {
+        "site_density_threshold": site_density_threshold,
+        "site_grid_spacing": site_grid_spacing,
+    }
     if aligned_path:
         meta["aligned_trajectory"] = aligned_path
-    box = _selection_box(universe, waters)
+    if box is None:
+        box = inspect_water_trajectory(work, waters)
     if box is None:
         meta["max_count"] = 0.0
         return WaterSiteResult(
@@ -80,7 +102,7 @@ def compute_density_sites(
 
     density_analysis = density.DensityAnalysis(
         waters,
-        delta=delta,
+        delta=site_grid_spacing,
         padding=0.0,
         gridcenter=center,
         xdim=xdim,
@@ -93,7 +115,7 @@ def compute_density_sites(
     density_values = np.asarray(grid.grid, dtype=float)
     meta["max_count"] = float(density_values.max()) if density_values.size else 0.0
     maxima = density_values == maximum_filter(density_values, size=3)
-    indices = np.argwhere(maxima & (density_values >= threshold))
+    indices = np.argwhere(maxima & (density_values >= site_density_threshold))
     coordinates = np.asarray([grid.origin + index * grid.delta for index in indices])
     centers = {site_id: coordinate for site_id, coordinate in enumerate(as_xyz(coordinates))}
     grid_density = {
@@ -102,10 +124,10 @@ def compute_density_sites(
 
     if retain_observations:
         water_coordinates, frame_indices, water_ids = extract_water_coordinates(
-            universe, selection=water_selection, water_names=water_names
+            work, selection=water_selection, water_names=water_names
         )
         assignments, _, _ = assign_waters_to_sites(
-            water_coordinates, centers, assignment_cutoff
+            water_coordinates, centers, site_cutoff
         )
         metadata = get_cluster_metadata(
             water_coordinates,
@@ -133,9 +155,9 @@ def compute_density_sites(
         method="density",
         metadata=meta,
     )
-    if output_path:
-        dx_path = Path(output_path).with_suffix(".dx")
-        hotspot_path = Path(output_path).with_suffix(".pdb")
+    if site_output:
+        dx_path = Path(site_output).with_suffix(".dx")
+        hotspot_path = Path(site_output).with_suffix(".pdb")
         dx_path.parent.mkdir(parents=True, exist_ok=True)
         grid.export(str(dx_path), type="double")
         export_sites_to_pdb(
@@ -149,8 +171,8 @@ def compute_density_sites(
         meta["density_sites"] = str(hotspot_path)
         if aligned_path:
             aligned_pdb = hotspot_path.with_name(f"{hotspot_path.stem}_aligned.pdb")
-            universe.trajectory[0]
-            universe.atoms.write(str(aligned_pdb))
+            work.trajectory[0]
+            work.atoms.write(str(aligned_pdb))
             meta["density_aligned_pdb"] = str(aligned_pdb)
     return result
 
@@ -173,24 +195,8 @@ def _convert_water_density(grid, water_model: str) -> str:
 
 def _selection_box(universe, atomgroup, padding: float = 2.0):
     """Box around ``atomgroup`` on every frame, plus ``padding`` Å."""
-    lo = np.full(3, np.inf)
-    hi = np.full(3, -np.inf)
-    saw_atoms = False
-    for _ in universe.trajectory:
-        if len(atomgroup) == 0:
-            continue
-        positions = np.asarray(atomgroup.positions, dtype=float)
-        lo = np.minimum(lo, positions.min(axis=0))
-        hi = np.maximum(hi, positions.max(axis=0))
-        saw_atoms = True
-    if len(universe.trajectory):
-        universe.trajectory[0]
-    if not saw_atoms:
-        return None
-    lo = lo - padding
-    hi = hi + padding
-    span = hi - lo
-    center = (lo + hi) / 2.0
-    return center, float(span[0]), float(span[1]), float(span[2])
+    from kinship.contacts.fast.active_region import inspect_water_trajectory
+
+    return inspect_water_trajectory(universe, atomgroup, padding=padding)
 
 

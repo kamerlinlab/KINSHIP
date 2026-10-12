@@ -525,7 +525,7 @@ def save(
                 If None, auto-detect from extension.
     
     Example:
-        >>> result = analyzer.analyze_trajectory("protein.pdb", "traj.dcd")
+        >>> result = analyzer.analyze("protein.pdb", "traj.dcd")
         >>> save(result, "contacts.h5")  # HDF5 format
         >>> save(result, "contacts.json")  # JSON format
     """

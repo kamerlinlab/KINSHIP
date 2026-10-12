@@ -124,7 +124,7 @@ class TestScorers:
     
     def test_sigmoid_scorer_single_distance(self):
         """Test sigmoid scorer with single distance."""
-        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, dist_cutoff=6.0)
+        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, cutoff=6.0)
         
         # Close contact (below midpoint)
         score_close = scorer.score(2.0)
@@ -140,7 +140,7 @@ class TestScorers:
     
     def test_sigmoid_scorer_array(self):
         """Test sigmoid scorer with distance array."""
-        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, dist_cutoff=6.0)
+        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, cutoff=6.0)
         
         distances = np.array([2.0, 3.0, 5.0, 7.0])
         total_score = scorer.score_array(distances)
@@ -655,7 +655,7 @@ class TestContactAnalyzer:
         assert not any(label == "PROT" for *_, label in pairs)
 
         found = analyzer._detect_all_water_contacts(
-            universe, DEFAULT_WATER_NAMES, solvate_protein=False, solvate_radius=8.0
+            universe, DEFAULT_WATER_NAMES, water_shell_radius=None
         )
         partners = {
             interaction.endpoint1.number if not interaction.endpoint1.is_water
@@ -684,7 +684,6 @@ class TestContactAnalyzer:
             "mini_with_water.pdb",
             fast=False,
             include_waters=False,
-            solvate_protein=True,
         )
         assert not any(
             interaction.endpoint1.is_water or interaction.endpoint2.is_water
@@ -714,7 +713,6 @@ class TestContactAnalyzer:
             "mini_with_water.pdb",
             fast=False,
             include_waters=True,
-            solvate_protein=True,
         )
         assert calls
 
@@ -730,11 +728,11 @@ class TestContactAnalyzer:
         analyzer = ContactAnalyzer(interaction_types=[InteractionType.HBOND])
         sequential = analyzer._analyze_universe(
             universe, "mini_with_water.pdb", fast=False, include_waters=False,
-            solvate_protein=False, n_jobs=1,
+            n_jobs=1,
         )
         parallel = analyzer._analyze_universe(
             universe, "mini_with_water.pdb", fast=False, include_waters=False,
-            solvate_protein=False, n_jobs=2,
+            n_jobs=2,
         )
         assert sequential.metadata["n_jobs"] == 1
         assert parallel.metadata["n_jobs"] == 2
@@ -769,7 +767,7 @@ class TestContactAnalyzer:
             fast=True,
             include_waters=False,
             n_jobs=1,
-            trajectory_file=str(dcd_path),
+            trajectory=str(dcd_path),
         )
         parallel = analyzer._analyze_universe(
             loaded(),
@@ -777,7 +775,7 @@ class TestContactAnalyzer:
             fast=True,
             include_waters=False,
             n_jobs=2,
-            trajectory_file=str(dcd_path),
+            trajectory=str(dcd_path),
         )
         assert sequential.metadata["n_jobs"] == 1
         assert parallel.metadata["n_jobs"] == 2
@@ -818,7 +816,7 @@ class TestContactAnalyzer:
             fast=True,
             include_waters=False,
             n_jobs=1,
-            trajectory_file=str(dcd_path),
+            trajectory=str(dcd_path),
         )
         prepped = Path(result.metadata["prepped_pdb"])
         assert prepped.suffix == ".pqr"
@@ -1039,6 +1037,39 @@ def _dna_universe():
     return universe
 
 
+class TestAnalyzeKeywords:
+    """Breaking keyword names, validation, unused-option warnings, kwargs merge."""
+
+    def _tiny_pdb(self, tmp_path):
+        pdb = tmp_path / "one.pdb"
+        pdb.write_text(
+            "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+            "END\n"
+        )
+        return pdb
+
+    def test_stride_must_be_at_least_one(self, tmp_path):
+        analyzer = ContactAnalyzer()
+        with pytest.raises(ValueError, match="stride"):
+            analyzer.analyze(str(self._tiny_pdb(tmp_path)), stride=0)
+
+    def test_n_jobs_cannot_be_zero(self, tmp_path):
+        analyzer = ContactAnalyzer()
+        with pytest.raises(ValueError, match="n_jobs"):
+            analyzer.analyze(str(self._tiny_pdb(tmp_path)), n_jobs=0)
+
+    def test_unused_n_jobs_warns_on_single_frame(self, tmp_path):
+        analyzer = ContactAnalyzer()
+        with pytest.warns(UserWarning, match="n_jobs has no effect"):
+            analyzer.analyze(str(self._tiny_pdb(tmp_path)), n_jobs=2)
+
+    def test_kin_add_structure_merges_include_waters(self, tmp_path):
+        from kinship.kin.kin_network import KINNetwork
+
+        network = KINNetwork()
+        network.add_structure("s", topology=str(self._tiny_pdb(tmp_path)), include_waters=False)
+
+
 class TestNucleicAcidChainAwarePairs:
     """Opposite-strand bases that share a residue number must remain distinct."""
 
@@ -1109,7 +1140,7 @@ class TestPiPiAndCationPi:
     
     def test_pipi_geometric_criteria(self, universe):
         """Test that pi-pi detection uses correct geometric criteria."""
-        detector = PiPiDetector(dist_cutoff=7.2, detailed_classification=True)
+        detector = PiPiDetector(cutoff=7.2, detailed_classification=True)
         
         # Find all aromatic residues
         aromatic = universe.select_atoms("resname TYR PHE TRP").residues
@@ -1130,7 +1161,7 @@ class TestPiPiAndCationPi:
     
     def test_cationpi_geometric_criteria(self, universe):
         """Test that cation-pi detection uses correct geometric criteria."""
-        detector = CationPiDetector(dist_cutoff=6.0, angle_tolerance=30.0)
+        detector = CationPiDetector(cutoff=6.0, angle_tolerance=30.0)
         
         # Find all cationic and aromatic residues
         cationic = universe.select_atoms("resname LYS ARG").residues

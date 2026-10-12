@@ -53,8 +53,8 @@ class ClassificationAnalyzer(BaseScoringAnalyzer):
         >>> 
         >>> # Analyze contacts for each class
         >>> analyzer = ContactAnalyzer(scoring="sigmoid")
-        >>> cym_result = analyzer.analyze_trajectory("cym.gro", "cym.xtc")
-        >>> csp_result = analyzer.analyze_trajectory("csp.gro", "csp.xtc")
+        >>> cym_result = analyzer.analyze("cym.gro", "cym.xtc")
+        >>> csp_result = analyzer.analyze("csp.gro", "csp.xtc")
         >>> 
         >>> # Classification analysis
         >>> classifier = ClassificationAnalyzer(

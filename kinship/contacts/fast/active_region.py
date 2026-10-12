@@ -1,8 +1,6 @@
-"""Limit trajectory contacts to a WatCon-style active region and refuse huge matrices."""
+"""Limit trajectory contacts to a WatCon-style active region and cap the water count."""
 
 from __future__ import annotations
-
-import os
 
 import numpy as np
 
@@ -30,7 +28,7 @@ def active_region_selections(
     """
     ref = universe.select_atoms(reference)
     if len(ref) == 0:
-        raise ValueError(f"active_region_reference matched no atoms: {reference}")
+        raise ValueError(f"active_region matched no atoms: {reference}")
     if use_com:
         x, y, z = ref.center_of_mass()
         zone = f"sphzone {float(radius)} point {x} {y} {z}"
@@ -88,7 +86,7 @@ def abort_if_too_many_waters(n_waters: int, *, limit: int = MAX_WATER_MOLECULES)
     raise RuntimeError(
         f"Stopping: {count} waters would be included in the contact calculation "
         f"(limit {int(limit)}). An 8 Å water sphere stays under this limit. "
-        "Pass active_region_reference to restrict the waters, or raise "
+        "Pass active_region to restrict the waters, or raise "
         "MAX_WATER_MOLECULES in kinship/contacts/constants.py."
     )
 
@@ -97,45 +95,39 @@ def water_molecule_count(atomgroup) -> int:
     """Number of distinct water residues in an atom group."""
     if atomgroup is None or len(atomgroup) == 0:
         return 0
-    return len({int(resid) for resid in atomgroup.resids})
+    return int(np.unique(atomgroup.resindices).size)
+
+
+def inspect_water_trajectory(universe, atomgroup, padding: float = 2.0):
+    """One pass: enforce the water-count limit and return the density box.
+
+    The box is the min/max of ``atomgroup`` on every frame, plus ``padding`` Å.
+    ``None`` means no water was present on any frame.
+    """
+    if atomgroup is None:
+        return None
+    lo = np.full(3, np.inf)
+    hi = np.full(3, -np.inf)
+    saw_atoms = False
+    for _ in universe.trajectory:
+        abort_if_too_many_waters(water_molecule_count(atomgroup))
+        if len(atomgroup) == 0:
+            continue
+        positions = np.asarray(atomgroup.positions, dtype=float)
+        lo = np.minimum(lo, positions.min(axis=0))
+        hi = np.maximum(hi, positions.max(axis=0))
+        saw_atoms = True
+    if len(universe.trajectory):
+        universe.trajectory[0]
+    if not saw_atoms:
+        return None
+    lo = lo - padding
+    hi = hi + padding
+    span = hi - lo
+    center = (lo + hi) / 2.0
+    return center, float(span[0]), float(span[1]), float(span[2])
 
 
 def abort_if_water_group_too_large(universe, atomgroup) -> None:
     """Abort if any frame of an updating water group exceeds the water limit."""
-    if atomgroup is None:
-        return
-    for _ in universe.trajectory:
-        abort_if_too_many_waters(water_molecule_count(atomgroup))
-    if len(universe.trajectory):
-        universe.trajectory[0]
-
-
-def pairwise_matrix_exceeds_memory(n_atoms: int, n_jobs: int = 1, available: int | None = None) -> bool:
-    """True when one float64 distance matrix per worker would use most free RAM."""
-    workers = n_jobs if n_jobs > 0 else (os.cpu_count() or 1)
-    needed = int(n_atoms) * int(n_atoms) * 8 * max(1, int(workers))
-    if available is None:
-        try:
-            available = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_AVPHYS_PAGES")
-        except (AttributeError, OSError, ValueError):
-            return False
-    return needed > 0.5 * int(available)
-
-
-def abort_if_pairwise_matrix_too_large(
-    n_atoms: int,
-    n_jobs: int = 1,
-    available: int | None = None,
-) -> None:
-    """Raise before a distance matrix would exhaust RAM and kill a worker."""
-    if n_atoms <= 0 or not pairwise_matrix_exceeds_memory(
-        n_atoms, n_jobs=n_jobs, available=available
-    ):
-        return
-    workers = n_jobs if n_jobs > 0 else (os.cpu_count() or 1)
-    needed = n_atoms * n_atoms * 8 * max(1, workers)
-    raise RuntimeError(
-        f"Stopping before allocating a {n_atoms}x{n_atoms} distance matrix "
-        f"({needed / 1e9:.1f} GB across {max(1, workers)} workers). "
-        "Pass active_region_reference to limit the system."
-    )
+    inspect_water_trajectory(universe, atomgroup)

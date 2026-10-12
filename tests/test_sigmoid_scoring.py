@@ -32,15 +32,15 @@ class TestSigmoidScorer:
         scorer = SigmoidScorer()
         assert scorer.midpoint == 4.0
         assert scorer.steepness == 5.0
-        assert scorer.dist_cutoff == 6.0
+        assert scorer.cutoff == 6.0
         assert scorer.name == "sigmoid"
     
     def test_custom_parameters(self):
         """Test sigmoid scorer with custom parameters."""
-        scorer = SigmoidScorer(midpoint=3.5, steepness=10.0, dist_cutoff=5.0)
+        scorer = SigmoidScorer(midpoint=3.5, steepness=10.0, cutoff=5.0)
         assert scorer.midpoint == 3.5
         assert scorer.steepness == 10.0
-        assert scorer.dist_cutoff == 5.0
+        assert scorer.cutoff == 5.0
     
     def test_score_at_midpoint(self):
         """Score at midpoint should be approximately 0.5."""
@@ -62,13 +62,13 @@ class TestSigmoidScorer:
     
     def test_score_beyond_cutoff(self):
         """Score beyond cutoff should be 0."""
-        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, dist_cutoff=6.0)
+        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, cutoff=6.0)
         score = scorer.score(7.0)
         assert score == 0.0, f"Score beyond cutoff should be 0, got {score}"
     
     def test_score_array_aggregation(self):
         """Test that array scoring aggregates properly."""
-        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, dist_cutoff=6.0)
+        scorer = SigmoidScorer(midpoint=4.0, steepness=5.0, cutoff=6.0)
         
         # Multiple distances, some within cutoff
         distances = np.array([2.0, 3.0, 4.0, 5.0, 7.0])
@@ -93,7 +93,7 @@ class TestSigmoidScorer:
     
     def test_score_all_beyond_cutoff(self):
         """Array with all distances beyond cutoff should return 0."""
-        scorer = SigmoidScorer(dist_cutoff=6.0)
+        scorer = SigmoidScorer(cutoff=6.0)
         distances = np.array([7.0, 8.0, 9.0])
         assert scorer.score_array(distances) == 0.0
     
@@ -143,7 +143,7 @@ class TestBinaryScorerComparison:
     def test_both_agree_at_extremes(self):
         """Both scorers should agree at extreme distances."""
         binary = BinaryScorer(cutoff=4.5)
-        sigmoid = SigmoidScorer(midpoint=4.0, steepness=5.0, dist_cutoff=6.0)
+        sigmoid = SigmoidScorer(midpoint=4.0, steepness=5.0, cutoff=6.0)
         
         # Very close: both should give high scores
         assert binary.score(2.0) == 1.0
@@ -207,11 +207,11 @@ class TestContactAnalyzerSigmoid:
             scoring="sigmoid",
             midpoint=3.5,
             steepness=8.0,
-            dist_cutoff=5.5,
+            cutoff=5.5,
         )
         assert analyzer.scorer.midpoint == 3.5
         assert analyzer.scorer.steepness == 8.0
-        assert analyzer.scorer.dist_cutoff == 5.5
+        assert analyzer.scorer.cutoff == 5.5
     
     def test_analyze_returns_sigmoid_type(self, universe_with_h):
         """Result should indicate sigmoid scoring type."""

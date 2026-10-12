@@ -334,8 +334,9 @@ def test_pymol_protein_ligand_dash_does_not_use_ligand_ca(tmp_path):
     ) in dashes
     assert dashes.count("distance interaction1") == 1
     spheres = residues_path.read_text()
-    assert "show spheres, lig_ATP_59" in spheres
+    assert "lig_ATP_59" not in spheres
     assert "resi 59 and name CA" not in spheres
+    assert "show spheres, resi 37 and chain X and resn THR and name CA" in spheres
 
 
 def test_pymol_residue_file_draws_water_sites_as_spheres(tmp_path):

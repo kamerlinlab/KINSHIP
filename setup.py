@@ -1,28 +1,9 @@
 """Setup script for KINSHIP package."""
 
-from setuptools import Extension, find_packages, setup
+from setuptools import find_packages, setup
 
 with open("README.md", "r", encoding="utf-8") as fh:
     long_description = fh.read()
-
-ext_modules = []
-try:
-    from Cython.Build import cythonize
-    import numpy as np
-
-    ext_modules = cythonize(
-        [
-            Extension(
-                "kinship.contacts.fast._score_pairs",
-                ["kinship/contacts/fast/_score_pairs.pyx"],
-                include_dirs=[np.get_include()],
-                optional=True,
-            )
-        ],
-        language_level=3,
-    )
-except ImportError:
-    pass
 
 setup(
     name="kinship",
@@ -34,7 +15,6 @@ setup(
     long_description_content_type="text/markdown",
     url="https://github.com/abrownless1/KINSHIP",
     packages=find_packages(),
-    ext_modules=ext_modules,
     classifiers=[
         "Development Status :: 3 - Alpha",
         "Intended Audience :: Science/Research",
@@ -62,10 +42,6 @@ setup(
             "pytest-cov>=2.12",
             "black>=21.0",
             "flake8>=3.9",
-            "cython>=3.0",
-        ],
-        "fast": [
-            "cython>=3.0",
         ],
     },
 )

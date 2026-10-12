@@ -27,7 +27,7 @@ MODES = {
         {
             "include_waters": True,
             "water_mode": "individual",
-            "active_region_reference": REGION,
+            "active_region": REGION,
             "active_region_radius": REGION_RADIUS,
         },
         False,
@@ -38,9 +38,9 @@ MODES = {
         {
             "include_waters": True,
             "water_mode": "clustered",
-            "active_region_reference": REGION,
+            "active_region": REGION,
             "active_region_radius": REGION_RADIUS,
-            "water_density_output": None,
+            "site_output": None,
         },
         False,
     ),
@@ -57,9 +57,9 @@ MODES = {
         {
             "include_waters": True,
             "water_mode": "clustered",
-            "active_region_reference": REGION,
+            "active_region": REGION,
             "active_region_radius": REGION_RADIUS,
-            "water_density_output": None,
+            "site_output": None,
             "n_jobs": 2,
         },
         True,
@@ -89,7 +89,13 @@ BASELINE_FOR = {
 }
 
 # Keyword names used when the baseline was recorded -> current names.
-RENAMED_KEYWORDS: dict[str, str] = {}
+RENAMED_KEYWORDS: dict[str, str] = {
+    "active_region_reference": "active_region",
+    "water_density_output": "site_output",
+    "water_density_threshold": "site_density_threshold",
+    "water_density_delta": "site_grid_spacing",
+    "solvate_radius": "water_shell_radius",
+}
 
 
 def structure_files(structure: str, workdir: Path) -> tuple[str, str | None]:
@@ -116,6 +122,7 @@ def run_mode(name: str, workdir: Path):
     from kinship.contacts import ContactAnalyzer
 
     scoring, structure, options, _parallel = MODES[name]
+    workdir = Path(workdir).resolve()
     topology, trajectory = structure_files(structure, workdir)
     options = {RENAMED_KEYWORDS.get(key, key): value for key, value in options.items()}
     analyzer = ContactAnalyzer(scoring=scoring)

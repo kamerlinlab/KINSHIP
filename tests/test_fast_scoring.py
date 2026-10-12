@@ -1,81 +1,66 @@
-"""Unit tests for fast-path pair scoring (Python fallback vs Cython kernel)."""
+"""Unit tests for the fast trajectory path."""
 
 import pytest
 import numpy as np
+from MDAnalysis.lib.distances import distance_array
 
-from kinship.contacts.fast.scoring import (
-    _score_pairs_cython,
-    pack_residue_ranges,
-    score_packed_pairs,
-    score_packed_pairs_python,
+from kinship.contacts.fast.pairs import score_residue_pairs
+from kinship.contacts.scorers import BinaryScorer, Scorer, SigmoidScorer
+
+
+class _CountScorer(Scorer):
+    def score(self, distance):
+        return float(distance <= 5.0)
+
+    def score_array(self, distances):
+        return float(np.count_nonzero(distances <= 5.0))
+
+    @property
+    def name(self):
+        return "count"
+
+
+def _full_matrix_scores(positions, atom_resids, protein_resids, min_separation, scorer):
+    distances = distance_array(positions, positions)
+    ids = sorted(set(atom_resids.tolist()))
+    expected = {}
+    for index, first in enumerate(ids):
+        for second in ids[index + 1:]:
+            if first in protein_resids and second in protein_resids:
+                if second - first < min_separation:
+                    continue
+            block = distances[np.ix_(atom_resids == first, atom_resids == second)]
+            if block.min() <= 6.0:
+                expected[(first, second)] = (scorer.score_array(block), block.min())
+    return expected
+
+
+@pytest.mark.parametrize(
+    "scorer",
+    [BinaryScorer(cutoff=4.5), SigmoidScorer(), SigmoidScorer(cutoff=8.0), _CountScorer()],
 )
-from kinship.contacts.scorers import BinaryScorer, SigmoidScorer
+def test_capped_pair_scores_match_full_matrix(scorer):
+    rng = np.random.default_rng(0)
+    positions = rng.uniform(0, 20, size=(120, 3)).astype(np.float32)
+    atom_resids = np.repeat(np.arange(1, 31), 4)
+    protein_resids = set(range(1, 21))
+    expected = _full_matrix_scores(positions, atom_resids, protein_resids, 3, scorer)
 
-
-def _toy_packed():
-    residue_ranges = {
-        1: np.array([0, 1], dtype=np.int64),
-        2: np.array([2], dtype=np.int64),
-        5: np.array([3, 4], dtype=np.int64),
-        10: np.array([5], dtype=np.int64),
-    }
-    residue_ids = [1, 2, 5, 10]
-    protein_resids = [1, 2, 5]
-    return pack_residue_ranges(residue_ids, residue_ranges, protein_resids)
-
-
-def _toy_distances():
-    # 6 heavy atoms. Residues 1 and 2 are sequence-adjacent (sep < 3).
-    distances = np.full((6, 6), 20.0, dtype=np.float64)
-    np.fill_diagonal(distances, 0.0)
-    distances[0, 3] = distances[3, 0] = 3.5
-    distances[1, 4] = distances[4, 1] = 4.2
-    distances[2, 5] = distances[5, 2] = 5.0
-    distances[0, 2] = distances[2, 0] = 2.0
-    return distances
-
-
-def test_pack_residue_ranges_marks_protein_membership():
-    packed = _toy_packed()
-    assert list(packed.residue_ids) == [1, 2, 5, 10]
-    assert list(packed.is_protein) == [1, 1, 1, 0]
-
-
-def test_python_skips_close_sequence_pairs():
-    packed = _toy_packed()
-    first, second, scores, minima = score_packed_pairs_python(
-        _toy_distances(), packed, min_sequence_separation=3, scorer=BinaryScorer()
+    first, second, scores, minima = score_residue_pairs(
+        positions, atom_resids, sorted(protein_resids), 3, scorer
     )
+    assert list(zip(first.tolist(), second.tolist())) == sorted(expected)
+    np.testing.assert_allclose(scores, [expected[pair][0] for pair in sorted(expected)], atol=1e-4)
+    np.testing.assert_array_equal(minima, [expected[pair][1] for pair in sorted(expected)])
+
+
+def test_capped_pairs_skip_sequence_neighbors_but_not_ligands():
+    positions = np.array([[0, 0, 0], [2, 0, 0], [0, 3, 0], [2, 2, 0]], dtype=np.float32)
+    atom_resids = np.array([1, 2, 59, 60])
+    first, second, _, _ = score_residue_pairs(positions, atom_resids, [1, 2], 3, BinaryScorer())
     pairs = set(zip(first.tolist(), second.tolist()))
     assert (1, 2) not in pairs
-    assert (1, 5) in pairs
-    assert (2, 10) in pairs
-
-
-def test_binary_and_sigmoid_python_scores():
-    packed = _toy_packed()
-    distances = _toy_distances()
-    _, _, binary_scores, binary_min = score_packed_pairs_python(
-        distances, packed, 3, BinaryScorer(cutoff=4.5)
-    )
-    _, _, sigmoid_scores, sigmoid_min = score_packed_pairs_python(
-        distances, packed, 3, SigmoidScorer()
-    )
-    assert binary_min.shape == sigmoid_min.shape
-    assert np.any(binary_scores == 1.0)
-    assert np.all(sigmoid_scores >= 0.0)
-
-
-def test_cython_kernel_matches_python():
-    if _score_pairs_cython is None:
-        pytest.skip("Cython pair-scoring extension is not built")
-    packed = _toy_packed()
-    distances = _toy_distances()
-    for scorer in (BinaryScorer(cutoff=4.5), SigmoidScorer()):
-        py = score_packed_pairs(distances, packed, 3, scorer, use_cython=False)
-        cy = score_packed_pairs(distances, packed, 3, scorer, use_cython=True)
-        for left, right in zip(py, cy):
-            np.testing.assert_allclose(left, right, rtol=1e-6, atol=1e-6)
+    assert {(1, 59), (59, 60), (2, 60)} <= pairs
 
 
 def test_hbond_pairs_without_bonds(tmp_path):
@@ -99,11 +84,135 @@ def test_hbond_pairs_without_bonds(tmp_path):
     assert (1, 5) in pairs
 
 
-def test_oversized_distance_matrix_raises():
-    from kinship.contacts.fast.active_region import abort_if_pairwise_matrix_too_large
+def test_wrapped_water_resid_does_not_merge_with_solute(tmp_path):
+    from MDAnalysis import Universe
 
-    with pytest.raises(RuntimeError, match="distance matrix"):
-        abort_if_pairwise_matrix_too_large(10_000, n_jobs=4, available=1_000_000)
+    from kinship.contacts.constants import WATER_CONTACT_ID_BASE
+    from kinship.contacts.fast.water import water_atom_contact_ids
+
+    pdb = tmp_path / "wrap.pdb"
+    pdb.write_text(
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        "ATOM      2  O   WAT A   1       3.000   0.000   0.000  1.00  0.00           O\n"
+        "END\n"
+    )
+    universe = Universe(str(pdb))
+    protein = universe.select_atoms("protein")
+    water = universe.select_atoms("resname WAT")
+    ids = np.concatenate((protein.resids, water_atom_contact_ids(water)))
+    assert ids[0] == 1
+    assert ids[1] == WATER_CONTACT_ID_BASE + int(water[0].resindex)
+    assert ids[0] != ids[1]
+
+
+def test_water_endpoint_uses_topology_resid_not_internal_id(tmp_path):
+    from MDAnalysis import Universe
+
+    from kinship.contacts.constants import WATER_CONTACT_ID_BASE
+    from kinship.contacts.fast.hits import PairTrace
+    from kinship.contacts.fast.result_builder import build_fast_result
+    from kinship.visualization.pymol_export import _endpoint_selection
+
+    pdb = tmp_path / "wrap.pdb"
+    pdb.write_text(
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        "ATOM      2  O   WAT A   1       3.000   0.000   0.000  1.00  0.00           O\n"
+        "END\n"
+    )
+    universe = Universe(str(pdb))
+    water = universe.select_atoms("resname WAT")[0]
+    water_contact = WATER_CONTACT_ID_BASE + int(water.resindex)
+    contact = PairTrace(1.0, 3.0, np.array([1.0], dtype=np.float32))
+
+    class _Scorer:
+        name = "sigmoid"
+
+    class _Analyzer:
+        scorer = _Scorer()
+
+    result = build_fast_result(
+        analyzer=_Analyzer(),
+        universe=universe,
+        source_file=str(pdb),
+        first_res=1,
+        last_res=1,
+        n_frames=1,
+        stride=1,
+        trajectory_length=1,
+        include_waters=True,
+        water_mode="individual",
+        residue_names={1: "ALA", water_contact: "WAT"},
+        protein_resids=np.array([1]),
+        hbond_map={},
+        all_contact_scores={(1, water_contact): contact},
+        clustered_contact_scores={},
+        clustered_pair_to_water_resids={},
+        clustered_hbond_pairs=set(),
+        cluster_centers_dict={},
+        pipi_detections={},
+        catpi_detections={},
+    )
+    water_endpoint = next(
+        endpoint
+        for interaction in result.interactions
+        for endpoint in (interaction.endpoint1, interaction.endpoint2)
+        if endpoint.name == "WAT"
+    )
+    assert water_endpoint.number == 1
+    assert water_endpoint.water_info["water_id"] == 1
+    assert "1000000" not in "".join(result.scores.columns)
+    assert "resi 1" in _endpoint_selection(water_endpoint)
+    assert "1000001" not in _endpoint_selection(water_endpoint)
+
+
+def test_presence_matrix_marks_each_frame():
+    from kinship.contacts.detectors.base import Interaction
+    from kinship.contacts.fast.result_builder import presence_matrix, unique_interactions
+    from kinship.contacts.interaction_types import InteractionType
+    from kinship.core.endpoints import Endpoint
+
+    first = Interaction(
+        Endpoint.from_residue("ALA", 1),
+        Endpoint.from_residue("VAL", 10),
+        InteractionType.VDW,
+    )
+    second = Interaction(
+        Endpoint.from_residue("ALA", 1),
+        Endpoint.from_residue("LEU", 20),
+        InteractionType.HBOND,
+    )
+    frames = [[first], [first, second], []]
+    interactions = unique_interactions(frames)
+    matrix = presence_matrix(frames, interactions)
+
+    assert len(interactions) == 2
+    assert matrix.shape == (3, 2)
+    assert matrix.to_numpy().sum() == 3.0
+    assert matrix.iloc[2].to_numpy().sum() == 0.0
+
+
+def test_density_alignment_leaves_the_caller_universe(tmp_path):
+    from MDAnalysis import Universe
+
+    from kinship.watcon.density import compute_density_sites
+
+    pdb = tmp_path / "site.pdb"
+    pdb.write_text(
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        "ATOM      2  O   WAT A  10       1.000   1.000   0.000  1.00  0.00           O\n"
+        "END\n"
+    )
+    universe = Universe(str(pdb))
+    original = universe.trajectory.filename
+    result = compute_density_sites(
+        universe,
+        ["WAT"],
+        alignment_selection="protein and name CA",
+        scratch_dir=str(tmp_path),
+        site_density_threshold=0.0,
+    )
+    assert universe.trajectory.filename == original
+    assert result.metadata["aligned_trajectory"].startswith(str(tmp_path))
 
 
 def _return_value(value):
@@ -158,6 +267,33 @@ def test_parallel_returns_results_in_order():
     assert run_parallel([(_return_value, ("only",))], n_jobs=4) == ["only"]
 
 
+def _universe_identity(topology):
+    import os
+
+    from kinship.contacts.fast.parallel import worker_universe
+
+    return os.getpid(), id(worker_universe(topology))
+
+
+def test_parallel_workers_open_the_universe_once(tmp_path):
+    from kinship.contacts.fast.parallel import _open_universe, run_parallel, worker_universe
+
+    pdb = tmp_path / "one.pdb"
+    atom = "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+    pdb.write_text(atom + "END\n")
+    identities = run_parallel([(_universe_identity, (str(pdb),))] * 8, n_jobs=2)
+    pids = {pid for pid, _ in identities}
+    assert len(set(identities)) == len(pids) <= 2
+
+    run_parallel([(_universe_identity, (str(pdb),))], n_jobs=1)
+    assert _open_universe.cache_info().currsize == 0
+
+    first = worker_universe(str(pdb))
+    pdb.write_text(atom + atom.replace("    1  CA", "    2  CB") + "END\n")
+    assert len(worker_universe(str(pdb)).atoms) == 2 != len(first.atoms)
+    _open_universe.cache_clear()
+
+
 def test_parallel_prints_worker_status(capsys, tmp_path):
     from kinship.contacts.fast.parallel import run_parallel
 
@@ -167,19 +303,15 @@ def test_parallel_prints_worker_status(capsys, tmp_path):
         status_dir=str(tmp_path),
     )
     message = capsys.readouterr().out
-    assert "Initiating 2 parallelized workers" in message
+    assert "Running 2 tasks on 2 parallelized workers" in message
     assert f"Writing intermediate files to {tmp_path}" in message
-    assert "Halting parallelized workers" in message
     assert "SystemExit" not in message
 
 
-def test_active_region_limits_waters_and_memory_guard(tmp_path):
+def test_active_region_limits_waters_and_water_guard(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.fast.active_region import (
-        active_region_selections,
-        pairwise_matrix_exceeds_memory,
-    )
+    from kinship.contacts.fast.active_region import active_region_selections
 
     pdb = tmp_path / "site.pdb"
     pdb.write_text(
@@ -195,8 +327,6 @@ def test_active_region_limits_waters_and_memory_guard(tmp_path):
     )
     assert set(universe.select_atoms(water_sel).resids) == {10}
     assert 1 in set(universe.select_atoms(protein_sel).resids)
-    assert pairwise_matrix_exceeds_memory(10_000, n_jobs=4, available=1_000_000)
-    assert not pairwise_matrix_exceeds_memory(10, n_jobs=1, available=10**12)
 
     from kinship.contacts.fast.active_region import (
         MAX_WATER_MOLECULES,
@@ -237,7 +367,8 @@ def test_clustered_density_uses_active_region_waters(tmp_path):
         ["WAT"],
         water_selection=f"({water_sel}) and name O*",
         alignment_selection="protein and name CA",
-        threshold=0.0,
+        site_density_threshold=0.0,
+        scratch_dir=str(tmp_path),
     )
     assert len(result.water_ids) == 1
     assert int(result.water_ids[0]) == 10
@@ -287,8 +418,9 @@ def test_persistent_shell_water_is_a_density_site(tmp_path):
             ["WAT"],
             water_selection=f"({water_sel}) and name O*",
             alignment_selection="protein and name CA",
-            output_path=str(tmp_path / "water_density"),
+            site_output=str(tmp_path / "water_density"),
             site_id_offset=1000,
+            scratch_dir=str(tmp_path),
         )
     assert result.metadata["water_model"] == "TIP3P"
     assert len(result.sites) == 1
@@ -337,9 +469,10 @@ def test_density_grid_follows_a_moving_active_region(tmp_path):
             ["WAT"],
             water_selection=f"({water_sel}) and name O*",
             alignment_selection="protein and name CA",
-            threshold=0.4,
+            site_density_threshold=0.4,
             water_model="TIP4P",
             retain_observations=False,
+            scratch_dir=str(tmp_path),
         )
     assert result.metadata["water_model"] == "TIP4P"
     assert not any("assuming TIP3P" in str(item.message) for item in caught)
@@ -350,42 +483,42 @@ def test_density_grid_follows_a_moving_active_region(tmp_path):
     assert result.metadata["max_count"] >= 0.4
 
 
-def test_hit_log_reloads_only_contacts_that_pass(tmp_path):
-    from kinship.contacts.fast.score_trace import KIND_CONTACT, HitLog, ScoreTrace, reload_kept_hits
+def _record_frames(path, frames, contacts):
+    from kinship.contacts.fast.hits import KIND_CONTACT, FrameHits, HitRecorder
 
-    path = tmp_path / "hits.bin"
-    log = HitLog(str(path))
-    strong = ScoreTrace()
-    weak = ScoreTrace()
-    for frame in range(10):
-        strong.add(frame, 1.0)
-        weak.add(frame, 0.01)
-    for frame, value in zip(*strong.drain()):
-        log.write(KIND_CONTACT, 1, 2, frame, value)
-    for frame, value in zip(*weak.drain()):
-        log.write(KIND_CONTACT, 3, 4, frame, value)
-    log.close()
-
-    traces = {(1, 2): ScoreTrace(), (3, 4): ScoreTrace()}
-    traces[(1, 2)].total = 10.0
-    traces[(3, 4)].total = 0.1
-    reload_kept_hits(str(path), traces, KIND_CONTACT, 0, 10)
-    assert list(traces[(1, 2)].frames) == list(range(10))
-    assert len(traces[(3, 4)].frames) == 0
+    recorder = HitRecorder(str(path))
+    for frame in frames:
+        hits = FrameHits()
+        for pair, score in contacts(frame).items():
+            hits.add(KIND_CONTACT, pair, score, 3.0)
+        recorder.record(frame, hits)
+    recorder.close()
+    return recorder
 
 
-def test_score_trace_stores_hits_not_every_frame():
-    from kinship.contacts.fast.score_trace import ScoreTrace
+def test_contact_passing_late_keeps_frames_from_earlier_workers(tmp_path):
+    from kinship.contacts.fast.hits import KIND_CONTACT, load_kept_scores, merge_traces
 
-    trace = ScoreTrace()
-    trace.add(0, 0.5, 3.0)
-    trace.add(4, 0.5, 2.5)
-    assert trace.mean(5000) == pytest.approx(0.0002)
-    assert len(trace.frames) == 2
-    dense = trace.densify(5000)
-    assert dense.shape == (5000,)
-    assert dense[0] == pytest.approx(0.5)
-    assert dense[1] == 0.0
+    # (1, 2) is weak on the first worker's frames and strong on the second's.
+    early = _record_frames(tmp_path / "a.bin", range(0, 5), lambda f: {(1, 2): 0.05, (3, 4): 0.01})
+    late = _record_frames(tmp_path / "b.bin", range(5, 10), lambda f: {(1, 2): 1.0, (3, 4): 0.01})
+    traces = merge_traces([early.traces, late.traces])
+    load_kept_scores([early.path, late.path], traces, 10)
+
+    kept = traces[KIND_CONTACT][(1, 2)]
+    np.testing.assert_allclose(kept.densify(10), [0.05] * 5 + [1.0] * 5)
+    assert kept.minimum_distance() == pytest.approx(3.0)
+    assert traces[KIND_CONTACT][(3, 4)].scores is None
+
+
+def test_site_seen_twice_in_a_frame_keeps_its_best_hit():
+    from kinship.contacts.fast.hits import KIND_CLUSTERED, FrameHits
+
+    hits = FrameHits()
+    hits.add(KIND_CLUSTERED, (5, 1000), 0.4, 3.5)
+    hits.add(KIND_CLUSTERED, (5, 1000), 0.9, 2.8)
+    hits.add(KIND_CLUSTERED, (5, 1000), 0.2, 1.0)
+    assert hits.by_kind[KIND_CLUSTERED][(5, 1000)] == [0.9, 2.8]
 
 
 def test_measured_minimum_allows_unscored_geometry_pair():
@@ -394,23 +527,6 @@ def test_measured_minimum_allows_unscored_geometry_pair():
     distances = {(55, 58): np.array([0.0, 4.2, 0.0])}
     assert measured_minimum((np.int64(55), np.int64(58)), distances) == pytest.approx(4.2)
     assert measured_minimum((np.int64(55), np.int64(58)), {}) == 0.0
-
-
-def test_residue_ranges_include_ligand_past_the_protein(tmp_path):
-    from MDAnalysis import Universe
-
-    from kinship.contacts.fast.frame_geometry import build_residue_context
-
-    pdb = tmp_path / "ligand.pdb"
-    pdb.write_text(
-        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
-        "HETATM    2  C1  atp A  59       1.000   0.000   0.000  1.00  0.00           C\n"
-        "END\n"
-    )
-    universe = Universe(str(pdb))
-    heavy = universe.select_atoms("not name H*")
-    _, ranges, _, _, _, _ = build_residue_context(universe, heavy, 1, 1, 3)
-    assert set(ranges) == {1, 59}
 
 
 def test_active_region_keeps_ligand_outside_the_protein_range(tmp_path):
@@ -444,8 +560,8 @@ def test_active_region_keeps_ligand_outside_the_protein_range(tmp_path):
 def test_clustered_ligand_contact_is_a_water_site(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.fast.result_builder import build_fast_result
-    from kinship.contacts.fast.score_trace import ScoreTrace
+    from kinship.contacts.fast.result_builder import _contact_label, build_fast_result
+    from kinship.contacts.fast.hits import PairTrace
     from kinship.contacts.interaction_types import InteractionType
 
     pdb = tmp_path / "ligand.pdb"
@@ -455,19 +571,14 @@ def test_clustered_ligand_contact_is_a_water_site(tmp_path):
         "END\n"
     )
     universe = Universe(str(pdb))
-    site = ScoreTrace()
-    site.add(0, 1.0, 2.4)
-    water = ScoreTrace()
-    water.add(0, 1.0, 2.4)
+    site = PairTrace(1.0, 2.4, np.array([1.0], dtype=np.float32))
+    water = PairTrace(1.0, 2.4, np.array([1.0], dtype=np.float32))
 
     class _Scorer:
         name = "sigmoid"
 
     class _Analyzer:
         scorer = _Scorer()
-
-        def _determine_interaction_type_fast(self, *args):
-            return InteractionType.VDW
 
     result = build_fast_result(
         analyzer=_Analyzer(),
@@ -504,6 +615,7 @@ def test_clustered_ligand_contact_is_a_water_site(tmp_path):
         if endpoint.name == "atp"
     )
     assert ligand.node_id() == "atp-59-A"
+    assert _contact_label("atp", 59, "WCL", 1000, InteractionType.VDW) in result.scores.columns
 
 
 def test_ligand_parser_skips_atom_record_waters(tmp_path):

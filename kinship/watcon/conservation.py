@@ -29,13 +29,13 @@ def transform_coordinates(
 
 def build_shared_sites(
     coordinates_by_structure: Mapping[str, np.ndarray],
-    cutoff: float = 1.5,
+    site_cutoff: float = 1.5,
     transforms: Optional[Mapping[str, tuple[np.ndarray, np.ndarray]]] = None,
     min_samples: int = 10,
 ) -> tuple[dict[int, WaterSite], dict[str, np.ndarray]]:
     """Cluster waters from every structure together with HDBSCAN.
 
-    ``cutoff`` is unused here; callers use it to map waters onto sites.
+    ``site_cutoff`` is unused here; callers use it to map waters onto sites.
     """
     from kinship.watcon.watcon_clustering import cluster_sites
 
@@ -76,16 +76,16 @@ def build_shared_sites(
 def calculate_commonality(
     coordinates_by_structure: Mapping[str, np.ndarray],
     sites: Mapping[int, WaterSite],
-    cutoff: float = 1.5,
-    local_density_radius: Optional[float] = 3.0,
+    site_cutoff: float = 1.5,
+    local_density_radius: Optional[float] = 6.0,
 ) -> dict[str, float]:
     """Calculate the fraction of shared sites occupied by each structure.
 
     When ``local_density_radius`` is supplied, multiple nearby waters contribute
     a total weight of one, matching the density correction in original WatCon.
     """
-    if cutoff <= 0:
-        raise ValueError("cutoff must be positive")
+    if site_cutoff <= 0:
+        raise ValueError("site_cutoff must be positive")
     if not sites:
         return {structure: 0.0 for structure in coordinates_by_structure}
     centers = np.vstack([site.center for site in sites.values()])
@@ -95,7 +95,7 @@ def calculate_commonality(
         score = 0.0
         for center in centers:
             distances = np.linalg.norm(waters - center, axis=1)
-            matching = np.flatnonzero(distances <= cutoff)
+            matching = np.flatnonzero(distances <= site_cutoff)
             if not len(matching):
                 continue
             if local_density_radius is None:
@@ -117,7 +117,7 @@ def _endpoint_site(
     interaction: Interaction,
     endpoint: int,
     sites: Mapping[int, WaterSite],
-    cutoff: float,
+    site_cutoff: float,
     transform: Optional[tuple[np.ndarray, np.ndarray]] = None,
 ) -> Optional[int]:
     info = _water_info(interaction, endpoint)
@@ -136,7 +136,7 @@ def _endpoint_site(
     site_ids = list(sites)
     distances = np.asarray([np.linalg.norm(value - sites[site_id].center) for site_id in site_ids])
     nearest = int(np.argmin(distances))
-    return site_ids[nearest] if distances[nearest] <= cutoff else None
+    return site_ids[nearest] if distances[nearest] <= site_cutoff else None
 
 
 def _macro_key(interaction: Interaction, endpoint: int) -> tuple:
@@ -147,7 +147,7 @@ def _macro_key(interaction: Interaction, endpoint: int) -> tuple:
 def conserved_edge_scores(
     interactions_by_structure: Mapping[str, Sequence[Interaction]],
     sites: Mapping[int, WaterSite],
-    cutoff: float = 1.5,
+    site_cutoff: float = 1.5,
     transforms: Optional[Mapping[str, tuple[np.ndarray, np.ndarray]]] = None,
 ) -> dict[tuple, float]:
     """Score residue-site and site-site edges across structures."""
@@ -161,12 +161,12 @@ def conserved_edge_scores(
             if not first_water and not second_water:
                 continue
             first = (
-                ("site", _endpoint_site(interaction, 1, sites, cutoff, transform))
+                ("site", _endpoint_site(interaction, 1, sites, site_cutoff, transform))
                 if first_water
                 else _macro_key(interaction, 1)
             )
             second = (
-                ("site", _endpoint_site(interaction, 2, sites, cutoff, transform))
+                ("site", _endpoint_site(interaction, 2, sites, site_cutoff, transform))
                 if second_water
                 else _macro_key(interaction, 2)
             )
@@ -182,7 +182,7 @@ def analyze_conservation(
     coordinates_by_structure: Mapping[str, np.ndarray],
     interactions_by_structure: Optional[Mapping[str, Sequence[Interaction]]] = None,
     *,
-    cutoff: float = 1.5,
+    site_cutoff: float = 1.5,
     min_conservation: float = 0.5,
     local_density_radius: Optional[float] = 6.0,
     transforms: Optional[Mapping[str, tuple[np.ndarray, np.ndarray]]] = None,
@@ -192,16 +192,16 @@ def analyze_conservation(
     if not 0 <= min_conservation <= 1:
         raise ValueError("min_conservation must be between zero and one")
     sites, assignments = build_shared_sites(
-        coordinates_by_structure, cutoff, transforms, min_samples=min_samples
+        coordinates_by_structure, site_cutoff, transforms, min_samples=min_samples
     )
     transformed = {
         name: transform_coordinates(values, *(transforms[name] if transforms and name in transforms else (None, None)))
         for name, values in coordinates_by_structure.items()
     }
-    commonality = calculate_commonality(transformed, sites, cutoff, local_density_radius)
+    commonality = calculate_commonality(transformed, sites, site_cutoff, local_density_radius)
     site_conservation = {site_id: site.occupancy for site_id, site in sites.items()}
     edge_conservation = conserved_edge_scores(
-        interactions_by_structure or {}, sites, cutoff, transforms
+        interactions_by_structure or {}, sites, site_cutoff, transforms
     )
     conserved_edges = tuple(
         edge for edge, score in edge_conservation.items() if score >= min_conservation
@@ -213,7 +213,7 @@ def analyze_conservation(
         edge_conservation=edge_conservation,
         conserved_edges=conserved_edges,
         metadata={
-            "cutoff": cutoff,
+            "site_cutoff": site_cutoff,
             "min_conservation": min_conservation,
             "local_density_radius": local_density_radius,
             "assignments": {name: values.tolist() for name, values in assignments.items()},

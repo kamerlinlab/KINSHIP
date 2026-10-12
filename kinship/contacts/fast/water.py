@@ -1,66 +1,31 @@
-"""Water atom-range and density-site remapping helpers."""
+"""Water contact IDs and density-site remapping."""
 
 import numpy as np
 
+from kinship.contacts.constants import WATER_CONTACT_ID_BASE
 from kinship.watcon.coordinates import assign_waters_to_sites
 
 
-def build_individual_water_ranges(
-    residue_ranges, water_resids_frame, protein_offset
-):
-    """Add each water's atom indices to protein residue ranges."""
-    frame_ranges = dict(residue_ranges)
-    for residue_id in np.unique(water_resids_frame):
-        frame_ranges[residue_id] = (
-            np.where(water_resids_frame == residue_id)[0] + protein_offset
-        )
-    return frame_ranges
-
-
-def build_clustered_water_ranges(
-    residue_ranges,
-    water_positions,
-    water_resids_frame,
-    protein_offset,
-    site_centroids,
-    cutoff,
-):
-    """Group water atom indices by assigned density site."""
-    frame_ranges = dict(residue_ranges)
-    assignments, _, _ = assign_waters_to_sites(
-        water_positions, site_centroids, cutoff
-    )
-    site_atoms = {}
-    for water_index, site_id in enumerate(assignments):
-        if site_id == -1:
-            continue
-        atom_indices = (
-            np.where(water_resids_frame == water_resids_frame[water_index])[0]
-            + protein_offset
-        )
-        site_atoms.setdefault(site_id, []).extend(atom_indices.tolist())
-    for site_id, atom_indices in site_atoms.items():
-        frame_ranges[site_id] = np.asarray(atom_indices)
-    return frame_ranges
+def water_atom_contact_ids(atomgroup) -> np.ndarray:
+    """Contact IDs for water atoms that cannot collide with a solute resid."""
+    return WATER_CONTACT_ID_BASE + np.asarray(atomgroup.resindices, dtype=np.int64)
 
 
 def remap_frame_contacts_to_sites(
     *,
-    frame_index,
     water_positions,
     water_resids,
     site_centers,
     cutoff,
     frame_scores,
     frame_distances,
-    clustered_scores,
+    hits,
     contributing_waters,
     hbond_pairs,
     clustered_hbond_pairs,
-    touched=None,
 ):
     """Merge this frame's water contacts into density-site contacts."""
-    from kinship.contacts.fast.score_trace import ScoreTrace
+    from kinship.contacts.fast.hits import KIND_CLUSTERED
 
     assignments, _, _ = assign_waters_to_sites(
         water_positions, site_centers, cutoff
@@ -83,10 +48,7 @@ def remap_frame_contacts_to_sites(
         if not first_is_water and not second_is_water:
             continue
         cluster_pair = tuple(sorted((mapped_first, mapped_second)))
-        trace = clustered_scores.setdefault(cluster_pair, ScoreTrace())
-        trace.add(frame_index, score, frame_distances.get(pair))
-        if touched is not None:
-            touched.append(cluster_pair)
+        hits.add(KIND_CLUSTERED, cluster_pair, score, frame_distances.get(pair))
         contributing_waters.setdefault(cluster_pair, set())
         if first_is_water:
             contributing_waters[cluster_pair].add(int(first))

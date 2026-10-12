@@ -51,7 +51,7 @@ class RegressionAnalyzer(BaseScoringAnalyzer):
         >>> 
         >>> # Analyze contacts
         >>> analyzer = ContactAnalyzer(scoring="sigmoid")
-        >>> result = analyzer.analyze_trajectory("prot.prmtop", "traj.dcd")
+        >>> result = analyzer.analyze("prot.prmtop", "traj.dcd")
         >>> 
         >>> # Extract CV from the same trajectory
         >>> rmsd = extract_rmsd(analyzer.universe)
