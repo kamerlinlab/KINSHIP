@@ -686,6 +686,38 @@ rmsd = extract_rmsd(u, selection="protein and name CA")
 
 Target arrays must have one value per **analyzed** frame (`stride` included).
 
+### Custom residue names
+
+KINSHIP has no registration call for a nonstandard amino acid or nucleotide. Add the name in the source. A water name is the exception: pass `water_names` to `analyze()` (with `include_waters=True`) and leave these tables alone.
+
+In `kinship/chemistry/registry.py`:
+
+- Add the name to `PROTEIN_RESIDUE_NAMES` so endpoints record it as protein. The extra set next to `LYN` and `ASH` is the usual place. `protein_path/topology.py` reads that same set.
+- Add it to the role set for the label you want:
+  - `SALT_POSITIVE_RESIDUES` or `SALT_NEGATIVE_RESIDUES`
+  - `HYDROPHOBIC_RESIDUES` (the hydrophobic detector reads this set directly)
+  - `AROMATIC_RESIDUES` for π–π
+  - `CATIONIC_RESIDUES` for cation–π
+
+The fast trajectory path uses those role sets. Its hydrogen bonds come from MDAnalysis geometry, so a new name can be labeled `hbond` there without an atom table. Salt bridge, hydrophobic, π–π, and cation–π on that path occur only for names in the sets above.
+
+Single structures and `fast=False` use the detailed detectors. Add the atom names there too:
+
+| Interaction | File | Table |
+|-------------|------|--------|
+| Salt bridge | `kinship/contacts/detectors/salt_bridge.py` | `SB_RES_ATOMS_POSITIVE` or `SB_RES_ATOMS_NEGATIVE` |
+| Hydrogen bond | `kinship/contacts/detectors/hbond.py` | `SC_HBOND_RES_ATOMS_ACCEPTOR` and `SC_HBOND_RES_ATOMS_DONOR` |
+| π–π | `kinship/contacts/detectors/pi_pi.py` | `PI_PI_RES_ATOMS` (three atoms that define the ring) |
+| Cation–π | `kinship/contacts/detectors/cation_pi.py` | `CAT_PI_RES_ATOMS_CATION` and `CAT_PI_RES_ATOMS_PI` |
+
+For a nucleotide, register a `ResidueChemistry` on `DEFAULT_CHEMISTRY` in `registry.py` (donors, acceptors, and ring atoms). Base pairing and base stacking read that registry.
+
+`ChemistryRegistry.register()` updates `DEFAULT_CHEMISTRY` only. It does not change `PROTEIN_RESIDUE_NAMES`, the role sets, or the detector atom tables.
+
+Fast-path sequence separation uses MDAnalysis's `protein` selection. A name MDAnalysis does not already treat as protein is still scored when the two residues are close in sequence. On the detailed path, sequence separation uses `DEFAULT_CHEMISTRY`.
+
+These edits are local. A later KINSHIP update can overwrite them. Run trajectories that need the detector atom tables with `fast=False`.
+
 ---
 
 ## Tips and Best Practices

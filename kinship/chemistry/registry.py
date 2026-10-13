@@ -1,4 +1,11 @@
-"""Central chemistry definitions for polymer-aware contact detection."""
+"""Central chemistry definitions for polymer-aware contact detection.
+
+To add a custom protein residue, edit ``PROTEIN_RESIDUE_NAMES`` and the role
+sets in this file. Atom names for the detailed salt-bridge, hydrogen-bond,
+pi-pi, and cation-pi detectors live in ``kinship/contacts/detectors/``.
+The step-by-step list is "Custom residue names" in
+``examples/comprehensive_usage_guide.md``.
+"""
 
 from __future__ import annotations
 

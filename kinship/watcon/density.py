@@ -184,8 +184,9 @@ def _convert_water_density(grid, water_model: str) -> str:
     unit = aliases.get(requested.upper(), requested)
     if unit == "TIP3P":
         warnings.warn(
-            "Water density was converted assuming TIP3P. Pass water_model "
-            "('TIP4P', 'SPC', or 'water') if the solvent model is different.",
+            "Water density was converted assuming TIP3P, which is the default."
+            " Pass water_model ('TIP4P', 'SPC', or 'water') if the solvent model"
+            " is different.",
             UserWarning,
             stacklevel=3,
         )
