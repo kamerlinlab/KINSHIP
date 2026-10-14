@@ -365,8 +365,8 @@ class TestHydrogenBondDetector:
         # Should find H-bonds using distance-based hydrogen detection
         assert hbonds_found > 0, "Should detect H-bonds with non-standard hydrogen naming"
 
-    def test_detects_hbond_without_hydrogen_atoms(self, tmp_path):
-        """A close donor and acceptor is an H-bond when the structure has no hydrogens."""
+    def test_donor_without_hydrogen_is_not_an_hbond(self, tmp_path):
+        """A close donor and acceptor is not an H-bond when the donor has no hydrogen."""
         from MDAnalysis import Universe
 
         pdb_path = tmp_path / "no_h.pdb"
@@ -382,8 +382,7 @@ class TestHydrogenBondDetector:
             "END\n"
         )
         result = HydrogenBondDetector().detect(1, 5, Universe(str(pdb_path)), chain1="A", chain2="A")
-        assert result is not None
-        assert result[0].interaction_type == InteractionType.HBOND
+        assert result is None
 
     def test_bad_hydrogen_angle_is_not_an_hbond(self, tmp_path):
         """A hydrogen that fails the angle check is not rescued by distance."""
