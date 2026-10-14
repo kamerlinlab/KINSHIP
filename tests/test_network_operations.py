@@ -12,11 +12,18 @@ from kinship import (
 from kinship.visualization import subtract_networks, symmetric_difference
 
 
-def _contact(name1, number1, name2, number2, kind=InteractionType.HBOND, chain1="A", chain2="A"):
+def _contact(
+    name1, number1, name2, number2,
+    kind=InteractionType.HBOND,
+    chain1="A", chain2="A",
+    distance=0.0,
+    part1="sc", part2="sc",
+):
     return Interaction(
-        Endpoint.from_residue(name1, number1, chain=chain1),
-        Endpoint.from_residue(name2, number2, chain=chain2),
+        Endpoint.from_residue(name1, number1, chain=chain1, part=part1),
+        Endpoint.from_residue(name2, number2, chain=chain2, part=part2),
         kind,
+        distance=distance,
     )
 
 
@@ -97,6 +104,137 @@ def test_shared_network_subtract_matches_msa_columns():
     kept = next(item for item in difference.contacts if item["type"] == "hbond")
     assert (kept["res1"], kept["res2"]) == (1, 2)
     assert kept["structure"] == "a"
+
+
+def test_subtract_matches_contacts_when_pdb_numbering_is_shifted():
+    from kinship.alignment.msa import MultipleSequenceAlignment
+    from kinship.kin import SharedNetworkAnalyzer, SharedNetworkResult
+
+    sequence = ("A" * 143) + "I" + ("A" * 11) + "Q" + ("A" * 4)
+    msa = MultipleSequenceAlignment(sequences={"amber": sequence, "pdb": sequence})
+    result = SharedNetworkResult(
+        structures=["amber", "pdb"],
+        msa=msa,
+        all_contacts={
+            "amber": ContactResult(interactions=[_contact("ILE", 144, "GLN", 156)]),
+            "pdb": ContactResult(interactions=[_contact("ILE", 145, "GLN", 157)]),
+        },
+        shared_contacts=[],
+        conservation_threshold=1,
+        pdb_residue_maps={
+            "amber": {144: ("ILE", 144), 156: ("GLN", 156)},
+            "pdb": {144: ("ILE", 145), 156: ("GLN", 157)},
+        },
+    )
+
+    difference = SharedNetworkAnalyzer().subtract_networks(result, "amber", "pdb")
+    assert difference.contacts == []
+
+
+def _packing_result(distance_a, kind_b, distance_b, part1="sc", part2="sc"):
+    from kinship.alignment.msa import MultipleSequenceAlignment
+    from kinship.kin import SharedNetworkResult
+
+    return SharedNetworkResult(
+        structures=["a", "b"],
+        msa=MultipleSequenceAlignment(sequences={"a": "VM", "b": "VM"}),
+        all_contacts={
+            "a": ContactResult(interactions=[
+                _contact("VAL", 1, "MET", 2, kind=InteractionType.HYDROPHOBIC, distance=distance_a),
+            ]),
+            "b": ContactResult(interactions=[
+                _contact(
+                    "VAL", 1, "MET", 2,
+                    kind=kind_b, distance=distance_b, part1=part1, part2=part2,
+                ),
+            ]),
+        },
+        shared_contacts=[],
+        conservation_threshold=1,
+    )
+
+
+def test_subtraction_maps_aligned_hbonds_and_packing_only():
+    """Shifted residue numbers match only when the alignment columns match.
+
+    Same PDB numbers on different columns stay in the difference. A hydrophobic
+    contact matches side-chain van der Waals on those columns, and stays when
+    the other structure has a backbone van der Waals contact or a hydrogen bond.
+    """
+    from kinship.alignment.msa import MultipleSequenceAlignment
+    from kinship.kin import SharedNetworkAnalyzer, SharedNetworkResult
+
+    sequence = "IVLMQ"
+    msa = MultipleSequenceAlignment(sequences={"amber": sequence, "pdb": sequence})
+    result = SharedNetworkResult(
+        structures=["amber", "pdb"],
+        msa=msa,
+        all_contacts={
+            "amber": ContactResult(interactions=[
+                _contact("ILE", 1, "GLN", 5),
+                _contact("VAL", 2, "LEU", 3),
+                _contact("VAL", 2, "MET", 4, kind=InteractionType.HYDROPHOBIC, distance=3.97),
+                _contact("LEU", 3, "GLN", 5, kind=InteractionType.HYDROPHOBIC, distance=3.8),
+                _contact("ILE", 1, "LEU", 3, kind=InteractionType.HYDROPHOBIC, distance=3.5),
+                _contact("MET", 4, "GLN", 5, kind=InteractionType.HYDROPHOBIC, distance=3.6),
+            ]),
+            "pdb": ContactResult(interactions=[
+                _contact("ILE", 2, "GLN", 6),
+                _contact("ILE", 2, "VAL", 3),
+                _contact(
+                    "VAL", 3, "MET", 5,
+                    kind=InteractionType.VDW, distance=3.32, part1="wc", part2="wc",
+                ),
+                _contact(
+                    "LEU", 4, "GLN", 6,
+                    kind=InteractionType.VDW, distance=3.3, part1="mc", part2="mc",
+                ),
+                _contact("ILE", 2, "LEU", 4),
+                _contact(
+                    "MET", 5, "GLN", 6,
+                    kind=InteractionType.VDW, distance=3.4, part1="sc", part2="mc",
+                ),
+            ]),
+        },
+        shared_contacts=[],
+        conservation_threshold=1,
+        pdb_residue_maps={
+            "amber": {
+                1: ("ILE", 1), 2: ("VAL", 2), 3: ("LEU", 3), 4: ("MET", 4), 5: ("GLN", 5),
+            },
+            "pdb": {
+                1: ("ILE", 2), 2: ("VAL", 3), 3: ("LEU", 4), 4: ("MET", 5), 5: ("GLN", 6),
+            },
+        },
+    )
+
+    difference = SharedNetworkAnalyzer().subtract_networks(result, "amber", "pdb")
+    kept = {(item["msa_pos1"], item["msa_pos2"], item["type"]) for item in difference.contacts}
+    assert kept == {
+        (2, 3, "hbond"),
+        (1, 3, "hydrophobic"),
+        (3, 5, "hydrophobic"),
+        (4, 5, "hydrophobic"),
+    }
+
+
+def test_sidechain_packing_matches_across_the_hydrophobic_cutoff():
+    from kinship.kin import SharedNetworkAnalyzer
+
+    analyzer = SharedNetworkAnalyzer()
+    # Side-chain carbons on either side of 4.0 Å, including the case where the
+    # van der Waals record stores a closer backbone distance.
+    for hydrophobic, vdw in ((3.935, 4.009), (3.885, 4.140), (3.974, 3.323), (3.2, 4.4)):
+        close = analyzer.subtract_networks(
+            _packing_result(hydrophobic, InteractionType.VDW, vdw), "a", "b"
+        )
+        assert close.contacts == []
+
+    backbone = analyzer.subtract_networks(
+        _packing_result(3.974, InteractionType.VDW, 3.323, part1="mc", part2="mc"),
+        "a", "b",
+    )
+    assert [item["type"] for item in backbone.contacts] == ["hydrophobic"]
 
 
 def test_subtracted_contacts_export_pymol_anchors(tmp_path):

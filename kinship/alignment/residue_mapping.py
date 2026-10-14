@@ -84,13 +84,21 @@ class ResidueMapper:
         self.reference = reference or msa.names[0]
         self.pdb_residue_mappings = pdb_residue_mappings or {}
         
-        # Pre-compute mappings for efficiency
+        # Sequence index -> MSA column, and the reverse. PDB residue numbers
+        # are converted to sequence indices when a residue map is available.
         self._pdb_to_msa = {}
         self._msa_to_pdb = {}
+        self._pdb_number_to_sequence = {}
         
         for name in msa.names:
             self._pdb_to_msa[name] = msa.get_pdb_to_msa_mapping(name)
             self._msa_to_pdb[name] = msa.get_msa_to_pdb_mapping(name)
+            residue_map = self.pdb_residue_mappings.get(name)
+            if residue_map:
+                self._pdb_number_to_sequence[name] = {
+                    int(pdb_resid): int(seq_index)
+                    for seq_index, (_resname, pdb_resid) in residue_map.items()
+                }
     
     def map_residue(
         self,
@@ -109,13 +117,10 @@ class ResidueMapper:
         Returns:
             Corresponding residue number in target, or None if gap.
         """
-        # Source PDB -> MSA column
-        msa_col = self._pdb_to_msa[source].get(residue_num)
+        msa_col = self._msa_column(source, residue_num)
         if msa_col is None:
             return None
-        
-        # MSA column -> Target PDB
-        return self._msa_to_pdb[target].get(msa_col)
+        return self._number_from_column(target, msa_col)
     
     def map_residue_to_all(
         self,
@@ -133,13 +138,13 @@ class ResidueMapper:
             Dict mapping structure names to residue numbers (or None).
         """
         result = {}
-        msa_col = self._pdb_to_msa[source].get(residue_num)
+        msa_col = self._msa_column(source, residue_num)
         
         for name in self.msa.names:
             if name == source:
                 result[name] = residue_num
             elif msa_col is not None:
-                result[name] = self._msa_to_pdb[name].get(msa_col)
+                result[name] = self._number_from_column(name, msa_col)
             else:
                 result[name] = None
         
@@ -193,18 +198,45 @@ class ResidueMapper:
             interaction_type=interaction_type,
         )
     
-    def _get_residue_name(self, structure: str, seq_pos: int) -> str:
-        """Get residue name at a sequence position."""
-        # If we have PDB mapping, use it
+    def _sequence_index(self, structure: str, residue_num: int) -> Optional[int]:
+        """Sequence position for a residue number.
+
+        Without a PDB map, the residue number is already that position.
+        """
+        by_number = self._pdb_number_to_sequence.get(structure)
+        if not by_number:
+            return int(residue_num)
+        return by_number.get(int(residue_num))
+
+    def _msa_column(self, structure: str, residue_num: int) -> Optional[int]:
+        """MSA column for a PDB residue number."""
+        sequence_index = self._sequence_index(structure, residue_num)
+        if sequence_index is None:
+            return None
+        return self._pdb_to_msa[structure].get(sequence_index)
+
+    def _number_from_column(self, structure: str, msa_col: int) -> Optional[int]:
+        """PDB residue number, or sequence position when no PDB map exists."""
+        sequence_index = self._msa_to_pdb[structure].get(msa_col)
+        if sequence_index is None:
+            return None
+        residue_map = self.pdb_residue_mappings.get(structure)
+        if residue_map and sequence_index in residue_map:
+            return int(residue_map[sequence_index][1])
+        return sequence_index
+
+    def _get_residue_name(self, structure: str, residue_num: int) -> str:
+        """Get residue name at a residue number."""
+        sequence_index = self._sequence_index(structure, residue_num)
         if structure in self.pdb_residue_mappings:
             mapping = self.pdb_residue_mappings[structure]
-            if seq_pos in mapping:
-                return mapping[seq_pos][0]
+            if sequence_index in mapping:
+                return mapping[sequence_index][0]
         
         # Otherwise, use the MSA sequence
         seq = self.msa.get_sequence(structure, with_gaps=False)
-        if 1 <= seq_pos <= len(seq):
-            one_letter = seq[seq_pos - 1]
+        if sequence_index is not None and 1 <= sequence_index <= len(seq):
+            one_letter = seq[sequence_index - 1]
             from kinship.alignment.sequence_utils import ONE_TO_THREE
             return ONE_TO_THREE.get(one_letter, "UNK")
         
@@ -259,9 +291,9 @@ class ResidueMapper:
         
         for structure, contacts in contacts_by_structure.items():
             for res1, res2, int_type in contacts:
-                # Map to MSA
-                msa_res1 = self._pdb_to_msa[structure].get(res1)
-                msa_res2 = self._pdb_to_msa[structure].get(res2)
+                # Map PDB residue numbers through the sequence to MSA columns.
+                msa_res1 = self._msa_column(structure, res1)
+                msa_res2 = self._msa_column(structure, res2)
                 
                 if msa_res1 is None or msa_res2 is None:
                     continue

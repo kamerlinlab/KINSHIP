@@ -5,7 +5,7 @@ Analyzes contacts across multiple PDB structures to identify
 conserved/shared interaction networks.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple, Union
 
@@ -15,6 +15,7 @@ from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.interaction_types import InteractionType
 from kinship.alignment.msa import MSAAligner, MultipleSequenceAlignment
 from kinship.alignment.residue_mapping import ResidueMapper
+from kinship.alignment.sequence_utils import get_residue_mapping_from_pdb
 
 
 @dataclass
@@ -60,12 +61,14 @@ class SharedNetworkResult:
         all_contacts: Dict mapping structure to ContactResult.
         shared_contacts: List of SharedContact objects.
         conservation_threshold: Min structures for "shared" classification.
+        pdb_residue_maps: Sequence index to (resname, PDB residue number) per structure.
     """
     structures: List[str]
     msa: MultipleSequenceAlignment
     all_contacts: Dict[str, ContactResult]
     shared_contacts: List[SharedContact]
     conservation_threshold: int
+    pdb_residue_maps: Dict[str, Dict[int, Tuple[str, int]]] = field(default_factory=dict)
     
     @property
     def n_structures(self) -> int:
@@ -326,7 +329,15 @@ class SharedNetworkAnalyzer:
         if verbose:
             print("\nFinding shared contacts...")
         
-        mapper = ResidueMapper(msa_result, reference=structure_names[0])
+        pdb_residue_maps = {
+            name: get_residue_mapping_from_pdb(str(pdb_file), chain)
+            for name, pdb_file in zip(structure_names, pdb_files)
+        }
+        mapper = ResidueMapper(
+            msa_result,
+            reference=structure_names[0],
+            pdb_residue_mappings=pdb_residue_maps,
+        )
         
         # Convert contacts to format for mapper
         contacts_by_structure = {}
@@ -364,9 +375,15 @@ class SharedNetworkAnalyzer:
         )
         
         if verbose:
-            print(f"  Found {len(shared_contacts)} shared contacts")
-            conserved = len([c for c in shared_contacts if c.conservation_score >= 0.8])
-            print(f"  Highly conserved (≥80%): {conserved}")
+            n_total = len(structure_names)
+            in_every = sum(contact.n_structures == n_total for contact in shared_contacts)
+            highly_conserved = sum(contact.conservation_score >= 0.8 for contact in shared_contacts)
+            print(
+                f"  Residue pairs in at least {min_structures} of {n_total} structures: "
+                f"{len(shared_contacts)}"
+            )
+            print(f"  In every structure: {in_every}")
+            print(f"  In at least 80% of structures: {highly_conserved}")
         
         return SharedNetworkResult(
             structures=structure_names,
@@ -374,6 +391,7 @@ class SharedNetworkAnalyzer:
             all_contacts=all_contacts,
             shared_contacts=shared_contacts,
             conservation_threshold=min_structures,
+            pdb_residue_maps=pdb_residue_maps,
         )
 
     def subtract_networks(
@@ -395,8 +413,11 @@ class SharedNetworkAnalyzer:
         individual molecule, matches a water in the other structure when the
         two coordinates are within ``site_cutoff`` after superposition. The
         protein partner of that water still matches by MSA column.
-        ``match_type=True`` also requires the interaction type. Protein
-        residue numbers that are not in the alignment are omitted.
+        ``match_type=True`` also requires the interaction type. A hydrophobic
+        contact and a van der Waals contact on the same columns are one
+        side-chain packing interaction when the van der Waals contact includes
+        both side chains. A main-chain-only van der Waals contact stays distinct.
+        Protein residue numbers that are not in the alignment are omitted.
 
         Args:
             result: Shared-network result that holds the MSA and per-structure contacts.
@@ -421,11 +442,13 @@ class SharedNetworkAnalyzer:
         names_b = _structure_names(network_b)
         self._require_structures(result, names_a + names_b)
         keys_a, records_a = _msa_contacts(result, names_a, match_type)
-        keys_b, _records_b = _msa_contacts(result, names_b, match_type)
+        keys_b, records_b = _msa_contacts(result, names_b, match_type)
         label_a = name_a or ",".join(names_a)
         label_b = name_b or ",".join(names_b)
         contacts = []
         for key in keys_a - keys_b:
+            if _same_packing_contact(key, records_a, records_b):
+                continue
             contact = dict(records_a[key])
             contact["source"] = label_a
             contacts.append(contact)
@@ -501,12 +524,12 @@ def _msa_contacts(
     """MSA-column keys for every contact in ``structures``."""
     records = {}
     for structure in structures:
-        pdb_to_msa = result.msa.get_pdb_to_msa_mapping(structure)
+        resid_to_column = _resid_to_column(result, structure)
         for interaction in result.all_contacts[structure].interactions:
             if interaction.endpoint1.is_water or interaction.endpoint2.is_water:
                 continue
-            first = pdb_to_msa.get(int(interaction.endpoint1.number))
-            second = pdb_to_msa.get(int(interaction.endpoint2.number))
+            first = resid_to_column.get(int(interaction.endpoint1.number))
+            second = resid_to_column.get(int(interaction.endpoint2.number))
             if first is None or second is None:
                 continue
             if first <= second:
@@ -527,6 +550,9 @@ def _msa_contacts(
                 "res1_chain": low_end.chain,
                 "res2_chain": high_end.chain,
                 "type": int_type,
+                "distance": float(interaction.distance),
+                "res1_part": low_end.part,
+                "res2_part": high_end.part,
                 "structure": structure,
             })
     return set(records), records
@@ -540,6 +566,57 @@ def _reference_structure_file(result: SharedNetworkResult, names: List[str]) -> 
         if path:
             return path
     return None
+
+
+_PACKING_TYPES = {"hydrophobic", "vdw"}
+_SIDECHAIN_PARTS = {"sc", "wc"}
+
+
+def _sidechain_packing(record: Dict) -> bool:
+    """Hydrophobic contacts are side chain. Van der Waals must involve both."""
+    if record["type"] == "hydrophobic":
+        return True
+    return (
+        record.get("res1_part") in _SIDECHAIN_PARTS
+        and record.get("res2_part") in _SIDECHAIN_PARTS
+    )
+
+
+def _same_packing_contact(key, records_a: Dict, records_b: Dict) -> bool:
+    """True when both structures have the same side-chain packing contact.
+
+    The hydrophobic detector stops at 4.0 Å and records the closest side-chain
+    carbons. Van der Waals is the fallback and records the closest heavy atoms,
+    which are often backbone. Those two distances are not the same measurement,
+    so a cutoff window cannot tell the contacts apart.
+    """
+    if len(key) != 3 or key[2] not in _PACKING_TYPES:
+        return False
+    low, high, kind = key
+    other = (_PACKING_TYPES - {kind}).pop()
+    match = records_b.get((low, high, other))
+    if match is None:
+        return False
+    return _sidechain_packing(records_a[key]) and _sidechain_packing(match)
+
+
+def _resid_to_column(result: SharedNetworkResult, structure: str) -> Dict[int, int]:
+    """PDB residue number to MSA column.
+
+    ``get_pdb_to_msa_mapping`` keys are ungapped sequence positions. When the
+    structure was read from a PDB, those positions are converted from the
+    file's residue numbers so a shifted numbering scheme still matches.
+    """
+    sequence_to_column = result.msa.get_pdb_to_msa_mapping(structure)
+    residue_map = (result.pdb_residue_maps or {}).get(structure)
+    if not residue_map:
+        return sequence_to_column
+    columns = {}
+    for sequence_index, (_resname, pdb_resid) in residue_map.items():
+        column = sequence_to_column.get(int(sequence_index))
+        if column is not None:
+            columns[int(pdb_resid)] = column
+    return columns
 
 
 def _msa_solute_key(interaction, pdb_to_msa, match_type: bool):
@@ -562,7 +639,7 @@ def _water_entries(result: SharedNetworkResult, names: List[str], match_type: bo
 
     entries = []
     for structure in names:
-        pdb_to_msa = result.msa.get_pdb_to_msa_mapping(structure)
+        resid_to_column = _resid_to_column(result, structure)
         rotation, translation = _frame_transform(reference, result.all_contacts[structure].source_file)
         for interaction in result.all_contacts[structure].interactions:
             if not (interaction.endpoint1.is_water or interaction.endpoint2.is_water):
@@ -571,6 +648,6 @@ def _water_entries(result: SharedNetworkResult, names: List[str], match_type: bo
                 interaction,
                 rotation,
                 translation,
-                _msa_solute_key(interaction, pdb_to_msa, match_type),
+                _msa_solute_key(interaction, resid_to_column, match_type),
             ))
     return entries
