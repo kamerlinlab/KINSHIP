@@ -37,6 +37,7 @@ from kinship.contacts.fast.trajectory import analyze_trajectory_fast
 from kinship.contacts.options import validate_stride_jobs, warn_unused, water_shell_clause
 from kinship.core.progress import progress
 from kinship.contacts.constants import *
+from kinship.contacts.hydrogen_utils import require_hydrogens
 from kinship.preparation.prep_topology import (
     assign_chain_ids,
     load_prepped_universe,
@@ -227,6 +228,9 @@ class ContactAnalyzer:
             verbose: Print progress messages. Default True.
         Returns:
             ContactResult containing detected interactions and scores.
+        Raises:
+            ValueError: The structure has no hydrogen atoms. Add hydrogens
+                before analysis.
         """
         # Load structure/trajectory
         if trajectory:
@@ -317,6 +321,7 @@ class ContactAnalyzer:
         if water_mode not in ['clustered', 'individual']:
             raise ValueError("water_mode selection is invalid. Valid options are 'clustered' or 'individual'.")
         validate_stride_jobs(stride, n_jobs)
+        require_hydrogens(universe, source_file)
 
         prepped_pdb = None
         if needs_chain_assignment(universe):

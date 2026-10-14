@@ -375,7 +375,86 @@ class SharedNetworkAnalyzer:
             shared_contacts=shared_contacts,
             conservation_threshold=min_structures,
         )
-    
+
+    def subtract_networks(
+        self,
+        result: SharedNetworkResult,
+        network_a: Union[str, List[str]],
+        network_b: Union[str, List[str]],
+        name_a: Optional[str] = None,
+        name_b: Optional[str] = None,
+        match_type: bool = True,
+        site_cutoff: float = 1.5,
+    ):
+        """
+        Contacts in ``network_a`` whose MSA columns are absent from ``network_b``.
+
+        Structure names refer to one ``analyze()`` result, so both sides use
+        that result's alignment. A contact between protein residues is the
+        ordered pair of MSA columns. A water, whether a cluster or an
+        individual molecule, matches a water in the other structure when the
+        two coordinates are within ``site_cutoff`` after superposition. The
+        protein partner of that water still matches by MSA column.
+        ``match_type=True`` also requires the interaction type. Protein
+        residue numbers that are not in the alignment are omitted.
+
+        Args:
+            result: Shared-network result that holds the MSA and per-structure contacts.
+            network_a: Structure name, or names, to subtract from.
+            network_b: Structure name, or names, to subtract.
+            name_a: Label for the result. Defaults to the structure names.
+            name_b: Label for the subtracted structures.
+            match_type: Distinguish contacts that share columns but differ in type.
+
+        Returns:
+            NetworkOperationResult. ``msa_pos1`` and ``msa_pos2`` are the
+            alignment columns. ``res1`` and ``res2`` are residue numbers in
+            the structure from ``network_a`` that contributed the contact.
+        """
+        from kinship.visualization.network_operations import (
+            NetworkOperationResult,
+            _record_from_interaction,
+            spatial_water_difference,
+        )
+
+        names_a = _structure_names(network_a)
+        names_b = _structure_names(network_b)
+        self._require_structures(result, names_a + names_b)
+        keys_a, records_a = _msa_contacts(result, names_a, match_type)
+        keys_b, _records_b = _msa_contacts(result, names_b, match_type)
+        label_a = name_a or ",".join(names_a)
+        label_b = name_b or ",".join(names_b)
+        contacts = []
+        for key in keys_a - keys_b:
+            contact = dict(records_a[key])
+            contact["source"] = label_a
+            contacts.append(contact)
+        reference = _reference_structure_file(result, names_a + names_b)
+        kept = spatial_water_difference(
+            _water_entries(result, names_a, match_type, reference),
+            _water_entries(result, names_b, match_type, reference),
+            site_cutoff,
+        )
+        for interaction, _rotation, _translation, key in kept:
+            contact = _record_from_interaction(interaction, identity=True)
+            columns = [item[0] for item in key[0]] if key else []
+            contact["msa_pos1"] = columns[0] if columns else None
+            contact["msa_pos2"] = columns[1] if len(columns) > 1 else None
+            contact["source"] = label_a
+            contacts.append(contact)
+        contacts.sort(key=lambda item: (item.get("msa_pos1") or 0, item.get("msa_pos2") or 0, item["type"]))
+        return NetworkOperationResult(
+            contacts=contacts,
+            operation=f"{label_a} - {label_b}",
+            source_networks=[label_a, label_b],
+        )
+
+    def _require_structures(self, result: SharedNetworkResult, names: List[str]) -> None:
+        missing = [name for name in names if name not in result.all_contacts or name not in result.msa.names]
+        if missing:
+            known = ", ".join(result.structures)
+            raise ValueError(f"Unknown structure(s) {missing}. This result has: {known}")
+
     def _parse_contact_label(self, label: str) -> Tuple[int, int, str]:
         """
         Parse a contact label to extract residue numbers and type.
@@ -406,3 +485,92 @@ class SharedNetworkAnalyzer:
         res2 = parse_residue(res_parts[1]) if len(res_parts) > 1 else 0
         
         return res1, res2, int_type
+
+
+def _structure_names(names: Union[str, List[str]]) -> List[str]:
+    if isinstance(names, str):
+        return [names]
+    return list(names)
+
+
+def _msa_contacts(
+    result: SharedNetworkResult,
+    structures: List[str],
+    match_type: bool,
+) -> Tuple[Set, Dict]:
+    """MSA-column keys for every contact in ``structures``."""
+    records = {}
+    for structure in structures:
+        pdb_to_msa = result.msa.get_pdb_to_msa_mapping(structure)
+        for interaction in result.all_contacts[structure].interactions:
+            if interaction.endpoint1.is_water or interaction.endpoint2.is_water:
+                continue
+            first = pdb_to_msa.get(int(interaction.endpoint1.number))
+            second = pdb_to_msa.get(int(interaction.endpoint2.number))
+            if first is None or second is None:
+                continue
+            if first <= second:
+                low, high = first, second
+                low_end, high_end = interaction.endpoint1, interaction.endpoint2
+            else:
+                low, high = second, first
+                low_end, high_end = interaction.endpoint2, interaction.endpoint1
+            int_type = interaction.interaction_type.to_string()
+            key = (low, high, int_type) if match_type else (low, high)
+            records.setdefault(key, {
+                "msa_pos1": low,
+                "msa_pos2": high,
+                "res1": low_end.number,
+                "res2": high_end.number,
+                "res1_name": low_end.name,
+                "res2_name": high_end.name,
+                "res1_chain": low_end.chain,
+                "res2_chain": high_end.chain,
+                "type": int_type,
+                "structure": structure,
+            })
+    return set(records), records
+
+
+def _reference_structure_file(result: SharedNetworkResult, names: List[str]) -> Optional[str]:
+    from kinship.visualization.network_operations import _topology_path
+
+    for name in names:
+        path = _topology_path(result.all_contacts[name].source_file)
+        if path:
+            return path
+    return None
+
+
+def _msa_solute_key(interaction, pdb_to_msa, match_type: bool):
+    solutes = []
+    for endpoint in (interaction.endpoint1, interaction.endpoint2):
+        if endpoint.is_water:
+            continue
+        column = pdb_to_msa.get(int(endpoint.number))
+        if column is None:
+            return None
+        solutes.append((column, endpoint.part, endpoint.kind.value))
+    solutes = tuple(sorted(solutes))
+    if match_type:
+        return (solutes, interaction.interaction_type.value)
+    return (solutes, None)
+
+
+def _water_entries(result: SharedNetworkResult, names: List[str], match_type: bool, reference: Optional[str]):
+    from kinship.visualization.network_operations import _frame_transform
+
+    entries = []
+    for structure in names:
+        pdb_to_msa = result.msa.get_pdb_to_msa_mapping(structure)
+        rotation, translation = _frame_transform(reference, result.all_contacts[structure].source_file)
+        for interaction in result.all_contacts[structure].interactions:
+            if not (interaction.endpoint1.is_water or interaction.endpoint2.is_water):
+                continue
+            entries.append((
+                interaction,
+                rotation,
+                translation,
+                _msa_solute_key(interaction, pdb_to_msa, match_type),
+            ))
+    return entries

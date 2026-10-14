@@ -258,6 +258,7 @@ ATOM      8  C   ALA A   5     10.000   1.400   0.000  1.00  0.00           C
 ATOM      9  O   ALA A   5      9.500   2.400   0.000  1.00  0.00           O
 ATOM     10  CB  ALA A   5     10.000  -0.800   1.200  1.00  0.00           C
 HETATM   11  O   HOH A  10      4.000   0.500   0.000  1.00  0.00           O
+ATOM     12  H   ALA A   1      0.000   0.000  20.000  1.00  0.00           H
 END
 """
 
@@ -318,10 +319,10 @@ class TestHydrogenBondDetector:
     
     def test_detect_with_structure(self, universe):
         """Test H-bond detection on real structure.
-        
-        Note: This test may find 0 H-bonds if the PDB lacks hydrogen atoms,
-        which is common for X-ray crystal structures. The test verifies
-        the detector runs without error.
+
+        Structures without hydrogen atoms are classified from the
+        donor-acceptor distance. The test verifies the detector runs
+        without error.
         """
         detector = HydrogenBondDetector()
         
@@ -338,8 +339,6 @@ class TestHydrogenBondDetector:
                     assert hb.interaction_type == InteractionType.HBOND
         
         print(f"Hydrogen bonds found: {hbonds_found}")
-        # Note: May be 0 for structures without hydrogens (X-ray PDBs)
-        # The important thing is the detector doesn't crash
     
     def test_detect_with_nonstandard_hydrogens(self, universe_with_h):
         """Test H-bond detection with non-standard hydrogen naming.
@@ -365,6 +364,46 @@ class TestHydrogenBondDetector:
         print(f"Hydrogen bonds found with non-standard naming: {hbonds_found}")
         # Should find H-bonds using distance-based hydrogen detection
         assert hbonds_found > 0, "Should detect H-bonds with non-standard hydrogen naming"
+
+    def test_detects_hbond_without_hydrogen_atoms(self, tmp_path):
+        """A close donor and acceptor is an H-bond when the structure has no hydrogens."""
+        from MDAnalysis import Universe
+
+        pdb_path = tmp_path / "no_h.pdb"
+        pdb_path.write_text(
+            "ATOM      1  N   ALA A   1       0.000   5.000   0.000  1.00  0.00           N\n"
+            "ATOM      2  CA  ALA A   1       1.500   5.000   0.000  1.00  0.00           C\n"
+            "ATOM      3  C   ALA A   1      -0.500   1.200   0.000  1.00  0.00           C\n"
+            "ATOM      4  O   ALA A   1       0.000   0.000   0.000  1.00  0.00           O\n"
+            "ATOM      5  N   ALA A   5       2.800   0.000   0.000  1.00  0.00           N\n"
+            "ATOM      6  CA  ALA A   5       4.300   0.000   0.000  1.00  0.00           C\n"
+            "ATOM      7  C   ALA A   5       5.000   1.200   0.000  1.00  0.00           C\n"
+            "ATOM      8  O   ALA A   5       5.500   2.200   0.000  1.00  0.00           O\n"
+            "END\n"
+        )
+        result = HydrogenBondDetector().detect(1, 5, Universe(str(pdb_path)), chain1="A", chain2="A")
+        assert result is not None
+        assert result[0].interaction_type == InteractionType.HBOND
+
+    def test_bad_hydrogen_angle_is_not_an_hbond(self, tmp_path):
+        """A hydrogen that fails the angle check is not rescued by distance."""
+        from MDAnalysis import Universe
+
+        pdb_path = tmp_path / "bad_angle.pdb"
+        pdb_path.write_text(
+            "ATOM      1  N   ALA A   1       0.000   5.000   0.000  1.00  0.00           N\n"
+            "ATOM      2  CA  ALA A   1       1.500   5.000   0.000  1.00  0.00           C\n"
+            "ATOM      3  C   ALA A   1      -0.500   1.200   0.000  1.00  0.00           C\n"
+            "ATOM      4  O   ALA A   1       0.000   0.000   0.000  1.00  0.00           O\n"
+            "ATOM      5  N   ALA A   5       2.800   0.000   0.000  1.00  0.00           N\n"
+            "ATOM      6  H   ALA A   5       2.800   1.000   0.000  1.00  0.00           H\n"
+            "ATOM      7  CA  ALA A   5       4.300   0.000   0.000  1.00  0.00           C\n"
+            "ATOM      8  C   ALA A   5       5.000   1.200   0.000  1.00  0.00           C\n"
+            "ATOM      9  O   ALA A   5       5.500   2.200   0.000  1.00  0.00           O\n"
+            "END\n"
+        )
+        result = HydrogenBondDetector().detect(1, 5, Universe(str(pdb_path)), chain1="A", chain2="A")
+        assert result is None
 
 
 class TestHydrophobicDetector:
@@ -408,6 +447,27 @@ class TestPiPiDetector:
         assert detector.interaction_type == InteractionType.PI_PI
         assert detector.default_cutoff == 7.2
     
+    def test_tryptophan_six_membered_ring_stacks(self, tmp_path):
+        """A stack on tryptophan's six-membered ring counts when the five-membered ring is far."""
+        from MDAnalysis import Universe
+
+        pdb_path = tmp_path / "trp_phe.pdb"
+        pdb_path.write_text(
+            "ATOM      1  CG  PHE A  10       0.000   0.000   0.000  1.00  0.00           C\n"
+            "ATOM      2  CE1 PHE A  10       1.400   1.200   0.000  1.00  0.00           C\n"
+            "ATOM      3  CE2 PHE A  10      -1.400   1.200   0.000  1.00  0.00           C\n"
+            "ATOM      4  CG  TRP A  20       0.000   0.000  20.000  1.00  0.00           C\n"
+            "ATOM      5  NE1 TRP A  20      -1.400   1.200  20.000  1.00  0.00           N\n"
+            "ATOM      6  CD2 TRP A  20       0.000   0.000   3.500  1.00  0.00           C\n"
+            "ATOM      7  CZ2 TRP A  20       1.400   1.200   3.500  1.00  0.00           C\n"
+            "ATOM      8  CE3 TRP A  20      -1.400   1.200   3.500  1.00  0.00           C\n"
+            "END\n"
+        )
+        result = PiPiDetector().detect(10, 20, Universe(str(pdb_path)), chain1="A", chain2="A")
+        assert result is not None
+        assert result[0].interaction_type == InteractionType.PI_PI
+        assert result[0].distance < 7.2
+
     def test_detect_with_structure(self, universe):
         """Test pi-pi detection on real structure."""
         detector = PiPiDetector(detailed_classification=True)
@@ -510,6 +570,19 @@ class TestVanDerWaalsDetector:
 class TestContactAnalyzer:
     """Integration tests for ContactAnalyzer."""
     
+    def test_analyze_requires_hydrogens(self, tmp_path):
+        """A structure with no hydrogen atoms is rejected before contact detection."""
+        pdb = tmp_path / "no_hydrogens.pdb"
+        pdb.write_text(
+            "ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N\n"
+            "ATOM      2  CA  ALA A   1       1.500   0.000   0.000  1.00  0.00           C\n"
+            "ATOM      3  C   ALA A   1       2.000   1.400   0.000  1.00  0.00           C\n"
+            "ATOM      4  O   ALA A   1       1.500   2.400   0.000  1.00  0.00           O\n"
+            "END\n"
+        )
+        with pytest.raises(ValueError, match="Add hydrogens"):
+            ContactAnalyzer().analyze(str(pdb))
+
     def test_analyzer_initialization(self):
         """Test analyzer initialization with different options."""
         # Default (binary scoring, all types)
@@ -532,7 +605,7 @@ class TestContactAnalyzer:
     def test_analyze_pdb_binary(self, universe):
         """Test analyzing PDB with binary scoring."""
         analyzer = ContactAnalyzer(scoring="binary")
-        result = analyzer.analyze(str(TEST_PDB))
+        result = analyzer.analyze(str(TEST_PDB_WITH_H))
         
         assert isinstance(result, ContactResult)
         assert result.scoring_type == "binary"
@@ -555,7 +628,7 @@ class TestContactAnalyzer:
     def test_analyze_pdb_sigmoid(self, universe):
         """Test analyzing PDB with sigmoid scoring."""
         analyzer = ContactAnalyzer(scoring="sigmoid")
-        result = analyzer.analyze(str(TEST_PDB))
+        result = analyzer.analyze(str(TEST_PDB_WITH_H))
         
         assert isinstance(result, ContactResult)
         assert result.scoring_type == "sigmoid"
@@ -566,7 +639,7 @@ class TestContactAnalyzer:
         analyzer = ContactAnalyzer(
             interaction_types=[InteractionType.SALT_BRIDGE, InteractionType.HBOND]
         )
-        result = analyzer.analyze(str(TEST_PDB))
+        result = analyzer.analyze(str(TEST_PDB_WITH_H))
         
         # Should only find salt bridges and H-bonds
         for interaction in result.interactions:
@@ -585,7 +658,7 @@ class TestContactAnalyzer:
         last_res = int(resids[min(50, len(resids) - 1)])
         
         result = analyzer.analyze(
-            str(TEST_PDB),
+            str(TEST_PDB_WITH_H),
             first_res=first_res,
             last_res=last_res,
         )
@@ -828,7 +901,7 @@ class TestContactAnalyzer:
     def test_result_to_dataframe(self, universe):
         """Test converting results to DataFrame."""
         analyzer = ContactAnalyzer()
-        result = analyzer.analyze(str(TEST_PDB))
+        result = analyzer.analyze(str(TEST_PDB_WITH_H))
         
         df = result.to_dataframe()
         
@@ -844,7 +917,7 @@ class TestContactAnalyzer:
     def test_result_filter_by_type(self, universe):
         """Test filtering results by interaction type."""
         analyzer = ContactAnalyzer()
-        result = analyzer.analyze(str(TEST_PDB))
+        result = analyzer.analyze(str(TEST_PDB_WITH_H))
         
         # Filter to only H-bonds
         hbond_result = result.filter_by_type([InteractionType.HBOND])
@@ -979,6 +1052,7 @@ def _homodimer_pdb_duplicate_resids() -> str:
         ("C", 2.000, 1.400, 0.000, "C"),
         ("O", 1.500, 2.400, 0.000, "O"),
         ("CB", 2.000, -0.800, 1.200, "C"),
+        ("H", 0.000, 0.000, 20.000, "H"),
     )
     lines = []
     serial = 1
@@ -1044,6 +1118,7 @@ class TestAnalyzeKeywords:
         pdb = tmp_path / "one.pdb"
         pdb.write_text(
             "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+            "ATOM      2  H   ALA A   1       0.000   0.000  20.000  1.00  0.00           H\n"
             "END\n"
         )
         return pdb
@@ -1185,7 +1260,7 @@ class TestPiPiAndCationPi:
     def test_all_six_types_detected(self, universe):
         """Verify all 6 interaction types can be detected in a protein."""
         analyzer = ContactAnalyzer()
-        result = analyzer.analyze(str(TEST_PDB))
+        result = analyzer.analyze(str(TEST_PDB_WITH_H))
         
         types_found = {i.interaction_type for i in result.interactions}
         
@@ -1217,8 +1292,8 @@ class TestBinaryVsSigmoid:
         binary_analyzer = ContactAnalyzer(scoring="binary")
         sigmoid_analyzer = ContactAnalyzer(scoring="sigmoid")
         
-        binary_result = binary_analyzer.analyze(str(TEST_PDB))
-        sigmoid_result = sigmoid_analyzer.analyze(str(TEST_PDB))
+        binary_result = binary_analyzer.analyze(str(TEST_PDB_WITH_H))
+        sigmoid_result = sigmoid_analyzer.analyze(str(TEST_PDB_WITH_H))
         
         # Both should find the same interactions
         binary_pairs = {(i.endpoint1.number, i.endpoint2.number, i.interaction_type) 

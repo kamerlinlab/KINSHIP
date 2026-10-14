@@ -686,6 +686,34 @@ rmsd = extract_rmsd(u, selection="protein and name CA")
 
 Target arrays must have one value per **analyzed** frame (`stride` included).
 
+### Network differences
+
+`subtract_networks`, `add_networks`, `intersect_networks`, and `symmetric_difference` accept a `ContactResult`, a `KINNetwork`, a `KIFNetwork`, a `WatConNetwork`, or a list of those. The same contact is the same endpoint identity and interaction type, so a water and a protein residue that share a residue number stay distinct. `match_type=False` ignores the interaction type.
+
+```python
+from kinship.visualization import subtract_networks
+
+only_in_kin = subtract_networks(kin, watcon, name_a="KIN", name_b="WatCon")
+print(only_in_kin.summary())
+only_in_kin.to_pymol("only_in_kin.pml")
+```
+
+A list of `(res1, res2, type)` tuples still matches on residue number only.
+
+A water cluster and an individual water are the same contact when their coordinates are within `site_cutoff` (default 1.5 Å). The protein partner still matches by residue identity. If both networks have structure files, the second is superimposed on the first before that distance is measured.
+
+Homologs compared by `SharedNetworkAnalyzer` use MSA columns instead. Both structure names have to come from the same `analyze()` result:
+
+```python
+from kinship.kin import SharedNetworkAnalyzer
+
+shared = SharedNetworkAnalyzer().analyze(["prot1.pdb", "prot2.pdb"])
+only_in_prot1 = SharedNetworkAnalyzer().subtract_networks(shared, "prot1", "prot2")
+only_in_prot1.to_pymol("only_in_prot1.pml")
+```
+
+`msa_pos1` and `msa_pos2` are the alignment columns. `res1` and `res2` are residue numbers in `prot1`, which is the structure to load with `only_in_prot1.pml`. A water partner is compared by coordinate after superposition, not by its residue number, so a cluster and an individual water at the same place cancel.
+
 ### Custom residue names
 
 KINSHIP has no registration call for a nonstandard amino acid or nucleotide. Add the name in the source. A water name is the exception: pass `water_names` to `analyze()` (with `include_waters=True`) and leave these tables alone.

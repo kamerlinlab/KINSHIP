@@ -79,7 +79,8 @@ class HydrogenBondDetector(InteractionDetector):
     Detector for hydrogen bond interactions.
     
     Uses geometric criteria based on donor-acceptor distance and
-    donor-hydrogen-acceptor angle.
+    donor-hydrogen-acceptor angle. When a donor has no hydrogen atom, the
+    donor-acceptor distance is enough.
     
     Attributes:
         cutoff: Maximum donor-acceptor distance (default: 3.5 Å).
@@ -219,6 +220,9 @@ class HydrogenBondDetector(InteractionDetector):
         
         This method first tries standard hydrogen names, then falls back to
         distance-based hydrogen detection for structures with non-standard naming.
+        A donor with no hydrogen atom is accepted from the donor–acceptor
+        distance alone, so a crystal structure that omits hydrogens gets the
+        same label as one that includes them.
         """
         hbonds = []
         donor_sel = residue_atom_selection(donor_res_num, donor_chain, universe)
@@ -275,6 +279,17 @@ class HydrogenBondDetector(InteractionDetector):
                 hydrogens_to_check = get_hydrogens_for_donor(
                     donor, donor_res_num, donor_res_name, universe, chain=donor_chain
                 )
+
+            # No hydrogen coordinates: the distance check above is the criterion.
+            if not hydrogens_to_check:
+                hbonds.append((
+                    donor_res_num,
+                    donor,
+                    acceptor_res_num,
+                    acceptor,
+                    float(d_a_dist.min()),
+                ))
+                continue
             
             # Check angle for each hydrogen
             for hydrogen in hydrogens_to_check:

@@ -430,7 +430,7 @@ class TestContactAnalyzerIntegration:
     @pytest.fixture
     def test_pdb_file(self):
         """Get the path to test PDB file."""
-        test_file = Path(__file__).parent / "1XTS.pdb"
+        test_file = Path(__file__).parent / "1XTS_with_H.pdb"
         if not test_file.exists():
             pytest.skip("Test PDB file not found")
         return test_file
@@ -555,7 +555,7 @@ class TestNetworkAnalysisWorkflow:
     @pytest.fixture
     def test_pdb_file(self):
         """Get the path to test PDB file."""
-        test_file = Path(__file__).parent / "1XTS.pdb"
+        test_file = Path(__file__).parent / "1XTS_with_H.pdb"
         if not test_file.exists():
             pytest.skip("Test PDB file not found")
         return test_file
