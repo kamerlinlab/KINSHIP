@@ -110,7 +110,7 @@ def structure_files(structure: str, workdir: Path) -> tuple[str, str | None]:
             if not target.exists():
                 shutil.copy(source, target)
         return str(topology), str(trajectory)
-    source = TESTS_DIR / "1XTS.pdb"
+    source = TESTS_DIR / "1XTS_with_H.pdb"
     target = workdir / source.name
     if not target.exists():
         shutil.copy(source, target)

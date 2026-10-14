@@ -11,20 +11,20 @@ from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector_from_3_atoms
 
 
-# Aromatic ring atoms for pi-pi detection
-# Using 3 atoms to define the aromatic plane
+# Three atoms define each aromatic plane. Tryptophan has two rings; a stack
+# against either one counts.
 PI_PI_RES_ATOMS = {
-    "TYR": "CG CE1 CE2",
-    "PHE": "CG CE1 CE2",
-    "PTR": "CG CE1 CE2",
-    "TRP": "CG CD2 NE1",  # 5-membered ring
-    "HIE": "CG CD2 CE1",
-    "HID": "CG CD2 CE1",
-    "HIP": "CG CD2 CE1",
-    "HIS": "CG CD2 CE1",
-    "HSE": "CG CD2 CE1",
-    "HSD": "CG CD2 CE1",
-    "HSP": "CG CD2 CE1",
+    "TYR": ("CG CE1 CE2",),
+    "PHE": ("CG CE1 CE2",),
+    "PTR": ("CG CE1 CE2",),
+    "TRP": ("CG CD2 NE1", "CD2 CZ2 CE3"),
+    "HIE": ("CG CD2 CE1",),
+    "HID": ("CG CD2 CE1",),
+    "HIP": ("CG CD2 CE1",),
+    "HIS": ("CG CD2 CE1",),
+    "HSE": ("CG CD2 CE1",),
+    "HSD": ("CG CD2 CE1",),
+    "HSP": ("CG CD2 CE1",),
 }
 
 
@@ -76,50 +76,63 @@ class PiPiDetector(InteractionDetector):
         if res1_name not in PI_PI_RES_ATOMS or res2_name not in PI_PI_RES_ATOMS:
             return None
         
-        # Select aromatic ring atoms
-        res1_atoms = universe.select_atoms(
-            f"name {PI_PI_RES_ATOMS[res1_name]} and {residue_atom_selection(res1_num, chain1, universe)}"
-        )
-        res2_atoms = universe.select_atoms(
-            f"name {PI_PI_RES_ATOMS[res2_name]} and {residue_atom_selection(res2_num, chain2, universe)}"
-        )
-        
-        if len(res1_atoms) < 3 or len(res2_atoms) < 3:
+        res1_rings = self._ring_groups(res1_name, res1_num, chain1, universe)
+        res2_rings = self._ring_groups(res2_name, res2_num, chain2, universe)
+        if not res1_rings or not res2_rings:
             return None
-        
-        # Calculate center-of-mass distance
+
+        best = None
+        for res1_atoms in res1_rings:
+            for res2_atoms in res2_rings:
+                candidate = self._ring_pair(res1_atoms, res2_atoms)
+                if candidate is None:
+                    continue
+                if best is None or candidate[0] < best[0]:
+                    best = candidate
+        if best is None:
+            return None
+        com_dist, metadata = best
+
+        return [Interaction(
+            Endpoint.from_residue(res1_name, res1_num, chain=chain1, part="sc"),
+            Endpoint.from_residue(res2_name, res2_num, chain=chain2, part="sc"),
+            InteractionType.PI_PI,
+            distance=com_dist,
+            metadata=metadata,
+        )]
+
+    def _ring_groups(self, res_name, res_num, chain, universe):
+        """Atom groups that define each aromatic ring of one residue."""
+        selection = residue_atom_selection(res_num, chain, universe)
+        rings = []
+        for atom_names in PI_PI_RES_ATOMS[res_name]:
+            atoms = universe.select_atoms(f"name {atom_names} and {selection}")
+            if len(atoms) >= 3:
+                rings.append(atoms)
+        return rings
+
+    def _ring_pair(self, res1_atoms, res2_atoms):
+        """Distance and subtype for one ring pair, or None when it does not stack."""
         res1_com = res1_atoms.center_of_mass()
         res2_com = res2_atoms.center_of_mass()
-        com_dist = np.linalg.norm(res1_com - res2_com)
-        
+        com_dist = float(np.linalg.norm(res1_com - res2_com))
         if com_dist > self.cutoff:
             return None
-        
-        # Calculate normal vectors and angles
-        res1_normal = normal_vector_from_3_atoms(res1_atoms.positions)
-        res2_normal = normal_vector_from_3_atoms(res2_atoms.positions)
+
+        res1_normal = normal_vector_from_3_atoms(res1_atoms.positions[:3])
+        res2_normal = normal_vector_from_3_atoms(res2_atoms.positions[:3])
         pi_pi_vector = res1_com - res2_com
-        
-        # Calculate theta and delta angles
         theta = angle_between_vectors(res1_normal, pi_pi_vector) - 90
         delta = angle_between_vectors(res2_normal, pi_pi_vector) - 90
-        
-        # Correct for periodicity
         theta_corrected = min(abs(theta), abs(theta - 180))
         delta_corrected = min(abs(delta), abs(delta - 180))
-        
-        # If both theta and delta are close to 0, no pi overlap
         if theta_corrected <= 30 and delta_corrected <= 30:
             return None
-        
-        # Create base interaction
+
         metadata = {}
-        
         if self.detailed_classification:
-            # Determine specific pi-pi type
             gamma = angle_between_vectors(res1_normal, res2_normal)
             gamma_corrected = min(abs(gamma), abs(gamma - 180))
-            
             if self.GAMMA_TSHAPED_RANGE[0] <= gamma_corrected <= self.GAMMA_TSHAPED_RANGE[1]:
                 metadata["subtype"] = "t_shaped"
             elif self.GAMMA_STACK_RANGE[0] <= gamma_corrected <= self.GAMMA_STACK_RANGE[1]:
@@ -129,11 +142,4 @@ class PiPiDetector(InteractionDetector):
                     metadata["subtype"] = "stacked_offset"
             else:
                 metadata["subtype"] = "intermediate"
-        
-        return [Interaction(
-            Endpoint.from_residue(res1_name, res1_num, chain=chain1, part="sc"),
-            Endpoint.from_residue(res2_name, res2_num, chain=chain2, part="sc"),
-            InteractionType.PI_PI,
-            distance=com_dist,
-            metadata=metadata,
-        )]
+        return com_dist, metadata

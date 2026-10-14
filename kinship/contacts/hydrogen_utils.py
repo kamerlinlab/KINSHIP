@@ -49,6 +49,33 @@ SIDECHAIN_H_DONORS = {
 }
 
 
+def require_hydrogens(universe: Universe, source: str = "structure") -> None:
+    """Raise when ``universe`` has no hydrogen atoms.
+
+    Hydrogen bonds use donor-hydrogen-acceptor geometry. A structure without
+    hydrogens is not comparable to one that includes them.
+    """
+    if _has_hydrogen_atoms(universe):
+        return
+    raise ValueError(
+        f"{source} has no hydrogen atoms. Add hydrogens to the structure before analysis."
+    )
+
+
+def _has_hydrogen_atoms(universe: Universe) -> bool:
+    """True when any atom is a hydrogen, including names such as ``1H`` or ``H01``."""
+    if len(universe.atoms) == 0:
+        return False
+    if len(universe.select_atoms("name H*")):
+        return True
+    for atom in universe.atoms:
+        name = str(atom.name).strip().upper()
+        element = str(getattr(atom, "element", "") or "").strip().upper()
+        if element == "H" or (name[:1].isdigit() and "H" in name):
+            return True
+    return False
+
+
 def has_standard_hydrogen_names(universe: Universe) -> bool:
     """
     Check if the structure has standard hydrogen naming.

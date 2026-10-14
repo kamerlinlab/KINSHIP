@@ -85,7 +85,7 @@ def abort_if_too_many_waters(n_waters: int, *, limit: int = MAX_WATER_MOLECULES)
         return
     raise RuntimeError(
         f"Stopping: {count} waters would be included in the contact calculation "
-        f"(limit {int(limit)}). An 8 Å water sphere stays under this limit. "
+        f"(limit {int(limit)}). "
         "Pass active_region to restrict the waters, or raise "
         "MAX_WATER_MOLECULES in kinship/contacts/constants.py."
     )

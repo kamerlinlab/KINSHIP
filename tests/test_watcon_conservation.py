@@ -138,6 +138,13 @@ def _ca_water_pdb(path, ca_xyz, water_xyz, resid_start=1):
             f"HETATM{serial:5d}  O   HOH W{offset:4d}    "
             f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           O\n"
         )
+    # Analysis requires a hydrogen. Keep it far from the CA atoms and waters.
+    h_serial = len(ca_xyz) + len(waters) + 1
+    hx, hy, hz = np.asarray(ca_xyz[0], dtype=float) + (0.0, 0.0, 40.0)
+    lines.append(
+        f"ATOM  {h_serial:5d}  H   ALA A{resid_start:4d}    "
+        f"{hx:8.3f}{hy:8.3f}{hz:8.3f}  1.00  0.00           H\n"
+    )
     path.write_text("".join(lines))
 
 

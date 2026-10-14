@@ -7,7 +7,7 @@ from typing import Optional
 
 from kinship.contacts.constants import SITE_CUTOFF, WATER_CONTACT_ID_BASE
 
-
+# Frozen in order to enforce that the same settings are used by all workers.
 @dataclass(frozen=True)
 class FastConfig:
     """Selections, scoring, and scratch paths shared by every worker."""
