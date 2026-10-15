@@ -585,10 +585,14 @@ def _sidechain_packing(record: Dict) -> bool:
 def _same_packing_contact(key, records_a: Dict, records_b: Dict) -> bool:
     """True when both structures have the same side-chain packing contact.
 
-    The hydrophobic detector stops at 4.0 Å and records the closest side-chain
-    carbons. Van der Waals is the fallback and records the closest heavy atoms,
-    which are often backbone. Those two distances are not the same measurement,
-    so a cutoff window cannot tell the contacts apart.
+    Hydrophobic contacts use the closest side-chain carbons at 4.0 Å. Van der
+    Waals is the fallback and uses any heavy atoms out to 4.5 Å, so coordinate
+    error near 4.0 Å flips the label. The stored distances measure different
+    atoms and cannot be compared. Matching the columns, and requiring both
+    side chains, removes that flip. Backbone and side-chain–backbone van der
+    Waals contacts, and hydrogen bonds, stay in the difference. A substitution
+    out of the hydrophobic set, or a whole-residue van der Waals contact whose
+    side chains meet only the opposite backbone, is dropped as the same contact.
     """
     if len(key) != 3 or key[2] not in _PACKING_TYPES:
         return False

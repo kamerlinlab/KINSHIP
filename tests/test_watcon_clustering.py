@@ -83,7 +83,7 @@ def test_site_pdb_export(tmp_path):
 
 
 def test_extract_coordinates_from_water_pdb():
-    pdb = Path(__file__).parents[1] / "kinship" / "watcon" / "waters.pdb"
+    pdb = Path(__file__).parent / "waters.pdb"
     universe = Universe(pdb)
 
     coordinates, frames, water_ids = extract_water_coordinates(universe)
