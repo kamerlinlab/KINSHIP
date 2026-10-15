@@ -292,6 +292,47 @@ for name, score in kif.get_top_interactions(n=10):
 kif.visualize("kif_importance.pml")
 ```
 
+### Simple graph theory analysis
+
+Basic graph theory metrics can be computed for `KINNetwork`, `KIFNetwork`, and `WatConNetwork`. Node identifiers are `NAME-NUMBER-CHAIN`. Path length is the number of hops. Graph entropy is the Shannon entropy of the degree distribution.
+
+```python
+import MDAnalysis as mda
+from kinship.kin import KINNetwork
+from kinship.kif import KIFNetwork
+from kinship.watcon import WatConNetwork
+from kinship.analysis.collective_variables import extract_rmsd
+
+kin = KINNetwork()
+kin.add_structure("protein1", topology="protein1.pdb")
+kin.add_structure("protein2", topology="protein2.pdb")
+
+universe = mda.Universe("protein.prmtop", "trajectory.dcd")
+rmsd = extract_rmsd(universe)[::10]
+kif = KIFNetwork()
+kif.add_trajectory(
+    "protein.prmtop",
+    "trajectory.dcd",
+    target_values=rmsd,
+    stride=10,
+)
+
+watcon = WatConNetwork()
+watcon.add_structure("prot1", topology="prot1.pdb")
+watcon.add_structure("prot2", topology="prot2.pdb")
+
+residues = ["ALA-10-A", "SER-25-A", "ASP-40-A"]
+for network in (kin, kif, watcon):
+    print(network.name)
+    for source, target in zip(residues, residues[1:]):
+        path = network.get_shortest_path(source, target)
+        print(f"{source} -> {target}: {len(path) - 1} hops")
+    graph = network.to_networkx()
+    for node_id in residues:
+        print(f"{node_id}: degree {graph.degree(node_id)}")
+    print(f"Graph entropy: {network.get_entropy():.3f}")
+```
+
 ### Network operations
 
 These operations match residue numbers. They accept `ContactResult` objects and KIN, KIF, and WatCon networks. Use `SharedNetworkAnalyzer.subtract_networks` when the structures were aligned and may use different numbering.
