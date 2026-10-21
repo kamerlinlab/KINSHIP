@@ -333,6 +333,40 @@ for network in (kin, kif, watcon):
     print(f"Graph entropy: {network.get_entropy():.3f}")
 ```
 
+### Communication to a functional site
+
+`ProteinPathNetwork` adds peptide bonds to the contacts, so paths can follow the chain. `communication_profile` scores each residue by how many shortest paths from distal residues to a sink set, such as an active site, pass through it. The score is computed on the full graph.
+
+- Every non-sink residue is a source. Its weight is its distance to the nearest sink divided by the largest such distance, so distal residues count most.
+- A residue's score is the weighted fraction of source–sink shortest paths that pass through it. Tied shortest paths share the credit.
+- A contact edge has length `1 - ln(occupancy)`. A peptide bond has length 1. Use `weighted=False` to count hops instead.
+- `add_motion_correlation(trajectory)` adds motion coupling to every edge. The edge length becomes `1 - ln(occupancy * |C_ij|)`. `C_ij` is the Pearson correlation of Cα fluctuations after each frame is aligned to the average structure. Peptide bonds use occupancy 1, so they are penalized too when the two residues do not move together. The method returns the matrix; save it and reload it with `set_motion_correlation`.
+- `tolerance` also credits near-optimal paths. A step counts when it is at most `tolerance` longer than the best step into the same residue, so a k-step path is at most `k * tolerance` longer than the shortest. With `-ln` lengths, `tolerance=0.1` treats a step as tied when its occupancy (times coupling) is at least `e^-0.1 ≈ 0.90` of the best step's. It must be below 1 and has no effect when every edge has length 1.
+- `z` and `p` compare each score with scores from `n_null` random sink sets of the same size. Use `null="compact"` to draw each null set as the residues nearest to a random center.
+- `role` marks hubs (contact degree in the top 20%) and bottlenecks (`p < 0.05`).
+
+```python
+from kinship.contacts import ContactAnalyzer
+from kinship.protein_path import ProteinPathNetwork
+
+result = ContactAnalyzer(scoring="binary").analyze("protein.pdb")
+network = ProteinPathNetwork.from_structure("protein.pdb", result)
+
+site = [87, 88, 89]
+profile = network.communication_profile(site, n_null=100, seed=0)
+print(profile[profile["role"] != "other"].head(10))
+
+for path in network.communication_paths(site, top_n=5):
+    print(" -> ".join(path))
+
+network.visualize("site.pml", sinks=site, top_n=10)
+
+# With a trajectory, weight edges by motion coupling as well
+correlation = network.add_motion_correlation("trajectory.dcd", stride=10)
+correlation.to_csv("correlation.csv")
+coupled = network.communication_profile(site, n_null=100, seed=0)
+```
+
 ### Network operations
 
 These operations match residue numbers. They accept `ContactResult` objects and KIN, KIF, and WatCon networks. Use `SharedNetworkAnalyzer.subtract_networks` when the structures were aligned and may use different numbering.

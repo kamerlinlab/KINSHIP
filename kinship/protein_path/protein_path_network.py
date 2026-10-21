@@ -12,6 +12,13 @@ from MDAnalysis import Universe
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.detectors.base import Interaction
 from kinship.core.kinship_network import KINSHIPNetwork
+from kinship.protein_path.communication import (
+    ROLE_COLORS,
+    SINK_SPHERE_SCALE,
+    _Engine,
+    representative_paths,
+    sink_communication_profile,
+)
 from kinship.protein_path.constants import (
     DISULFIDE_SG_CUTOFF,
     PEPTIDE_CN_CUTOFF,
@@ -23,7 +30,8 @@ from kinship.protein_path.contacts import (
     filter_protein_contacts,
     is_protein_protein,
 )
-from kinship.protein_path.graph import build_residue_graph
+from kinship.protein_path.correlation import residue_motion_correlation
+from kinship.protein_path.graph import apply_motion_correlation, build_residue_graph
 from kinship.protein_path.ranking import classify_graph_nodes, rank_graph_nodes
 from kinship.protein_path.shortest_paths import (
     maximal_shortest_paths,
@@ -80,6 +88,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
         self.disulfide_cutoff = disulfide_cutoff
         self._protein_nodes: Dict[str, Dict[str, Any]] = {}
         self._covalent_edges: List[Tuple[str, str, str]] = []
+        self._motion_correlation: Optional[pd.DataFrame] = None
         if self.topology:
             self._load_topology(self.topology)
 
@@ -220,6 +229,47 @@ class ProteinPathNetwork(KINSHIPNetwork):
         path_network.metadata["min_score"] = min_score
         return path_network
 
+    def add_motion_correlation(
+        self,
+        trajectory: Union[str, Path, List[str]],
+        *,
+        topology: Optional[Union[str, Path]] = None,
+        selection: str = "name CA",
+        stride: int = 1,
+        start: Optional[int] = None,
+        stop: Optional[int] = None,
+    ) -> pd.DataFrame:
+        """Compute residue motion correlation and use it in edge lengths.
+
+        Every edge then has length ``1 - ln(occupancy * |C_ij|)``: short when a
+        contact is persistent and the two residues move together. Returns the
+        correlation matrix so it can be saved and reused with
+        :meth:`set_motion_correlation`.
+        """
+        topology = topology or self.topology
+        if topology is None:
+            raise ValueError("A topology is needed to compute motion correlation")
+        matrix = residue_motion_correlation(
+            topology,
+            trajectory,
+            selection=selection,
+            stride=stride,
+            start=start,
+            stop=stop,
+        )
+        self.set_motion_correlation(matrix)
+        return matrix
+
+    def set_motion_correlation(self, matrix: Optional[pd.DataFrame]) -> None:
+        """Use a precomputed residue correlation matrix, or ``None`` to clear it."""
+        if matrix is not None:
+            if list(matrix.index) != list(matrix.columns):
+                raise ValueError("Correlation matrix must have matching index and columns")
+            if not set(matrix.index) & set(self.get_residues()):
+                raise ValueError("Correlation matrix shares no residues with the network")
+        self._motion_correlation = matrix
+        self.metadata["motion_correlation"] = matrix is not None
+
     def get_residues(self) -> List[str]:
         if self._protein_nodes:
             return sorted(self._protein_nodes)
@@ -238,6 +288,8 @@ class ProteinPathNetwork(KINSHIPNetwork):
             self._covalent_edges,
             self.interactions,
         )
+        if self._motion_correlation is not None:
+            apply_motion_correlation(graph, self._motion_correlation)
         if residues is not None:
             return shortest_path_subgraph_for_residues(
                 graph, residues, require=require
@@ -278,10 +330,122 @@ class ProteinPathNetwork(KINSHIPNetwork):
                 kept.append(interaction)
         return kept
 
+    def communication_profile(
+        self,
+        sinks: Sequence[Any],
+        *,
+        weighted: bool = True,
+        tolerance: float = 0.0,
+        n_null: int = 100,
+        null: str = "random",
+        seed: Optional[int] = None,
+        alpha: float = 0.05,
+        hub_quantile: float = 0.8,
+    ) -> pd.DataFrame:
+        """Distance-weighted source→sink betweenness for every residue.
+
+        ``sinks`` are the functional residues (e.g. an active site). Every
+        other residue is a source weighted by its distance to the sinks, so
+        distal-to-site routes dominate. Scores are computed on the full graph.
+        ``tolerance`` > 0 also credits near-optimal paths (per step, in edge
+        length units, below 1).
+        See :mod:`kinship.protein_path.communication` for the definition.
+        """
+        return sink_communication_profile(
+            self.to_networkx(),
+            sinks,
+            weighted=weighted,
+            tolerance=tolerance,
+            n_null=n_null,
+            null=null,
+            seed=seed,
+            alpha=alpha,
+            hub_quantile=hub_quantile,
+        )
+
+    def communication_paths(
+        self,
+        sinks: Sequence[Any],
+        *,
+        top_n: int = 10,
+        weighted: bool = True,
+        tolerance: float = 0.0,
+    ) -> List[List[str]]:
+        """Shortest paths from the most distal residues to their nearest sink."""
+        graph = self.to_networkx()
+        engine = _Engine(graph, weighted, tolerance)
+        profile = sink_communication_profile(
+            graph, sinks, weighted=weighted, n_null=0, _engine=engine
+        )
+        labeled = representative_paths(
+            graph, profile, sinks, top_n=top_n, weighted=weighted, _engine=engine
+        )
+        return [path for _, path in labeled]
+
+    def _visualize_communication(self, output_path: str, sinks, options) -> None:
+        weighted = options.pop("weighted", True)
+        graph = self.to_networkx()
+        engine = _Engine(graph, weighted, options.pop("tolerance", 0.0))
+        profile = options.pop("profile", None)
+        if profile is None:
+            profile = sink_communication_profile(
+                graph,
+                sinks,
+                n_null=options.pop("n_null", 0),
+                null=options.pop("null", "random"),
+                seed=options.pop("seed", None),
+                _engine=engine,
+            )
+        labeled = representative_paths(
+            graph,
+            profile,
+            sinks,
+            top_n=options.pop("top_n", 10),
+            _engine=engine,
+        )
+        scores = {
+            "betweenness_st": dict(zip(profile["node_id"], profile["betweenness_st"])),
+            "contact_degree": {
+                node: float(value)
+                for node, value in zip(profile["node_id"], profile["contact_degree"])
+            },
+        }
+        disable_paths = options.pop("disable_paths", True)
+        write_dual_pymol(
+            output_path,
+            residue_score_files=scores,
+            residue_categories=dict(zip(profile["node_id"], profile["role"])),
+            category_colors=ROLE_COLORS,
+            category_scales={"sink": SINK_SPHERE_SCALE},
+            score_name="communication",
+            write_interactions=lambda path: export_graph_paths_to_pymol(
+                graph,
+                [path for _, path in labeled],
+                path,
+                disable_paths=disable_paths,
+                path_labels=[label for label, _ in labeled],
+            ),
+        )
+
     def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
-        """Write path dashes plus residue spheres scaled by betweenness and by degree."""
+        """Write path dashes plus residue spheres scaled by betweenness and by degree.
+
+        With ``sinks=[...]`` the spheres show distance-weighted source→sink
+        betweenness and contact degree, and the dashes show paths from the
+        most distal residues to the sinks (see :meth:`communication_profile`).
+        Spheres are colored by role: hub_bottleneck orange, bottleneck red,
+        hub blue, sink green, other gray. Sinks always get a fixed, visible
+        sphere size and are left out of the size scale. Pass ``profile=`` (a result of
+        :meth:`communication_profile`) so roles use its p-values; otherwise
+        ``n_null`` defaults to 0 and bottlenecks are the top 20% of scores.
+        """
         if format.lower() != "pymol":
             raise ValueError("Residue-focused visualization currently supports PyMOL")
+
+        sinks = kwargs.pop("sinks", None)
+        if sinks is not None:
+            self._visualize_communication(output_path, sinks, kwargs)
+            return
 
         residues = kwargs.pop("residues", None)
         require = kwargs.get("require", "any")
@@ -371,6 +535,10 @@ class ProteinPathNetwork(KINSHIPNetwork):
         residues: Optional[Sequence[Any]] = None,
         require: str = "any",
     ) -> pd.DataFrame:
-        """Rank nodes by unweighted degree and/or betweenness."""
+        """Rank nodes by unweighted degree and/or betweenness.
+
+        With ``residues`` the ranking is over the seed-focused subgraph. For
+        site-directed scores on the full graph use :meth:`communication_profile`.
+        """
         graph = self.to_networkx(residues=residues, require=require)
         return rank_graph_nodes(graph, metrics=metrics)

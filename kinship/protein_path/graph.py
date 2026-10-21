@@ -2,12 +2,46 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any, Iterable, Mapping, Sequence, Tuple
 
 import networkx as nx
 
 from kinship.contacts.detectors.base import Interaction
 from kinship.protein_path.contacts import endpoint_graph_id, is_protein_protein
+
+MIN_SCORE_FOR_LENGTH = 1e-6
+
+
+def contact_length(score: float) -> float:
+    """Path length of a contact edge: one hop plus ``-ln(score)``.
+
+    A contact with score 1 costs the same as a covalent hop; weaker contacts
+    cost more. The unit offset keeps every edge length positive.
+    """
+    clamped = min(max(float(score), MIN_SCORE_FOR_LENGTH), 1.0)
+    return 1.0 - math.log(clamped)
+
+
+def apply_motion_correlation(graph: nx.Graph, correlation) -> int:
+    """Set edge lengths to ``1 - ln(occupancy * |C_ij|)``; return edges updated.
+
+    ``correlation`` is a square DataFrame indexed by node id. Covalent edges
+    use occupancy 1, so they are also penalized when the two residues do not
+    move together. Edges whose residues are missing from the matrix keep their
+    occupancy-only length.
+    """
+    known = set(correlation.index)
+    updated = 0
+    for left, right, data in graph.edges(data=True):
+        if left not in known or right not in known:
+            continue
+        coupling = abs(float(correlation.at[left, right]))
+        occupancy = 1.0 if "covalent" in data.get("edge_kind", set()) else data.get("occupancy", 1.0)
+        data["correlation"] = coupling
+        data["length"] = contact_length(float(occupancy) * coupling)
+        updated += 1
+    return updated
 
 
 def build_residue_graph(
@@ -27,6 +61,7 @@ def build_residue_graph(
             interaction_type=covalent_type,
             occupancy=1.0,
             weight=1.0,
+            length=1.0,
         )
     for interaction in interactions:
         if not is_protein_protein(interaction):
@@ -65,6 +100,7 @@ def _add_contact(graph: nx.Graph, res1: str, res2: str, interaction: Interaction
             distance=interaction.distance,
             occupancy=occupancy,
             weight=occupancy,
+            length=contact_length(occupancy),
         )
         return
     data = graph[res1][res2]
@@ -73,6 +109,7 @@ def _add_contact(graph: nx.Graph, res1: str, res2: str, interaction: Interaction
     data["edge_kind"] = kinds
     data["occupancy"] = max(float(data.get("occupancy", 0.0)), occupancy)
     data["weight"] = data["occupancy"]
+    data["length"] = 1.0 if "covalent" in kinds else contact_length(data["occupancy"])
     data["distance"] = interaction.distance
     existing = data.get("interaction_type")
     if existing and existing != contact_type and "contact" in kinds:
