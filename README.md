@@ -12,6 +12,7 @@ KINSHIP provides a comprehensive system for analyzing non-covalent interaction n
 | **Classification** | Rank contacts that separate two conformational states | KIF |
 | **Water networks** | Track individual waters or density sites, and find spatially conserved water sites across structures | WatCon | 
 | **Graph theory-based classification** | Graph theory metrics, including shortest paths, degree, centrality measures | WatCon |
+| **Protein path communication** | Find residues that relay shortest paths from distal residues to a functional site, with significance against random sites | Extended |
 | **Ligand analysis** | Decompose protein–ligand contacts into SAPT0 energy components with AP-Net | Extended |
 | **Network operations** | Union, intersection, and difference of contact networks, including alignment-aware subtraction | Extended |
 
@@ -38,8 +39,13 @@ KIN-style comparison aligns the selected chain with MUSCLE and matches protein c
 
 Regression uses Pearson correlation and mutual information. Classification uses Jensen–Shannon distance and mutual information between exactly two states. Collective variables such as RMSD, distances, angles, dihedrals, and radius of gyration can be read from an MDAnalysis universe.
 
+### Protein path communication
+
+`ProteinPathNetwork` joins protein contacts and peptide bonds into one residue graph. You name the functional residues, such as an active site. Every other residue is scored by the share of shortest paths from distal residues to that site that pass through it. Contact occupancy and, optionally, residue motion correlation set the edge lengths. Random site sets give each score a p-value, and residues are labelled hubs, bottlenecks, or both.
+
 ### Visualization
 - **PyMOL scripts**: Network visualization with proper coloring
+- **Communication paths**: Toggleable paths into a site, with residue spheres colored by hub and bottleneck role
 - **Conservation-weighted edges**: Visualize conservation scores
 - **Water cluster sites**: Visualize conserved water clusters as distinct sites
 - **SAPT-based coloring**: Color ligand contacts by energy components
@@ -333,17 +339,11 @@ for network in (kin, kif, watcon):
     print(f"Graph entropy: {network.get_entropy():.3f}")
 ```
 
-### Communication to a functional site
+### Protein path communication
 
-`ProteinPathNetwork` adds peptide bonds to the contacts, so paths can follow the chain. `communication_profile` scores each residue by how many shortest paths from distal residues to a sink set, such as an active site, pass through it. The score is computed on the full graph.
+`ProteinPathNetwork` finds the residues that carry communication from distal parts of a protein to a functional site. Nodes are protein residues from the topology. Edges are protein–protein contacts plus peptide bonds, so paths can follow the chain as well as cross through space. `communication_profile` scores every residue on the full graph.
 
-- Every non-sink residue is a source. Its weight is its distance to the nearest sink divided by the largest such distance, so distal residues count most.
-- A residue's score is the weighted fraction of source–sink shortest paths that pass through it. Tied shortest paths share the credit.
-- A contact edge has length `1 - ln(occupancy)`. A peptide bond has length 1. Use `weighted=False` to count hops instead.
-- `add_motion_correlation(trajectory)` adds motion coupling to every edge. The edge length becomes `1 - ln(occupancy * |C_ij|)`. `C_ij` is the Pearson correlation of Cα fluctuations after each frame is aligned to the average structure. Peptide bonds use occupancy 1, so they are penalized too when the two residues do not move together. The method returns the matrix; save it and reload it with `set_motion_correlation`.
-- `tolerance` also credits near-optimal paths. A step counts when it is at most `tolerance` longer than the best step into the same residue, so a k-step path is at most `k * tolerance` longer than the shortest. With `-ln` lengths, `tolerance=0.1` treats a step as tied when its occupancy (times coupling) is at least `e^-0.1 ≈ 0.90` of the best step's. It must be below 1 and has no effect when every edge has length 1.
-- `z` and `p` compare each score with scores from `n_null` random sink sets of the same size. Use `null="compact"` to draw each null set as the residues nearest to a random center.
-- `role` marks hubs (contact degree in the top 20%) and bottlenecks (`p < 0.05`).
+#### From a single structure
 
 ```python
 from kinship.contacts import ContactAnalyzer
@@ -352,20 +352,90 @@ from kinship.protein_path import ProteinPathNetwork
 result = ContactAnalyzer(scoring="binary").analyze("protein.pdb")
 network = ProteinPathNetwork.from_structure("protein.pdb", result)
 
-site = [87, 88, 89]
+site = [181, 215]                          # residue numbers, node ids, or (chain, number)
 profile = network.communication_profile(site, n_null=100, seed=0)
 print(profile[profile["role"] != "other"].head(10))
 
 for path in network.communication_paths(site, top_n=5):
     print(" -> ".join(path))
 
-network.visualize("site.pml", sinks=site, top_n=10)
-
-# With a trajectory, weight edges by motion coupling as well
-correlation = network.add_motion_correlation("trajectory.dcd", stride=10)
-correlation.to_csv("correlation.csv")
-coupled = network.communication_profile(site, n_null=100, seed=0)
+network.visualize("site", sinks=site, profile=profile, top_n=10)
 ```
+
+A bare residue number matches that residue in every chain. Use `("A", 181)` to pick one chain.
+
+#### From a trajectory
+
+Contact occupancy and residue motion correlation both set the edge lengths. Save the contacts and the correlation matrix so later runs skip the slow steps.
+
+```python
+import pandas as pd
+from kinship.contacts import ContactAnalyzer, load
+from kinship.protein_path import ProteinPathNetwork
+
+contacts = ContactAnalyzer(scoring="binary").analyze(
+    "protein.prmtop", "trajectory.dcd", stride=10, n_jobs=4
+)
+contacts.save("contacts.h5")               # later: contacts = load("contacts.h5")
+
+network = ProteinPathNetwork.from_structure(
+    "protein.prmtop",
+    contacts,
+    min_occupancy=0.25,                    # keep contacts present in at least 25% of frames
+    exclude_types=None,                    # ("vdw",) drops van der Waals and generic contacts
+)
+
+correlation = network.add_motion_correlation("trajectory.dcd", stride=10)
+correlation.to_csv("correlation.csv")      # later: network.set_motion_correlation(pd.read_csv("correlation.csv", index_col=0))
+
+site = [181, 215]
+profile = network.communication_profile(
+    site,
+    tolerance=0.1,                         # also credit near-shortest paths
+    n_null=100,
+    null="random",                         # or "compact" for clustered random sites
+    seed=0,
+)
+profile.to_csv("communication.csv", index=False)
+network.visualize("site", sinks=site, profile=profile, tolerance=0.1, top_n=10)
+```
+
+Pass the same `tolerance` and `weighted` values to `communication_profile`, `communication_paths`, and `visualize`. Passing `profile=` lets the PyMOL roles use the same p-values as the table.
+
+#### How the score works
+
+- **Edge lengths.** A contact edge has length `1 - ln(occupancy)` and a peptide bond has length 1. A path's length is then its number of steps minus the log of the product of its occupancies. `weighted=False` counts steps instead.
+- **Motion coupling.** After `add_motion_correlation`, every edge has length `1 - ln(occupancy * |C_ij|)`. `C_ij` is the Pearson correlation of Cα fluctuations after each frame is aligned to the average structure. Peptide bonds use occupancy 1, so they are penalized too when the two residues do not move together.
+- **Sources and sinks.** The site residues are the sinks. Every other residue is a source, weighted by its distance to the nearest sink divided by the largest such distance, so distal residues count most.
+- **Score.** `betweenness_st` is the weighted fraction of source-to-sink shortest paths that pass through a residue. Tied paths share the credit. This is shortest-path betweenness restricted to sources and targets (Brandes, 2008).
+- **Near-optimal paths.** With `tolerance`, a step counts when it is at most `tolerance` longer than the best step into the same residue, so a k-step path is at most `k * tolerance` longer than the shortest. `tolerance=0.1` treats a step as tied when its occupancy (times coupling) is at least `e^-0.1 ≈ 0.90` of the best step's. It must be below 1.
+- **Significance.** `z` and `p` compare each score with scores for `n_null` random sink sets of the same size. The smallest possible `p` is `1 / (n_null + 1)`.
+- **Roles.** Following Yu et al. (2007), a hub has contact degree (peptide bonds excluded) in the top 20% (`hub_quantile`). A bottleneck has `p < alpha` (default 0.05). Roles are `hub_bottleneck`, `bottleneck`, `hub`, `sink`, and `other`.
+
+#### Output
+
+| Column | Meaning |
+|---|---|
+| `node_id` | Residue as `NAME-NUMBER-CHAIN` |
+| `class` | Edge types on the residue: `contact_only`, `covalent_only`, `both`, or `isolated` |
+| `degree`, `contact_degree` | Number of neighbors, over all edges and over contact edges only |
+| `dist_to_sink` | Weighted distance to the nearest sink; `inf` when the site cannot be reached |
+| `source_weight` | Weight of the residue as a source, from 0 to 1 |
+| `betweenness_st` | Weighted fraction of source-to-sink paths through the residue |
+| `z`, `p` | Comparison with random sink sets |
+| `role` | `hub_bottleneck`, `bottleneck`, `hub`, `sink`, or `other` |
+
+`visualize("site", sinks=...)` writes three PyMOL scripts into `visualization/`:
+
+| File | Contents |
+|---|---|
+| `site_communication_interactions.pml` | One group per path, `path_0001` onward, from the most distal residues to their nearest sink. Paths load hidden; show one with `enable path_0001`. Peptide steps are black and contacts keep their type color. |
+| `site_betweenness_st_residues.pml` | Spheres sized by `betweenness_st` |
+| `site_contact_degree_residues.pml` | Spheres sized by contact degree |
+
+Spheres are colored by role: hub–bottleneck orange, bottleneck red, hub blue, sink green, and other gray. Sinks always have a fixed size and are left out of the size scale. Each role has a PyMOL selection, such as `bottleneck_residues`.
+
+Residues next to the site usually score high because every path must enter through them. Significant residues two or more steps from the site, and residues that stay significant with `null="compact"`, are the stronger results.
 
 ### Network operations
 
@@ -429,58 +499,74 @@ result = load("contacts.h5")
 
 ```
 kinship/
-├── contacts/              # Contact detection and analysis
-│   ├── ContactAnalyzer    # Main analyzer class
-│   ├── ContactResult      # Results container
-│   ├── InteractionType    # Protein types, plus base pairing and stacking
-│   ├── Scorers            # BinaryScorer, SigmoidScorer
-│   ├── Detectors          # Salt bridge, hydrogen bond, hydrophobic, π–π, cation–π, van der Waals, base pair, base stacking
-│   ├── fast/              # Fast trajectory path
-│   ├── legacy_loaders     # Load KIN/KIF format files
-│   └── serialization      # JSON, Pickle, HDF5 I/O
+├── contacts/                  # Contact detection and analysis
+│   ├── ContactAnalyzer        # Main analyzer class
+│   ├── ContactResult          # Results container
+│   ├── InteractionType        # Protein and nucleic-acid contact types
+│   ├── scorers                # BinaryScorer, SigmoidScorer
+│   ├── detectors/             # One detector per interaction type
+│   ├── fast/                  # Frame-parallel trajectory analysis
+│   ├── network_convert        # ContactResult to KIN/KIF/WatCon
+│   ├── legacy_loaders         # Load KIN/KIF format files
+│   └── serialization          # JSON, Pickle, HDF5 I/O
 │
-├── analysis/              # Statistical analysis
-│   ├── RegressionAnalyzer # Correlation and mutual information
+├── analysis/                  # Statistical analysis
+│   ├── RegressionAnalyzer     # Correlation and mutual information
 │   ├── ClassificationAnalyzer # State discrimination
-│   ├── collective_variables # RMSD, distance, angle, dihedral, radius of gyration
-│   └── conservation       # Identity, sequence, structural, and spatial strategies
+│   ├── collective_variables   # RMSD, distance, angle, dihedral, Rg
+│   └── conservation/          # Conservation strategies
 │
-├── kin/                   # KIN-specific analysis
-│   ├── KINNetwork         # Conserved contacts across structures
-│   ├── SharedNetworkAnalyzer # Alignment-aware conservation
-│   └── SharedNetworkResult   # Results with MSA mapping
+├── kin/                       # KIN-specific analysis
+│   ├── KINNetwork             # Conserved contacts across structures
+│   ├── SharedNetworkAnalyzer  # Alignment-aware conservation
+│   └── SharedNetworkResult    # Results with MSA mapping
 │
-├── kif/                   # KIF-specific analysis
-│   └── KIFNetwork         # Trajectory importance scores
+├── kif/                       # KIF-specific analysis
+│   └── KIFNetwork             # Trajectory importance scores
 │
-├── watcon/                # Water-network analysis
-│   ├── WatConNetwork      # Water contacts, sites, and trajectory scores
-│   ├── WaterSite          # Spatially clustered water site
-│   └── conservation       # Conserved water sites across structures
+├── watcon/                    # Water-network analysis
+│   ├── WatConNetwork          # Water contacts, sites, and scores
+│   ├── WaterSite              # Spatially clustered water site
+│   ├── clustering, density    # Water sites by clustering or density
+│   ├── geometry               # Angle-based water interaction classes
+│   └── conservation           # Conserved water sites across structures
 │
-├── alignment/             # Sequence alignment
-│   ├── MSAAligner         # MUSCLE interface
-│   ├── ResidueMapper      # MSA position mapping
-│   └── StructuralAligner  # Structure superposition
+├── protein_path/              # Paths to a functional site
+│   ├── ProteinPathNetwork     # Residue graph: contacts and backbone
+│   ├── communication          # Betweenness, p-values, roles, paths
+│   ├── correlation            # Residue motion correlation (DCCM)
+│   ├── graph                  # Graph assembly and edge lengths
+│   ├── topology               # Residues, peptide and disulfide bonds
+│   ├── shortest_paths         # Seed-focused shortest paths
+│   └── ranking                # Seed-focused degree and betweenness
 │
-├── ligand/                # Ligand interaction analysis
-│   ├── APNetPredictor     # AP-Net SAPT0 predictions
+├── alignment/                 # Sequence alignment
+│   ├── MSAAligner             # MUSCLE interface
+│   ├── ResidueMapper          # MSA position mapping
+│   └── StructuralAligner      # Structure superposition
+│
+├── ligand/                    # Ligand interaction analysis
+│   ├── APNetPredictor         # AP-Net SAPT0 predictions
 │   ├── LigandInteractionAnalyzer
 │   └── InteractionClassifier
 │
-├── visualization/         # Output generation
-│   ├── pymol_export       # PyMOL script generation
-│   └── network_operations # Set operations on networks
+├── visualization/             # Output generation
+│   ├── pymol_export           # Dashes, spheres, paths, role colors
+│   └── network_operations     # Set operations on networks
 │
-├── preparation/           # Input preparation
-│   ├── PreparationPipeline # Topology preparation
-│   └── InputCollection    # Topology and trajectory collections
+├── preparation/               # Input preparation
+│   ├── PreparationPipeline    # Loading and molecule classification
+│   ├── InputCollection        # Topology and trajectory collections
+│   └── prep_topology          # Chain IDs and prepped PDB/PQR files
 │
-└── core/                  # Core network classes
-    ├── InteractionNetwork # Contact container
-    ├── KINSHIPNetwork     # Shared base for KIN, KIF, and WatCon
-    ├── Endpoint           # Residue, water, and ligand endpoints
-    └── Interaction        # One contact between two endpoints
+├── chemistry/                 # Residue chemistry registry
+├── scoring/                   # Shared scoring protocols
+│
+└── core/                      # Core network classes
+    ├── InteractionNetwork     # Contact container
+    ├── KINSHIPNetwork         # Base for KIN/KIF/WatCon/path networks
+    ├── Endpoint               # Residue, water, and ligand endpoints
+    └── Interaction            # One contact between two endpoints
 ```
 
 ## Comparison
@@ -495,6 +581,10 @@ kinship/
 | Regression and classification | — | Yes | — | Yes |
 | Network set operations | Manual | Manual | — | Built in |
 | Ligand SAPT0 | — | — | — | AP-Net |
+| Covalent backbone in the residue graph | — | — | — | Peptide and disulfide bonds |
+| Motion-correlation edge lengths | — | — | — | Cα cross-correlation |
+| Site-directed path betweenness with p-values | — | — | — | Yes |
+| Hub and bottleneck roles | — | — | — | Yes |
 
 ## Citation
 
@@ -508,3 +598,8 @@ If you use KINSHIP in your research, please cite:
 
 **For WatCon functionality:**
 > Brownless, A-L. R. Harrison-Rawn, T., & Kamerlin, S. C. L.; "WatCon: A Python Tool for Analysis of Conserved Water Networks Across Protein Families."
+
+**For protein path communication, the methods build on:**
+> Brandes, U. "On variants of shortest-path betweenness centrality and their generic computation." *Social Networks* 30, 136–145 (2008).
+
+> Yu, H., Kim, P. M., Sprecher, E., Trifonov, V., & Gerstein, M. "The importance of bottlenecks in protein networks: correlation with gene essentiality and expression dynamics." *PLoS Computational Biology* 3, e59 (2007).
