@@ -83,6 +83,11 @@ _SCORE_NOTES = {
     "occupancy": "Occupancy: fraction of frames the contact is present.",
     "betweenness": "Protein-path betweenness of each residue.",
     "degree": "Protein-path degree of each residue.",
+    "betweenness_st": (
+        "Protein-path source-to-sink betweenness of each residue, "
+        "with sources weighted by distance to the sinks."
+    ),
+    "contact_degree": "Protein-path contact degree of each residue (covalent edges excluded).",
     "paths": "Protein-path dashes. Contact hops keep their type color; covalent hops are black.",
 }
 
@@ -428,6 +433,12 @@ def _sphere_anchor(key) -> tuple[str, str]:
     return str(key), "CA"
 
 
+def _is_node_id(key) -> bool:
+    """True for ``NAME-NUM-CHAIN`` graph node ids."""
+    parts = str(key).split("-")
+    return isinstance(key, str) and len(parts) == 3 and parts[1].isdigit()
+
+
 def export_residue_spheres_to_pymol(
     residue_scores: Dict,
     output_path: str,
@@ -435,37 +446,74 @@ def export_residue_spheres_to_pymol(
     min_scale: float = 0.0,
     max_scale: float = 1.0,
     score_name: Optional[str] = None,
+    categories: Optional[Dict] = None,
+    category_colors: Optional[Dict[str, str]] = None,
+    category_scales: Optional[Dict[str, float]] = None,
 ) -> None:
     """Show spheres on each endpoint's anchor atom.
 
     Protein uses CA, nucleic acid uses C4', water uses O*. Ligand contacts
     are drawn as atom-level dashes, not a center-of-mass sphere.
     ``sele All_Spheres`` collects the remaining spheres.
+
+    ``categories`` maps keys to a label; each labeled sphere takes its color
+    from ``category_colors`` and joins a ``<label>_residues`` selection.
+    Unlabeled spheres stay red. Labels in ``category_scales`` get that fixed
+    sphere size and are left out of the rescaling of the other scores.
     """
+    categories = categories or {}
+    category_colors = category_colors or {}
+    category_scales = category_scales or {}
     script = _generate_pymol_header(score_name)
     script += "# Residue spheres scaled by ranking or interaction score\n"
+    if category_colors:
+        script += "# Sphere colors: " + ", ".join(
+            f"{label} = {color}" for label, color in category_colors.items()
+        ) + "\n"
     script += "set sphere_color, red\n\n"
     script += _water_site_pseudoatoms(residue_scores)
     if not residue_scores:
         script += "# No scored residues\n"
     else:
-        scales = _rescale_scores(dict(residue_scores), new_max=max_scale, new_min=min_scale)
+        fixed = {
+            key: category_scales[categories[key]]
+            for key in residue_scores
+            if categories.get(key) in category_scales
+        }
+        scales = _rescale_scores(
+            {key: value for key, value in residue_scores.items() if key not in fixed},
+            new_max=max_scale,
+            new_min=min_scale,
+        )
+        scales.update(fixed)
         selections = []
+        by_category: Dict[str, list] = {}
         for key, score in residue_scores.items():
             if hasattr(key, "kind") and _uses_ligand_centroid(key):
                 continue
             if hasattr(key, "kind") and hasattr(key, "number"):
                 selection = _endpoint_selection(key)
+            elif _is_node_id(key):
+                selection = _node_ca_selection(key)
             else:
                 number, atom = _sphere_anchor(key)
                 selection = f"resi {number} and name {atom}"
             size = float(scales[key])
             script += f"show spheres, {selection}\n"
             script += f"set sphere_scale, {size:.4f}, {selection}\n"
-            script += f"# score: {float(score):.6g}\n"
+            label = categories.get(key)
+            if label is not None:
+                if label in category_colors:
+                    script += f"set sphere_color, {category_colors[label]}, {selection}\n"
+                by_category.setdefault(label, []).append(f"({selection})")
+            script += f"# score: {float(score):.6g}" + (f"; {label}" if label else "") + "\n"
             selections.append(f"({selection})")
         if selections:
             script += f"\nsele All_Spheres, {' or '.join(selections)}\n"
+        for label, members in by_category.items():
+            script += f"sele {label}_residues, {' or '.join(members)}\n"
+        if by_category:
+            script += "deselect\n"
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(script)
@@ -482,6 +530,9 @@ def write_dual_pymol(
     color_by_type: bool = True,
     write_interactions=None,
     score_name: str = "occupancy",
+    residue_categories: Optional[Dict] = None,
+    category_colors: Optional[Dict[str, str]] = None,
+    category_scales: Optional[Dict[str, float]] = None,
 ) -> Tuple[Path, Path]:
     """Write interaction dashes and residue spheres as ``.pml`` files.
 
@@ -489,6 +540,8 @@ def write_dual_pymol(
     score name is in the filename and the first line of each script.
     ``residue_score_files`` writes one sphere script per entry,
     ``{stem}_{label}_residues.pml``, instead of the single residues file.
+    ``residue_categories`` and ``category_colors`` color those spheres;
+    ``category_scales`` fixes the size of the listed categories.
     """
     directory, stem = _visualization_location(output_path)
     interactions_path = directory / f"{stem}_{score_name}_interactions.pml"
@@ -510,6 +563,9 @@ def write_dual_pymol(
                 scores_for_file or {},
                 str(directory / f"{stem}_{label}_residues.pml"),
                 score_name=label,
+                categories=residue_categories,
+                category_colors=category_colors,
+                category_scales=category_scales,
             )
     else:
         if residue_scores is None:
