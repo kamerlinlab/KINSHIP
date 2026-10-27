@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 from scipy.spatial.transform import Rotation
 
+from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.protein_path import ProteinPathNetwork, correlation_from_positions
 
 from test_protein_path_network import CHAIN_BREAK_PDB, _contact, _pdb
@@ -36,19 +37,46 @@ def test_correlation_signs_and_independence():
     assert np.allclose(matrix, matrix.T)
 
 
-def test_alignment_removes_rigid_body_motion():
+@pytest.mark.parametrize("method", ["pearson", "mi"])
+def test_alignment_removes_rigid_body_motion(method):
     rng = np.random.default_rng(1)
     base = rng.normal(scale=5.0, size=(12, 3))
     frames = base[None] + rng.normal(scale=0.3, size=(300, 12, 3))
     rotations = Rotation.random(len(frames), random_state=2).as_matrix()
     moved = np.einsum("fij,faj->fai", rotations, frames) + rng.normal(scale=10, size=(300, 1, 3))
-    expected = correlation_from_positions(frames)
-    assert np.allclose(correlation_from_positions(moved), expected, atol=1e-6)
+    expected = correlation_from_positions(frames, method=method)
+    assert np.allclose(correlation_from_positions(moved, method=method), expected, atol=1e-6)
 
 
 def test_correlation_needs_frames():
-    with pytest.raises(ValueError, match="two frames"):
+    with pytest.raises(ValueError, match="2 frames"):
         correlation_from_positions(np.zeros((1, 3, 3)))
+    with pytest.raises(ValueError, match="7 frames"):
+        correlation_from_positions(np.zeros((6, 3, 3)), method="mi")
+    with pytest.raises(ValueError, match="method"):
+        correlation_from_positions(np.zeros((10, 3, 3)), method="kraskov")
+
+
+def test_mutual_information_counts_perpendicular_coupling():
+    rng = np.random.default_rng(3)
+    positions = rng.normal(size=(400, 3, 3))
+    positions[:, 1, 0] = positions[:, 0, 1] + rng.normal(scale=0.1, size=400)
+    pearson = correlation_from_positions(positions, align=False)
+    mi = correlation_from_positions(positions, align=False, method="mi")
+
+    assert abs(pearson[0, 1]) < 0.15
+    assert mi[0, 1] > 0.8
+    assert mi[0, 2] < 0.2
+    assert np.allclose(np.diag(mi), 1.0)
+    assert np.allclose(mi, mi.T)
+    assert mi.min() >= 0.0 and mi.max() <= 1.0
+
+
+def test_mutual_information_of_identical_motion_is_one():
+    matrix = correlation_from_positions(_correlated_positions(), align=False, method="mi")
+    assert matrix[0, 1] == pytest.approx(1.0)
+    assert matrix[0, 2] == pytest.approx(1.0)
+    assert matrix[0, 3] < 0.2
 
 
 def _matrix(overrides):
@@ -121,3 +149,26 @@ def test_add_motion_correlation_from_trajectory(tmp_path):
     graph = network.to_networkx()
     assert all("correlation" in data for _, _, data in graph.edges(data=True))
     assert all(data["length"] >= 1.0 for _, _, data in graph.edges(data=True))
+
+
+def test_from_structure_computes_contacts_and_reuses_trajectory(tmp_path, monkeypatch):
+    trajectory = str(_multimodel_pdb(tmp_path / "frames.pdb"))
+    calls = []
+
+    def analyze(self, topology, traj=None, **kwargs):
+        calls.append((type(self.scorer).__name__, topology, traj, kwargs))
+        return [_contact(1, 3)]
+
+    monkeypatch.setattr(ContactAnalyzer, "analyze", analyze)
+    network = ProteinPathNetwork.from_structure(trajectory, trajectory=trajectory, stride=5)
+    matrix = network.add_motion_correlation()
+
+    assert calls == [("BinaryScorer", trajectory, trajectory, {"stride": 5})]
+    assert network.to_networkx().has_edge("ALA-1-A", "ALA-3-A")
+    assert list(matrix.index) == NODES
+
+
+def test_add_motion_correlation_requires_trajectory(tmp_path):
+    network = ProteinPathNetwork.from_structure(_pdb(tmp_path), [])
+    with pytest.raises(ValueError, match="trajectory"):
+        network.add_motion_correlation()

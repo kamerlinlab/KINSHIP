@@ -1,10 +1,16 @@
-"""Residue motion correlation (DCCM) for path-graph edge lengths.
+"""Residue motion coupling for path-graph edge lengths.
 
-``C_ij = <dr_i . dr_j> / sqrt(<|dr_i|^2> <|dr_j|^2>)`` where ``dr`` is the
-displacement of one atom per residue (Cα by default) from its mean position
-after every frame is superposed onto the average structure. This is the
-Pearson cross-correlation used by WISP and the Shortest Path Map; edges then
-use ``|C_ij|`` so correlated and anticorrelated motion both count as coupling.
+``dr`` is the displacement of one atom per residue (Cα by default) from its
+mean position after every frame is superposed onto the average structure.
+
+- ``"pearson"``: ``C_ij = <dr_i . dr_j> / sqrt(<|dr_i|^2> <|dr_j|^2>)``, the
+  cross-correlation used by WISP and the Shortest Path Map. Edges use
+  ``|C_ij|`` so correlated and anticorrelated motion both count as coupling.
+  Motion along perpendicular directions scores zero.
+- ``"mi"``: generalized correlation (Lange & Grubmüller, 2006) from Gaussian
+  mutual information, ``I_ij = ½ ln(det Σ_i det Σ_j / det Σ_ij)`` with 3×3 and
+  6×6 displacement covariances, mapped to ``r_ij = sqrt(1 - exp(-2 I_ij / 3))``
+  in [0, 1]. It counts coupling in any direction.
 """
 
 from __future__ import annotations
@@ -20,6 +26,8 @@ from kinship.preparation.prep_topology import assign_chain_ids, needs_chain_assi
 from kinship.protein_path.topology import protein_residues, residue_node_id
 
 ALIGN_ITERATIONS = 3
+MOTION_METHODS = ("pearson", "mi")
+MI_MIN_FRAMES = 7
 
 
 def _kabsch(mobile: np.ndarray, reference: np.ndarray) -> np.ndarray:
@@ -42,23 +50,58 @@ def superpose_frames(positions: np.ndarray, iterations: int = ALIGN_ITERATIONS) 
     return aligned
 
 
-def correlation_from_positions(positions: np.ndarray, *, align: bool = True) -> np.ndarray:
-    """Pearson cross-correlation matrix from ``(frames, atoms, 3)`` positions."""
+def _pearson(covariance: np.ndarray) -> np.ndarray:
+    """Pearson correlation from the ``(N, 3, N, 3)`` displacement covariance."""
+    inner = np.einsum("ikjk->ij", covariance)
+    scale = np.sqrt(np.diag(inner))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        correlation = inner / np.outer(scale, scale)
+    return np.clip(np.nan_to_num(correlation, nan=0.0), -1.0, 1.0)
+
+
+def _generalized_correlation(covariance: np.ndarray) -> np.ndarray:
+    """Gaussian mutual information mapped to [0, 1] (Lange & Grubmüller, 2006)."""
+    n_atoms = covariance.shape[0]
+    index = np.arange(n_atoms)
+    blocks = covariance[index, :, index, :]
+    _, single = np.linalg.slogdet(blocks)
+    mutual = np.empty((n_atoms, n_atoms))
+    joint = np.empty((n_atoms, 6, 6))
+    for i in range(n_atoms):
+        joint[:, :3, :3] = blocks[i]
+        joint[:, 3:, 3:] = blocks
+        joint[:, :3, 3:] = covariance[i].transpose(1, 0, 2)
+        joint[:, 3:, :3] = joint[:, :3, 3:].transpose(0, 2, 1)
+        _, pair = np.linalg.slogdet(joint)
+        mutual[i] = 0.5 * (single[i] + single - pair)
+    with np.errstate(invalid="ignore", over="ignore"):
+        coupling = np.sqrt(1.0 - np.exp(-2.0 * np.clip(mutual, 0.0, None) / 3.0))
+    return np.nan_to_num(coupling, nan=0.0)
+
+
+def correlation_from_positions(
+    positions: np.ndarray, *, align: bool = True, method: str = "pearson"
+) -> np.ndarray:
+    """Residue coupling matrix from ``(frames, atoms, 3)`` positions."""
+    if method not in MOTION_METHODS:
+        raise ValueError(f"method must be one of {MOTION_METHODS}")
     positions = np.asarray(positions, dtype=float)
     if positions.ndim != 3 or positions.shape[2] != 3:
         raise ValueError("positions must have shape (frames, atoms, 3)")
-    if positions.shape[0] < 2:
-        raise ValueError("At least two frames are needed for motion correlation")
+    n_frames, n_atoms, _ = positions.shape
+    min_frames = MI_MIN_FRAMES if method == "mi" else 2
+    if n_frames < min_frames:
+        raise ValueError(f"At least {min_frames} frames are needed for method {method!r}")
     if align:
         positions = superpose_frames(positions)
-    displacement = positions - positions.mean(axis=0)
-    covariance = np.einsum("fik,fjk->ij", displacement, displacement) / len(positions)
-    scale = np.sqrt(np.diag(covariance))
-    with np.errstate(divide="ignore", invalid="ignore"):
-        correlation = covariance / np.outer(scale, scale)
-    correlation = np.nan_to_num(correlation, nan=0.0)
-    np.fill_diagonal(correlation, 1.0)
-    return np.clip(correlation, -1.0, 1.0)
+    displacement = (positions - positions.mean(axis=0)).reshape(n_frames, 3 * n_atoms)
+    covariance = (displacement.T @ displacement / n_frames).reshape(n_atoms, 3, n_atoms, 3)
+    if method == "mi":
+        matrix = _generalized_correlation(covariance)
+    else:
+        matrix = _pearson(covariance)
+    np.fill_diagonal(matrix, 1.0)
+    return matrix
 
 
 def _residue_atoms(residues, selection: str):
@@ -80,11 +123,13 @@ def residue_motion_correlation(
     start: Optional[int] = None,
     stop: Optional[int] = None,
     align: bool = True,
+    method: str = "pearson",
 ) -> pd.DataFrame:
-    """Residue × residue motion correlation indexed by path-graph node ids.
+    """Residue × residue motion coupling indexed by path-graph node ids.
 
     One atom per protein residue is tracked (``selection``, Cα by default);
-    residues without a matching atom are left out.
+    residues without a matching atom are left out. ``method`` is
+    ``"pearson"`` or ``"mi"`` (see the module docstring).
     """
     universe = Universe(str(topology), trajectory)
     if needs_chain_assignment(universe):
@@ -97,5 +142,5 @@ def residue_motion_correlation(
         [atoms.positions.copy() for _ in universe.trajectory[start:stop:stride]]
     )
     labels = [residue_node_id(residue) for residue in residues]
-    matrix = correlation_from_positions(positions, align=align)
+    matrix = correlation_from_positions(positions, align=align, method=method)
     return pd.DataFrame(matrix, index=labels, columns=labels)

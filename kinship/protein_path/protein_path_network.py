@@ -9,6 +9,7 @@ import networkx as nx
 import pandas as pd
 from MDAnalysis import Universe
 
+from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.detectors.base import Interaction
 from kinship.core.kinship_network import KINSHIPNetwork
@@ -83,6 +84,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
     ):
         super().__init__(name)
         self.topology = str(topology) if topology is not None else None
+        self.trajectory = None
         self.include_disulfides = include_disulfides
         self.peptide_cutoff = peptide_cutoff
         self.disulfide_cutoff = disulfide_cutoff
@@ -113,19 +115,32 @@ class ProteinPathNetwork(KINSHIPNetwork):
         topology: Union[str, Path],
         interactions: Union[ContactResult, Sequence[Interaction], None] = None,
         *,
+        trajectory: Optional[Union[str, Path, List[str]]] = None,
         min_occupancy: float = 0.0,
         exclude_types: Optional[Iterable[Any]] = None,
         name: Optional[str] = None,
         include_disulfides: bool = False,
         peptide_cutoff: float = PEPTIDE_CN_CUTOFF,
+        **analyze_kwargs,
     ) -> "ProteinPathNetwork":
-        """Build from a topology and occupancy-filtered protein contacts."""
+        """Build from a topology and occupancy-filtered protein contacts.
+
+        When ``interactions`` is ``None``, contacts are computed from the
+        topology (and ``trajectory``, if given) with binary scoring, passing
+        ``analyze_kwargs`` such as ``stride`` or ``n_jobs`` to
+        :meth:`ContactAnalyzer.analyze`. Pass ``[]`` for peptide bonds only.
+        """
+        if interactions is None:
+            interactions = ContactAnalyzer(scoring="binary").analyze(
+                str(topology), trajectory, **analyze_kwargs
+            )
         network = cls(
             name=name or Path(str(topology)).stem,
             topology=topology,
             include_disulfides=include_disulfides,
             peptide_cutoff=peptide_cutoff,
         )
+        network.trajectory = trajectory
         items, occupancies = as_interactions(interactions)
         kept = filter_protein_contacts(
             items,
@@ -160,31 +175,12 @@ class ProteinPathNetwork(KINSHIPNetwork):
         topology: Union[str, Path],
         *,
         min_conservation: Optional[float] = None,
-        name: Optional[str] = None,
-        include_disulfides: bool = False,
-        peptide_cutoff: float = PEPTIDE_CN_CUTOFF,
+        **options,
     ) -> "ProteinPathNetwork":
         """Build from conserved KIN contacts plus covalent neighbors."""
-        if not hasattr(kin, "find_conserved_interactions"):
-            raise TypeError(
-                "from_kin requires a KINNetwork "
-                "(or object with find_conserved_interactions)"
-            )
-        conserved = kin.find_conserved_interactions(min_conservation)
-        network = cls.from_structure(
-            topology,
-            conserved,
-            name=name or getattr(kin, "name", None) or Path(str(topology)).stem,
-            include_disulfides=include_disulfides,
-            peptide_cutoff=peptide_cutoff,
+        return cls.from_network(
+            kin, topology, score="conservation", min_score=min_conservation, **options
         )
-        network.metadata["min_conservation"] = (
-            kin.conserved_threshold
-            if min_conservation is None
-            else min_conservation
-        )
-        network.metadata["score"] = "conservation"
-        return network
 
     @classmethod
     def from_network(
@@ -192,32 +188,38 @@ class ProteinPathNetwork(KINSHIPNetwork):
         network: KINSHIPNetwork,
         topology: Union[str, Path],
         *,
-        min_score: float = 0.0,
+        min_score: Optional[float] = None,
         score: str = "occupancy",
         name: Optional[str] = None,
         include_disulfides: bool = False,
         peptide_cutoff: float = PEPTIDE_CN_CUTOFF,
     ) -> "ProteinPathNetwork":
-        """Build from a KIN or KIF network using conservation or occupancy."""
+        """Build from a KIN or KIF network using conservation or occupancy.
+
+        ``score="conservation"`` keeps KIN contacts present in at least
+        ``min_score`` of the structures (default: the KIN's
+        ``conserved_threshold``). ``score="occupancy"`` keeps contacts whose
+        occupancy is at least ``min_score`` (default 0).
+        """
         if score not in VALID_SCORES:
             raise ValueError(f"score must be one of {sorted(VALID_SCORES)}")
-        if score == "conservation" and hasattr(
-            network, "find_conserved_interactions"
-        ):
-            return cls.from_kin(
-                network,
-                topology,
-                min_conservation=min_score,
-                name=name,
-                include_disulfides=include_disulfides,
-                peptide_cutoff=peptide_cutoff,
+        if score == "conservation":
+            if not hasattr(network, "find_conserved_interactions"):
+                raise TypeError(
+                    "score='conservation' requires a KINNetwork "
+                    "(or object with find_conserved_interactions)"
+                )
+            if min_score is None:
+                min_score = network.conserved_threshold
+            kept = network.find_conserved_interactions(min_score)
+        else:
+            min_score = min_score or 0.0
+            occupancies = network.get_occupancies() if hasattr(network, "get_occupancies") else None
+            kept = filter_protein_contacts(
+                network.interactions,
+                min_score=min_score,
+                occupancies=occupancies,
             )
-        occupancies = network.get_occupancies() if hasattr(network, "get_occupancies") else None
-        kept = filter_protein_contacts(
-            network.interactions,
-            min_score=min_score,
-            occupancies=occupancies,
-        )
         path_network = cls.from_structure(
             topology,
             kept,
@@ -225,30 +227,34 @@ class ProteinPathNetwork(KINSHIPNetwork):
             include_disulfides=include_disulfides,
             peptide_cutoff=peptide_cutoff,
         )
-        path_network.metadata["score"] = score
-        path_network.metadata["min_score"] = min_score
+        path_network.metadata.update(score=score, min_score=min_score)
         return path_network
 
     def add_motion_correlation(
         self,
-        trajectory: Union[str, Path, List[str]],
+        trajectory: Optional[Union[str, Path, List[str]]] = None,
         *,
         topology: Optional[Union[str, Path]] = None,
         selection: str = "name CA",
         stride: int = 1,
         start: Optional[int] = None,
         stop: Optional[int] = None,
+        method: str = "pearson",
     ) -> pd.DataFrame:
         """Compute residue motion correlation and use it in edge lengths.
 
         Every edge then has length ``1 - ln(occupancy * |C_ij|)``: short when a
-        contact is persistent and the two residues move together. Returns the
+        contact is persistent and the two residues move together. ``method``
+        is ``"pearson"`` (DCCM) or ``"mi"`` (Gaussian generalized correlation,
+        which also counts coupling along perpendicular directions). Returns the
         correlation matrix so it can be saved and reused with
-        :meth:`set_motion_correlation`.
+        :meth:`set_motion_correlation`. The trajectory defaults to the one
+        the contacts were computed from.
         """
         topology = topology or self.topology
-        if topology is None:
-            raise ValueError("A topology is needed to compute motion correlation")
+        trajectory = trajectory or self.trajectory
+        if topology is None or trajectory is None:
+            raise ValueError("A topology and trajectory are needed to compute motion correlation")
         matrix = residue_motion_correlation(
             topology,
             trajectory,
@@ -256,6 +262,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
             stride=stride,
             start=start,
             stop=stop,
+            method=method,
         )
         self.set_motion_correlation(matrix)
         return matrix

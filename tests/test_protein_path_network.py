@@ -13,6 +13,7 @@ from kinship.protein_path import (
     select_paths_for_pymol,
     shortest_path_via_node,
 )
+from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.kin.kin_network import KINNetwork
 
 # Residues 1-2-3 are peptide-bonded; residue 10 is on the same chain but
@@ -164,6 +165,24 @@ def test_from_network_rejects_unknown_score(tmp_path):
     kin.add_structure("s1", [_contact(1, 3)])
     with pytest.raises(ValueError, match="score must be"):
         ProteinPathNetwork.from_network(kin, topology, score="mutual_info")
+
+
+def test_from_network_conservation_requires_kin(tmp_path):
+    with pytest.raises(TypeError, match="KINNetwork"):
+        ProteinPathNetwork.from_network(
+            KINSHIPNetwork("plain"), _pdb(tmp_path), score="conservation"
+        )
+
+
+def test_from_network_conservation_defaults_to_kin_threshold(tmp_path):
+    kin = KINNetwork("family")
+    kin.conserved_threshold = 1.0
+    kin.add_structure("s1", [_contact(1, 3), _contact(1, 10)])
+    kin.add_structure("s2", [_contact(1, 3)])
+
+    network = ProteinPathNetwork.from_network(kin, _pdb(tmp_path), score="conservation")
+    assert not network.to_networkx().has_edge("ALA-1-A", "ALA-10-A")
+    assert network.metadata["min_score"] == 1.0
 
 
 def test_blank_chain_monomer_assigns_a_not_system(tmp_path):

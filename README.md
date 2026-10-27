@@ -346,11 +346,9 @@ for network in (kin, kif, watcon):
 #### From a single structure
 
 ```python
-from kinship.contacts import ContactAnalyzer
 from kinship.protein_path import ProteinPathNetwork
 
-result = ContactAnalyzer(scoring="binary").analyze("protein.pdb")
-network = ProteinPathNetwork.from_structure("protein.pdb", result)
+network = ProteinPathNetwork.from_structure("protein.pdb")
 
 site = [181, 215]                          # residue numbers, node ids, or (chain, number)
 profile = network.communication_profile(site, n_null=100, seed=0)
@@ -366,27 +364,23 @@ A bare residue number matches that residue in every chain. Use `("A", 181)` to p
 
 #### From a trajectory
 
-Contact occupancy and residue motion correlation both set the edge lengths. Save the contacts and the correlation matrix so later runs skip the slow steps.
+Contact occupancy and residue motion correlation both set the edge lengths. Save the correlation matrix so later runs skip that step.
 
 ```python
 import pandas as pd
-from kinship.contacts import ContactAnalyzer, load
 from kinship.protein_path import ProteinPathNetwork
-
-contacts = ContactAnalyzer(scoring="binary").analyze(
-    "protein.prmtop", "trajectory.dcd", stride=10, n_jobs=4
-)
-contacts.save("contacts.h5")               # later: contacts = load("contacts.h5")
 
 network = ProteinPathNetwork.from_structure(
     "protein.prmtop",
-    contacts,
+    trajectory="trajectory.dcd",
+    stride=10,                             
+    n_jobs=4,
     min_occupancy=0.25,                    # keep contacts present in at least 25% of frames
     exclude_types=None,                    # ("vdw",) drops van der Waals and generic contacts
 )
 
-correlation = network.add_motion_correlation("trajectory.dcd", stride=10)
-correlation.to_csv("correlation.csv")      # later: network.set_motion_correlation(pd.read_csv("correlation.csv", index_col=0))
+correlation = network.add_motion_correlation(stride=10, method="pearson")   # or "mi"
+correlation.to_csv("correlation.csv")     
 
 site = [181, 215]
 profile = network.communication_profile(
@@ -400,12 +394,14 @@ profile.to_csv("communication.csv", index=False)
 network.visualize("site", sinks=site, profile=profile, tolerance=0.1, top_n=10)
 ```
 
+To reuse contacts you already computed, pass them as the second argument: `ProteinPathNetwork.from_structure("protein.prmtop", load("contacts.h5"), trajectory="trajectory.dcd")`, with `load` from `kinship.contacts`. The trajectory is then only used for motion correlation.
+
 Pass the same `tolerance` and `weighted` values to `communication_profile`, `communication_paths`, and `visualize`. Passing `profile=` lets the PyMOL roles use the same p-values as the table.
 
 #### How the score works
 
 - **Edge lengths.** A contact edge has length `1 - ln(occupancy)` and a peptide bond has length 1. A path's length is then its number of steps minus the log of the product of its occupancies. `weighted=False` counts steps instead.
-- **Motion coupling.** After `add_motion_correlation`, every edge has length `1 - ln(occupancy * |C_ij|)`. `C_ij` is the Pearson correlation of Cα fluctuations after each frame is aligned to the average structure. Peptide bonds use occupancy 1, so they are penalized too when the two residues do not move together.
+- **Motion coupling.** After `add_motion_correlation`, every edge has length `1 - ln(occupancy * |C_ij|)`. `C_ij` is the Pearson correlation of Cα fluctuations after each frame is aligned to the average structure. Peptide bonds use occupancy 1, so they are penalized too when the two residues do not move together. With `method="mi"`, `|C_ij|` is replaced by the generalized correlation `r_ij = sqrt(1 - exp(-2 I_ij / 3))`, where `I_ij` is the Gaussian mutual information between the two residues' 3D fluctuations (Lange & Grubmüller, 2006). Pearson correlation only sees motion along the same direction. `r_ij` also counts residues that move together along perpendicular directions. It needs at least 7 frames and has a small positive bias, about `9 / (2 * frames)` nats, for residues that do not move together.
 - **Sources and sinks.** The site residues are the sinks. Every other residue is a source, weighted by its distance to the nearest sink divided by the largest such distance, so distal residues count most.
 - **Score.** `betweenness_st` is the weighted fraction of source-to-sink shortest paths that pass through a residue. Tied paths share the credit. This is shortest-path betweenness restricted to sources and targets (Brandes, 2008).
 - **Near-optimal paths.** With `tolerance`, a step counts when it is at most `tolerance` longer than the best step into the same residue, so a k-step path is at most `k * tolerance` longer than the shortest. `tolerance=0.1` treats a step as tied when its occupancy (times coupling) is at least `e^-0.1 ≈ 0.90` of the best step's. It must be below 1.
@@ -534,7 +530,7 @@ kinship/
 ├── protein_path/              # Paths to a functional site
 │   ├── ProteinPathNetwork     # Residue graph: contacts and backbone
 │   ├── communication          # Betweenness, p-values, roles, paths
-│   ├── correlation            # Residue motion correlation (DCCM)
+│   ├── correlation            # Motion coupling: Pearson or MI
 │   ├── graph                  # Graph assembly and edge lengths
 │   ├── topology               # Residues, peptide and disulfide bonds
 │   ├── shortest_paths         # Seed-focused shortest paths
@@ -581,9 +577,6 @@ kinship/
 | Regression and classification | — | Yes | — | Yes |
 | Network set operations | Manual | Manual | — | Built in |
 | Ligand SAPT0 | — | — | — | AP-Net |
-| Covalent backbone in the residue graph | — | — | — | Peptide and disulfide bonds |
-| Motion-correlation edge lengths | — | — | — | Cα cross-correlation |
-| Site-directed path betweenness with p-values | — | — | — | Yes |
 | Hub and bottleneck roles | — | — | — | Yes |
 
 ## Citation
@@ -603,3 +596,5 @@ If you use KINSHIP in your research, please cite:
 > Brandes, U. "On variants of shortest-path betweenness centrality and their generic computation." *Social Networks* 30, 136–145 (2008).
 
 > Yu, H., Kim, P. M., Sprecher, E., Trifonov, V., & Gerstein, M. "The importance of bottlenecks in protein networks: correlation with gene essentiality and expression dynamics." *PLoS Computational Biology* 3, e59 (2007).
+
+> Lange, O. F., & Grubmüller, H. "Generalized correlation for biomolecular dynamics." *Proteins* 62, 1053–1061 (2006).
