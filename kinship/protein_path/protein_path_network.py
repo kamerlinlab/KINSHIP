@@ -193,6 +193,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
         name: Optional[str] = None,
         include_disulfides: bool = False,
         peptide_cutoff: float = PEPTIDE_CN_CUTOFF,
+        structure: Optional[str] = None,
     ) -> "ProteinPathNetwork":
         """Build from a KIN or KIF network using conservation or occupancy.
 
@@ -200,6 +201,10 @@ class ProteinPathNetwork(KINSHIPNetwork):
         ``min_score`` of the structures (default: the KIN's
         ``conserved_threshold``). ``score="occupancy"`` keeps contacts whose
         occupancy is at least ``min_score`` (default 0).
+
+        For an aligned KIN, conserved contacts are numbered for ``structure``,
+        the structure ID that ``topology`` belongs to. It defaults to the
+        structure analyzed from ``topology``.
         """
         if score not in VALID_SCORES:
             raise ValueError(f"score must be one of {sorted(VALID_SCORES)}")
@@ -211,7 +216,10 @@ class ProteinPathNetwork(KINSHIPNetwork):
                 )
             if min_score is None:
                 min_score = network.conserved_threshold
-            kept = network.find_conserved_interactions(min_score)
+            if getattr(network, "is_aligned", False):
+                kept = network.find_conserved_interactions(min_score, structure=structure or topology)
+            else:
+                kept = network.find_conserved_interactions(min_score)
         else:
             min_score = min_score or 0.0
             occupancies = network.get_occupancies() if hasattr(network, "get_occupancies") else None

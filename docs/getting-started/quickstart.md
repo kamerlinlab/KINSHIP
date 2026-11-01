@@ -151,17 +151,17 @@ loaded = serialization.from_hdf5("trajectory_contacts.h5")
 ### KIN-style: Shared Network Analysis
 
 ```python
-from kinship.kin import SharedNetworkAnalyzer
+from kinship.kin import KINNetwork
 
-# Analyze conservation across homologs
-analyzer = SharedNetworkAnalyzer(scoring="binary")
-result = analyzer.analyze(
-    pdb_files=["human.pdb", "mouse.pdb", "yeast.pdb"],
-    min_structures=2,
+# Analyze conservation across homologs (contacts matched by MSA column)
+kin = KINNetwork.from_structures(
+    ["human.pdb", "mouse.pdb", "yeast.pdb"],
+    chain="A",
+    contact_analyzer_config={"scoring": "binary"},
 )
 
-# Get fully conserved contacts
-conserved = result.get_highly_conserved(min_fraction=1.0)
+# Get fully conserved contacts, in human numbering
+conserved = kin.find_conserved_interactions(1.0, structure="human")
 print(f"Contacts in ALL structures: {len(conserved)}")
 ```
 

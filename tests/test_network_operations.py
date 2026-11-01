@@ -31,6 +31,19 @@ def _numbers(result):
     return {tuple(sorted((item["res1"], item["res2"]))) for item in result.contacts}
 
 
+def _aligned_kin(sequences, contacts, residue_maps=None):
+    """KINNetwork aligned with a given MSA, one structure per sequence."""
+    from kinship.alignment.msa import MultipleSequenceAlignment
+
+    kin = KINNetwork("aligned")
+    for name, interactions in contacts.items():
+        kin.add_structure(name, interactions)
+    return kin.align(
+        msa=MultipleSequenceAlignment(sequences=sequences),
+        residue_maps=residue_maps or {},
+    )
+
+
 def test_subtract_kin_from_kif_and_watcon():
     shared = _contact("ALA", 10, "GLY", 20)
     kin_only = _contact("ALA", 10, "SER", 30)
@@ -78,27 +91,21 @@ def test_tuple_lists_still_match_on_residue_number():
     assert _numbers(difference) == {(3, 4)}
 
 
-def test_shared_network_subtract_matches_msa_columns():
-    from kinship.alignment.msa import MultipleSequenceAlignment
-    from kinship.kin import SharedNetworkAnalyzer, SharedNetworkResult
-
+def test_aligned_kin_subtract_matches_msa_columns():
     # b has a gap where a has its second residue, so b's residue 2 aligns with a's residue 3.
-    msa = MultipleSequenceAlignment(sequences={"a": "ACD", "b": "A-D"})
+    sequences = {"a": "ACD", "b": "A-D"}
     shared_columns = _contact("ALA", 1, "ASP", 3)
     only_in_a = _contact("ALA", 1, "CYS", 2)
     same_columns_other_type = _contact("ALA", 1, "ASP", 3, kind=InteractionType.VDW)
-    result = SharedNetworkResult(
-        structures=["a", "b"],
-        msa=msa,
-        all_contacts={
-            "a": ContactResult(interactions=[shared_columns, only_in_a, same_columns_other_type]),
-            "b": ContactResult(interactions=[_contact("ALA", 1, "ASP", 2)]),
+    kin = _aligned_kin(
+        sequences,
+        {
+            "a": [shared_columns, only_in_a, same_columns_other_type],
+            "b": [_contact("ALA", 1, "ASP", 2)],
         },
-        shared_contacts=[],
-        conservation_threshold=1,
     )
 
-    difference = SharedNetworkAnalyzer().subtract_networks(result, "a", "b")
+    difference = kin.subtract("a", "b")
     columns = {(item["msa_pos1"], item["msa_pos2"], item["type"]) for item in difference.contacts}
     assert columns == {(1, 2, "hbond"), (1, 3, "vdw")}
     kept = next(item for item in difference.contacts if item["type"] == "hbond")
@@ -107,50 +114,38 @@ def test_shared_network_subtract_matches_msa_columns():
 
 
 def test_subtract_matches_contacts_when_pdb_numbering_is_shifted():
-    from kinship.alignment.msa import MultipleSequenceAlignment
-    from kinship.kin import SharedNetworkAnalyzer, SharedNetworkResult
-
     sequence = ("A" * 143) + "I" + ("A" * 11) + "Q" + ("A" * 4)
-    msa = MultipleSequenceAlignment(sequences={"amber": sequence, "pdb": sequence})
-    result = SharedNetworkResult(
-        structures=["amber", "pdb"],
-        msa=msa,
-        all_contacts={
-            "amber": ContactResult(interactions=[_contact("ILE", 144, "GLN", 156)]),
-            "pdb": ContactResult(interactions=[_contact("ILE", 145, "GLN", 157)]),
+    sequences = {"amber": sequence, "pdb": sequence}
+    kin = _aligned_kin(
+        sequences,
+        {
+            "amber": [_contact("ILE", 144, "GLN", 156)],
+            "pdb": [_contact("ILE", 145, "GLN", 157)],
         },
-        shared_contacts=[],
-        conservation_threshold=1,
-        pdb_residue_maps={
+        residue_maps={
             "amber": {144: ("ILE", 144), 156: ("GLN", 156)},
             "pdb": {144: ("ILE", 145), 156: ("GLN", 157)},
         },
     )
 
-    difference = SharedNetworkAnalyzer().subtract_networks(result, "amber", "pdb")
+    difference = kin.subtract("amber", "pdb")
     assert difference.contacts == []
 
 
 def _packing_result(distance_a, kind_b, distance_b, part1="sc", part2="sc"):
-    from kinship.alignment.msa import MultipleSequenceAlignment
-    from kinship.kin import SharedNetworkResult
-
-    return SharedNetworkResult(
-        structures=["a", "b"],
-        msa=MultipleSequenceAlignment(sequences={"a": "VM", "b": "VM"}),
-        all_contacts={
-            "a": ContactResult(interactions=[
+    return _aligned_kin(
+        {"a": "VM", "b": "VM"},
+        {
+            "a": [
                 _contact("VAL", 1, "MET", 2, kind=InteractionType.HYDROPHOBIC, distance=distance_a),
-            ]),
-            "b": ContactResult(interactions=[
+            ],
+            "b": [
                 _contact(
                     "VAL", 1, "MET", 2,
                     kind=kind_b, distance=distance_b, part1=part1, part2=part2,
                 ),
-            ]),
+            ],
         },
-        shared_contacts=[],
-        conservation_threshold=1,
     )
 
 
@@ -161,24 +156,20 @@ def test_subtraction_maps_aligned_hbonds_and_packing_only():
     contact matches side-chain van der Waals on those columns, and stays when
     the other structure has a backbone van der Waals contact or a hydrogen bond.
     """
-    from kinship.alignment.msa import MultipleSequenceAlignment
-    from kinship.kin import SharedNetworkAnalyzer, SharedNetworkResult
-
     sequence = "IVLMQ"
-    msa = MultipleSequenceAlignment(sequences={"amber": sequence, "pdb": sequence})
-    result = SharedNetworkResult(
-        structures=["amber", "pdb"],
-        msa=msa,
-        all_contacts={
-            "amber": ContactResult(interactions=[
+    sequences = {"amber": sequence, "pdb": sequence}
+    kin = _aligned_kin(
+        sequences,
+        {
+            "amber": [
                 _contact("ILE", 1, "GLN", 5),
                 _contact("VAL", 2, "LEU", 3),
                 _contact("VAL", 2, "MET", 4, kind=InteractionType.HYDROPHOBIC, distance=3.97),
                 _contact("LEU", 3, "GLN", 5, kind=InteractionType.HYDROPHOBIC, distance=3.8),
                 _contact("ILE", 1, "LEU", 3, kind=InteractionType.HYDROPHOBIC, distance=3.5),
                 _contact("MET", 4, "GLN", 5, kind=InteractionType.HYDROPHOBIC, distance=3.6),
-            ]),
-            "pdb": ContactResult(interactions=[
+            ],
+            "pdb": [
                 _contact("ILE", 2, "GLN", 6),
                 _contact("ILE", 2, "VAL", 3),
                 _contact(
@@ -194,11 +185,9 @@ def test_subtraction_maps_aligned_hbonds_and_packing_only():
                     "MET", 5, "GLN", 6,
                     kind=InteractionType.VDW, distance=3.4, part1="sc", part2="mc",
                 ),
-            ]),
+            ],
         },
-        shared_contacts=[],
-        conservation_threshold=1,
-        pdb_residue_maps={
+        residue_maps={
             "amber": {
                 1: ("ILE", 1), 2: ("VAL", 2), 3: ("LEU", 3), 4: ("MET", 4), 5: ("GLN", 5),
             },
@@ -208,7 +197,7 @@ def test_subtraction_maps_aligned_hbonds_and_packing_only():
         },
     )
 
-    difference = SharedNetworkAnalyzer().subtract_networks(result, "amber", "pdb")
+    difference = kin.subtract("amber", "pdb")
     kept = {(item["msa_pos1"], item["msa_pos2"], item["type"]) for item in difference.contacts}
     assert kept == {
         (2, 3, "hbond"),
@@ -219,21 +208,15 @@ def test_subtraction_maps_aligned_hbonds_and_packing_only():
 
 
 def test_sidechain_packing_matches_across_the_hydrophobic_cutoff():
-    from kinship.kin import SharedNetworkAnalyzer
-
-    analyzer = SharedNetworkAnalyzer()
     # Side-chain carbons on either side of 4.0 Å, including the case where the
     # van der Waals record stores a closer backbone distance.
     for hydrophobic, vdw in ((3.935, 4.009), (3.885, 4.140), (3.974, 3.323), (3.2, 4.4)):
-        close = analyzer.subtract_networks(
-            _packing_result(hydrophobic, InteractionType.VDW, vdw), "a", "b"
-        )
+        close = _packing_result(hydrophobic, InteractionType.VDW, vdw).subtract("a", "b")
         assert close.contacts == []
 
-    backbone = analyzer.subtract_networks(
-        _packing_result(3.974, InteractionType.VDW, 3.323, part1="mc", part2="mc"),
-        "a", "b",
-    )
+    backbone = _packing_result(
+        3.974, InteractionType.VDW, 3.323, part1="mc", part2="mc"
+    ).subtract("a", "b")
     assert [item["type"] for item in backbone.contacts] == ["hydrophobic"]
 
 
@@ -258,22 +241,16 @@ def test_subtracted_contacts_export_pymol_anchors(tmp_path):
 
 
 def test_msa_subtraction_exports_source_residue_numbers(tmp_path):
-    from kinship.alignment.msa import MultipleSequenceAlignment
-    from kinship.kin import SharedNetworkAnalyzer, SharedNetworkResult
-
-    msa = MultipleSequenceAlignment(sequences={"a": "ACD", "b": "A-D"})
-    result = SharedNetworkResult(
-        structures=["a", "b"],
-        msa=msa,
-        all_contacts={
-            "a": ContactResult(interactions=[_contact("ALA", 1, "CYS", 2)]),
-            "b": ContactResult(interactions=[]),
+    sequences = {"a": "ACD", "b": "A-D"}
+    kin = _aligned_kin(
+        sequences,
+        {
+            "a": [_contact("ALA", 1, "CYS", 2)],
+            "b": [],
         },
-        shared_contacts=[],
-        conservation_threshold=1,
     )
     script = tmp_path / "diff.pml"
-    SharedNetworkAnalyzer().subtract_networks(result, "a", "b").to_pymol(script)
+    kin.subtract("a", "b").to_pymol(script)
     text = script.read_text()
     assert "resi 1 and chain A and resn ALA and name CA" in text
     assert "resi 2 and chain A and resn CYS and name CA" in text
@@ -305,26 +282,20 @@ def test_water_cluster_matches_an_individual_water_by_coordinate():
 
 
 def test_msa_subtraction_matches_waters_spatially():
-    from kinship.alignment.msa import MultipleSequenceAlignment
-    from kinship.kin import SharedNetworkAnalyzer, SharedNetworkResult
-
-    msa = MultipleSequenceAlignment(sequences={"a": "ACD", "b": "A-D"})
-    result = SharedNetworkResult(
-        structures=["a", "b"],
-        msa=msa,
-        all_contacts={
-            "a": ContactResult(interactions=[
+    sequences = {"a": "ACD", "b": "A-D"}
+    kin = _aligned_kin(
+        sequences,
+        {
+            "a": [
                 _water_contact(3, "HOH", 9, (0.0, 0.0, 0.0)),
                 _water_contact(2, "HOH", 8, (6.0, 0.0, 0.0)),
-            ]),
-            "b": ContactResult(interactions=[
+            ],
+            "b": [
                 _water_contact(2, "WCL", 1, (0.2, 0.0, 0.0)),
-            ]),
+            ],
         },
-        shared_contacts=[],
-        conservation_threshold=1,
     )
-    difference = SharedNetworkAnalyzer().subtract_networks(result, "a", "b")
+    difference = kin.subtract("a", "b")
     columns = {item.get("msa_pos1") for item in difference.contacts}
     assert 3 not in columns
     assert 2 in columns

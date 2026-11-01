@@ -142,29 +142,27 @@ for contact, corr in correlated:
 ### Conservation Analysis with Ligand
 
 ```python
-from kinship.analysis import SharedNetworkAnalyzer
+from kinship.kin import KINNetwork
 
 # Analyze multiple orthologs with same ligand
-orthologs = {}
+kin = KINNetwork("orthologs")
 for species in ["human", "mouse", "rat"]:
-    orthologs[species] = analyzer.analyze_complex(
+    result = analyzer.analyze_complex(
         f"{species}_complex.pdb",
         ligand_resname="LIG",
     )
+    kin.add_structure(species, interactions=result.interactions)
 
-# Conservation analysis
-shared_analyzer = SharedNetworkAnalyzer()
-shared_result = shared_analyzer.analyze(
-    results=orthologs,
-    reference_sequences={...},
-    min_conservation=0.8
-)
+# Conservation analysis (matches contacts by identical residue numbering)
+conserved = kin.find_conserved_interactions(min_conservation=0.8)
 
 # Conserved ligand contacts
-for contact in shared_result.conserved:
+for contact in conserved:
     if contact.endpoint1.number == 9999 or contact.endpoint2.number == 9999:
         print(f"Conserved ligand contact: {contact.label}")
 ```
+
+Without `align()`, `KINNetwork` matches contacts by identical endpoints, so the orthologs must share residue numbering. After `align()`, contacts are matched by MSA column, and contacts to a ligand residue that is not in the alignment are left out.
 
 ## Energy-Based Filtering
 

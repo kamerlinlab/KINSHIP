@@ -159,6 +159,30 @@ def test_from_kin_uses_conservation_threshold(tmp_path):
     assert not graph.has_edge("ALA-1-A", "ALA-10-A")
 
 
+def test_from_kin_aligned_uses_the_topology_numbering(tmp_path):
+    from kinship.alignment.msa import MultipleSequenceAlignment
+
+    topology = _pdb(tmp_path)
+    kin = KINNetwork("family")
+    # s2 is numbered from 11 and added first, so its numbering is the default.
+    kin.add_structure("s2", [_contact(11, 13)])
+    kin.add_structure("s1", [_contact(1, 3), _contact(1, 10)], topology=str(topology))
+    kin.align(
+        msa=MultipleSequenceAlignment(sequences={"s1": "AAAA", "s2": "AAAA"}),
+        residue_maps={
+            "s1": {1: ("ALA", 1), 2: ("ALA", 2), 3: ("ALA", 3), 4: ("ALA", 10)},
+            "s2": {1: ("ALA", 11), 2: ("ALA", 12), 3: ("ALA", 13), 4: ("ALA", 20)},
+        },
+    )
+
+    graph = ProteinPathNetwork.from_kin(kin, topology, min_conservation=1.0).to_networkx()
+    assert "contact" in graph["ALA-1-A"]["ALA-3-A"]["edge_kind"]
+    assert not graph.has_edge("ALA-1-A", "ALA-10-A")
+
+    with pytest.raises(ValueError, match="Unknown structure"):
+        ProteinPathNetwork.from_kin(kin, tmp_path / "missing.pdb")
+
+
 def test_from_network_rejects_unknown_score(tmp_path):
     topology = _pdb(tmp_path)
     kin = KINNetwork("family")

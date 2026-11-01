@@ -25,7 +25,7 @@ import pandas as pd
 
 from kinship.contacts import ContactAnalyzer, InteractionType
 from kinship.ligand import LigandInteractionAnalyzer
-from kinship.kin import SharedNetworkAnalyzer
+from kinship.kin import KINNetwork
 from kinship.visualization import export_contact_result_to_pymol
 ```
 
@@ -139,28 +139,25 @@ SsoPTP_PTR Ligand Interactions:
 ## Step 3: Conservation Analysis with MSA
 
 ```python
-# Create shared network analyzer
-shared_analyzer = SharedNetworkAnalyzer(
-    interaction_types=[
-        InteractionType.SALT_BRIDGE,
-        InteractionType.HBOND,
-        InteractionType.HYDROPHOBIC,
-        InteractionType.PI_PI,
-        InteractionType.CATION_PI,
-    ],
-    scoring="binary",
-)
-
-# Run MSA-based analysis
-shared_result = shared_analyzer.analyze(
-    pdb_files=pdb_files,
-    min_structures=2,  # Contact in ≥2 structures = "shared"
+# Analyze each structure and align chain A sequences with MUSCLE
+kin = KINNetwork.from_structures(
+    pdb_files,
     chain="A",
     verbose=True,
+    contact_analyzer_config={
+        "scoring": "binary",
+        "interaction_types": [
+            InteractionType.SALT_BRIDGE,
+            InteractionType.HBOND,
+            InteractionType.HYDROPHOBIC,
+            InteractionType.PI_PI,
+            InteractionType.CATION_PI,
+        ],
+    },
 )
 
 # Print summary
-print(shared_result.summary())
+print(kin.summary(min_structures=2))  # Contact in ≥2 structures = "shared"
 ```
 
 **Output:**
@@ -188,13 +185,16 @@ Top 10 most conserved contacts:
 
 ```python
 # Get contacts in all 3 structures
-conserved = shared_result.get_highly_conserved(min_fraction=0.99)
+conserved = [c for c in kin.shared_contacts() if c.conservation_score >= 0.99]
 print(f"\nContacts conserved in all 3 structures: {len(conserved)}")
 
 for contact in conserved[:5]:
     print(f"  MSA({contact.msa_pos1}, {contact.msa_pos2}): "
           f"{contact.get_dominant_type()}")
     print(f"    PDB positions: {contact.pdb_positions}")
+
+# The same contacts as Interaction objects in SsoPTP numbering
+sso_conserved = kin.find_conserved_interactions(0.99, structure="SsoPTP_PTR")
 ```
 
 ## Step 4: Visualization
@@ -203,7 +203,7 @@ for contact in conserved[:5]:
 
 ```python
 # Export conserved contacts to PyMOL
-shared_result.to_pymol(
+kin.to_pymol(
     structure="SsoPTP_PTR",
     output_path="SsoPTP_conserved.pml",
     mode="conserved",
@@ -316,7 +316,7 @@ pp_df.to_csv("ptp_protein_contacts.csv", index=False)
 print(f"Saved: ptp_protein_contacts.csv ({len(pp_df)} rows)")
 
 # Save shared network
-shared_df = shared_result.to_dataframe()
+shared_df = kin.to_dataframe(min_structures=2)
 shared_df.to_csv("ptp_conserved_contacts.csv", index=False)
 print(f"Saved: ptp_conserved_contacts.csv ({len(shared_df)} rows)")
 ```

@@ -29,8 +29,8 @@ When comparing contact networks across multiple structures, contacts fall into s
 
 ```python
 from pathlib import Path
-from kinship.contacts import ContactAnalyzer, InteractionType
-from kinship.kin import SharedNetworkAnalyzer
+from kinship.contacts import InteractionType
+from kinship.kin import KINNetwork
 
 # Define structures to compare
 pdb_files = [
@@ -39,108 +39,132 @@ pdb_files = [
     Path("protein3.pdb"),
 ]
 
-# Create shared network analyzer
-shared_analyzer = SharedNetworkAnalyzer(
-    interaction_types=[
-        InteractionType.SALT_BRIDGE,
-        InteractionType.HBOND,
-        InteractionType.HYDROPHOBIC,
-        InteractionType.PI_PI,
-        InteractionType.CATION_PI,
-    ],
-    scoring="binary",
-)
-
-# Run analysis
-result = shared_analyzer.analyze(
-    pdb_files=pdb_files,
-    min_structures=2,  # Contact in ≥2 structures = "shared"
+# Analyze contacts in each structure and align their sequences
+kin = KINNetwork.from_structures(
+    pdb_files,
     chain="A",
     verbose=True,
+    contact_analyzer_config={
+        "scoring": "binary",
+        "interaction_types": [
+            InteractionType.SALT_BRIDGE,
+            InteractionType.HBOND,
+            InteractionType.HYDROPHOBIC,
+            InteractionType.PI_PI,
+            InteractionType.CATION_PI,
+        ],
+    },
 )
 
-# View summary
-print(result.summary())
+# View summary (contact in ≥2 structures = "shared")
+print(kin.summary(min_structures=2))
 ```
 
-## SharedNetworkAnalyzer
+## Conserved networks across homologs (KINNetwork)
 
 ### Configuration
 
 ```python
-from kinship.kin import SharedNetworkAnalyzer
+from kinship.kin import KINNetwork
 
-analyzer = SharedNetworkAnalyzer(
-    interaction_types=None,  # All types (or specify list)
-    scoring="binary",        # "binary" or "sigmoid"
+kin = KINNetwork.from_structures(
+    pdb_files,
+    names=None,              # Structure IDs (default: file stems)
+    chain="A",               # Chain whose sequence is aligned
+    align=True,              # Run the MSA after contact analysis
     muscle_exe="muscle",     # Path to MUSCLE executable
+    verbose=True,            # Print progress
+    contact_analyzer_config={
+        "scoring": "binary",        # "binary" or "sigmoid"
+        "interaction_types": None,  # All types (or specify list)
+    },
 )
 ```
 
-### Analysis Parameters
+`min_structures` is not set when the network is built. It is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, `project_to_structure()`, and `to_pymol()`, and defaults to 2.
+
+### Building the network by hand
 
 ```python
-result = analyzer.analyze(
-    pdb_files=pdb_files,
-    min_structures=2,    # Minimum structures for "shared"
-    perform_msa=True,    # Use MSA for alignment
-    chain="A",           # Chain to analyze
-    verbose=True,        # Print progress
-)
+from kinship.alignment.msa import MSAAligner
+
+kin = KINNetwork("homologs")
+kin.add_structure("protein1", topology="protein1.pdb")
+kin.add_structure("protein2", topology="protein2.pdb")
+kin.add_structure("protein3", topology="protein3.pdb")
+
+kin.align(chain="A")  # Runs MUSCLE
+
+# Or reuse a precomputed alignment whose sequence names are the structure IDs
+kin.align(chain="A", msa=MSAAligner().load("family.fasta"))
 ```
 
-## SharedNetworkResult
+`align()` also accepts `residue_maps=` (sequence index to `(resname, PDB number)` per structure) when the residue numbering should not be read from the structure files.
+
+### How contacts are matched
+
+- **Aligned** (after `align()` or `from_structures()`): a contact is the pair of MSA columns of its two residues, whatever the interaction type. Each structure's type is kept in `SharedContact.interaction_types`.
+- **Unaligned**: contacts match only by exact endpoint identity (name, number, chain, part) and type. Use this for an ensemble of one protein that shares one numbering.
+
+Water contacts are left out of `shared_contacts()`; use [`WatConNetwork`](watcon.md) for conserved water sites.
 
 ### Properties
 
 ```python
 # Number of structures analyzed
-print(f"Structures: {result.n_structures}")
+print(f"Structures: {len(kin.results)}")
 
 # List of structure names
-print(f"Names: {result.structures}")
+print(f"Names: {kin.get_structure_ids()}")
 
 # Number of shared contacts
-print(f"Shared contacts: {result.n_shared}")
+print(f"Shared contacts: {len(kin.shared_contacts())}")
+
+# Per-structure ContactResult and the alignment
+contacts = kin.results["protein1"]
+msa = kin.alignment.msa
 ```
 
 ## Identifying Network Categories
+
+`kin.shared_contacts()` returns `SharedContact` objects in MSA space, most conserved first. `kin.find_conserved_interactions()` returns `Interaction` objects in one structure's numbering, with `occupancy` set to the conservation fraction and `metadata` holding `"structures"`, `"msa_pos1"`, `"msa_pos2"`, and `"projected"`.
 
 ### Conserved Network (100% Conservation)
 
 Contacts present in ALL structures - the core interaction network:
 
 ```python
-# Get fully conserved contacts
-conserved = result.get_highly_conserved(min_fraction=1.0)
-print(f"Contacts in ALL {result.n_structures} structures: {len(conserved)}")
+# Get fully conserved contacts, numbered for protein1
+conserved = kin.find_conserved_interactions(1.0, structure="protein1")
+print(f"Contacts in ALL {len(kin.results)} structures: {len(conserved)}")
 
-for contact in conserved[:5]:
-    print(f"  MSA({contact.msa_pos1}, {contact.msa_pos2}) - {contact.get_dominant_type()}")
+for interaction in conserved[:5]:
+    md = interaction.metadata
+    print(f"  MSA({md['msa_pos1']}, {md['msa_pos2']}) - {interaction.to_string()}")
 ```
 
 ### Highly Conserved (≥80% Conservation)
 
 ```python
 # Contacts in ≥80% of structures
-highly_conserved = result.get_highly_conserved(min_fraction=0.8)
+highly_conserved = [c for c in kin.shared_contacts() if c.conservation_score >= 0.8]
 print(f"Highly conserved: {len(highly_conserved)} contacts")
 
 # Get conservation breakdown
 for contact in highly_conserved:
     pct = contact.conservation_score * 100
-    print(f"  {contact.msa_pos1}-{contact.msa_pos2}: {pct:.0f}% ({contact.n_structures}/{result.n_structures})")
+    print(f"  {contact.msa_pos1}-{contact.msa_pos2}: {pct:.0f}% ({contact.n_structures}/{len(kin.results)})")
 ```
 
 ### Shared Contacts (≥N Structures)
 
 ```python
 # All shared contacts (in ≥min_structures)
-shared = result.shared_contacts
+shared = kin.shared_contacts(min_structures=2)
 print(f"Contacts in ≥2 structures: {len(shared)}")
 
 # Filter by conservation threshold
-threshold_50 = result.get_highly_conserved(min_fraction=0.5)
+threshold_50 = [c for c in shared if c.conservation_score >= 0.5]
 print(f"Contacts in ≥50% of structures: {len(threshold_50)}")
 ```
 
@@ -149,27 +173,17 @@ print(f"Contacts in ≥50% of structures: {len(threshold_50)}")
 Contacts present in only ONE structure:
 
 ```python
-# Find unique contacts for each structure
-for structure_name in result.structures:
-    contacts = result.all_contacts[structure_name]
-    
-    # Get contacts unique to this structure
-    unique = []
-    for interaction in contacts.interactions:
-        res1, res2 = interaction.endpoint1.number, interaction.endpoint2.number
-        # Check if this contact is NOT in shared contacts
-        is_shared = False
-        for shared_contact in result.shared_contacts:
-            if structure_name in shared_contact.structures:
-                pdb_pos = shared_contact.pdb_positions.get(structure_name)
-                if pdb_pos and set(pdb_pos) == {res1, res2}:
-                    is_shared = True
-                    break
-        if not is_shared:
-            unique.append((res1, res2, interaction.interaction_type.to_string()))
-    
+all_contacts = kin.shared_contacts(min_structures=1)
+
+for structure_name in kin.get_structure_ids():
+    unique = [
+        c for c in all_contacts
+        if c.structures == {structure_name}
+    ]
     print(f"{structure_name}: {len(unique)} unique contacts")
 ```
+
+To list every shared contact a structure takes part in, use `[c for c in kin.shared_contacts() if structure_name in c.structures]`.
 
 ### Missing Contacts
 
@@ -179,16 +193,15 @@ Contacts conserved in other structures but absent from a specific one:
 # Find contacts missing from a specific structure
 target_structure = "protein3"
 
-missing = []
-for contact in result.get_highly_conserved(min_fraction=0.67):  # In 2/3 structures
-    if target_structure not in contact.structures:
-        missing.append(contact)
+missing = kin.find_missing_interactions(target_structure, min_conservation=0.67)  # In 2/3 structures
 
 print(f"Contacts conserved in others but missing from {target_structure}:")
-for contact in missing:
-    present_in = ", ".join(contact.structures)
-    print(f"  MSA({contact.msa_pos1}, {contact.msa_pos2}) - present in: {present_in}")
+for interaction in missing:
+    present_in = ", ".join(interaction.metadata["structures"])
+    print(f"  {interaction.to_string()} - present in: {present_in}")
 ```
+
+The missing contacts are numbered for the target structure; contacts on a gap in the target are left out.
 
 ## Conservation Analysis
 
@@ -197,10 +210,10 @@ for contact in missing:
 Each shared contact has a conservation score (0.0 to 1.0):
 
 ```python
-for contact in result.shared_contacts:
+total = len(kin.results)
+for contact in kin.shared_contacts():
     score = contact.conservation_score
     n = contact.n_structures
-    total = result.n_structures
     
     if score >= 1.0:
         label = "FULLY CONSERVED"
@@ -221,9 +234,9 @@ from collections import Counter
 
 # Count conservation by type
 type_counts = Counter()
-for contact in result.get_highly_conserved(min_fraction=0.8):
-    int_type = contact.get_dominant_type()
-    type_counts[int_type] += 1
+for contact in kin.shared_contacts():
+    if contact.conservation_score >= 0.8:
+        type_counts[contact.get_dominant_type()] += 1
 
 print("Highly conserved contacts by type:")
 for int_type, count in type_counts.most_common():
@@ -234,7 +247,7 @@ for int_type, count in type_counts.most_common():
 
 ```python
 # Get shared contacts as DataFrame
-df = result.to_dataframe()
+df = kin.to_dataframe(min_structures=2)
 
 # Columns:
 # - msa_pos1, msa_pos2: MSA alignment positions
@@ -256,7 +269,7 @@ Map MSA positions back to PDB residue numbers for a specific structure:
 
 ```python
 # Get contacts in PDB numbering for a specific structure
-projected = result.project_to_structure("protein1")
+projected = kin.project_to_structure("protein1")
 
 for contact in projected[:10]:
     print(f"Residues {contact['res1']}-{contact['res2']}: "
@@ -269,15 +282,15 @@ for contact in projected[:10]:
 
 ```python
 # Export conserved contacts (uniform edge width)
-result.to_pymol(
+kin.to_pymol(
     structure="protein1",
     output_path="conserved_contacts.pml",
     mode="conserved",
-    min_conservation=0.8,
+    min_conservation=0.8,  # Defaults to kin.conserved_threshold (0.5)
 )
 
 # Export all shared contacts with conservation-weighted edges
-result.to_pymol(
+kin.to_pymol(
     structure="protein1",
     output_path="full_network.pml",
     mode="full",
@@ -288,7 +301,7 @@ result.to_pymol(
 
 | Mode | Description |
 |------|-------------|
-| `"conserved"` | Only highly conserved contacts, uniform edge width |
+| `"conserved"` | Only contacts at or above `min_conservation`, uniform edge width |
 | `"full"` | All shared contacts, edge width proportional to conservation |
 
 ### Manual PyMOL Export
@@ -301,7 +314,7 @@ from kinship.visualization import (
 
 # Export conserved network
 export_conserved_network_to_pymol(
-    shared_contacts=result.shared_contacts,
+    shared_contacts=kin.shared_contacts(),
     structure="protein1",
     output_path="conserved.pml",
     min_conservation=0.8,
@@ -309,7 +322,7 @@ export_conserved_network_to_pymol(
 
 # Export full network with conservation weighting
 export_full_network_to_pymol(
-    shared_contacts=result.shared_contacts,
+    shared_contacts=kin.shared_contacts(),
     structure="protein1",
     output_path="full.pml",
 )
@@ -333,18 +346,31 @@ export_full_network_to_pymol(
 # Protein3: VAL1, SER2, ...  (different N-terminus)
 
 # MSA alignment handles this automatically
-result = shared_analyzer.analyze(
-    pdb_files=[protein1, protein2, protein3],
-    min_structures=2,
+kin = KINNetwork.from_structures(
+    [protein1, protein2, protein3],
     chain="A",
 )
 
 # Contacts are compared in MSA-aligned space
-for contact in result.get_highly_conserved(0.8):
+for contact in kin.shared_contacts():
+    if contact.conservation_score < 0.8:
+        continue
     print(f"MSA positions: {contact.msa_pos1}-{contact.msa_pos2}")
     print(f"  Structures: {contact.structures}")
     print(f"  PDB positions per structure: {contact.pdb_positions}")
 ```
+
+## Subtracting Aligned Structures
+
+Contacts in one structure whose MSA columns are absent from another:
+
+```python
+only_in_1 = kin.subtract("protein1", "protein2")
+only_in_1.to_pymol("only_in_protein1.pml")
+print(only_in_1.summary())
+```
+
+`kin.subtract` accepts `name_a`, `name_b`, `match_type`, and `site_cutoff`, and returns a `NetworkOperationResult` numbered for the structure subtracted from. Unlike `shared_contacts()`, it compares interaction types (`match_type=True`), treating a hydrophobic contact and a side-chain van der Waals contact on the same columns as one. See [Network Operations](network-operations.md).
 
 ## Combined KIN + KIF Analysis
 
@@ -352,18 +378,15 @@ Compare evolutionarily conserved contacts with functionally important ones:
 
 ```python
 from kinship.contacts import ContactAnalyzer
-from kinship.kin import SharedNetworkAnalyzer
+from kinship.kin import KINNetwork
 from kinship.analysis import RegressionAnalyzer
 
-# KIN: Find conserved contacts across homologs
-kin_result = SharedNetworkAnalyzer().analyze(
-    pdb_files=["human.pdb", "mouse.pdb", "yeast.pdb"],
-    min_structures=2,
-)
-conserved_contacts = set(
-    f"{c.msa_pos1}-{c.msa_pos2}" 
-    for c in kin_result.get_highly_conserved(0.8)
-)
+# KIN: Find conserved contacts across homologs, numbered for human
+kin = KINNetwork.from_structures(["human.pdb", "mouse.pdb", "yeast.pdb"], chain="A")
+conserved_pairs = {
+    frozenset((i.endpoint1.number, i.endpoint2.number))
+    for i in kin.find_conserved_interactions(0.8, structure="human")
+}
 
 # KIF: Find functionally important contacts
 analyzer = ContactAnalyzer(scoring="sigmoid")
@@ -373,11 +396,15 @@ rmsd = extract_rmsd(analyzer.universe)
 reg = RegressionAnalyzer(traj_result, target_values=rmsd)
 top_functional = reg.get_top_interactions(n=50, method="correlation")
 
-# Compare: Contacts both conserved AND functionally important
-functional_names = set(name.split(':')[0] + '-' + name.split(':')[1].split(':')[0] 
-                       for name, _ in top_functional)
+# Compare residue pairs (assumes human.pdb and human.prmtop share numbering)
+top_names = {name for name, _ in top_functional}
+functional_pairs = {
+    frozenset((i.endpoint1.number, i.endpoint2.number))
+    for i in traj_result.interactions
+    if i.to_string() in top_names
+}
 
-overlap = conserved_contacts & functional_names
+overlap = conserved_pairs & functional_pairs
 print(f"Contacts that are BOTH conserved AND functionally important: {len(overlap)}")
 ```
 
@@ -385,7 +412,7 @@ print(f"Contacts that are BOTH conserved AND functionally important: {len(overla
 
 ```python
 # Get detailed summary
-print(result.summary())
+print(kin.summary(min_structures=2))
 ```
 
 Output:
@@ -418,8 +445,8 @@ Top 10 most conserved contacts:
 !!! tip "Chain Selection"
     ```python
     # Analyze same chain across structures
-    result = shared_analyzer.analyze(
-        pdb_files=pdb_files,
+    kin = KINNetwork.from_structures(
+        pdb_files,
         chain="A",  # Must be consistent
     )
     ```
@@ -439,10 +466,13 @@ Conserved contacts alone do not let a path walk the backbone. To rank residues b
 ```python
 from kinship import ProteinPathNetwork
 
+# Contacts are numbered for the structure analyzed from reference.pdb
 paths = ProteinPathNetwork.from_kin(kin, topology="reference.pdb", min_conservation=0.8)
 ranked = paths.rank_nodes()
 print(paths.get_CPL(calculate_path="largest"))
 ```
+
+On an aligned KIN, `topology` must be one of the structure files the network was built from, or pass `structure="id"` to choose the numbering.
 
 ## See Also
 

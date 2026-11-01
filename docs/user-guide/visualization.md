@@ -123,24 +123,24 @@ export_contact_result_to_pymol(
 
 ## Conserved Network Visualization
 
-### From SharedNetworkResult
+### From KINNetwork
 
 ```python
-from kinship.kin import SharedNetworkAnalyzer
+from kinship.kin import KINNetwork
 
-# Analyze multiple structures
-result = SharedNetworkAnalyzer().analyze(pdb_files, min_structures=2)
+# Analyze and align multiple structures
+kin = KINNetwork.from_structures(pdb_files, chain="A")
 
 # Export conserved contacts
-result.to_pymol(
+kin.to_pymol(
     structure="protein1",
     output_path="conserved.pml",
     mode="conserved",
     min_conservation=0.8,
 )
 
-# Export all shared contacts
-result.to_pymol(
+# Export all shared contacts (in ≥2 structures)
+kin.to_pymol(
     structure="protein1",
     output_path="shared.pml",
     mode="full",
@@ -153,7 +153,7 @@ result.to_pymol(
 from kinship.visualization import export_conserved_network_to_pymol
 
 export_conserved_network_to_pymol(
-    shared_contacts=result.shared_contacts,
+    shared_contacts=kin.shared_contacts(),
     structure="protein1",
     output_path="custom_conserved.pml",
     min_conservation=0.8,

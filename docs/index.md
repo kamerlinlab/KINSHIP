@@ -83,7 +83,7 @@ Perform set-like operations on contact networks:
 
 ```python
 from kinship.contacts import ContactAnalyzer
-from kinship.kin import SharedNetworkAnalyzer
+from kinship.kin import KINNetwork
 from kinship.analysis import ClassificationAnalyzer
 
 # 1. Basic contact analysis
@@ -92,12 +92,8 @@ result = analyzer.analyze("protein.pdb")
 print(f"Detected {result.n_interactions} interactions")
 
 # 2. Conservation analysis (KIN-style)
-shared_analyzer = SharedNetworkAnalyzer()
-shared_result = shared_analyzer.analyze(
-    pdb_files=["prot1.pdb", "prot2.pdb", "prot3.pdb"],
-    min_structures=2,
-)
-conserved = shared_result.get_highly_conserved(min_fraction=1.0)
+kin = KINNetwork.from_structures(["prot1.pdb", "prot2.pdb", "prot3.pdb"], chain="A")
+conserved = kin.find_conserved_interactions(1.0, structure="prot1")
 print(f"Fully conserved: {len(conserved)} contacts")
 
 # 3. Classification analysis (KIF-style)
@@ -138,8 +134,8 @@ kinship/
 │   └── collective_variables # CV extraction
 │
 ├── kin/                   # Conservation analysis (KIN-style)
-│   ├── SharedNetworkAnalyzer # MSA-based analysis
-│   └── SharedNetworkResult   # Results with mapping
+│   ├── KINNetwork        # MSA-aware conserved networks
+│   └── SharedContact     # Contact shared across aligned structures
 │
 ├── alignment/             # Sequence alignment
 │   ├── MSAAligner         # MUSCLE interface

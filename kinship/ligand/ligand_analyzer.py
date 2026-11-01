@@ -299,7 +299,7 @@ class LigandInteractionResult:
         Convert to ContactResult format for integration with KIN/KIF analysis.
         
         This enables using protein-ligand contacts in:
-        - SharedNetworkAnalyzer (conservation analysis)
+        - KINNetwork (conservation analysis)
         - RegressionAnalyzer (correlation with CVs)
         - ClassificationAnalyzer (state discrimination)
         - Network operations (subtract, union, intersection)

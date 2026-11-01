@@ -102,7 +102,7 @@ wat = to_watcon_network(result, name="from_contacts")  # only if the result incl
 
 ## KIN Network: Structure Comparison
 
-`KINNetwork` compares **protein** contacts across structures (crystal forms, mutants, homologs). Conservation is identity-based by default: the same endpoints and interaction type must appear in enough structures.
+`KINNetwork` compares **protein** contacts across structures (crystal forms, mutants, homologs). Without alignment, conservation is identity-based: the same endpoints and interaction type must appear in enough structures. After `align()` (or `KINNetwork.from_structures(...)`), contacts are matched by the MSA columns of their two residues, whatever the interaction type.
 
 Waters are always omitted.
 
@@ -158,7 +158,16 @@ identity = kin.analyze_conservation("identity")
 # sequence / structural / spatial require mapped positions or coordinates
 ```
 
-For MSA-mapped homologs, `SharedNetworkAnalyzer` is the dedicated KIN-style workflow (`from kinship.kin import SharedNetworkAnalyzer`).
+For homologs with different numbering, align the network so contacts are matched by MSA column. `KINNetwork.from_structures([...], chain="A")` analyzes and aligns in one step.
+
+```python
+kin.align(chain="A")  # MUSCLE; or align(chain="A", msa=MSAAligner().load("family.fasta"))
+
+shared = kin.shared_contacts(min_structures=2)   # SharedContact list, MSA space
+conserved_ptp1b = kin.find_conserved_interactions(0.8, structure="PTP1B")  # PTP1B numbering
+print(kin.summary(min_structures=2))
+kin.to_pymol("PTP1B", "ptp1b_conserved.pml", mode="conserved", min_conservation=0.8)
+```
 
 ### Example 3: Statistics and export
 
@@ -166,10 +175,16 @@ For MSA-mapped homologs, `SharedNetworkAnalyzer` is the dedicated KIN-style work
 stats = kin.analyze()
 print(stats["n_interactions"], stats["num_conserved"])
 
-df = kin.to_dataframe()
-# columns: res1_name, res1_num, res2_name, res2_num, interaction_type,
-#          res1_part, res2_part, distance, occupancy
-df.to_csv("kin_results.csv", index=False)
+# Per-structure contact tables
+for struct_id, result in kin.results.items():
+    result.to_dataframe().to_csv(f"kin_{struct_id}.csv", index=False)
+    # columns: contact_id, res1_name, res1_num, res2_name, res2_num, interaction_type,
+    #          res1_part, res2_part, distance, occupancy
+
+# Aligned networks only: shared contacts, one row per MSA column pair
+df = kin.to_dataframe(min_structures=2)
+# columns: msa_pos1, msa_pos2, n_structures, conservation_score, dominant_type, structures
+df.to_csv("kin_shared.csv", index=False)
 ```
 
 KIN does not compute JS distance or mutual information. Those live on `KIFNetwork` (two conformational classes) or `ClassificationAnalyzer` / `RegressionAnalyzer` given `ContactResult` objects.
@@ -702,13 +717,13 @@ A list of `(res1, res2, type)` tuples still matches on residue number only.
 
 A water cluster and an individual water are the same contact when their coordinates are within `site_cutoff` (default 1.5 Å). The protein partner still matches by residue identity. If both networks have structure files, the second is superimposed on the first before that distance is measured.
 
-Homologs compared by `SharedNetworkAnalyzer` use MSA columns instead. Both structure names have to come from the same `analyze()` result:
+Homologs in an aligned `KINNetwork` use MSA columns instead. Both structures have to be in the same aligned network:
 
 ```python
-from kinship.kin import SharedNetworkAnalyzer
+from kinship.kin import KINNetwork
 
-shared = SharedNetworkAnalyzer().analyze(["prot1.pdb", "prot2.pdb"])
-only_in_prot1 = SharedNetworkAnalyzer().subtract_networks(shared, "prot1", "prot2")
+kin = KINNetwork.from_structures(["prot1.pdb", "prot2.pdb"], chain="A")
+only_in_prot1 = kin.subtract("prot1", "prot2")
 only_in_prot1.to_pymol("only_in_prot1.pml")
 ```
 
@@ -758,7 +773,7 @@ These edits are local. A later KINSHIP update can overwrite them. Run trajectori
 | Protein contacts vs RMSD / distance | | ✓ | |
 | Two conformational states | | ✓ | |
 | Water sites, hydration graphs, water CVs | | | ✓ |
-| MSA-mapped homolog contacts | `SharedNetworkAnalyzer` | | |
+| MSA-mapped homolog contacts | ✓ (`align()` / `from_structures`) | | |
 
 ### Water mode (WatCon only)
 
@@ -868,7 +883,8 @@ kif.visualize("results/kif_important.pml", top_n=20)
 watcon.visualize("results/watcon_waters.pml")
 wat_dyn.visualize("results/watcon_important_waters.pml")
 
-kin.to_dataframe().to_csv("results/kin_results.csv", index=False)
+for struct_id, result in kin.results.items():
+    result.to_dataframe().to_csv(f"results/kin_{struct_id}.csv", index=False)
 kif.to_dataframe().to_csv("results/kif_results.csv", index=False)
 ```
 
@@ -901,7 +917,7 @@ Increase `stride`, keep `fast=True` for protein KIF, and use clustered water sit
 Load the PDB first. Residue numbers and chain IDs must match the analyzed structure.
 
 **Low conservation**  
-Identity conservation requires matching residue numbers/names. Homologs need sequence or structural mapping (`analyze_conservation("sequence")` or `SharedNetworkAnalyzer`). Align coordinates before WatCon spatial conservation.
+Identity conservation requires matching residue numbers/names. Homologs need sequence or structural mapping (`analyze_conservation("sequence")` or an aligned `KINNetwork`). Align coordinates before WatCon spatial conservation.
 
 ---
 

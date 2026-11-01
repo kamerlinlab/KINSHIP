@@ -8,7 +8,7 @@ and KIF (Key Interactions Finder) in an object-oriented framework.
 from kinship.core.interaction_network import InteractionNetwork
 from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.core.interaction import Interaction, InteractionKey
-from kinship.kin.kin_network import KINNetwork
+from kinship.kin.kin_network import KINNetwork, SharedContact
 from kinship.kif.kif_network import KIFNetwork
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.protein_path import ProteinPathNetwork
@@ -46,8 +46,6 @@ from kinship.visualization import (
     NetworkOperationResult,
 )
 
-# KIN shared network analysis
-from kinship.kin import SharedNetworkAnalyzer, SharedNetworkResult
 from kinship.watcon import (
     WatConNetwork,
     WaterAnalysisSummary,
@@ -73,7 +71,8 @@ __all__ = [
     "MoleculeKind",
     "Interaction",
     "InteractionKey",
-    "KINNetwork", 
+    "KINNetwork",
+    "SharedContact",
     "KIFNetwork",
     "KINSHIPNetwork",
     "ProteinPathNetwork",
@@ -101,9 +100,6 @@ __all__ = [
     "add_networks",
     "intersect_networks",
     "NetworkOperationResult",
-    # Shared network analysis
-    "SharedNetworkAnalyzer",
-    "SharedNetworkResult",
     # Water-network analysis
     "WatConNetwork",
     "WaterSite",
