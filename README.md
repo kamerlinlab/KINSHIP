@@ -55,7 +55,7 @@ Regression uses Pearson correlation and mutual information. Classification uses 
 ### Requirements
 - Python 3.10+
 - MDAnalysis, NumPy, Pandas, SciPy, scikit-learn, NetworkX, Joblib
-- MUSCLE (for MSA alignment)
+- MUSCLE, for aligned `KINNetwork` analysis (`conda install bioconda::muscle`)
 - Optional: AP-Net (for ligand analysis)
 
 ### Install from source
@@ -66,7 +66,7 @@ cd KINSHIP
 pip install -e .
 ```
 
-MUSCLE must be on `PATH` for shared-network alignment. HDF5 output needs `h5py`. Ligand energies need TensorFlow and AP-Net, which are loaded only when that analysis runs.
+MUSCLE must be on `PATH` (or passed as `muscle_exe=`) for `KINNetwork.from_structures` and `KINNetwork.align()`. That includes reusing a FASTA alignment with `MSAAligner().load(...)`, because `MSAAligner()` checks for MUSCLE when it is created. A `KINNetwork` that is never aligned does not need MUSCLE. HDF5 output needs `h5py`. Ligand energies need TensorFlow and AP-Net, which are loaded only when that analysis runs.
 
 ## Quick start
 
@@ -156,6 +156,17 @@ print(kin.summary(min_structures=2))
 
 `kin.subtract` subtracts two structures from that same alignment. The residue numbers in the PyMOL script belong to the structure that was subtracted from.
 
+Contacts are detected with hard cutoffs, so a contact can be "missing" from the second structure only because the same residues sit a few hundredths of an Å past the cutoff there. Each subtracted protein contact has two extra columns. `b_distance` is the closest distance between the residues on the same MSA columns in the second structure, measured over the atoms the detector uses. `b_structure` names the structure it came from. Both are `None` when there is no structure file or a column is a gap. `tolerance=` (Å) drops van der Waals and hydrophobic contacts whose `b_distance` is within the detector cutoff plus `tolerance`. Hydrogen bonds, salt bridges, and aromatic contacts also depend on angles or chemistry and are never dropped.
+
+```python
+df = kin.subtract("protein1", "protein2").to_dataframe()
+print(df[["res1", "res2", "type", "distance", "b_distance"]])
+
+only_in_first = kin.subtract("protein1", "protein2", tolerance=0.5)
+```
+
+> **Protonate every structure the same way.** A hydrogen bond needs a donor–hydrogen–acceptor angle within 45° of linear, so it depends on where the hydrogens were placed. Structures protonated with different tools (for example AMBER `tleap` and `reduce`) can differ by 20–30° at the same heavy-atom geometry. The same contact is then a hydrogen bond in one structure and a van der Waals contact in the other, and `subtract` reports it as a difference.
+
 To build the network by hand, or reuse an alignment you already have:
 
 ```python
@@ -165,12 +176,12 @@ kin = KINNetwork("homologs")
 kin.add_structure("protein1", topology="protein1.pdb")
 kin.add_structure("protein2", topology="protein2.pdb")
 kin.align(chain="A")                                    # runs MUSCLE
-# kin.align(chain="A", msa=MSAAligner().load("family.fasta"))  # or a precomputed MSA
+# kin.align(chain="A", msa=MSAAligner().load("family.fasta"))  # or a precomputed MSA (MUSCLE must still be installed)
 ```
 
 ### KIN networks without alignment
 
-Without `align()`, `KINNetwork` matches contacts by exact endpoint identity (residue name, number, chain, and type). Use this for structures that already share residue numbering, such as an ensemble of one protein.
+Without `align()`, `KINNetwork` matches contacts by exact endpoint identity: residue name, number, chain, main chain or side chain, and interaction type. MUSCLE is not needed. Use this for structures that already share residue numbering, such as an ensemble of one protein.
 
 ```python
 from kinship.kin import KINNetwork
