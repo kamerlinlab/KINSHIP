@@ -6,7 +6,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atom_selection
+from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atoms
 from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector_from_3_atoms
 
@@ -103,10 +103,9 @@ class PiPiDetector(InteractionDetector):
 
     def _ring_groups(self, res_name, res_num, chain, universe):
         """Atom groups that define each aromatic ring of one residue."""
-        selection = residue_atom_selection(res_num, chain, universe)
         rings = []
         for atom_names in PI_PI_RES_ATOMS[res_name]:
-            atoms = universe.select_atoms(f"name {atom_names} and {selection}")
+            atoms = residue_atoms(universe, res_num, chain, f"name {atom_names}")
             if len(atoms) >= 3:
                 rings.append(atoms)
         return rings

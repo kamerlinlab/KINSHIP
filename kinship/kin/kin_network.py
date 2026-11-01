@@ -574,6 +574,7 @@ class KINNetwork(KINSHIPNetwork):
         name_b: Optional[str] = None,
         match_type: bool = True,
         site_cutoff: float = 1.5,
+        tolerance: Optional[float] = None,
     ):
         """
         Contacts in ``network_a`` whose MSA columns are absent from ``network_b``.
@@ -591,6 +592,16 @@ class KINNetwork(KINSHIPNetwork):
         stays distinct. Protein residue numbers that are not in the alignment
         are omitted.
 
+        Contact detection uses hard cutoffs, so a contact can be missing from
+        ``network_b`` only because the same residues sit a few hundredths of
+        an Å past the cutoff there. Each protein contact therefore reports
+        ``b_distance``: the closest distance, in ``network_b``'s structure
+        file, between the residues on the same MSA columns, measured over the
+        atoms the detector uses (side-chain carbons for hydrophobic contacts,
+        the contact's main-chain or side-chain atoms otherwise).
+        ``b_structure`` names the structure it came from. Both are None when
+        there is no structure file or a column is a gap.
+
         Args:
             network_a: Structure ID, or IDs, to subtract from.
             network_b: Structure ID, or IDs, to subtract.
@@ -598,6 +609,11 @@ class KINNetwork(KINSHIPNetwork):
             name_b: Label for the subtracted structures.
             match_type: Distinguish contacts that share columns but differ in type.
             site_cutoff: Distance in Å at which two waters are the same site.
+            tolerance: Distance in Å. Drop a van der Waals or hydrophobic
+                contact when its ``b_distance`` is within that detector's
+                cutoff plus ``tolerance``. Hydrogen bonds, salt bridges and
+                aromatic contacts also depend on angles or chemistry and are
+                never dropped. None keeps every contact.
 
         Returns:
             NetworkOperationResult. ``msa_pos1`` and ``msa_pos2`` are the
@@ -607,9 +623,15 @@ class KINNetwork(KINSHIPNetwork):
         from kinship.kin._msa_subtract import subtract_aligned
 
         mapper = self._require_alignment("subtract()")
+        cutoffs = {
+            int_type.to_string(): detector.cutoff
+            for int_type, detector in self.contact_analyzer.detectors.items()
+            if int_type.to_string() in ("vdw", "hydrophobic") and hasattr(detector, "cutoff")
+        }
         return subtract_aligned(
             self.results, mapper, network_a, network_b,
             name_a=name_a, name_b=name_b, match_type=match_type, site_cutoff=site_cutoff,
+            tolerance=tolerance, cutoffs=cutoffs,
         )
 
     def project_to_structure(self, structure: str, min_structures: int = 2) -> List[Dict]:

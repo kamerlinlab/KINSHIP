@@ -370,7 +370,24 @@ only_in_1.to_pymol("only_in_protein1.pml")
 print(only_in_1.summary())
 ```
 
-`kin.subtract` accepts `name_a`, `name_b`, `match_type`, and `site_cutoff`, and returns a `NetworkOperationResult` numbered for the structure subtracted from. Unlike `shared_contacts()`, it compares interaction types (`match_type=True`), treating a hydrophobic contact and a side-chain van der Waals contact on the same columns as one. See [Network Operations](network-operations.md).
+`kin.subtract` accepts `name_a`, `name_b`, `match_type`, `site_cutoff`, and `tolerance`, and returns a `NetworkOperationResult` numbered for the structure subtracted from. Unlike `shared_contacts()`, it compares interaction types (`match_type=True`), treating a hydrophobic contact and a side-chain van der Waals contact on the same columns as one. See [Network Operations](network-operations.md).
+
+### Borderline contacts
+
+Contacts are detected with hard cutoffs, so a contact can be "missing" from the other structure only because the same residues sit a few hundredths of an Å past the cutoff there. Each subtracted protein contact reports `b_distance`, the closest distance between the residues on the same MSA columns in the other structure (measured over the atoms the detector uses), and `b_structure`:
+
+```python
+df = kin.subtract("protein1", "protein2").to_dataframe()
+df[["res1", "res2", "type", "distance", "b_distance"]]
+
+# Drop van der Waals and hydrophobic contacts still within cutoff + 0.5 Å in protein2
+only_in_1 = kin.subtract("protein1", "protein2", tolerance=0.5)
+```
+
+`tolerance` never drops hydrogen bonds, salt bridges, or aromatic contacts, because those also depend on angles or chemistry.
+
+!!! warning "Protonate every structure the same way"
+    Hydrogen bonds require a D–H···A angle within 45° of linear, so they depend on where hydrogens were placed. Structures protonated with different tools (for example AMBER `tleap` and `reduce`) can differ by 20–30° at the same heavy-atom geometry. The contact is then labeled a hydrogen bond in one structure and a van der Waals contact in the other, and `subtract` reports it as a difference.
 
 ## Combined KIN + KIF Analysis
 

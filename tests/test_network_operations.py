@@ -1,5 +1,7 @@
 """Set operations across ContactResult and the network facades."""
 
+import pytest
+
 from kinship import (
     ContactResult,
     Endpoint,
@@ -311,3 +313,53 @@ def test_symmetric_difference_labels_the_source_network():
     sources = {item["source"] for item in difference.contacts}
     assert difference.n_contacts == 2
     assert sources == {"KIN", "WatCon"}
+
+
+def _two_alanine_pdb(path, gap):
+    """ALA 1 and ALA 2 with identical geometry, ALA 2 shifted ``gap`` Å along z."""
+    atoms = [("N", 0.0, 0.0, 0.0), ("CA", 1.45, 0.0, 0.0), ("C", 2.0, 1.2, 0.0),
+             ("O", 1.6, 2.3, 0.0), ("CB", 1.95, -0.8, 1.2)]
+    lines = []
+    for resid, dz in ((1, 0.0), (2, gap)):
+        for name, x, y, z in atoms:
+            lines.append(
+                f"ATOM  {len(lines) + 1:5d}  {name:<3} ALA A{resid:4d}    "
+                f"{x:8.3f}{y:8.3f}{z + dz:8.3f}  1.00  0.00           {name[0]}"
+            )
+    path.write_text("\n".join(lines) + "\nEND\n")
+    return str(path)
+
+
+def test_subtract_reports_partner_distance_and_applies_tolerance(tmp_path):
+    from kinship.alignment.msa import MultipleSequenceAlignment
+
+    kin = KINNetwork("aligned")
+    kin.add_structure(
+        "a",
+        [_contact("ALA", 1, "ALA", 2, kind=InteractionType.VDW, distance=4.4),
+         _contact("ALA", 1, "ALA", 2, kind=InteractionType.HBOND, distance=2.9)],
+        topology=_two_alanine_pdb(tmp_path / "a.pdb", 4.4),
+    )
+    # CB–CB is 4.6 Å in b: past the 4.5 Å van der Waals cutoff.
+    kin.add_structure("b", [], topology=_two_alanine_pdb(tmp_path / "b.pdb", 4.6))
+    kin.align(
+        msa=MultipleSequenceAlignment(sequences={"a": "AA", "b": "AA"}),
+        residue_maps={name: {1: ("ALA", 1), 2: ("ALA", 2)} for name in ("a", "b")},
+    )
+
+    strict = kin.subtract("a", "b")
+    vdw = next(item for item in strict.contacts if item["type"] == "vdw")
+    assert vdw["b_distance"] == pytest.approx(4.6, abs=1e-3)
+    assert vdw["b_structure"] == "b"
+    assert {item["type"] for item in kin.subtract("a", "b", tolerance=0.05).contacts} == {"vdw", "hbond"}
+    # Within 4.5 + 0.2 Å the van der Waals contact is dropped; the H-bond never is.
+    assert {item["type"] for item in kin.subtract("a", "b", tolerance=0.2).contacts} == {"hbond"}
+
+
+def test_subtract_partner_distance_is_none_without_coordinates():
+    kin = _aligned_kin(
+        {"a": "ACD", "b": "A-D"},
+        {"a": [_contact("ALA", 1, "ASP", 3, kind=InteractionType.VDW)], "b": []},
+    )
+    contact = kin.subtract("a", "b", tolerance=10.0).contacts[0]
+    assert contact["b_distance"] is None and contact["b_structure"] is None

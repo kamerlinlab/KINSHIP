@@ -29,6 +29,29 @@ def residue_atom_selection(res_num: int, chain: str = "", universe=None) -> str:
     return f"{selection} and {joined}"
 
 
+_RESIDUE_CACHE = "_kinship_residue_atoms"
+
+
+def residue_atoms(universe, res_num: int, chain: str = "", names: Optional[str] = None):
+    """Atoms of one residue, optionally narrowed by an atom clause such as ``"name CA"``.
+
+    Equivalent to ``universe.select_atoms(f"{names} and {residue_atom_selection(...)}")``.
+    Selections are cached on the universe because which atoms they hold never
+    changes. Positions still follow the current frame. Selecting from the whole
+    universe for every residue pair dominated single-structure analysis.
+    """
+    cache = universe.__dict__.setdefault(_RESIDUE_CACHE, {})
+    key = (int(res_num), chain or "", names)
+    atoms = cache.get(key)
+    if atoms is None:
+        if names is None:
+            atoms = universe.select_atoms(residue_atom_selection(res_num, chain, universe))
+        else:
+            atoms = residue_atoms(universe, res_num, chain).select_atoms(names)
+        cache[key] = atoms
+    return atoms
+
+
 def chain_of_atoms(atoms) -> str:
     """Chain/segment id used to disambiguate overlapping residue numbers."""
     if atoms is None or len(atoms) == 0:
@@ -83,7 +106,7 @@ class InteractionDetector(ABC):
     
     def _select_residue(self, universe: Universe, res_num: int, chain: str = ""):
         """Select atoms for one residue, disambiguating by chain when given."""
-        return universe.select_atoms(residue_atom_selection(res_num, chain, universe))
+        return residue_atoms(universe, res_num, chain)
 
     def _get_residue_name(self, res_num: int, universe: Universe, chain: str = "") -> str:
         """Get residue name by residue number.

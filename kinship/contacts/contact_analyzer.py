@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.scorers import Scorer, get_scorer
-from kinship.contacts.detectors.base import Interaction, InteractionDetector
+from kinship.contacts.detectors.base import _RESIDUE_CACHE, Interaction, InteractionDetector
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.detectors.salt_bridge import SaltBridgeDetector
 from kinship.contacts.detectors.hbond import HydrogenBondDetector
@@ -324,6 +324,8 @@ class ContactAnalyzer:
         require_hydrogens(universe, source_file)
 
         prepped_pdb = None
+        # Chain IDs may be reassigned below; drop residue selections cached by detectors.
+        universe.__dict__.pop(_RESIDUE_CACHE, None)
         if needs_chain_assignment(universe):
             assign_chain_ids(universe)
             # PDB drops charges. Fast trajectory analysis needs them, so write PQR

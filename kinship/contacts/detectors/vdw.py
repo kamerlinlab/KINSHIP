@@ -6,7 +6,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atom_selection
+from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atoms
 from kinship.core.endpoints import Endpoint
 
 
@@ -44,12 +44,9 @@ class VanDerWaalsDetector(InteractionDetector):
         """Detect VdW interactions between two residues."""
         res1_name = self._get_residue_name(res1_num, universe, chain1)
         res2_name = self._get_residue_name(res2_num, universe, chain2)
-        res1_sel = residue_atom_selection(res1_num, chain1, universe)
-        res2_sel = residue_atom_selection(res2_num, chain2, universe)
-        
         # Select all heavy atoms
-        res1_atoms = universe.select_atoms(f"not name H* and {res1_sel}")
-        res2_atoms = universe.select_atoms(f"not name H* and {res2_sel}")
+        res1_atoms = residue_atoms(universe, res1_num, chain1, "not name H*")
+        res2_atoms = residue_atoms(universe, res2_num, chain2, "not name H*")
         
         if len(res1_atoms) == 0 or len(res2_atoms) == 0:
             return None
@@ -60,16 +57,16 @@ class VanDerWaalsDetector(InteractionDetector):
             return None
         
         # Select mainchain atoms
-        res1_mc = universe.select_atoms(f"name N CA C O OXT and {res1_sel}")
-        res2_mc = universe.select_atoms(f"name N CA C O OXT and {res2_sel}")
+        res1_mc = residue_atoms(universe, res1_num, chain1, "name N CA C O OXT")
+        res2_mc = residue_atoms(universe, res2_num, chain2, "name N CA C O OXT")
         
         # Select sidechain atoms (if not GLY)
         res1_sc = None
         res2_sc = None
         if res1_name != "GLY":
-            res1_sc = universe.select_atoms(f"not name H* N CA C O and {res1_sel}")
+            res1_sc = residue_atoms(universe, res1_num, chain1, "not name H* N CA C O")
         if res2_name != "GLY":
-            res2_sc = universe.select_atoms(f"not name H* N CA C O and {res2_sel}")
+            res2_sc = residue_atoms(universe, res2_num, chain2, "not name H* N CA C O")
         
         # Calculate minimum distances for each part combination
         min_dists = {}

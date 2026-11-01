@@ -15,10 +15,14 @@ def subtract_aligned(
     name_b: Optional[str] = None,
     match_type: bool = True,
     site_cutoff: float = 1.5,
+    tolerance: Optional[float] = None,
+    cutoffs: Optional[Mapping[str, float]] = None,
 ):
     """Contacts in ``network_a`` whose MSA columns are absent from ``network_b``.
 
-    See ``KINNetwork.subtract`` for the matching rules.
+    See ``KINNetwork.subtract`` for the matching rules, ``b_distance`` and
+    ``tolerance``. ``cutoffs`` maps the distance-only types ("vdw",
+    "hydrophobic") to the detector cutoffs used for ``tolerance``.
     """
     from kinship.visualization.network_operations import (
         NetworkOperationResult,
@@ -34,10 +38,14 @@ def subtract_aligned(
     label_a = name_a or ",".join(names_a)
     label_b = name_b or ",".join(names_b)
     contacts = []
+    partner = _PartnerGeometry(results, mapper, names_b)
     for key in keys_a - keys_b:
         if _same_packing_contact(key, records_a, records_b):
             continue
         contact = dict(records_a[key])
+        contact["b_distance"], contact["b_structure"] = partner.closest(contact)
+        if _within_tolerance(contact, cutoffs or {}, tolerance):
+            continue
         contact["source"] = label_a
         contacts.append(contact)
     reference = _reference_structure_file(results, names_a + names_b)
@@ -163,6 +171,98 @@ def _same_packing_contact(key, records_a: Dict, records_b: Dict) -> bool:
     return _sidechain_packing(records_a[key]) and _sidechain_packing(match)
 
 
+# Atoms each detector measures, so b_distance is comparable with its cutoff.
+_PART_ATOMS = {
+    "mc": "name N CA C O OXT",
+    "sc": "not name H* N CA C O",
+}
+_HEAVY_ATOMS = "not name H*"
+_HYDROPHOBIC_ATOMS = "name C* and not name CA C"
+
+
+def _atom_clause(contact_type: str, part: Optional[str]) -> str:
+    if contact_type == "hydrophobic":
+        return _HYDROPHOBIC_ATOMS
+    return _PART_ATOMS.get(part, _HEAVY_ATOMS)
+
+
+class _PartnerGeometry:
+    """Closest distance between the residues on a contact's MSA columns in other structures."""
+
+    def __init__(self, results, mapper: ResidueMapper, names: List[str]):
+        self.results = results
+        self.mapper = mapper
+        self.names = names
+        self._universes = {}
+
+    def _universe(self, structure: str):
+        if structure not in self._universes:
+            from kinship.visualization.network_operations import _topology_path
+
+            path = _topology_path(self.results[structure].source_file)
+            universe = None
+            if path:
+                try:
+                    from MDAnalysis import Universe
+
+                    universe = Universe(path)
+                except Exception:
+                    universe = None
+            self._universes[structure] = universe
+        return self._universes[structure]
+
+    def _residue(self, universe, structure: str, resid: int, clause: str):
+        from kinship.contacts.detectors.base import residue_atoms
+
+        chain = _protein_chain(self.results[structure])
+        atoms = residue_atoms(universe, resid, chain, clause)
+        if len(atoms) == 0 and chain:
+            atoms = residue_atoms(universe, resid, "", clause)
+        return atoms
+
+    def closest(self, contact: Dict) -> Tuple[Optional[float], Optional[str]]:
+        """(distance in Å, structure) over ``names``, or (None, None) without coordinates."""
+        from MDAnalysis.lib.distances import distance_array
+
+        best = (None, None)
+        for structure in self.names:
+            universe = self._universe(structure)
+            if universe is None:
+                continue
+            resid1 = self.mapper.residue_at(structure, contact["msa_pos1"])
+            resid2 = self.mapper.residue_at(structure, contact["msa_pos2"])
+            if resid1 is None or resid2 is None:
+                continue
+            first = self._residue(universe, structure, resid1, _atom_clause(contact["type"], contact.get("res1_part")))
+            second = self._residue(universe, structure, resid2, _atom_clause(contact["type"], contact.get("res2_part")))
+            if len(first) == 0 or len(second) == 0:
+                continue
+            distance = float(distance_array(first.positions, second.positions).min())
+            if best[0] is None or distance < best[0]:
+                best = (distance, structure)
+        return best
+
+
+def _protein_chain(result: ContactResult) -> str:
+    from collections import Counter
+
+    chains = Counter(
+        endpoint.chain
+        for interaction in result.interactions
+        for endpoint in (interaction.endpoint1, interaction.endpoint2)
+        if not endpoint.is_water
+    )
+    return chains.most_common(1)[0][0] if chains else ""
+
+
+def _within_tolerance(contact: Dict, cutoffs: Mapping[str, float], tolerance: Optional[float]) -> bool:
+    """True when a distance-only contact is within cutoff + tolerance in the other structure."""
+    if tolerance is None or contact["b_distance"] is None:
+        return False
+    cutoff = cutoffs.get(contact["type"])
+    return cutoff is not None and contact["b_distance"] <= cutoff + tolerance
+
+
 def _msa_solute_key(interaction, pdb_to_msa, match_type: bool):
     solutes = []
     for endpoint in (interaction.endpoint1, interaction.endpoint2):
@@ -183,11 +283,15 @@ def _water_entries(results, mapper: ResidueMapper, names: List[str], match_type:
 
     entries = []
     for structure in names:
+        waters = [
+            interaction for interaction in results[structure].interactions
+            if interaction.endpoint1.is_water or interaction.endpoint2.is_water
+        ]
+        if not waters:
+            continue
         resid_to_column = mapper.column_map(structure)
         rotation, translation = _frame_transform(reference, results[structure].source_file)
-        for interaction in results[structure].interactions:
-            if not (interaction.endpoint1.is_water or interaction.endpoint2.is_water):
-                continue
+        for interaction in waters:
             entries.append((
                 interaction,
                 rotation,

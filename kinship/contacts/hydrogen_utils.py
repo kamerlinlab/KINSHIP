@@ -4,7 +4,7 @@ from typing import Dict, List, Tuple, Optional
 import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
-from kinship.contacts.detectors.base import residue_atom_selection
+from kinship.contacts.detectors.base import residue_atoms
 
 # The below atom mappings are used to do a preliminary guess at the hydrogen atoms.
 # If the standard naming is not available, we use a distance-based search, so don't 
@@ -193,11 +193,10 @@ def get_hydrogens_for_donor(
         standard_candidates = []
     
     found_hydrogens = []
-    residue_sel = residue_atom_selection(res_num, chain, universe)
     
     # Try standard names first
     for h_name in standard_candidates:
-        h_atoms = universe.select_atoms(f"name {h_name} and {residue_sel}")
+        h_atoms = residue_atoms(universe, res_num, chain, f"name {h_name}")
         if len(h_atoms) > 0:
             found_hydrogens.append(h_name)
     
@@ -205,12 +204,12 @@ def get_hydrogens_for_donor(
         return found_hydrogens
     
     # Fall back to distance-based search
-    donor = universe.select_atoms(f"name {donor_atom_name} and {residue_sel}")
+    donor = residue_atoms(universe, res_num, chain, f"name {donor_atom_name}")
     if len(donor) == 0:
         return []
     
     # Find all hydrogens in this residue
-    h_atoms = universe.select_atoms(f"name H* and {residue_sel}")
+    h_atoms = residue_atoms(universe, res_num, chain, "name H*")
     if len(h_atoms) == 0:
         return []
     
