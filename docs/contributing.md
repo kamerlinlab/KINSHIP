@@ -146,7 +146,7 @@ kinship/
 │
 ├── kin/               # KIN-specific
 │   ├── __init__.py
-│   └── shared_network.py
+│   └── kin_network.py
 │
 ├── ligand/            # Ligand analysis
 │   ├── __init__.py

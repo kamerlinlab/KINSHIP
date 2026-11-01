@@ -198,6 +198,36 @@ class ResidueMapper:
             interaction_type=interaction_type,
         )
     
+    def column(self, structure: str, residue_num: int) -> Optional[int]:
+        """MSA column for a residue number, or None if it is not aligned."""
+        return self._msa_column(structure, residue_num)
+
+    def residue_at(self, structure: str, msa_col: int) -> Optional[int]:
+        """Residue number at an MSA column, or None at a gap."""
+        return self._number_from_column(structure, msa_col)
+
+    def residue_name(self, structure: str, residue_num: int) -> str:
+        """Three-letter residue name at a residue number."""
+        return self._get_residue_name(structure, residue_num)
+
+    def column_map(self, structure: str) -> Dict[int, int]:
+        """Residue number to MSA column for every aligned residue.
+
+        Keys are PDB residue numbers when a residue map is available, so a
+        shifted numbering scheme still matches. Otherwise they are ungapped
+        sequence positions.
+        """
+        sequence_to_column = self._pdb_to_msa[structure]
+        residue_map = self.pdb_residue_mappings.get(structure)
+        if not residue_map:
+            return dict(sequence_to_column)
+        columns = {}
+        for sequence_index, (_resname, pdb_resid) in residue_map.items():
+            column = sequence_to_column.get(int(sequence_index))
+            if column is not None:
+                columns[int(pdb_resid)] = column
+        return columns
+
     def _sequence_index(self, structure: str, residue_num: int) -> Optional[int]:
         """Sequence position for a residue number.
 

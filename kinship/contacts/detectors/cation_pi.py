@@ -6,7 +6,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atom_selection
+from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atoms
 from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector_from_3_atoms
 
@@ -98,11 +98,11 @@ class CationPiDetector(InteractionDetector):
             return None  # Not a valid cation-pi pair
         
         # Select atoms
-        cation_atom = universe.select_atoms(
-            f"name {CAT_PI_RES_ATOMS_CATION[cation_res_name]} and {residue_atom_selection(cation_res_num, cation_chain, universe)}"
+        cation_atom = residue_atoms(
+            universe, cation_res_num, cation_chain, f"name {CAT_PI_RES_ATOMS_CATION[cation_res_name]}"
         )
-        pi_atoms = universe.select_atoms(
-            f"name {CAT_PI_RES_ATOMS_PI[pi_res_name]} and {residue_atom_selection(pi_res_num, pi_chain, universe)}"
+        pi_atoms = residue_atoms(
+            universe, pi_res_num, pi_chain, f"name {CAT_PI_RES_ATOMS_PI[pi_res_name]}"
         )
         
         if len(cation_atom) == 0 or len(pi_atoms) < 3:
@@ -138,8 +138,8 @@ class CationPiDetector(InteractionDetector):
             )]
         
         # For ARG, check theta_2 (guanidinium plane orientation)
-        arg_com_atoms = universe.select_atoms(
-            f"name {CAT_PI_RES_ATOMS_CATION_COM} and {residue_atom_selection(cation_res_num, cation_chain, universe)}"
+        arg_com_atoms = residue_atoms(
+            universe, cation_res_num, cation_chain, f"name {CAT_PI_RES_ATOMS_CATION_COM}"
         )
         
         if len(arg_com_atoms) < 3:

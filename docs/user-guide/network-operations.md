@@ -311,25 +311,27 @@ human_specific.to_dataframe().to_csv("human_specific.csv")
 
 ## Integration with Shared Network Analysis
 
-For more sophisticated conservation analysis with MSA-based alignment, use `SharedNetworkAnalyzer`:
+For more sophisticated conservation analysis with MSA-based alignment, use an aligned `KINNetwork`:
 
 ```python
-from kinship.kin import SharedNetworkAnalyzer
+from kinship.kin import KINNetwork
 
 # MSA-based analysis handles sequence differences
-analyzer = SharedNetworkAnalyzer()
-result = analyzer.analyze(
-    pdb_files=["human.pdb", "mouse.pdb", "yeast.pdb"],
-    min_structures=2,
+kin = KINNetwork.from_structures(
+    ["human.pdb", "mouse.pdb", "yeast.pdb"],
+    chain="A",
 )
 
-# Get properly aligned shared contacts
-conserved = result.get_highly_conserved(min_fraction=1.0)
+# Get properly aligned contacts present in every structure, in human numbering
+conserved = kin.find_conserved_interactions(1.0, structure="human")
+
+# Subtract by MSA column instead of residue number
+human_not_yeast = kin.subtract("human", "yeast")
 ```
 
 !!! note "When to Use What"
     - **Network Operations**: Quick comparison of networks with identical numbering
-    - **SharedNetworkAnalyzer**: Cross-species comparison with sequence alignment
+    - **KINNetwork** (aligned): Cross-species comparison with sequence alignment (`kin.subtract`, `kin.shared_contacts`)
 
 ## See Also
 

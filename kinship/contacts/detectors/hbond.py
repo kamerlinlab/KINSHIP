@@ -8,7 +8,7 @@ from MDAnalysis.analysis import distances
 from scipy.spatial import cKDTree
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atom_selection
+from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atoms
 from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors
 from kinship.contacts.hydrogen_utils import get_hydrogens_for_donor
@@ -224,11 +224,8 @@ class HydrogenBondDetector(InteractionDetector):
         and the donor-acceptor distance alone is not a hydrogen bond.
         """
         hbonds = []
-        donor_sel = residue_atom_selection(donor_res_num, donor_chain, universe)
-        acceptor_sel = residue_atom_selection(acceptor_res_num, acceptor_chain, universe)
-
         # Get donor residue name for hydrogen lookup
-        donor_residue = universe.select_atoms(donor_sel).residues
+        donor_residue = residue_atoms(universe, donor_res_num, donor_chain).residues
         if len(donor_residue) == 0:
             return hbonds
         donor_res_name = donor_residue[0].resname
@@ -238,8 +235,8 @@ class HydrogenBondDetector(InteractionDetector):
             standard_hydrogens = donor_combo[donor]
             
             # Select donor and acceptor atoms
-            donor_atoms = universe.select_atoms(f"name {donor} and {donor_sel}")
-            acceptor_atoms = universe.select_atoms(f"name {acceptor} and {acceptor_sel}")
+            donor_atoms = residue_atoms(universe, donor_res_num, donor_chain, f"name {donor}")
+            acceptor_atoms = residue_atoms(universe, acceptor_res_num, acceptor_chain, f"name {acceptor}")
 
             
             if len(donor_atoms) == 0 or len(acceptor_atoms) == 0:
@@ -269,7 +266,7 @@ class HydrogenBondDetector(InteractionDetector):
             
             # Check standard names first
             for h_name in standard_hydrogens:
-                h_atoms = universe.select_atoms(f"name {h_name} and {donor_sel}")
+                h_atoms = residue_atoms(universe, donor_res_num, donor_chain, f"name {h_name}")
                 if len(h_atoms) > 0:
                     hydrogens_to_check.append(h_name)
             
@@ -285,8 +282,8 @@ class HydrogenBondDetector(InteractionDetector):
             
             # Check angle for each hydrogen
             for hydrogen in hydrogens_to_check:
-                hydrogen_atoms = universe.select_atoms(
-                    f"name {hydrogen} and {donor_sel}"
+                hydrogen_atoms = residue_atoms(
+                    universe, donor_res_num, donor_chain, f"name {hydrogen}"
                 )
                 
                 if len(hydrogen_atoms) == 0:

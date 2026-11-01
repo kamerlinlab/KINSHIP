@@ -2,32 +2,33 @@
 
 ::: kinship.kin
 
-## SharedNetworkAnalyzer
+## KINNetwork
 
-::: kinship.kin.shared_network.SharedNetworkAnalyzer
+::: kinship.kin.kin_network.KINNetwork
     options:
       show_source: true
       members:
-        - analyze
-
-## SharedNetworkResult
-
-::: kinship.kin.shared_network.SharedNetworkResult
-    options:
-      show_source: true
-      members:
-        - n_structures
-        - n_shared
-        - get_highly_conserved
-        - get_structure_specific
-        - to_dataframe
+        - from_structures
+        - add_structure
+        - align
+        - is_aligned
+        - shared_contacts
+        - find_conserved_interactions
+        - find_missing_interactions
+        - calculate_network_similarity
+        - get_similarity_matrix
+        - get_structure_ids
+        - subtract
         - project_to_structure
+        - to_dataframe
         - to_pymol
         - summary
+        - analyze
+        - visualize
 
 ## SharedContact
 
-::: kinship.kin.shared_network.SharedContact
+::: kinship.kin.kin_network.SharedContact
     options:
       show_source: true
 

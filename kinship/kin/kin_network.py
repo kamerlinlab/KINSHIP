@@ -1,54 +1,144 @@
 """KIN-specific network analysis for conserved interactions."""
 
-from typing import List, Dict, Optional, Any, Set
+import warnings
+from collections import Counter
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import List, Dict, Optional, Any, Set, Tuple, Union
 import numpy as np
 import pandas as pd
-from collections import Counter
 
 from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.contacts.contact_result import ContactResult
+from kinship.alignment.msa import MultipleSequenceAlignment
+from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.scoring import KIN_PRESET
+
+
+@dataclass
+class SharedContact:
+    """
+    A contact shared across multiple aligned structures.
+
+    Attributes:
+        msa_pos1: MSA column for first residue.
+        msa_pos2: MSA column for second residue.
+        structures: Set of structure names containing this contact.
+        conservation_score: Fraction of structures with this contact.
+        interaction_types: Dict mapping structure to interaction type.
+        pdb_positions: Dict mapping structure to (res1, res2) PDB positions.
+    """
+    msa_pos1: int
+    msa_pos2: int
+    structures: Set[str]
+    conservation_score: float
+    interaction_types: Dict[str, str]
+    pdb_positions: Dict[str, Tuple[int, int]]
+
+    @property
+    def n_structures(self) -> int:
+        return len(self.structures)
+
+    def get_dominant_type(self) -> str:
+        """Get the most common interaction type."""
+        type_counts = Counter(self.interaction_types.values())
+        return max(type_counts, key=type_counts.get) if type_counts else "unknown"
+
 
 class KINNetwork(KINSHIPNetwork):
     """
     Network for analyzing conserved interactions across protein families (KIN).
-    
-    This class extends KINSHIPNetwork with the Key Interaction Networks (KIN) 
-    approach for identifying evolutionarily conserved non-covalent interaction 
+
+    This class extends KINSHIPNetwork with the Key Interaction Networks (KIN)
+    approach for identifying evolutionarily conserved non-covalent interaction
     networks across protein families.
-    
-    Key features:
-    - Identify shared interactions across multiple structures
-    - Calculate conservation scores for interactions
-    - Find missing interactions in specific structures
-    - Compare networks across protein families
-    
+
+    Contacts are matched across structures in one of two ways:
+
+    - **Aligned** (after ``align()`` or ``from_structures()``): a contact is
+      the pair of MSA columns of its two residues, whatever the interaction
+      type. Use this for homologs with different numbering.
+    - **Unaligned**: a contact matches only when its endpoints (name, number,
+      chain, part) and type are identical. Use this for structures that share
+      one numbering, such as an ensemble of the same protein.
+
     Inherits from KINSHIPNetwork:
     - Visualization (PyMOL, ChimeraX)
     - Network comparison and merging
     - Scoring capabilities
-    
+
     Example:
-        >>> kin = KINNetwork("beta_lactamases")
-        >>> kin.add_structure("TEM-1", tem1_interactions)
-        >>> kin.add_structure("CTX-M", ctxm_interactions)
-        >>> conserved = kin.find_conserved_interactions(min_conservation=0.8)
+        >>> kin = KINNetwork.from_structures(["tem1.pdb", "ctxm.pdb", "shv1.pdb"], chain="A")
+        >>> conserved = kin.find_conserved_interactions(0.8, structure="tem1")
+        >>> print(kin.summary())
+        >>> kin.to_pymol("tem1", "conserved.pml")
     """
-    
-    def __init__(self, name: str = "KINNetwork", 
+
+    def __init__(self, name: str = "KINNetwork",
                  contact_analyzer_config: Dict=None):
         """
         Initialize a KINNetwork.
-        
+
         Args:
             name: Name identifier for this network
+            contact_analyzer_config: Keyword arguments for ContactAnalyzer.
         """
         super().__init__(name)
         self.scoring_preset = KIN_PRESET
         self.contact_analyzer = ContactAnalyzer(**(contact_analyzer_config or {}))
         self.conserved_threshold: float = 0.5  # Fraction needed for conservation
+        self.alignment: Optional[ResidueMapper] = None
+
+    @classmethod
+    def from_structures(
+        cls,
+        topologies: List[Union[str, Path]],
+        *,
+        names: Optional[List[str]] = None,
+        chain: str = "A",
+        align: bool = True,
+        muscle_exe: str = "muscle",
+        name: str = "KINNetwork",
+        contact_analyzer_config: Optional[Dict] = None,
+        verbose: bool = False,
+        **analyze_kwargs,
+    ) -> "KINNetwork":
+        """
+        Analyze contacts in each structure and align their sequences.
+
+        Args:
+            topologies: Structure files, one per protein.
+            names: Structure IDs. Defaults to each file's stem.
+            chain: Chain to align.
+            align: Run the MSA after contact analysis.
+            muscle_exe: Path to the MUSCLE executable.
+            name: Name of the network.
+            contact_analyzer_config: Keyword arguments for ContactAnalyzer.
+            verbose: Print progress.
+            **analyze_kwargs: Additional arguments for ContactAnalyzer.analyze().
+
+        Returns:
+            KINNetwork with one result per structure, aligned if ``align``.
+        """
+        topologies = [str(topology) for topology in topologies]
+        names = list(names) if names is not None else [Path(t).stem for t in topologies]
+        if len(names) != len(topologies):
+            raise ValueError("names must have one entry per topology")
+        kin = cls(name, contact_analyzer_config=contact_analyzer_config)
+        if verbose:
+            print(f"Analyzing {len(topologies)} structures:")
+        for structure_id, topology in zip(names, topologies):
+            kin.add_structure(structure_id, topology=topology, **analyze_kwargs)
+            if verbose:
+                n_contacts = kin.results[structure_id].n_interactions
+                print(f"  - {structure_id}: {n_contacts} contacts ({topology})")
+        if align:
+            kin.align(chain=chain, muscle_exe=muscle_exe)
+            if verbose:
+                print(f"Alignment length: {kin.alignment.msa.alignment_length}")
+        return kin
 
     def _contact_analysis_defaults(self) -> Dict[str, Any]:
         return {"include_waters": False, "fast": True}
@@ -65,15 +155,20 @@ class KINNetwork(KINSHIPNetwork):
             source_id: list(result.interactions)
             for source_id, result in self.results.items()
         }
-    
-    def add_structure(self, structure_id: str, 
-                      interactions: List[Interaction]=None, 
+
+    @property
+    def is_aligned(self) -> bool:
+        """True when contacts are matched by MSA column."""
+        return self.alignment is not None
+
+    def add_structure(self, structure_id: str,
+                      interactions: List[Interaction]=None,
                       topology: str=None,
                       trajectory: Optional[str] = None,
                       **analyze_kwargs) -> None:
         """
-        Add interactions from a specific structure either by providing interactions directly or by analyzing a structure with ContactAnalyzer.  
-        
+        Add interactions from a specific structure either by providing interactions directly or by analyzing a structure with ContactAnalyzer.
+
         Args:
             structure_id: Identifier for the structure (e.g., PDB ID)
             interactions: List of interactions in this structure
@@ -93,24 +188,220 @@ class KINNetwork(KINSHIPNetwork):
         else:
             raise ValueError("Provide interactions or topology")
         self.add_result(structure_id, result, replace=structure_id in self.results)
- 
+        if self.alignment is not None and structure_id not in self.alignment.msa.names:
+            warnings.warn(
+                f"Structure '{structure_id}' is not in the alignment; call align() again. "
+                "Contacts are matched by identity until then.",
+                stacklevel=2,
+            )
+            self.alignment = None
+
+    def align(
+        self,
+        *,
+        chain: str = "A",
+        muscle_exe: str = "muscle",
+        msa: Optional[MultipleSequenceAlignment] = None,
+        residue_maps: Optional[Dict[str, Dict[int, Tuple[str, int]]]] = None,
+        reference: Optional[str] = None,
+    ) -> "KINNetwork":
+        """
+        Align the structures so contacts are matched by MSA column.
+
+        Args:
+            chain: Chain to read sequences and residue numbers from.
+            muscle_exe: Path to the MUSCLE executable. Used when ``msa`` is None.
+            msa: A precomputed alignment whose sequence names are the structure IDs.
+            residue_maps: Sequence index to (resname, PDB residue number) per
+                structure. Read from each structure file by default.
+            reference: Reference structure ID. Defaults to the first structure.
+
+        Returns:
+            This network.
+        """
+        from kinship.alignment.msa import MSAAligner
+        from kinship.alignment.sequence_utils import (
+            extract_sequence_from_pdb,
+            get_residue_mapping_from_pdb,
+        )
+
+        if len(self.results) < 2:
+            raise ValueError("Add at least two structures before aligning")
+        if msa is None:
+            sequences = {
+                structure_id: extract_sequence_from_pdb(self._structure_file(structure_id, required=True), chain)["sequence"]
+                for structure_id in self.results
+            }
+            msa = MSAAligner(muscle_path=muscle_exe).align(sequences)
+        missing = [structure_id for structure_id in self.results if structure_id not in msa.names]
+        if missing:
+            raise ValueError(f"Structures {missing} are not in the alignment ({msa.names})")
+        if residue_maps is None:
+            residue_maps = {
+                structure_id: get_residue_mapping_from_pdb(path, chain)
+                for structure_id in self.results
+                if (path := self._structure_file(structure_id))
+            }
+        self.alignment = ResidueMapper(
+            msa,
+            reference=reference or next(iter(self.results)),
+            pdb_residue_mappings=residue_maps,
+        )
+        return self
+
+    def _structure_file(self, structure_id: str, required: bool = False) -> Optional[str]:
+        source = self.results[structure_id].source_file
+        if source and Path(source).is_file():
+            return str(source)
+        if required:
+            raise ValueError(
+                f"Structure '{structure_id}' has no structure file to read a sequence from; "
+                "pass msa= to align()"
+            )
+        return None
+
+    def _resolve_structure(self, structure: Union[str, Path]) -> str:
+        """Structure ID from an ID or from the path of its structure file."""
+        if structure in self.results:
+            return structure
+        path = Path(structure)
+        if path.is_file():
+            for structure_id, result in self.results.items():
+                source = result.source_file
+                if source and Path(source).is_file() and Path(source).resolve() == path.resolve():
+                    return structure_id
+        known = ", ".join(self.results)
+        raise ValueError(
+            f"Unknown structure '{structure}'. Pass a structure ID or the file it was "
+            f"analyzed from. This network has: {known}"
+        )
+
+    def _require_alignment(self, action: str) -> ResidueMapper:
+        if self.alignment is None:
+            raise ValueError(f"{action} needs an aligned network; call align() or use from_structures()")
+        return self.alignment
+
+    def _column_pairs(self, structure_id: str) -> Dict[Tuple[int, int], Interaction]:
+        """Protein contacts in one structure keyed by their ordered MSA column pair."""
+        pairs = {}
+        for interaction in self.results[structure_id].interactions:
+            if interaction.endpoint1.is_water or interaction.endpoint2.is_water:
+                continue
+            first = self.alignment.column(structure_id, interaction.endpoint1.number)
+            second = self.alignment.column(structure_id, interaction.endpoint2.number)
+            if first is None or second is None:
+                continue
+            pairs[(min(first, second), max(first, second))] = interaction
+        return pairs
+
+    def _keys(self, structure_id: str) -> Set:
+        """Contact keys used to compare structures."""
+        if self.alignment is not None:
+            return set(self._column_pairs(structure_id))
+        return {interaction.key for interaction in self.results[structure_id].interactions}
+
+    def shared_contacts(self, min_structures: int = 2) -> List[SharedContact]:
+        """
+        Contacts on the same MSA columns in at least ``min_structures`` structures.
+
+        Interaction type is not compared. Each structure's type is kept in
+        ``interaction_types``. Water contacts are left out; use WatConNetwork
+        for conserved water sites.
+
+        Returns:
+            SharedContact list, most conserved first.
+        """
+        mapper = self._require_alignment("shared_contacts()")
+        contacts_by_structure = {
+            structure_id: [
+                (
+                    interaction.endpoint1.number,
+                    interaction.endpoint2.number,
+                    interaction.interaction_type.to_string(),
+                )
+                for interaction in result.interactions
+                if not (interaction.endpoint1.is_water or interaction.endpoint2.is_water)
+            ]
+            for structure_id, result in self.results.items()
+        }
+        raw_shared = mapper.find_shared_contacts(contacts_by_structure, min_structures=min_structures)
+        n_structures = len(self.results)
+        shared = [
+            SharedContact(
+                msa_pos1=msa_pos1,
+                msa_pos2=msa_pos2,
+                structures=info["structures"],
+                conservation_score=len(info["structures"]) / n_structures,
+                interaction_types=info["types"],
+                pdb_positions=info["pdb_positions"],
+            )
+            for (msa_pos1, msa_pos2), info in raw_shared.items()
+        ]
+        shared.sort(key=lambda c: (c.conservation_score, c.n_structures), reverse=True)
+        return shared
+
     def find_conserved_interactions(
-        self, 
-        min_conservation: Optional[float] = None
+        self,
+        min_conservation: Optional[float] = None,
+        structure: Optional[Union[str, Path]] = None,
     ) -> List[Interaction]:
         """
         Identify interactions conserved across multiple structures.
-        
+
         Args:
-            min_conservation: Minimum fraction of structures (0-1) where 
+            min_conservation: Minimum fraction of structures (0-1) where
                             interaction must be present. Defaults to conserved_threshold
-        
+            structure: Aligned networks only. Structure ID, or its structure
+                file, whose numbering the interactions use. A conserved
+                contact that this structure lacks is projected onto its
+                residues at the same MSA columns (``metadata["projected"]``),
+                and dropped when either column is a gap. By default each
+                contact comes from the first structure that has it.
+
         Returns:
-            List of conserved interactions with occupancy set to conservation level
+            List of conserved interactions with occupancy set to conservation level.
+            ``metadata["structures"]`` lists the structures that have each one.
         """
         if min_conservation is None:
             min_conservation = self.conserved_threshold
-        
+        if self.alignment is None:
+            return self._find_identity_conserved(min_conservation)
+
+        target = self._resolve_structure(structure) if structure is not None else None
+        pairs = {structure_id: self._column_pairs(structure_id) for structure_id in self.results}
+        conserved = []
+        for contact in self.shared_contacts(min_structures=1):
+            if contact.conservation_score < min_conservation:
+                continue
+            key = (contact.msa_pos1, contact.msa_pos2)
+            source = next(s for s in self.results if s in contact.structures)
+            interaction = pairs[source][key]
+            projected = target is not None and target not in contact.structures
+            if projected:
+                interaction = self._project(interaction, source, target)
+                if interaction is None:
+                    continue
+            elif target is not None:
+                source = target
+                interaction = pairs[target][key]
+            conserved.append(Interaction(
+                endpoint1=interaction.endpoint1,
+                endpoint2=interaction.endpoint2,
+                interaction_type=interaction.interaction_type,
+                distance=interaction.distance,
+                occupancy=contact.conservation_score,
+                metadata={
+                    **interaction.metadata,
+                    "structures": sorted(contact.structures),
+                    "msa_pos1": contact.msa_pos1,
+                    "msa_pos2": contact.msa_pos2,
+                    "source_structure": source,
+                    "projected": projected,
+                },
+            ))
+        return conserved
+
+    def _find_identity_conserved(self, min_conservation: float) -> List[Interaction]:
         result = self.analyze_conservation("identity")
         conserved = []
         for record in result.conserved(min_conservation):
@@ -124,6 +415,41 @@ class KINNetwork(KINSHIPNetwork):
                 metadata={**interaction.metadata, "structures": record.structures},
             ))
         return conserved
+
+    def _project(self, interaction: Interaction, source: str, target: str) -> Optional[Interaction]:
+        """Interaction from ``source`` renumbered to ``target``'s residues on the same columns."""
+        endpoints = []
+        chain = self._protein_chain(target)
+        for endpoint in (interaction.endpoint1, interaction.endpoint2):
+            column = self.alignment.column(source, endpoint.number)
+            number = self.alignment.residue_at(target, column)
+            if number is None:
+                return None
+            endpoints.append(replace(
+                endpoint,
+                name=self.alignment.residue_name(target, number),
+                number=number,
+                chain=chain if chain is not None else endpoint.chain,
+                atom=None,
+                sequence_position=None,
+                coordinate=None,
+            ))
+        return Interaction(
+            endpoint1=endpoints[0],
+            endpoint2=endpoints[1],
+            interaction_type=interaction.interaction_type,
+            distance=interaction.distance,
+            metadata=dict(interaction.metadata),
+        )
+
+    def _protein_chain(self, structure_id: str) -> Optional[str]:
+        chains = Counter(
+            endpoint.chain
+            for interaction in self.results[structure_id].interactions
+            for endpoint in (interaction.endpoint1, interaction.endpoint2)
+            if not endpoint.is_water
+        )
+        return chains.most_common(1)[0][0] if chains else None
 
     def analyze_conservation(self, strategy="identity", **options):
         """Run an explicit conservation method over this network's results."""
@@ -148,76 +474,74 @@ class KINNetwork(KINSHIPNetwork):
                 raise ValueError(f"Unknown conservation strategy: {strategy}")
             engine = engines[strategy](**options)
         return engine.analyze(self.results)
-    
+
     def find_missing_interactions(
-        self, 
+        self,
         target_structure: str,
         min_conservation: Optional[float] = None
     ) -> List[Interaction]:
         """
         Find conserved interactions missing in a target structure.
-        
+
         Args:
             target_structure: Structure ID to check for missing interactions
             min_conservation: Minimum conservation threshold
-        
+
         Returns:
-            List of missing conserved interactions
+            List of missing conserved interactions. When aligned, they are
+            numbered for the target, and contacts on a gap in the target are
+            left out.
         """
-        if target_structure not in self.structures:
+        if target_structure not in self.results:
             raise ValueError(f"Structure {target_structure} not found in network")
-        
-        conserved = self.find_conserved_interactions(min_conservation)
-        target_keys = {i.key for i in self.structures[target_structure]}
-        
-        missing = []
-        for interaction in conserved:
-            if interaction.key not in target_keys:
-                missing.append(interaction)
-        
-        return missing
-    
+        structure = target_structure if self.alignment is not None else None
+        return [
+            interaction
+            for interaction in self.find_conserved_interactions(min_conservation, structure=structure)
+            if target_structure not in interaction.metadata["structures"]
+        ]
+
     def calculate_network_similarity(
-        self, 
-        structure1: str, 
+        self,
+        structure1: str,
         structure2: str
     ) -> float:
         """
         Calculate similarity between two structures based on shared interactions.
-        
+
         Args:
             structure1: First structure ID
             structure2: Second structure ID
-        
+
         Returns:
             Jaccard similarity coefficient (0-1)
         """
-        if structure1 not in self.structures or structure2 not in self.structures:
+        if structure1 not in self.results or structure2 not in self.results:
             raise ValueError("One or both structures not found")
-        
-        keys1 = {i.key for i in self.structures[structure1]}
-        keys2 = {i.key for i in self.structures[structure2]}
-        
+
+        keys1 = self._keys(structure1)
+        keys2 = self._keys(structure2)
+
         if len(keys1) == 0 and len(keys2) == 0:
             return 1.0
-        
+
         intersection = len(keys1 & keys2)
         union = len(keys1 | keys2)
-        
+
         return intersection / union if union > 0 else 0.0
-    
+
     def get_similarity_matrix(self) -> pd.DataFrame:
         """
         Calculate pairwise similarity matrix for all structures.
-        
+
         Returns:
             DataFrame with Jaccard similarity values
         """
         structure_ids = list(self.structures.keys())
         n = len(structure_ids)
-        
+
         similarity_matrix = np.zeros((n, n))
-        
+
         for i, struct1 in enumerate(structure_ids):
             for j, struct2 in enumerate(structure_ids):
                 if i == j:
@@ -226,63 +550,272 @@ class KINNetwork(KINSHIPNetwork):
                     sim = self.calculate_network_similarity(struct1, struct2)
                     similarity_matrix[i, j] = sim
                     similarity_matrix[j, i] = sim
-        
+
         return pd.DataFrame(
-            similarity_matrix, 
-            index=structure_ids, 
+            similarity_matrix,
+            index=structure_ids,
             columns=structure_ids
         )
-    
+
     def get_structure_ids(self) -> List[str]:
         """
         Get list of structure IDs in the network.
-        
+
         Returns:
             List of structure identifiers
         """
         return list(self.structures.keys())
-    
+
+    def subtract(
+        self,
+        network_a: Union[str, List[str]],
+        network_b: Union[str, List[str]],
+        name_a: Optional[str] = None,
+        name_b: Optional[str] = None,
+        match_type: bool = True,
+        site_cutoff: float = 1.5,
+        tolerance: Optional[float] = None,
+    ):
+        """
+        Contacts in ``network_a`` whose MSA columns are absent from ``network_b``.
+
+        Needs an aligned network; for identity matching use
+        ``kinship.visualization.subtract_networks``. A contact between
+        protein residues is the ordered pair of MSA columns. A water, whether
+        a cluster or an individual molecule, matches a water in the other
+        structure when the two coordinates are within ``site_cutoff`` after
+        superposition. The protein partner of that water still matches by
+        MSA column. ``match_type=True`` also requires the interaction type.
+        A hydrophobic contact and a van der Waals contact on the same columns
+        are one side-chain packing interaction when the van der Waals contact
+        includes both side chains. A main-chain-only van der Waals contact
+        stays distinct. Protein residue numbers that are not in the alignment
+        are omitted.
+
+        Contact detection uses hard cutoffs, so a contact can be missing from
+        ``network_b`` only because the same residues sit a few hundredths of
+        an Å past the cutoff there. Each protein contact therefore reports
+        ``b_distance``: the closest distance, in ``network_b``'s structure
+        file, between the residues on the same MSA columns, measured over the
+        atoms the detector uses (side-chain carbons for hydrophobic contacts,
+        the contact's main-chain or side-chain atoms otherwise).
+        ``b_structure`` names the structure it came from. Both are None when
+        there is no structure file or a column is a gap.
+
+        Args:
+            network_a: Structure ID, or IDs, to subtract from.
+            network_b: Structure ID, or IDs, to subtract.
+            name_a: Label for the result. Defaults to the structure IDs.
+            name_b: Label for the subtracted structures.
+            match_type: Distinguish contacts that share columns but differ in type.
+            site_cutoff: Distance in Å at which two waters are the same site.
+            tolerance: Distance in Å. Drop a van der Waals or hydrophobic
+                contact when its ``b_distance`` is within that detector's
+                cutoff plus ``tolerance``. Hydrogen bonds, salt bridges and
+                aromatic contacts also depend on angles or chemistry and are
+                never dropped. None keeps every contact.
+
+        Returns:
+            NetworkOperationResult. ``msa_pos1`` and ``msa_pos2`` are the
+            alignment columns. ``res1`` and ``res2`` are residue numbers in
+            the structure from ``network_a`` that contributed the contact.
+        """
+        from kinship.kin._msa_subtract import subtract_aligned
+
+        mapper = self._require_alignment("subtract()")
+        cutoffs = {
+            int_type.to_string(): detector.cutoff
+            for int_type, detector in self.contact_analyzer.detectors.items()
+            if int_type.to_string() in ("vdw", "hydrophobic") and hasattr(detector, "cutoff")
+        }
+        return subtract_aligned(
+            self.results, mapper, network_a, network_b,
+            name_a=name_a, name_b=name_b, match_type=match_type, site_cutoff=site_cutoff,
+            tolerance=tolerance, cutoffs=cutoffs,
+        )
+
+    def project_to_structure(self, structure: str, min_structures: int = 2) -> List[Dict]:
+        """
+        Shared contacts in one structure's residue numbering.
+
+        Returns:
+            List of dicts with res1, res2, type, conservation_score and n_structures.
+        """
+        projected = []
+        for contact in self.shared_contacts(min_structures):
+            if structure in contact.pdb_positions:
+                res1, res2 = contact.pdb_positions[structure]
+                projected.append({
+                    'res1': res1,
+                    'res2': res2,
+                    'type': contact.interaction_types.get(structure, contact.get_dominant_type()),
+                    'conservation_score': contact.conservation_score,
+                    'n_structures': contact.n_structures,
+                })
+        return projected
+
+    def to_dataframe(self, min_structures: int = 2) -> pd.DataFrame:
+        """Shared contacts as a DataFrame, one row per MSA column pair.
+
+        Unaligned networks return the per-interaction table instead.
+        """
+        if self.alignment is None:
+            return super().to_dataframe()
+        rows = [
+            {
+                'msa_pos1': contact.msa_pos1,
+                'msa_pos2': contact.msa_pos2,
+                'n_structures': contact.n_structures,
+                'conservation_score': contact.conservation_score,
+                'dominant_type': contact.get_dominant_type(),
+                'structures': ','.join(sorted(contact.structures)),
+            }
+            for contact in self.shared_contacts(min_structures)
+        ]
+        return pd.DataFrame(rows)
+
+    def to_pymol(
+        self,
+        structure: str,
+        output_path: str,
+        mode: str = "conserved",
+        min_conservation: Optional[float] = None,
+        min_structures: int = 2,
+        **kwargs,
+    ) -> None:
+        """
+        Export shared contacts, in one structure's numbering, to a PyMOL script.
+
+        Args:
+            structure: Structure ID to project contacts onto.
+            output_path: Path to save the PyMOL script.
+            mode: "conserved" for contacts at or above ``min_conservation``
+                with uniform edges, "full" for all shared contacts with
+                conservation-weighted edges.
+            min_conservation: Minimum conservation for "conserved" mode.
+                Defaults to conserved_threshold.
+            min_structures: Minimum structures for a contact to be shared.
+            **kwargs: Additional arguments passed to the export function.
+
+        Example:
+            >>> kin.to_pymol("kin_ssoptp", "conserved.pml", mode="conserved")
+            >>> kin.to_pymol("kin_ssoptp", "full.pml", mode="full")
+        """
+        from kinship.visualization.pymol_export import (
+            export_conserved_network_to_pymol,
+            export_full_network_to_pymol,
+        )
+
+        shared = self.shared_contacts(min_structures)
+        if mode == "conserved":
+            options = {
+                "min_conservation": self.conserved_threshold if min_conservation is None else min_conservation,
+                "weighted": False,
+                **kwargs,
+            }
+            export_conserved_network_to_pymol(
+                shared_contacts=shared,
+                structure=structure,
+                output_path=output_path,
+                **options,
+            )
+        elif mode == "full":
+            export_full_network_to_pymol(
+                shared_contacts=shared,
+                structure=structure,
+                output_path=output_path,
+                **kwargs,
+            )
+        else:
+            raise ValueError(f"Unknown mode: {mode}. Use 'conserved' or 'full'.")
+
+    def summary(self, min_structures: int = 2) -> str:
+        """Text summary of the shared contacts across aligned structures."""
+        shared = self.shared_contacts(min_structures)
+        n_structures = len(self.results)
+        lines = [
+            "Shared Network Analysis Summary",
+            "=" * 40,
+            f"Structures analyzed: {n_structures}",
+        ]
+        for structure_id, result in self.results.items():
+            lines.append(f"  - {structure_id}: {result.n_interactions} contacts")
+        lines.extend([
+            "",
+            f"Conservation threshold: {min_structures} structures",
+            f"Shared contacts found: {len(shared)}",
+            f"  - Present in ≥80% of structures: {sum(c.conservation_score >= 0.8 for c in shared)}",
+            f"  - Present in ≥50% of structures: {sum(c.conservation_score >= 0.5 for c in shared)}",
+        ])
+        if shared:
+            lines.append("")
+            lines.append("Top 10 most conserved contacts:")
+            for i, contact in enumerate(shared[:10]):
+                lines.append(
+                    f"  {i+1}. MSA({contact.msa_pos1}, {contact.msa_pos2}) - "
+                    f"{contact.get_dominant_type()} ({contact.n_structures}/{n_structures} structures)"
+                )
+        return "\n".join(lines)
+
     def analyze(self) -> Dict[str, Any]:
         """
         Perform KIN conservation analysis on the network.
-        
+
         Returns:
             Dictionary with analysis results including:
             - Base network statistics
             - conserved_interactions: List of conserved interactions
             - num_structures: Number of structures analyzed
             - similarity_matrix: Pairwise structure similarities
+            - aligned: Whether contacts are matched by MSA column
+            - n_shared: Shared contacts in at least two structures (aligned only)
         """
         # Get base analysis
         results = super().analyze()
-        
+
         # Add KIN-specific analysis
         conserved = self.find_conserved_interactions()
-        
+
         results.update({
             'num_structures': len(self.structures),
             'conserved_interactions': conserved,
             'num_conserved': len(conserved),
             'conservation_threshold': self.conserved_threshold,
+            'aligned': self.is_aligned,
         })
-        
+        if self.is_aligned:
+            results['n_shared'] = len(self.shared_contacts())
+
         if len(self.structures) > 1:
             results['similarity_matrix'] = self.get_similarity_matrix()
-        
+
         return results
-    
+
     def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
         """
         Generate visualization script highlighting conserved interactions.
-        
+
         Args:
             output_path: Path to save visualization script
             format: Output format ('pymol' or 'chimerax')
             **kwargs: Additional parameters:
                 - min_conservation: Minimum conservation threshold
-                - color_by_conservation: Color by conservation level (default True)
+                - structure: Aligned networks only. Structure ID to draw on (required).
+                - mode: Aligned networks only. "conserved" or "full" (see to_pymol).
         """
         min_conservation = kwargs.pop('min_conservation', None)
+        if format.lower() == "pymol" and self.is_aligned:
+            structure = kwargs.pop("structure", None)
+            if structure is None:
+                raise ValueError("An aligned KINNetwork needs structure= to choose the numbering to draw")
+            self.to_pymol(
+                structure,
+                output_path,
+                mode=kwargs.pop("mode", "conserved"),
+                min_conservation=min_conservation,
+                **kwargs,
+            )
+            return
         conserved = self.find_conserved_interactions(min_conservation)
         if format.lower() == "pymol":
             from kinship.visualization.pymol_export import write_dual_pymol
@@ -295,9 +828,10 @@ class KINNetwork(KINSHIPNetwork):
             )
             return
         super().visualize(output_path, format=format, **kwargs)
-    
+
     def __repr__(self) -> str:
         """String representation of the network."""
+        aligned = ", aligned" if self.is_aligned else ""
         return (f"KINNetwork(name='{self.name}', "
                 f"structures={len(self.structures)}, "
-                f"interactions={len(self.interactions)})")
+                f"interactions={len(self.interactions)}{aligned})")

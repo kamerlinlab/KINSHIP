@@ -1,0 +1,301 @@
+"""MSA-aware network subtraction for aligned KIN networks."""
+
+from typing import Dict, List, Mapping, Optional, Set, Tuple, Union
+
+from kinship.alignment.residue_mapping import ResidueMapper
+from kinship.contacts.contact_result import ContactResult
+
+
+def subtract_aligned(
+    results: Mapping[str, ContactResult],
+    mapper: ResidueMapper,
+    network_a: Union[str, List[str]],
+    network_b: Union[str, List[str]],
+    name_a: Optional[str] = None,
+    name_b: Optional[str] = None,
+    match_type: bool = True,
+    site_cutoff: float = 1.5,
+    tolerance: Optional[float] = None,
+    cutoffs: Optional[Mapping[str, float]] = None,
+):
+    """Contacts in ``network_a`` whose MSA columns are absent from ``network_b``.
+
+    See ``KINNetwork.subtract`` for the matching rules, ``b_distance`` and
+    ``tolerance``. ``cutoffs`` maps the distance-only types ("vdw",
+    "hydrophobic") to the detector cutoffs used for ``tolerance``.
+    """
+    from kinship.visualization.network_operations import (
+        NetworkOperationResult,
+        _record_from_interaction,
+        spatial_water_difference,
+    )
+
+    names_a = _structure_names(network_a)
+    names_b = _structure_names(network_b)
+    _require_structures(results, mapper, names_a + names_b)
+    keys_a, records_a = _msa_contacts(results, mapper, names_a, match_type)
+    keys_b, records_b = _msa_contacts(results, mapper, names_b, match_type)
+    label_a = name_a or ",".join(names_a)
+    label_b = name_b or ",".join(names_b)
+    contacts = []
+    partner = _PartnerGeometry(results, mapper, names_b)
+    for key in keys_a - keys_b:
+        if _same_packing_contact(key, records_a, records_b):
+            continue
+        contact = dict(records_a[key])
+        contact["b_distance"], contact["b_structure"] = partner.closest(contact)
+        if _within_tolerance(contact, cutoffs or {}, tolerance):
+            continue
+        contact["source"] = label_a
+        contacts.append(contact)
+    reference = _reference_structure_file(results, names_a + names_b)
+    kept = spatial_water_difference(
+        _water_entries(results, mapper, names_a, match_type, reference),
+        _water_entries(results, mapper, names_b, match_type, reference),
+        site_cutoff,
+    )
+    for interaction, _rotation, _translation, key in kept:
+        contact = _record_from_interaction(interaction, identity=True)
+        columns = [item[0] for item in key[0]] if key else []
+        contact["msa_pos1"] = columns[0] if columns else None
+        contact["msa_pos2"] = columns[1] if len(columns) > 1 else None
+        contact["source"] = label_a
+        contacts.append(contact)
+    contacts.sort(key=lambda item: (item.get("msa_pos1") or 0, item.get("msa_pos2") or 0, item["type"]))
+    return NetworkOperationResult(
+        contacts=contacts,
+        operation=f"{label_a} - {label_b}",
+        source_networks=[label_a, label_b],
+    )
+
+
+def _structure_names(names: Union[str, List[str]]) -> List[str]:
+    if isinstance(names, str):
+        return [names]
+    return list(names)
+
+
+def _require_structures(results, mapper: ResidueMapper, names: List[str]) -> None:
+    missing = [name for name in names if name not in results or name not in mapper.msa.names]
+    if missing:
+        known = ", ".join(results)
+        raise ValueError(f"Unknown structure(s) {missing}. This network has: {known}")
+
+
+def _msa_contacts(
+    results: Mapping[str, ContactResult],
+    mapper: ResidueMapper,
+    structures: List[str],
+    match_type: bool,
+) -> Tuple[Set, Dict]:
+    """MSA-column keys for every contact in ``structures``."""
+    records = {}
+    for structure in structures:
+        resid_to_column = mapper.column_map(structure)
+        for interaction in results[structure].interactions:
+            if interaction.endpoint1.is_water or interaction.endpoint2.is_water:
+                continue
+            first = resid_to_column.get(int(interaction.endpoint1.number))
+            second = resid_to_column.get(int(interaction.endpoint2.number))
+            if first is None or second is None:
+                continue
+            if first <= second:
+                low, high = first, second
+                low_end, high_end = interaction.endpoint1, interaction.endpoint2
+            else:
+                low, high = second, first
+                low_end, high_end = interaction.endpoint2, interaction.endpoint1
+            int_type = interaction.interaction_type.to_string()
+            key = (low, high, int_type) if match_type else (low, high)
+            records.setdefault(key, {
+                "msa_pos1": low,
+                "msa_pos2": high,
+                "res1": low_end.number,
+                "res2": high_end.number,
+                "res1_name": low_end.name,
+                "res2_name": high_end.name,
+                "res1_chain": low_end.chain,
+                "res2_chain": high_end.chain,
+                "type": int_type,
+                "distance": float(interaction.distance),
+                "res1_part": low_end.part,
+                "res2_part": high_end.part,
+                "structure": structure,
+            })
+    return set(records), records
+
+
+def _reference_structure_file(results: Mapping[str, ContactResult], names: List[str]) -> Optional[str]:
+    from kinship.visualization.network_operations import _topology_path
+
+    for name in names:
+        path = _topology_path(results[name].source_file)
+        if path:
+            return path
+    return None
+
+
+_PACKING_TYPES = {"hydrophobic", "vdw"}
+_SIDECHAIN_PARTS = {"sc", "wc"}
+
+
+def _sidechain_packing(record: Dict) -> bool:
+    """Hydrophobic contacts are side chain. Van der Waals must involve both."""
+    if record["type"] == "hydrophobic":
+        return True
+    return (
+        record.get("res1_part") in _SIDECHAIN_PARTS
+        and record.get("res2_part") in _SIDECHAIN_PARTS
+    )
+
+
+def _same_packing_contact(key, records_a: Dict, records_b: Dict) -> bool:
+    """True when both structures have the same side-chain packing contact.
+
+    Hydrophobic contacts use the closest side-chain carbons at 4.0 Å. Van der
+    Waals is the fallback and uses any heavy atoms out to 4.5 Å, so coordinate
+    error near 4.0 Å flips the label. The stored distances measure different
+    atoms and cannot be compared. Matching the columns, and requiring both
+    side chains, removes that flip. Backbone and side-chain–backbone van der
+    Waals contacts, and hydrogen bonds, stay in the difference. A substitution
+    out of the hydrophobic set, or a whole-residue van der Waals contact whose
+    side chains meet only the opposite backbone, is dropped as the same contact.
+    """
+    if len(key) != 3 or key[2] not in _PACKING_TYPES:
+        return False
+    low, high, kind = key
+    other = (_PACKING_TYPES - {kind}).pop()
+    match = records_b.get((low, high, other))
+    if match is None:
+        return False
+    return _sidechain_packing(records_a[key]) and _sidechain_packing(match)
+
+
+# Atoms each detector measures, so b_distance is comparable with its cutoff.
+_PART_ATOMS = {
+    "mc": "name N CA C O OXT",
+    "sc": "not name H* N CA C O",
+}
+_HEAVY_ATOMS = "not name H*"
+_HYDROPHOBIC_ATOMS = "name C* and not name CA C"
+
+
+def _atom_clause(contact_type: str, part: Optional[str]) -> str:
+    if contact_type == "hydrophobic":
+        return _HYDROPHOBIC_ATOMS
+    return _PART_ATOMS.get(part, _HEAVY_ATOMS)
+
+
+class _PartnerGeometry:
+    """Closest distance between the residues on a contact's MSA columns in other structures."""
+
+    def __init__(self, results, mapper: ResidueMapper, names: List[str]):
+        self.results = results
+        self.mapper = mapper
+        self.names = names
+        self._universes = {}
+
+    def _universe(self, structure: str):
+        if structure not in self._universes:
+            from kinship.visualization.network_operations import _topology_path
+
+            path = _topology_path(self.results[structure].source_file)
+            universe = None
+            if path:
+                try:
+                    from MDAnalysis import Universe
+
+                    universe = Universe(path)
+                except Exception:
+                    universe = None
+            self._universes[structure] = universe
+        return self._universes[structure]
+
+    def _residue(self, universe, structure: str, resid: int, clause: str):
+        from kinship.contacts.detectors.base import residue_atoms
+
+        chain = _protein_chain(self.results[structure])
+        atoms = residue_atoms(universe, resid, chain, clause)
+        if len(atoms) == 0 and chain:
+            atoms = residue_atoms(universe, resid, "", clause)
+        return atoms
+
+    def closest(self, contact: Dict) -> Tuple[Optional[float], Optional[str]]:
+        """(distance in Å, structure) over ``names``, or (None, None) without coordinates."""
+        from MDAnalysis.lib.distances import distance_array
+
+        best = (None, None)
+        for structure in self.names:
+            universe = self._universe(structure)
+            if universe is None:
+                continue
+            resid1 = self.mapper.residue_at(structure, contact["msa_pos1"])
+            resid2 = self.mapper.residue_at(structure, contact["msa_pos2"])
+            if resid1 is None or resid2 is None:
+                continue
+            first = self._residue(universe, structure, resid1, _atom_clause(contact["type"], contact.get("res1_part")))
+            second = self._residue(universe, structure, resid2, _atom_clause(contact["type"], contact.get("res2_part")))
+            if len(first) == 0 or len(second) == 0:
+                continue
+            distance = float(distance_array(first.positions, second.positions).min())
+            if best[0] is None or distance < best[0]:
+                best = (distance, structure)
+        return best
+
+
+def _protein_chain(result: ContactResult) -> str:
+    from collections import Counter
+
+    chains = Counter(
+        endpoint.chain
+        for interaction in result.interactions
+        for endpoint in (interaction.endpoint1, interaction.endpoint2)
+        if not endpoint.is_water
+    )
+    return chains.most_common(1)[0][0] if chains else ""
+
+
+def _within_tolerance(contact: Dict, cutoffs: Mapping[str, float], tolerance: Optional[float]) -> bool:
+    """True when a distance-only contact is within cutoff + tolerance in the other structure."""
+    if tolerance is None or contact["b_distance"] is None:
+        return False
+    cutoff = cutoffs.get(contact["type"])
+    return cutoff is not None and contact["b_distance"] <= cutoff + tolerance
+
+
+def _msa_solute_key(interaction, pdb_to_msa, match_type: bool):
+    solutes = []
+    for endpoint in (interaction.endpoint1, interaction.endpoint2):
+        if endpoint.is_water:
+            continue
+        column = pdb_to_msa.get(int(endpoint.number))
+        if column is None:
+            return None
+        solutes.append((column, endpoint.part, endpoint.kind.value))
+    solutes = tuple(sorted(solutes))
+    if match_type:
+        return (solutes, interaction.interaction_type.value)
+    return (solutes, None)
+
+
+def _water_entries(results, mapper: ResidueMapper, names: List[str], match_type: bool, reference: Optional[str]):
+    from kinship.visualization.network_operations import _frame_transform
+
+    entries = []
+    for structure in names:
+        waters = [
+            interaction for interaction in results[structure].interactions
+            if interaction.endpoint1.is_water or interaction.endpoint2.is_water
+        ]
+        if not waters:
+            continue
+        resid_to_column = mapper.column_map(structure)
+        rotation, translation = _frame_transform(reference, results[structure].source_file)
+        for interaction in waters:
+            entries.append((
+                interaction,
+                rotation,
+                translation,
+                _msa_solute_key(interaction, resid_to_column, match_type),
+            ))
+    return entries

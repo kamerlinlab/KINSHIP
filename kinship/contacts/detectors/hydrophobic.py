@@ -5,7 +5,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atom_selection
+from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atoms
 from kinship.core.endpoints import Endpoint
 
 
@@ -55,12 +55,8 @@ class HydrophobicDetector(InteractionDetector):
             return None
         
         # Select side chain carbon atoms (excluding CA and C backbone carbons)
-        res1_sc_atoms = universe.select_atoms(
-            f"name C* and not name CA C and {residue_atom_selection(res1_num, chain1, universe)}"
-        )
-        res2_sc_atoms = universe.select_atoms(
-            f"name C* and not name CA C and {residue_atom_selection(res2_num, chain2, universe)}"
-        )
+        res1_sc_atoms = residue_atoms(universe, res1_num, chain1, "name C* and not name CA C")
+        res2_sc_atoms = residue_atoms(universe, res2_num, chain2, "name C* and not name CA C")
         
         if len(res1_sc_atoms) == 0 or len(res2_sc_atoms) == 0:
             return None

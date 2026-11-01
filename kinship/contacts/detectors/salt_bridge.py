@@ -5,7 +5,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atom_selection
+from kinship.contacts.detectors.base import _RESIDUE_CACHE, InteractionDetector, Interaction, residue_atoms
 from kinship.core.endpoints import Endpoint
 
 
@@ -28,6 +28,14 @@ SB_RES_ATOMS_NEGATIVE = {
     "PTR": f"OH OG {_PHOSPHATE_OXYGENS}",
     "CSP": f"SG {_PHOSPHATE_OXYGENS}",
 }
+
+
+def _c_terminal_resids(universe) -> set:
+    """Residue numbers that carry an OXT atom, cached with the residue selections."""
+    cache = universe.__dict__.setdefault(_RESIDUE_CACHE, {})
+    if "c_terminal" not in cache:
+        cache["c_terminal"] = set(universe.select_atoms("name OXT").resids.tolist())
+    return cache["c_terminal"]
 
 
 class SaltBridgeDetector(InteractionDetector):
@@ -108,11 +116,8 @@ class SaltBridgeDetector(InteractionDetector):
             return None  # Not a valid salt bridge pair
         
         # Select atoms
-        pos_sele = f"name {pos_atoms_str} and {residue_atom_selection(pos_res_num, pos_chain, universe)}"
-        neg_sele = f"name {neg_atoms_str} and {residue_atom_selection(neg_res_num, neg_chain, universe)}"
-        
-        pos_atoms = universe.select_atoms(pos_sele)
-        neg_atoms = universe.select_atoms(neg_sele)
+        pos_atoms = residue_atoms(universe, pos_res_num, pos_chain, f"name {pos_atoms_str}")
+        neg_atoms = residue_atoms(universe, neg_res_num, neg_chain, f"name {neg_atoms_str}")
         
         if len(pos_atoms) == 0 or len(neg_atoms) == 0:
             return None
@@ -146,7 +151,7 @@ class SaltBridgeDetector(InteractionDetector):
         res2_name = self._get_residue_name(res2_num, universe, chain2)
         
         # Find C-terminal residues
-        c_term_residues = list(universe.select_atoms("name OXT").resids)
+        c_term_residues = _c_terminal_resids(universe)
         
         # Check if one residue is C-terminal and other is positive
         if res1_num in c_term_residues and res2_name in SB_RES_ATOMS_POSITIVE:
@@ -163,11 +168,8 @@ class SaltBridgeDetector(InteractionDetector):
         # Select atoms
         c_term_chain = chain1 if res1_num == c_term_num else chain2
         pos_chain = chain2 if res1_num == c_term_num else chain1
-        c_term_sele = f"name O OXT and {residue_atom_selection(c_term_num, c_term_chain, universe)}"
-        pos_sele = f"name {SB_RES_ATOMS_POSITIVE[pos_name]} and {residue_atom_selection(pos_num, pos_chain, universe)}"
-        
-        c_term_atoms = universe.select_atoms(c_term_sele)
-        pos_atoms = universe.select_atoms(pos_sele)
+        c_term_atoms = residue_atoms(universe, c_term_num, c_term_chain, "name O OXT")
+        pos_atoms = residue_atoms(universe, pos_num, pos_chain, f"name {SB_RES_ATOMS_POSITIVE[pos_name]}")
         
         if len(c_term_atoms) == 0 or len(pos_atoms) == 0:
             return None

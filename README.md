@@ -55,7 +55,7 @@ Regression uses Pearson correlation and mutual information. Classification uses 
 ### Requirements
 - Python 3.10+
 - MDAnalysis, NumPy, Pandas, SciPy, scikit-learn, NetworkX, Joblib
-- MUSCLE (for MSA alignment)
+- MUSCLE, for aligned `KINNetwork` analysis (`conda install bioconda::muscle`)
 - Optional: AP-Net (for ligand analysis)
 
 ### Install from source
@@ -66,7 +66,7 @@ cd KINSHIP
 pip install -e .
 ```
 
-MUSCLE must be on `PATH` for shared-network alignment. HDF5 output needs `h5py`. Ligand energies need TensorFlow and AP-Net, which are loaded only when that analysis runs.
+MUSCLE must be on `PATH` (or passed as `muscle_exe=`) for `KINNetwork.from_structures` and `KINNetwork.align()`. That includes reusing a FASTA alignment with `MSAAligner().load(...)`, because `MSAAligner()` checks for MUSCLE when it is created. A `KINNetwork` that is never aligned does not need MUSCLE. HDF5 output needs `h5py`. Ligand energies need TensorFlow and AP-Net, which are loaded only when that analysis runs.
 
 ## Quick start
 
@@ -120,44 +120,68 @@ print(f"Contacts with >50% occupancy: {high_occupancy.n_interactions}")
 Create shared networks among related proteins or variants. Visualize conserved and unique interactions.
 
 ```python
-from kinship.kin import SharedNetworkAnalyzer
+from kinship.kin import KINNetwork
 
-# Create analyzer
-analyzer = SharedNetworkAnalyzer(scoring="binary")
-
-# Analyze multiple structures
-result = analyzer.analyze(
-    pdb_files=["protein1.pdb", "protein2.pdb", "protein3.pdb"],
-    min_structures=2,  # Contact in ≥2 structures = "shared"
+# Analyze each structure and align their chain A sequences with MUSCLE
+kin = KINNetwork.from_structures(
+    ["protein1.pdb", "protein2.pdb", "protein3.pdb"],
     chain="A",
+    contact_analyzer_config={"scoring": "binary"},
 )
 
-conserved = result.get_highly_conserved(min_fraction=1.0)
+# Contacts on the same MSA columns in ≥2 structures
+shared = kin.shared_contacts(min_structures=2)
 
-# Get contacts shared in ≥80% of structures
-shared_80 = result.get_highly_conserved(min_fraction=0.8)
+# Contacts present in every structure, numbered for protein1
+conserved = kin.find_conserved_interactions(1.0, structure="protein1")
+
+# Contacts present in ≥80% of structures
+shared_80 = kin.find_conserved_interactions(0.8, structure="protein1")
 
 # Export conserved network to PyMOL
-result.to_pymol("protein1", "conserved.pml", mode="conserved")
+kin.to_pymol("protein1", "conserved.pml", mode="conserved", min_conservation=0.8)
 
 # Export full network with conservation-weighted edges
-result.to_pymol("protein1", "full_network.pml", mode="full")
+kin.to_pymol("protein1", "full_network.pml", mode="full")
 
 # Export subtracted network
-only_in_first = analyzer.subtract_networks(result, "protein1", "protein2")
+only_in_first = kin.subtract("protein1", "protein2")
 only_in_first.to_pymol("only_in_protein1.pml")
 
 # View summary
-print(result.summary())
+print(kin.summary(min_structures=2))
 ```
 
-`chain` selects the sequence that is aligned. Structure names in the result are the file stems. Contacts present in at least `min_structures` structures are reported; with `min_structures=1` the result includes pairs found in any structure.
+`chain` selects the sequence that is aligned. Structure IDs are the file stems unless you pass `names=[...]`. Once aligned, a contact is the pair of MSA columns of its two residues, whatever its interaction type; each structure's type is kept in `SharedContact.interaction_types`. Water contacts are left out of shared contacts (use `WatConNetwork` for conserved water sites). `min_structures` is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, and `to_pymol()` (default 2).
 
-Subtract two structures from that same alignment. The residue numbers in the PyMOL script belong to the structure that was subtracted from.
+`kin.subtract` subtracts two structures from that same alignment. The residue numbers in the PyMOL script belong to the structure that was subtracted from.
 
-### KIN networks
+Contacts are detected with hard cutoffs, so a contact can be "missing" from the second structure only because the same residues sit a few hundredths of an Å past the cutoff there. Each subtracted protein contact has two extra columns. `b_distance` is the closest distance between the residues on the same MSA columns in the second structure, measured over the atoms the detector uses. `b_structure` names the structure it came from. Both are `None` when there is no structure file or a column is a gap. `tolerance=` (Å) drops van der Waals and hydrophobic contacts whose `b_distance` is within the detector cutoff plus `tolerance`. Hydrogen bonds, salt bridges, and aromatic contacts also depend on angles or chemistry and are never dropped.
 
-`KINNetwork` compares structures that already share residue numbering.
+```python
+df = kin.subtract("protein1", "protein2").to_dataframe()
+print(df[["res1", "res2", "type", "distance", "b_distance"]])
+
+only_in_first = kin.subtract("protein1", "protein2", tolerance=0.5)
+```
+
+> **Protonate every structure the same way.** A hydrogen bond needs a donor–hydrogen–acceptor angle within 45° of linear, so it depends on where the hydrogens were placed. Structures protonated with different tools (for example AMBER `tleap` and `reduce`) can differ by 20–30° at the same heavy-atom geometry. The same contact is then a hydrogen bond in one structure and a van der Waals contact in the other, and `subtract` reports it as a difference.
+
+To build the network by hand, or reuse an alignment you already have:
+
+```python
+from kinship.alignment.msa import MSAAligner
+
+kin = KINNetwork("homologs")
+kin.add_structure("protein1", topology="protein1.pdb")
+kin.add_structure("protein2", topology="protein2.pdb")
+kin.align(chain="A")                                    # runs MUSCLE
+# kin.align(chain="A", msa=MSAAligner().load("family.fasta"))  # or a precomputed MSA (MUSCLE must still be installed)
+```
+
+### KIN networks without alignment
+
+Without `align()`, `KINNetwork` matches contacts by exact endpoint identity: residue name, number, chain, main chain or side chain, and interaction type. MUSCLE is not needed. Use this for structures that already share residue numbering, such as an ensemble of one protein.
 
 ```python
 from kinship.kin import KINNetwork
@@ -435,7 +459,7 @@ Residues next to the site usually score high because every path must enter throu
 
 ### Network operations
 
-These operations match residue numbers. They accept `ContactResult` objects and KIN, KIF, and WatCon networks. Use `SharedNetworkAnalyzer.subtract_networks` when the structures were aligned and may use different numbering.
+These operations match residue numbers. They accept `ContactResult` objects and KIN, KIF, and WatCon networks. Use `KINNetwork.subtract` when the structures were aligned and may use different numbering.
 
 ```python
 from kinship.visualization import (
@@ -513,9 +537,8 @@ kinship/
 │   └── conservation/          # Conservation strategies
 │
 ├── kin/                       # KIN-specific analysis
-│   ├── KINNetwork             # Conserved contacts across structures
-│   ├── SharedNetworkAnalyzer  # Alignment-aware conservation
-│   └── SharedNetworkResult    # Results with MSA mapping
+│   ├── KINNetwork             # Conserved contacts across structures (MSA-aware)
+│   └── SharedContact          # Contact shared across aligned structures
 │
 ├── kif/                       # KIF-specific analysis
 │   └── KIFNetwork             # Trajectory importance scores
