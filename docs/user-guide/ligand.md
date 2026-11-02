@@ -181,41 +181,12 @@ The classifier uses SAPT components to assign types:
 ### PyMOL Export
 
 ```python
-# Custom export with SAPT-based coloring
-def export_ligand_to_pymol(result, output_path, min_energy=-0.5, max_dist=5.0):
-    """Export ligand interactions to PyMOL."""
-    lines = [
-        "# Ligand Interaction Network",
-        "# Color by dominant SAPT component:",
-        "#   blue = electrostatic dominant",
-        "#   orange = dispersion dominant", 
-        "#   cyan = mixed strong",
-        "",
-    ]
-    
-    for i, ri in enumerate(result.residue_interactions, 1):
-        if ri.total_energy > min_energy or ri.distance > max_dist:
-            continue
-        
-        # Determine color from SAPT components
-        if abs(ri.elst) > abs(ri.disp) and ri.elst < -0.5:
-            color = "blue"
-        elif abs(ri.disp) > abs(ri.elst) and ri.disp < -0.3:
-            color = "orange"
-        elif ri.total_energy < -1.0:
-            color = "cyan"
-        else:
-            color = "gray"
-        
-        # Get residue number
-        res_num = ri.residue_id.split('-')[1]
-        
-        lines.append(f"distance lig_{i}, resn LIG, resi {res_num}")
-        lines.append(f"set dash_color, {color}, lig_{i}")
-    
-    with open(output_path, 'w') as f:
-        f.write('\n'.join(lines))
+# One script per SAPT0 component; red attractive, gray zero, blue repulsive
+paths = result.visualize("results/site.pml", scale=5.0)
 ```
+
+See [Visualization](visualization.md#binding-site-with-sapt-coloring) for the
+color scale and output files.
 
 ### Using with Full Network Export
 

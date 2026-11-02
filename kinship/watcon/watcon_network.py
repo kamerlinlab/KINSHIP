@@ -471,6 +471,7 @@ class WatConNetwork(KINSHIPNetwork):
             score_name=(
                 "watcon_importance" if self.water_importance_scores else "watcon_occupancy"
             ),
+            ligand_color_by=kwargs.pop("ligand_color_by", "type"),
         )
 
     def _interaction_to_contact(self, interaction: Interaction) -> Dict[str, Any]:

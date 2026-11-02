@@ -118,6 +118,49 @@ def _contact_heavy_atoms(
     )
 
 
+_SAPT_TERMS = ("elst", "exch", "ind", "disp")
+
+
+def _sum_sapt(pair_energies, key_of) -> Dict[str, Dict[str, float]]:
+    """Summed SAPT0 terms per key; pairs whose key is None are skipped."""
+    sums: Dict[str, Dict[str, float]] = {}
+    for pair in pair_energies:
+        key = key_of(pair)
+        if key is None:
+            continue
+        terms = sums.setdefault(key, dict.fromkeys(_SAPT_TERMS, 0.0))
+        for term in _SAPT_TERMS:
+            terms[term] += float(getattr(pair, term))
+    return sums
+
+
+def _energy_maps(
+    pair_energies, ligand: MoleculeData, protein: MoleculeData, atom_to_residue: Dict[int, str]
+) -> Tuple[Dict[str, Dict[str, float]], Dict[str, Dict[str, float]]]:
+    """SAPT0 sums per protein residue and per ligand heavy atom.
+
+    No energy threshold, so repulsive residues are kept. A ligand hydrogen's
+    energy goes to the heavy atom it is bound to.
+    """
+    elements = _elements_from_numbers(ligand.atomic_numbers)
+    heavy = [
+        _bonded_heavy_index(index, element, elements, ligand.coordinates)
+        for index, element in enumerate(elements)
+    ]
+
+    def residue_of(pair):
+        residue_id = atom_to_residue.get(pair.atom_idx_b)
+        if residue_id is None and protein.residue_ids:
+            residue_id = protein.residue_ids[pair.atom_idx_b]
+        return residue_id
+
+    def ligand_atom_of(pair):
+        index = heavy[pair.atom_idx_a] if pair.atom_idx_a < len(heavy) else None
+        return None if index is None else _atom_name(ligand.atom_names, index)
+
+    return _sum_sapt(pair_energies, residue_of), _sum_sapt(pair_energies, ligand_atom_of)
+
+
 @dataclass
 class ResidueInteraction:
     """
@@ -170,6 +213,11 @@ class LigandInteractionResult:
     
     # Metadata
     metadata: Dict[str, Any] = field(default_factory=dict)
+
+    # Summed SAPT0 terms per residue ("NAME-NUM-CHAIN") and per ligand heavy
+    # atom name, without the energy threshold. Used for structure coloring.
+    residue_energies: Dict[str, Dict[str, float]] = field(default_factory=dict)
+    ligand_atom_energies: Dict[str, Dict[str, float]] = field(default_factory=dict)
     
     @property
     def total_energy(self) -> float:
@@ -253,6 +301,55 @@ class LigandInteractionResult:
         
         return network
     
+    def visualize(
+        self,
+        output_path: Union[str, Path],
+        components=("elst", "exch", "ind", "disp", "total"),
+        scale: float = 5.0,
+        ligand_resnum: Optional[int] = None,
+    ) -> Dict[str, Path]:
+        """Color the structure by SAPT0 energy, one PyMOL script per component.
+
+        Residues and ligand atoms run from red (``-scale`` kcal/mol,
+        attractive) through gray (0) to blue (``+scale``, repulsive), as in
+        F-SAPT figures. ``foo.pml`` writes ``visualization/foo_sapt_elst.pml``
+        and so on. Load the analyzed PDB, then run one script.
+
+        Args:
+            output_path: Base path for the scripts.
+            components: Any of elst, exch, ind, disp, total.
+            scale: Energy (kcal/mol) at full red or blue.
+            ligand_resnum: Ligand residue number in the loaded structure.
+                Defaults to the one ``analyze_pdb`` found.
+
+        Returns:
+            Script path for each component.
+        """
+        from kinship.visualization.pymol_export import export_sapt_to_pymol
+
+        residue_ids = self.metadata.get("ligand_residue_ids") or []
+        if ligand_resnum is None:
+            if len(residue_ids) != 1:
+                found = ", ".join(residue_ids) or "none recorded"
+                raise ValueError(
+                    "Pass ligand_resnum: the ligand residue in the structure is "
+                    f"ambiguous ({found})"
+                )
+            ligand_resnum = int(residue_ids[0].split("-")[1])
+        residue_energies = self.residue_energies or {
+            ri.residue_id: {"elst": ri.elst, "exch": ri.exch, "ind": ri.ind, "disp": ri.disp}
+            for ri in self.residue_interactions
+        }
+        return export_sapt_to_pymol(
+            output_path,
+            residue_energies,
+            self.ligand_atom_energies,
+            self.metadata.get("ligand_resname", self.ligand_name),
+            ligand_resnum,
+            components=components,
+            scale=scale,
+        )
+
     def summary(self) -> str:
         """Generate a text summary of the analysis."""
         lines = [
@@ -465,17 +562,20 @@ class LigandInteractionAnalyzer:
         ligand_coords = []
         ligand_z = []
         ligand_names = []
+        ligand_residue_ids = []
         ligand_center = None
-        
+
         for chain in model:
             for residue in chain:
                 if residue.resname.strip() == ligand_resname:
+                    residue_id = f"{ligand_resname}-{residue.id[1]}-{chain.id}"
                     for atom in residue:
                         elem = atom.element.strip().upper()
                         if elem in ELEMENT_TO_Z:
                             ligand_coords.append(atom.coord)
                             ligand_z.append(ELEMENT_TO_Z[elem])
                             ligand_names.append(atom.name)
+                            ligand_residue_ids.append(residue_id)
         
         if not ligand_coords:
             raise ValueError(f"No ligand atoms found with resname '{ligand_resname}'")
@@ -540,6 +640,7 @@ class LigandInteractionAnalyzer:
             coordinates=ligand_coords,
             atomic_numbers=ligand_z,
             atom_names=ligand_names,
+            residue_ids=ligand_residue_ids,
         )
         
         protein_data = MoleculeData(
@@ -603,6 +704,10 @@ class LigandInteractionAnalyzer:
             protein_coordinates=protein_data.coordinates,
         )
         
+        residue_energies, ligand_atom_energies = _energy_maps(
+            pair_energies, ligand_data, protein_data, atom_to_residue
+        )
+
         # Calculate totals
         total_elst = sum(p.elst for p in pair_energies)
         total_exch = sum(p.exch for p in pair_energies)
@@ -618,9 +723,12 @@ class LigandInteractionAnalyzer:
             total_ind=total_ind,
             total_disp=total_disp,
             atom_pair_energies=pair_energies if keep_atom_pairs else None,
+            residue_energies=residue_energies,
+            ligand_atom_energies=ligand_atom_energies,
             metadata={
                 'pdb_path': str(pdb_path),
                 'ligand_resname': ligand_resname,
+                'ligand_residue_ids': list(dict.fromkeys(ligand_data.residue_ids)),
                 'binding_site_radius': binding_site_radius,
                 'n_ligand_atoms': len(ligand_data.atomic_numbers),
                 'n_protein_atoms': len(protein_data.atomic_numbers),
@@ -669,6 +777,10 @@ class LigandInteractionAnalyzer:
             protein_coordinates=protein.coordinates,
         )
         
+        residue_energies, ligand_atom_energies = _energy_maps(
+            pair_energies, ligand, protein, atom_to_residue
+        )
+
         # Calculate totals
         total_elst = sum(p.elst for p in pair_energies)
         total_exch = sum(p.exch for p in pair_energies)
@@ -684,6 +796,8 @@ class LigandInteractionAnalyzer:
             total_ind=total_ind,
             total_disp=total_disp,
             atom_pair_energies=pair_energies if keep_atom_pairs else None,
+            residue_energies=residue_energies,
+            ligand_atom_energies=ligand_atom_energies,
             metadata={
                 'n_ligand_atoms': len(ligand.atomic_numbers),
                 'n_protein_atoms': len(protein.atomic_numbers),

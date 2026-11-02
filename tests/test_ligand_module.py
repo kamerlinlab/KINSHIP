@@ -101,5 +101,150 @@ class TestLigandModuleImports:
         assert InteractionClassifier is not None
 
 
+def _sapt_result(**metadata):
+    from kinship.ligand.ligand_analyzer import LigandInteractionResult, ResidueInteraction
+
+    def residue(residue_id, ligand_atom, protein_atom, elst, exch, ind, disp):
+        return ResidueInteraction(
+            residue_id=residue_id,
+            interaction_type=InteractionType.HBOND,
+            total_energy=elst + exch + ind + disp,
+            elst=elst,
+            exch=exch,
+            ind=ind,
+            disp=disp,
+            n_atom_pairs=4,
+            distance=2.9,
+            ligand_atom=ligand_atom,
+            protein_atom=protein_atom,
+        )
+
+    contacts = [
+        residue("ARG-221-A", "O1", "NH1", -8.0, 3.0, -1.5, -1.0),
+        residue("PHE-182-A", "C5", "CZ", -0.3, 0.8, -0.1, -2.5),
+        residue("GLY-220-A", "C2", "CA", -0.1, 0.0, 0.0, -0.2),  # below min_energy
+    ]
+    return LigandInteractionResult(
+        ligand_name="Inhibitor",
+        protein_name="ptp1b",
+        residue_interactions=contacts,
+        total_elst=-8.4,
+        total_exch=3.8,
+        total_ind=-1.6,
+        total_disp=-3.7,
+        metadata={"ligand_resname": "LIG", **metadata},
+    )
+
+
+class TestLigandSaptVisualization:
+    def test_scale_runs_red_gray_blue_and_clamps(self):
+        from kinship.visualization.pymol_export import (
+            SAPT_ATTRACTIVE_RGB,
+            SAPT_REPULSIVE_RGB,
+            SAPT_ZERO_RGB,
+            sapt_energy_rgb,
+        )
+
+        assert sapt_energy_rgb(-5.0) == SAPT_ATTRACTIVE_RGB
+        assert sapt_energy_rgb(-50.0) == SAPT_ATTRACTIVE_RGB
+        assert sapt_energy_rgb(0.0) == SAPT_ZERO_RGB
+        assert sapt_energy_rgb(12.0) == SAPT_REPULSIVE_RGB
+        assert sapt_energy_rgb(-2.5) == (0.825, 0.475, 0.475)
+
+    def test_one_script_per_component_colors_residues_and_ligand_atoms(self, tmp_path):
+        result = _sapt_result(ligand_residue_ids=["LIG-301-A"])
+        result.ligand_atom_energies = {
+            "O1": {"elst": -4.0, "exch": 1.0, "ind": -0.5, "disp": -0.5},
+        }
+        paths = result.visualize(tmp_path / "site.pml")
+
+        assert set(paths) == {"elst", "exch", "ind", "disp", "total"}
+        assert paths["elst"].name == "site_sapt_elst.pml"
+        elst = paths["elst"].read_text()
+        assert elst.startswith("# Score: SAPT0 electrostatics (kcal/mol): red = -5")
+        assert "# Interaction energy: -8.4 kcal/mol" in elst
+        assert "color sapt_zero\n" in elst
+        # ARG-221 elst -8.0 is past the scale, so full red.
+        assert "set_color sapt_elst_r1, [0.8, 0.1, 0.1]" in elst
+        assert "color sapt_elst_r1, resi 221 and resn ARG and chain A" in elst
+        # Ligand O1 elst -4.0, and its hydrogens follow it.
+        assert "set_color sapt_elst_l1, [0.81, 0.25, 0.25]" in elst
+        assert 'or (hydro and neighbor (resi 301 and resn LIG and name "O1"))' in elst
+
+        # Exchange is repulsive: ARG-221 exch +3.0 is blue.
+        assert "set_color sapt_exch_r1, [0.4, 0.4, 0.85]" in paths["exch"].read_text()
+
+    def test_components_and_scale_are_options(self, tmp_path):
+        result = _sapt_result(ligand_residue_ids=["LIG-301-A"])
+        paths = result.visualize(tmp_path / "site.pml", components=["total"], scale=10.0)
+        assert list(paths) == ["total"]
+        assert "red = -10" in paths["total"].read_text()
+        with pytest.raises(ValueError, match="components"):
+            result.visualize(tmp_path / "site.pml", components=["dominant"])
+
+    def test_ambiguous_ligand_residue_needs_a_number(self, tmp_path):
+        result = _sapt_result(ligand_residue_ids=["LIG-301-A", "LIG-302-B"])
+        with pytest.raises(ValueError, match="ligand_resnum"):
+            result.visualize(tmp_path / "site.pml")
+        paths = result.visualize(tmp_path / "site.pml", ligand_resnum=302)
+        assert "show sticks, resi 302 and resn LIG" in paths["total"].read_text()
+
+    def test_energy_maps_keep_repulsive_residues_and_fold_hydrogens(self):
+        from kinship.ligand.apnet_predictor import AtomPairEnergy, MoleculeData
+        from kinship.ligand.ligand_analyzer import _energy_maps
+
+        ligand = MoleculeData(
+            coordinates=np.array([[0.0, 0.0, 0.0], [0.97, 0.0, 0.0]]),
+            atomic_numbers=np.array([8, 1]),
+            atom_names=["O1", "H1"],
+        )
+        protein = MoleculeData(
+            coordinates=np.zeros((2, 3)),
+            atomic_numbers=np.array([8, 6]),
+            atom_names=["OD1", "CB"],
+            residue_ids=["ASP-48-A", "LEU-50-A"],
+        )
+
+        def pair(a, b, elst, exch):
+            return AtomPairEnergy(a, b, "?", "?", 3.0, elst, exch, 0.0, 0.0)
+
+        pairs = [pair(0, 0, -2.0, 0.5), pair(1, 0, -3.0, 0.2), pair(0, 1, 0.4, 0.6)]
+        residues, atoms = _energy_maps(pairs, ligand, protein, {})
+
+        assert residues["ASP-48-A"]["elst"] == pytest.approx(-5.0)
+        assert residues["LEU-50-A"]["elst"] == pytest.approx(0.4)  # repulsive, still kept
+        assert list(atoms) == ["O1"]
+        assert atoms["O1"]["elst"] == pytest.approx(-4.6)
+        assert atoms["O1"]["exch"] == pytest.approx(1.3)
+
+    def test_parser_records_ligand_residue(self, tmp_path):
+        from kinship.ligand.ligand_analyzer import LigandInteractionAnalyzer
+
+        pdb = tmp_path / "complex.pdb"
+        pdb.write_text(
+            "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+            "HETATM    2  C1  LIG B 301       3.000   0.000   0.000  1.00  0.00           C\n"
+            "END\n"
+        )
+        ligand, _, _ = LigandInteractionAnalyzer._parse_pdb(None, pdb, "LIG")
+        assert ligand.residue_ids == ["LIG-301-B"]
+
+
+def test_contact_dashes_use_the_same_sapt_scale(tmp_path):
+    from kinship.visualization import export_interactions_to_pymol
+
+    result = _sapt_result(ligand_residue_ids=["LIG-301-A"])
+    contacts = result.to_contact_result(ligand_resnum=301)
+    output = tmp_path / "dashes.pml"
+    export_interactions_to_pymol(contacts.interactions, output, ligand_color_by="exch")
+    script = output.read_text()
+    assert "# Ligand dash color: SAPT0 exchange" in script
+    assert "set_color sapt_interaction1, [0.4, 0.4, 0.85]" in script
+    assert "set dash_color, sapt_interaction1, interaction1" in script
+
+    with pytest.raises(ValueError, match="ligand_color_by"):
+        export_interactions_to_pymol([], tmp_path / "x.pml", ligand_color_by="dominant")
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

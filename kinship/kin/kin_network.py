@@ -825,6 +825,7 @@ class KINNetwork(KINSHIPNetwork):
                 scores={interaction.key: interaction.occupancy for interaction in conserved},
                 min_score=min_conservation or 0.0,
                 score_name="kin_conservation",
+                ligand_color_by=kwargs.get("ligand_color_by", "type"),
             )
             return
         super().visualize(output_path, format=format, **kwargs)

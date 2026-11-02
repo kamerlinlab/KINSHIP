@@ -401,6 +401,7 @@ class KIFNetwork(KINSHIPNetwork):
                 residue_scores=residue_scores
                 or residue_scores_from_interactions(selected, top_scores),
                 score_name="kif_importance",
+                ligand_color_by=kwargs.get("ligand_color_by", "type"),
             )
             return
         super().visualize(output_path, format=format, **kwargs)

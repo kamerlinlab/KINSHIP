@@ -376,6 +376,7 @@ class InteractionNetwork:
             min_score=kwargs.get("min_score", 0.0),
             color_by_type=kwargs.get("color_by_type", True),
             score_name=kwargs.get("score_name", "occupancy"),
+            ligand_color_by=kwargs.get("ligand_color_by", "type"),
         )
 
     def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
