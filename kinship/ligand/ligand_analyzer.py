@@ -5,17 +5,24 @@ This module provides the main interface for analyzing protein-ligand
 interactions using AP-Net SAPT0 energy decomposition.
 """
 
+import warnings
 import numpy as np
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple, Union, Any
 from pathlib import Path
 from collections import defaultdict
 
+from kinship.chemistry.registry import PROTEIN_RESIDUE_NAMES
 from kinship.contacts.constants import DEFAULT_WATER_NAMES
 from kinship.core.interaction_network import Interaction, InteractionNetwork
 from kinship.core.endpoints import Endpoint
 from kinship.contacts.interaction_types import InteractionType
-from kinship.ligand.apnet_predictor import APNetPredictor, MoleculeData, AtomPairEnergy
+from kinship.ligand.apnet_predictor import (
+    APNetIgnoredAtomsWarning,
+    APNetPredictor,
+    AtomPairEnergy,
+    MoleculeData,
+)
 from kinship.ligand.interaction_classifier import (
     InteractionClassifier, 
     SAPTComponents,
@@ -25,6 +32,54 @@ from kinship.ligand.interaction_classifier import (
 
 _Z_TO_ELEMENT = {1: "H", 6: "C", 7: "N", 8: "O", 9: "F", 12: "Mg", 15: "P", 16: "S"}
 _HEAVY_BOND_CUTOFF = 1.35
+_APNET_ELEMENTS = ", ".join(APNetPredictor.SUPPORTED_ELEMENTS.values())
+
+
+def _is_protein_residue(residue) -> bool:
+    """A known protein residue name, or any residue with an N, CA, C backbone.
+
+    Decided by residue, not by ATOM/HETATM record: RCSB files write modified
+    amino acids (PTR, MSE, CSO) as HETATM, and MDAnalysis writes ions and
+    cofactors from a prmtop as ATOM. The backbone test catches modified
+    amino acids missing from ``PROTEIN_RESIDUE_NAMES``.
+    """
+    if residue.resname.strip().upper() in PROTEIN_RESIDUE_NAMES:
+        return True
+    names = {atom.get_name().strip().upper() for atom in residue}
+    return {"N", "CA", "C"} <= names
+
+
+def _ignored_atom(atom, element: str, residue_id: Optional[str] = None) -> str:
+    label = f"{atom.name.strip()} ({element or 'no element'})"
+    return f"{residue_id} {label}" if residue_id else label
+
+
+def _ignored_atoms_report(
+    source: str,
+    ligand_resname: str,
+    ligand_ignored: List[str],
+    n_ligand: int,
+    protein_ignored: List[str],
+) -> str:
+    """Banner listing atoms AP-Net left out of the energies."""
+    rule = "!" * 78
+    lines = ["", rule, f"AP-Net IGNORED ATOMS in {source}"]
+    if ligand_ignored:
+        lines.append(
+            f"  {len(ligand_ignored)} of {n_ligand} {ligand_resname} atoms: "
+            + ", ".join(ligand_ignored)
+        )
+    if protein_ignored:
+        lines.append(
+            f"  {len(protein_ignored)} binding-site protein atoms: "
+            + ", ".join(protein_ignored)
+        )
+    lines += [
+        f"  AP-Net only models {_APNET_ELEMENTS}. These atoms are missing from every",
+        "  SAPT0 energy, contact, and color for this structure. Do not trust them.",
+        rule,
+    ]
+    return "\n".join(lines)
 
 
 def _atom_name(names: Optional[List[str]], index: int) -> Optional[str]:
@@ -355,6 +410,26 @@ class LigandInteractionResult:
         lines = [
             f"Ligand Interaction Analysis: {self.ligand_name} - {self.protein_name}",
             "=" * 60,
+        ]
+        ignored_ligand = self.metadata.get("ignored_ligand_atoms") or []
+        ignored_protein = self.metadata.get("ignored_protein_atoms") or []
+        if ignored_ligand or ignored_protein:
+            lines += [
+                "!" * 60,
+                "WARNING: AP-Net ignored atoms it cannot model "
+                f"(only {_APNET_ELEMENTS}).",
+            ]
+            if ignored_ligand:
+                lines.append(f"  Ligand:  {', '.join(ignored_ligand)}")
+            if ignored_protein:
+                lines.append(f"  Protein: {', '.join(ignored_protein)}")
+            lines += ["  Energies below leave these atoms out.", "!" * 60]
+        excluded = self.metadata.get("excluded_residues") or []
+        if excluded:
+            lines.append(
+                "Not protein, left out of the energies: " + ", ".join(excluded)
+            )
+        lines += [
             f"Total Energy: {self.total_energy:.2f} kcal/mol",
             f"  Electrostatic: {self.total_elst:.2f} kcal/mol",
             f"  Exchange:      {self.total_exch:.2f} kcal/mol",
@@ -551,8 +626,10 @@ class LigandInteractionAnalyzer:
                 "Install with: pip install biopython"
             )
         
-        # Element to atomic number mapping
-        ELEMENT_TO_Z = {'H': 1, 'C': 6, 'N': 7, 'O': 8, 'F': 9, 'S': 16}
+        # Elements AP-Net can model. Any other atom is left out and reported.
+        ELEMENT_TO_Z = {
+            symbol.upper(): z for z, symbol in APNetPredictor.SUPPORTED_ELEMENTS.items()
+        }
         
         parser = PDBParser(QUIET=True)
         structure = parser.get_structure('complex', str(pdb_path))
@@ -563,6 +640,7 @@ class LigandInteractionAnalyzer:
         ligand_z = []
         ligand_names = []
         ligand_residue_ids = []
+        ligand_ignored = []
         ligand_center = None
 
         for chain in model:
@@ -576,8 +654,15 @@ class LigandInteractionAnalyzer:
                             ligand_z.append(ELEMENT_TO_Z[elem])
                             ligand_names.append(atom.name)
                             ligand_residue_ids.append(residue_id)
+                        else:
+                            ligand_ignored.append(_ignored_atom(atom, elem))
         
         if not ligand_coords:
+            if ligand_ignored:
+                raise ValueError(
+                    f"No {ligand_resname} atom has an element AP-Net can model "
+                    f"({_APNET_ELEMENTS}): {', '.join(ligand_ignored)}"
+                )
             raise ValueError(f"No ligand atoms found with resname '{ligand_resname}'")
         
         ligand_coords = np.array(ligand_coords)
@@ -589,6 +674,8 @@ class LigandInteractionAnalyzer:
         protein_z = []
         protein_names = []
         protein_residue_ids = []
+        protein_ignored = []
+        excluded_residues = []  # Non-protein residues near the ligand
         atom_to_residue = {}  # Map protein atom index to residue ID
         
         for chain in model:
@@ -597,36 +684,46 @@ class LigandInteractionAnalyzer:
             for residue in chain:
                 if residue.resname.strip() == ligand_resname:
                     continue  # Skip ligand
-                # Waters are clustered separately (WCL sites). A prmtop frame
-                # written as ATOM records has a blank hetero flag, so resname
-                # is what keeps those molecules out of the SAPT contacts.
+                # Waters are clustered separately (WCL sites).
                 if residue.resname.strip().upper() in DEFAULT_WATER_NAMES:
-                    continue
-                if not residue.id[0].strip() == '':  # Skip heteroatoms other than ligand
                     continue
                     
                 resname = residue.resname.strip()
                 resnum = residue.id[1]
                 chain_id = chain.id
                 residue_id = f"{resname}-{resnum}-{chain_id}"
+
+                # Only protein goes into AP-Net's second molecule. Ions,
+                # cofactors, and other ligands near this one are reported.
+                if not _is_protein_residue(residue):
+                    near = any(
+                        np.min(np.linalg.norm(ligand_coords - atom.coord, axis=1))
+                        <= binding_site_radius
+                        for atom in residue
+                    )
+                    if near:
+                        excluded_residues.append(residue_id)
+                    continue
                 
                 for atom in residue:
                     elem = atom.element.strip().upper()
-                    if elem not in ELEMENT_TO_Z:
-                        continue
                     
                     # Check if within binding site
                     dist_to_ligand = np.min(np.linalg.norm(
                         ligand_coords - atom.coord, axis=1
                     ))
+                    if dist_to_ligand > binding_site_radius:
+                        continue
+                    if elem not in ELEMENT_TO_Z:
+                        protein_ignored.append(_ignored_atom(atom, elem, residue_id))
+                        continue
                     
-                    if dist_to_ligand <= binding_site_radius:
-                        atom_idx = len(protein_coords)
-                        protein_coords.append(atom.coord)
-                        protein_z.append(ELEMENT_TO_Z[elem])
-                        protein_names.append(atom.name)
-                        protein_residue_ids.append(residue_id)
-                        atom_to_residue[atom_idx] = residue_id
+                    atom_idx = len(protein_coords)
+                    protein_coords.append(atom.coord)
+                    protein_z.append(ELEMENT_TO_Z[elem])
+                    protein_names.append(atom.name)
+                    protein_residue_ids.append(residue_id)
+                    atom_to_residue[atom_idx] = residue_id
         
         if not protein_coords:
             raise ValueError(
@@ -635,12 +732,26 @@ class LigandInteractionAnalyzer:
         
         protein_coords = np.array(protein_coords)
         protein_z = np.array(protein_z)
+
+        if ligand_ignored or protein_ignored:
+            warnings.warn(
+                _ignored_atoms_report(
+                    str(pdb_path),
+                    ligand_resname,
+                    ligand_ignored,
+                    len(ligand_coords) + len(ligand_ignored),
+                    protein_ignored,
+                ),
+                APNetIgnoredAtomsWarning,
+                stacklevel=3,
+            )
         
         ligand_data = MoleculeData(
             coordinates=ligand_coords,
             atomic_numbers=ligand_z,
             atom_names=ligand_names,
             residue_ids=ligand_residue_ids,
+            ignored_atoms=ligand_ignored,
         )
         
         protein_data = MoleculeData(
@@ -648,6 +759,8 @@ class LigandInteractionAnalyzer:
             atomic_numbers=protein_z,
             atom_names=protein_names,
             residue_ids=protein_residue_ids,
+            ignored_atoms=protein_ignored,
+            excluded_residues=excluded_residues,
         )
         
         return ligand_data, protein_data, atom_to_residue
@@ -729,6 +842,9 @@ class LigandInteractionAnalyzer:
                 'pdb_path': str(pdb_path),
                 'ligand_resname': ligand_resname,
                 'ligand_residue_ids': list(dict.fromkeys(ligand_data.residue_ids)),
+                'ignored_ligand_atoms': list(ligand_data.ignored_atoms),
+                'ignored_protein_atoms': list(protein_data.ignored_atoms),
+                'excluded_residues': list(protein_data.excluded_residues),
                 'binding_site_radius': binding_site_radius,
                 'n_ligand_atoms': len(ligand_data.atomic_numbers),
                 'n_protein_atoms': len(protein_data.atomic_numbers),

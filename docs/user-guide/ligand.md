@@ -298,6 +298,17 @@ print(f"Common binding site residues: {common}")
 ### 1. Structure Preparation
 
 - Include hydrogen atoms (required for accurate predictions)
+- Only protein residues are paired with the ligand: names in
+  `kinship.chemistry.PROTEIN_RESIDUE_NAMES`, or any residue with N, CA, and C
+  backbone atoms (modified amino acids such as MSE). ATOM/HETATM records do not
+  matter. Ions, cofactors, and other ligands within `binding_site_radius` are
+  left out and listed in `result.metadata["excluded_residues"]` and
+  `result.summary()`. Waters are handled by WatCon instead.
+- AP-Net only models H, C, N, O, F, and S. Atoms of any other element (P, Cl,
+  Br, I, metals) or with a blank element column are left out of the energies.
+  `analyze_pdb` then raises an `APNetIgnoredAtomsWarning` listing them, and
+  `result.summary()` repeats the list
+  (`result.metadata["ignored_ligand_atoms"]`, `["ignored_protein_atoms"]`)
 - Ensure ligand has correct protonation state
 - Remove waters unless analyzing water-mediated contacts
 

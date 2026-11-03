@@ -6,9 +6,10 @@ interaction energies with SAPT0 decomposition (Elst, Exch, Ind, Disp).
 """
 
 import os
+import warnings
 import numpy as np
 from typing import Dict, List, Tuple, Optional, Union
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 # Suppress TensorFlow warnings
@@ -34,6 +35,14 @@ class AtomPairEnergy:
         return self.elst + self.exch + self.ind + self.disp
 
 
+class APNetIgnoredAtomsWarning(UserWarning):
+    """Atoms AP-Net cannot model were left out of the SAPT0 energies."""
+
+
+# Shown every time, not once per call site: each structure needs its own warning.
+warnings.filterwarnings("always", category=APNetIgnoredAtomsWarning)
+
+
 @dataclass 
 class MoleculeData:
     """Data for a molecule (ligand or protein fragment)."""
@@ -41,6 +50,8 @@ class MoleculeData:
     atomic_numbers: np.ndarray  # Shape: (N_atoms,)
     atom_names: Optional[List[str]] = None
     residue_ids: Optional[List[str]] = None  # For protein: "ResName-ResNum-Chain"
+    ignored_atoms: List[str] = field(default_factory=list)  # Left out: element AP-Net cannot model
+    excluded_residues: List[str] = field(default_factory=list)  # Nearby non-protein residues left out
 
 
 def default_apnet_model_dir() -> Path:

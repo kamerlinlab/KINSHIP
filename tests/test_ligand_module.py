@@ -230,6 +230,129 @@ class TestLigandSaptVisualization:
         assert ligand.residue_ids == ["LIG-301-B"]
 
 
+def _pdb_line(record, serial, name, resname, chain, resid, x, element):
+    return (
+        f"{record:<6}{serial:>5} {name:<4} {resname:>3} {chain}{resid:>4}    "
+        f"{x:8.3f}{0.0:8.3f}{0.0:8.3f}  1.00  0.00          {element:>2}\n"
+    )
+
+
+class TestAPNetIgnoredAtoms:
+    def _parse(self, tmp_path, lines):
+        from kinship.ligand.ligand_analyzer import LigandInteractionAnalyzer
+
+        pdb = tmp_path / "complex.pdb"
+        pdb.write_text("".join(lines) + "END\n")
+        return LigandInteractionAnalyzer._parse_pdb(None, pdb, "LIG")
+
+    def test_unsupported_ligand_and_protein_atoms_warn(self, tmp_path):
+        from kinship.ligand.apnet_predictor import APNetIgnoredAtomsWarning
+
+        lines = [
+            _pdb_line("ATOM", 1, "CA", "SEP", "A", 1, 0.0, "C"),
+            _pdb_line("ATOM", 2, "P", "SEP", "A", 1, 1.0, "P"),
+            _pdb_line("ATOM", 3, "P", "SEP", "A", 2, 40.0, "P"),  # outside the site
+            _pdb_line("HETATM", 4, "C1", "LIG", "B", 301, 3.0, "C"),
+            _pdb_line("HETATM", 5, "P1", "LIG", "B", 301, 4.0, "P"),
+            _pdb_line("HETATM", 6, "CL1", "LIG", "B", 301, 5.0, "CL"),
+        ]
+        with pytest.warns(APNetIgnoredAtomsWarning) as caught:
+            ligand, protein, _ = self._parse(tmp_path, lines)
+
+        message = str(caught[0].message)
+        assert "AP-Net IGNORED ATOMS" in message
+        assert "2 of 3 LIG atoms: P1 (P), CL1 (CL)" in message
+        assert "1 binding-site protein atoms: SEP-1-A P (P)" in message
+        assert ligand.atom_names == ["C1"]
+        assert ligand.ignored_atoms == ["P1 (P)", "CL1 (CL)"]
+        assert protein.ignored_atoms == ["SEP-1-A P (P)"]
+
+    def test_blank_element_is_reported(self, tmp_path):
+        from kinship.ligand.apnet_predictor import APNetIgnoredAtomsWarning
+
+        lines = [
+            _pdb_line("ATOM", 1, "CA", "ALA", "A", 1, 0.0, "C"),
+            _pdb_line("HETATM", 2, "C1", "LIG", "B", 301, 3.0, "C"),
+            _pdb_line("HETATM", 3, "ZZ9", "LIG", "B", 301, 4.0, ""),
+        ]
+        with pytest.warns(APNetIgnoredAtomsWarning, match="ZZ9"):
+            ligand, _, _ = self._parse(tmp_path, lines)
+        assert ligand.atom_names == ["C1"]
+
+    def test_ligand_with_no_supported_atoms_is_an_error(self, tmp_path):
+        lines = [
+            _pdb_line("ATOM", 1, "CA", "ALA", "A", 1, 0.0, "C"),
+            _pdb_line("HETATM", 2, "FE", "LIG", "B", 301, 2.0, "FE"),
+        ]
+        with pytest.raises(ValueError, match="No LIG atom has an element AP-Net can model"):
+            self._parse(tmp_path, lines)
+
+    def test_supported_structure_does_not_warn(self, tmp_path):
+        import warnings
+
+        lines = [
+            _pdb_line("ATOM", 1, "CA", "ALA", "A", 1, 0.0, "C"),
+            _pdb_line("HETATM", 2, "O1", "LIG", "B", 301, 3.0, "O"),
+        ]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            ligand, protein, _ = self._parse(tmp_path, lines)
+        assert ligand.ignored_atoms == [] and protein.ignored_atoms == []
+
+    def test_summary_shows_ignored_atoms(self):
+        result = _sapt_result(ignored_ligand_atoms=["P1 (P)"], ignored_protein_atoms=[])
+        summary = result.summary()
+        assert "WARNING: AP-Net ignored atoms" in summary
+        assert "Ligand:  P1 (P)" in summary
+        assert "WARNING" not in _sapt_result().summary()
+
+
+class TestProteinSelection:
+    """Molecule B is protein, decided by residue rather than ATOM/HETATM record."""
+
+    def _parse(self, tmp_path, lines):
+        from kinship.ligand.ligand_analyzer import LigandInteractionAnalyzer
+
+        pdb = tmp_path / "complex.pdb"
+        pdb.write_text("".join(lines) + "END\n")
+        return LigandInteractionAnalyzer._parse_pdb(None, pdb, "LIG")
+
+    def _complex(self, record):
+        """Protein, modified residues, a cofactor, an ion, and a water near LIG."""
+        return [
+            _pdb_line("ATOM", 1, "CA", "ALA", "A", 1, 0.0, "C"),
+            # Modified amino acids: PTR is a known name, MSE only has a backbone.
+            _pdb_line(record, 2, "CA", "PTR", "A", 2, 1.0, "C"),
+            _pdb_line(record, 3, "N", "MSE", "A", 3, 2.0, "N"),
+            _pdb_line(record, 4, "CA", "MSE", "A", 3, 2.5, "C"),
+            _pdb_line(record, 5, "C", "MSE", "A", 3, 3.0, "C"),
+            _pdb_line(record, 6, "C4N", "NAP", "A", 400, 4.0, "C"),
+            _pdb_line(record, 7, "NA", "NA", "A", 500, 5.0, "NA"),
+            _pdb_line(record, 8, "C1", "NAP", "A", 401, 60.0, "C"),  # far away
+            _pdb_line(record, 9, "O", "HOH", "A", 600, 6.0, "O"),
+            _pdb_line("HETATM", 10, "C1", "LIG", "B", 301, 3.5, "C"),
+        ]
+
+    def test_rcsb_hetatm_modified_residues_are_protein(self, tmp_path):
+        _, protein, _ = self._parse(tmp_path, self._complex("HETATM"))
+        assert sorted(set(protein.residue_ids)) == ["ALA-1-A", "MSE-3-A", "PTR-2-A"]
+        assert protein.excluded_residues == ["NAP-400-A", "NA-500-A"]
+
+    def test_prmtop_atom_records_still_leave_out_ions_and_cofactors(self, tmp_path):
+        import warnings
+
+        with warnings.catch_warnings():
+            # The Na+ is left out as non-protein, so it is not an ignored atom.
+            warnings.simplefilter("error")
+            _, protein, _ = self._parse(tmp_path, self._complex("ATOM"))
+        assert sorted(set(protein.residue_ids)) == ["ALA-1-A", "MSE-3-A", "PTR-2-A"]
+        assert protein.excluded_residues == ["NAP-400-A", "NA-500-A"]
+
+    def test_summary_lists_excluded_residues(self):
+        result = _sapt_result(excluded_residues=["NAP-400-A", "NA-500-A"])
+        assert "Not protein, left out of the energies: NAP-400-A, NA-500-A" in result.summary()
+
+
 def test_contact_dashes_use_the_same_sapt_scale(tmp_path):
     from kinship.visualization import export_interactions_to_pymol
 
