@@ -1014,9 +1014,11 @@ class ContactAnalyzer:
             >>> # This can identify key ligand contacts!
             
         Note:
-            For trajectory analysis, ligand contacts are currently analyzed
-            only for the first frame. Full trajectory ligand analysis is
-            planned for a future release.
+            With a trajectory, ligand contacts come from
+            ``LigandInteractionAnalyzer.analyze_trajectory`` on the same
+            frames as the protein contacts (``stride``), one frame at a time.
+            Their scores are 1 in frames where the contact energy is at or
+            below ``min_energy``.
         """
         # Analyze protein-protein contacts
         pp_result = self.analyze(topology, trajectory, **kwargs)
@@ -1030,10 +1032,19 @@ class ContactAnalyzer:
         
         # Analyze protein-ligand contacts
         try:
-            lig_result = ligand_analyzer.analyze_pdb(
-                topology,
-                ligand_resname=ligand_resname,
-            )
+            if trajectory is None:
+                lig_result = ligand_analyzer.analyze_pdb(
+                    topology,
+                    ligand_resname=ligand_resname,
+                )
+            else:
+                lig_result = ligand_analyzer.analyze_trajectory(
+                    topology,
+                    trajectory,
+                    ligand_resname,
+                    stride=kwargs.get("stride", 1),
+                    verbose=kwargs.get("verbose", True),
+                )
             
             # Convert to ContactResult format
             pl_result = lig_result.to_contact_result(

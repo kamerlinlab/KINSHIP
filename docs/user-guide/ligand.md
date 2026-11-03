@@ -65,6 +65,42 @@ result = analyzer.analyze_pdb(
 )
 ```
 
+### Trajectories
+
+```python
+result = analyzer.analyze_trajectory(
+    "complex.prmtop", "complex.xtc",
+    ligand_resname="LIG",
+    ligand_resid=301,          # needed when there is more than one copy
+    stride=50,                 # frames 0, 50, 100, ...
+    snapshot_dir=None,         # set a path to keep the frame PDBs
+)
+```
+
+Each strided frame is written to a PDB of the whole structure without waters,
+then `analyze_pdb` analyzes the `ligand_resid` copy, one frame at a time. Other
+copies of the ligand stay in the file and are listed as not protein. The result is
+a `LigandInteractionResult` of means over the frames:
+
+- A residue or ligand atom with no contact in a frame counts as 0 in the mean.
+- `ri.occupancy` is the fraction of frames in which the residue is a contact.
+  Its type and contact atoms are the most common over those frames.
+- `result.frame_energies` has one row per frame and residue, zeros included,
+  for spreads and time series.
+- `summary()`, `visualize()`, and `to_contact_result()` work on the means.
+  `to_contact_result()` also gives per-frame scores (1 where the frame energy
+  is at or below `min_energy`), so ligand contacts vary across frames in KIF.
+
+Each frame runs the full AP-Net ensemble; time one frame before choosing a
+stride.
+
+If the topology has no chain IDs (a prmtop, for example), they are assigned
+with the same rule ContactAnalyzer and WatCon use, and frame 0 is written to
+`<topology>_prepped.pdb` (`result.metadata["prepped_pdb"]`). The snapshots
+carry the same chains, so ligand, protein, and water contacts name residues the
+same way. `analyze_pdb` does the same for a PDB without chain IDs. For
+`visualize()`, load any snapshot PDB.
+
 ## LigandInteractionResult
 
 ### Energy Components

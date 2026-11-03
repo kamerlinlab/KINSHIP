@@ -378,5 +378,243 @@ def test_contact_dashes_use_the_same_sapt_scale(tmp_path):
         export_interactions_to_pymol([], tmp_path / "x.pml", ligand_color_by="dominant")
 
 
+def _multiframe_pdb(path, n_frames, extra=()):
+    """ALA, a LIG copy at resid 301, a second LIG copy, and a water, per frame."""
+    atoms = [
+        ("ATOM", 1, "CA", "ALA", "A", 1, 0.0, "C"),
+        ("HETATM", 2, "C1", "LIG", "B", 301, 3.0, "C"),
+        ("HETATM", 3, "C1", "LIG", "B", 302, 4.0, "C"),
+        ("HETATM", 4, "O", "HOH", "W", 600, 5.0, "O"),
+        *extra,
+    ]
+    text = ""
+    for frame in range(n_frames):
+        text += f"MODEL     {frame + 1:>4}\n"
+        for record, serial, name, resname, chain, resid, x, element in atoms:
+            text += _pdb_line(record, serial, name, resname, chain, resid, x + 0.1 * frame, element)
+        text += "ENDMDL\n"
+    path.write_text(text + "END\n")
+    return path
+
+
+class TestLigandTrajectory:
+    """analyze_trajectory with analyze_pdb replaced, so AP-Net is not run."""
+
+    def _analyzer(self, energies_by_frame, seen=None):
+        """Analyzer whose analyze_pdb returns ``energies_by_frame[frame]``."""
+        import re
+        from kinship.ligand.ligand_analyzer import (
+            LigandInteractionAnalyzer,
+            LigandInteractionResult,
+            ResidueInteraction,
+        )
+
+        analyzer = object.__new__(LigandInteractionAnalyzer)
+        analyzer.energy_threshold = -0.1
+
+        def analyze_pdb(pdb, ligand_resname, **kwargs):
+            frame = int(re.search(r"frame_(\d+)", str(pdb)).group(1))
+            if seen is not None:
+                seen["ligand_resid"] = kwargs.get("ligand_resid")
+                from MDAnalysis import Universe
+                seen[frame] = [
+                    (r.resname, int(r.resid)) for r in Universe(str(pdb)).residues
+                ]
+            energies = energies_by_frame[frame]
+            contacts = [
+                ResidueInteraction(
+                    residue_id=residue_id,
+                    interaction_type=InteractionType.HBOND,
+                    total_energy=sum(terms.values()),
+                    n_atom_pairs=2,
+                    distance=2.8 + frame,
+                    ligand_atom="O1",
+                    protein_atom="NH1",
+                    **terms,
+                )
+                for residue_id, terms in energies.items()
+                if sum(terms.values()) <= -0.1
+            ]
+            return LigandInteractionResult(
+                ligand_name=ligand_resname,
+                protein_name="frame",
+                residue_interactions=contacts,
+                total_elst=sum(t["elst"] for t in energies.values()),
+                total_exch=sum(t["exch"] for t in energies.values()),
+                total_ind=0.0,
+                total_disp=0.0,
+                residue_energies=energies,
+                ligand_atom_energies={"O1": {"elst": -1.0, "exch": 0.0, "ind": 0.0, "disp": 0.0}},
+                metadata={
+                    "ligand_resname": ligand_resname,
+                    "ligand_residue_ids": [f"{ligand_resname}-301-B"],
+                    "n_ligand_atoms": 1,
+                    "ignored_ligand_atoms": ["P1 (P)"],
+                    "ignored_protein_atoms": [],
+                    "excluded_residues": [],
+                },
+            )
+
+        analyzer.analyze_pdb = analyze_pdb
+        return analyzer
+
+    @staticmethod
+    def _terms(elst, exch=0.0):
+        return {"elst": elst, "exch": exch, "ind": 0.0, "disp": 0.0}
+
+    def test_absent_contacts_count_as_zero(self, tmp_path):
+        from kinship.ligand.apnet_predictor import APNetIgnoredAtomsWarning
+
+        pdb = _multiframe_pdb(tmp_path / "traj.pdb", 2)
+        analyzer = self._analyzer({
+            0: {"ARG-221-A": self._terms(-4.0, 1.0), "LEU-50-A": self._terms(0.2)},
+            1: {"LEU-50-A": self._terms(0.4)},
+        })
+        with pytest.warns(APNetIgnoredAtomsWarning) as caught:
+            result = analyzer.analyze_trajectory(pdb, pdb, "LIG", ligand_resid=301, verbose=False)
+        apnet = [w for w in caught if issubclass(w.category, APNetIgnoredAtomsWarning)]
+        assert len(apnet) == 1  # once for the trajectory, not per frame
+        assert "(2 frames)" in str(apnet[0].message)
+
+        # ARG is a contact only in frame 0: (-3.0 + 0) / 2.
+        (arg,) = result.residue_interactions
+        assert arg.residue_id == "ARG-221-A"
+        assert arg.total_energy == pytest.approx(-1.5)
+        assert arg.elst == pytest.approx(-2.0) and arg.exch == pytest.approx(0.5)
+        assert arg.occupancy == pytest.approx(0.5)
+        assert arg.interaction_type == InteractionType.HBOND
+        assert arg.distance == pytest.approx(2.8)
+        assert result.total_elst == pytest.approx((-3.8 + 0.4) / 2)
+
+        # Repulsive residues stay in the means used for coloring.
+        assert result.residue_energies["LEU-50-A"]["elst"] == pytest.approx(0.3)
+
+        table = result.frame_energies.set_index(["frame", "residue"])
+        assert table.loc[(1, "ARG-221-A"), "total"] == 0.0
+        assert table.loc[(1, "ARG-221-A"), "interaction_type"] is None
+        assert result.metadata["frames"] == [0, 1]
+        assert "Mean over 2 frames (stride 1)" in result.summary()
+        assert "50% of frames" in result.summary()
+
+        contacts = result.to_contact_result(ligand_resnum=301, min_energy=-0.5)
+        assert contacts.n_frames == 2
+        assert list(contacts.scores.iloc[:, 0]) == [1.0, 0.0]
+
+    def test_snapshots_are_the_whole_frame_without_water(self, tmp_path):
+        pdb = _multiframe_pdb(tmp_path / "traj.pdb", 3)
+        seen = {}
+        energies = {frame: {"ARG-221-A": self._terms(-2.0)} for frame in (0, 2)}
+        analyzer = self._analyzer(energies, seen)
+        with pytest.warns(Warning):
+            result = analyzer.analyze_trajectory(
+                pdb, pdb, "LIG", ligand_resid=301, stride=2,
+                snapshot_dir=tmp_path / "snaps", verbose=False,
+            )
+        assert result.metadata["frames"] == [0, 2]
+        assert sorted(p.name for p in (tmp_path / "snaps").iterdir()) == [
+            "frame_000000.pdb", "frame_000002.pdb",
+        ]
+        # Both ligand copies stay in the file; only 301 is analyzed.
+        assert seen[0] == [("ALA", 1), ("LIG", 301), ("LIG", 302)]
+        assert seen["ligand_resid"] == 301
+
+    def test_several_ligand_copies_need_a_resid(self, tmp_path):
+        pdb = _multiframe_pdb(tmp_path / "traj.pdb", 1)
+        with pytest.raises(ValueError, match=r"Pass ligand_resid: LIG residues found: \[301, 302\]"):
+            self._analyzer({}).analyze_trajectory(pdb, pdb, "LIG", verbose=False)
+
+
+def _chainless_dimer(path, n_frames=1):
+    """Two monomers with the same residue numbers, a ligand, and no chain IDs."""
+    atoms = [
+        ("ATOM", 1, "CA", "ALA", 1, 0.0, "C"),
+        ("ATOM", 2, "CA", "GLY", 2, 1.0, "C"),
+        ("ATOM", 3, "CA", "ALA", 1, 2.0, "C"),
+        ("ATOM", 4, "CA", "GLY", 2, 3.0, "C"),
+        ("HETATM", 5, "O1", "LIG", 301, 4.0, "O"),
+    ]
+    text = ""
+    for frame in range(n_frames):
+        text += f"MODEL     {frame + 1:>4}\n"
+        for record, serial, name, resname, resid, x, element in atoms:
+            text += _pdb_line(record, serial, name, resname, " ", resid, x + 0.1 * frame, element)
+        text += "ENDMDL\n"
+    path.write_text(text + "END\n")
+    return path
+
+
+def _contact_analyzer_chains(path):
+    """Chain per residue as ContactAnalyzer assigns them."""
+    from MDAnalysis import Universe
+    from kinship.preparation.prep_topology import assign_chain_ids
+
+    universe = assign_chain_ids(Universe(str(path)))
+    return [(r.resname, int(r.resid), r.atoms[0].chainID) for r in universe.residues]
+
+
+def test_parser_analyzes_one_ligand_copy_and_lists_the_other(tmp_path):
+    from kinship.ligand.ligand_analyzer import LigandInteractionAnalyzer
+
+    pdb = _multiframe_pdb(tmp_path / "two.pdb", 1)
+    ligand, protein, _ = LigandInteractionAnalyzer._parse_pdb(
+        None, pdb, "LIG", ligand_resid=301
+    )
+    assert ligand.residue_ids == ["LIG-301-B"]
+    assert protein.residue_ids == ["ALA-1-A"]
+    assert protein.excluded_residues == ["LIG-302-B"]
+
+
+class TestLigandChainIDs:
+    def test_analyze_pdb_uses_contact_analyzer_chains(self, tmp_path):
+        from kinship.ligand.ligand_analyzer import LigandInteractionAnalyzer
+
+        pdb = _chainless_dimer(tmp_path / "dimer.pdb")
+        seen = {}
+
+        class Predictor:
+            def predict_pairwise_energies(self, ligand, protein):
+                seen["protein"] = protein.residue_ids
+                seen["ligand"] = ligand.residue_ids
+                return []
+
+        analyzer = object.__new__(LigandInteractionAnalyzer)
+        analyzer.predictor = Predictor()
+        analyzer.energy_threshold = -0.1
+        result = analyzer.analyze_pdb(pdb, "LIG")
+
+        prepped = tmp_path / "dimer_prepped.pdb"
+        assert result.metadata["prepped_pdb"] == str(prepped)
+        assert seen["protein"] == ["ALA-1-A", "GLY-2-A", "ALA-1-B", "GLY-2-B"]
+        assert seen["ligand"] == ["LIG-301-A"]
+        assert _contact_analyzer_chains(pdb) == [
+            ("ALA", 1, "A"), ("GLY", 2, "A"), ("ALA", 1, "B"), ("GLY", 2, "B"), ("LIG", 301, "A"),
+        ]
+        assert _contact_analyzer_chains(prepped) == _contact_analyzer_chains(pdb)
+
+    def test_pdb_with_chains_is_used_as_is(self, tmp_path):
+        from MDAnalysis import Universe
+        from kinship.ligand.ligand_analyzer import _assign_chains
+
+        pdb = _multiframe_pdb(tmp_path / "chains.pdb", 1)
+        assert _assign_chains(Universe(str(pdb)), pdb) is None
+        assert not (tmp_path / "chains_prepped.pdb").exists()
+
+    def test_trajectory_snapshots_carry_assigned_chains(self, tmp_path):
+        from MDAnalysis import Universe
+
+        pdb = _chainless_dimer(tmp_path / "dimer.pdb", n_frames=2)
+        terms = {"elst": -2.0, "exch": 0.0, "ind": 0.0, "disp": 0.0}
+        analyzer = TestLigandTrajectory()._analyzer({0: {"ALA-1-B": terms}, 1: {"ALA-1-B": terms}})
+        with pytest.warns(Warning):
+            result = analyzer.analyze_trajectory(
+                pdb, pdb, "LIG", snapshot_dir=tmp_path / "snaps", verbose=False
+            )
+
+        assert result.metadata["prepped_pdb"] == str(tmp_path / "dimer_prepped.pdb")
+        snapshot = Universe(str(tmp_path / "snaps" / "frame_000001.pdb"))
+        chains = [(r.resname, int(r.resid), r.atoms[0].chainID) for r in snapshot.residues]
+        assert chains == _contact_analyzer_chains(pdb)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
