@@ -73,7 +73,7 @@ class KINNetwork(KINSHIPNetwork):
         >>> kin = KINNetwork.from_structures(["tem1.pdb", "ctxm.pdb", "shv1.pdb"], chain="A")
         >>> conserved = kin.find_conserved_interactions(0.8, structure="tem1")
         >>> print(kin.summary())
-        >>> kin.to_pymol("tem1", "conserved.pml")
+        >>> kin.visualize("conserved.pml", structure="tem1")
     """
 
     def __init__(self, name: str = "KINNetwork",
@@ -674,32 +674,18 @@ class KINNetwork(KINSHIPNetwork):
         ]
         return pd.DataFrame(rows)
 
-    def to_pymol(
+    def _visualize_aligned(
         self,
-        structure: str,
         output_path: str,
+        structure: str,
         mode: str = "conserved",
         min_conservation: Optional[float] = None,
         min_structures: int = 2,
         **kwargs,
     ) -> None:
-        """
-        Export shared contacts, in one structure's numbering, to a PyMOL script.
+        """Write shared contacts, in one structure's numbering, to a PyMOL script.
 
-        Args:
-            structure: Structure ID to project contacts onto.
-            output_path: Path to save the PyMOL script.
-            mode: "conserved" for contacts at or above ``min_conservation``
-                with uniform edges, "full" for all shared contacts with
-                conservation-weighted edges.
-            min_conservation: Minimum conservation for "conserved" mode.
-                Defaults to conserved_threshold.
-            min_structures: Minimum structures for a contact to be shared.
-            **kwargs: Additional arguments passed to the export function.
-
-        Example:
-            >>> kin.to_pymol("kin_ssoptp", "conserved.pml", mode="conserved")
-            >>> kin.to_pymol("kin_ssoptp", "full.pml", mode="full")
+        Called by ``visualize`` for an aligned network; see there for the arguments.
         """
         from kinship.visualization.pymol_export import (
             export_conserved_network_to_pymol,
@@ -799,18 +785,28 @@ class KINNetwork(KINSHIPNetwork):
             output_path: Path to save visualization script
             format: Output format ('pymol' or 'chimerax')
             **kwargs: Additional parameters:
-                - min_conservation: Minimum conservation threshold
-                - structure: Aligned networks only. Structure ID to draw on (required).
-                - mode: Aligned networks only. "conserved" or "full" (see to_pymol).
+                - min_conservation: Minimum conservation threshold. Aligned
+                  networks default to conserved_threshold.
+                - structure: Aligned networks only. Structure ID whose
+                  numbering the contacts are drawn in (required).
+                - mode: Aligned networks only. "conserved" draws contacts at
+                  or above min_conservation with uniform edges; "full" draws
+                  all shared contacts with conservation-weighted edges.
+                - min_structures: Aligned networks only. Minimum structures
+                  for a contact to be shared (default 2).
+
+        Example:
+            >>> kin.visualize("conserved.pml", structure="kin_ssoptp")
+            >>> kin.visualize("full.pml", structure="kin_ssoptp", mode="full")
         """
         min_conservation = kwargs.pop('min_conservation', None)
         if format.lower() == "pymol" and self.is_aligned:
             structure = kwargs.pop("structure", None)
             if structure is None:
                 raise ValueError("An aligned KINNetwork needs structure= to choose the numbering to draw")
-            self.to_pymol(
-                structure,
+            self._visualize_aligned(
                 output_path,
+                structure,
                 mode=kwargs.pop("mode", "conserved"),
                 min_conservation=min_conservation,
                 **kwargs,
@@ -825,6 +821,7 @@ class KINNetwork(KINSHIPNetwork):
                 scores={interaction.key: interaction.occupancy for interaction in conserved},
                 min_score=min_conservation or 0.0,
                 score_name="kin_conservation",
+                ligand_color_by=kwargs.get("ligand_color_by", "type"),
             )
             return
         super().visualize(output_path, format=format, **kwargs)

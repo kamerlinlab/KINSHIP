@@ -203,9 +203,9 @@ sso_conserved = kin.find_conserved_interactions(0.99, structure="SsoPTP_PTR")
 
 ```python
 # Export conserved contacts to PyMOL
-kin.to_pymol(
+kin.visualize(
+    "SsoPTP_conserved.pml",
     structure="SsoPTP_PTR",
-    output_path="SsoPTP_conserved.pml",
     mode="conserved",
     min_conservation=0.99,
 )

@@ -165,6 +165,9 @@ class KINSHIPNetwork(InteractionNetwork):
                 - water_aware: If True, use water-specific atom selection (O for water, CA for protein)
                 - color_by_conservation: Color edges by conservation score (water networks)
                 - color_by_importance: Color edges by importance score (trajectory analysis)
+                - ligand_color_by: 'elst', 'exch', 'ind', 'disp', or 'total' to
+                  color ligand dashes by that SAPT0 energy (red attractive,
+                  blue repulsive); 'type' (default) keeps type colors
         """
         if format.lower() == "pymol":
             from kinship.visualization.pymol_export import write_dual_pymol
@@ -185,26 +188,12 @@ class KINSHIPNetwork(InteractionNetwork):
                     "score_name",
                     "kif_importance" if using_importance else "occupancy",
                 ),
+                ligand_color_by=kwargs.get("ligand_color_by", "type"),
             )
         elif format.lower() == "chimerax":
             self._generate_chimerax_script(output_path, **kwargs)
         else:
             raise ValueError(f"Unsupported format: {format}. Use 'pymol' or 'chimerax'")
-    
-    def _generate_pymol_script(self, output_path: str, **kwargs) -> None:
-        """Generate PyMOL output through the shared entity-aware projector."""
-        from kinship.visualization.pymol_export import export_interactions_to_pymol
-
-        scores = kwargs.pop("scores", None)
-        if scores is None:
-            scores = getattr(self, "importance_scores", None)
-        export_interactions_to_pymol(
-            self.interactions,
-            output_path,
-            scores=scores,
-            min_score=kwargs.get("min_frequency", 0.0),
-            color_by_type=kwargs.get("color_by", "type") == "type",
-        )
     
     def _generate_chimerax_script(self, output_path: str, **kwargs) -> None:
         """Generate ChimeraX visualization script."""

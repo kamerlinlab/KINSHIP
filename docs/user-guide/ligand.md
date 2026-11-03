@@ -65,6 +65,42 @@ result = analyzer.analyze_pdb(
 )
 ```
 
+### Trajectories
+
+```python
+result = analyzer.analyze_trajectory(
+    "complex.prmtop", "complex.xtc",
+    ligand_resname="LIG",
+    ligand_resid=301,          # needed when there is more than one copy
+    stride=50,                 # frames 0, 50, 100, ...
+    snapshot_dir=None,         # set a path to keep the frame PDBs
+)
+```
+
+Each strided frame is written to a PDB of the whole structure without waters,
+then `analyze_pdb` analyzes the `ligand_resid` copy, one frame at a time. Other
+copies of the ligand stay in the file and are listed as not protein. The result is
+a `LigandInteractionResult` of means over the frames:
+
+- A residue or ligand atom with no contact in a frame counts as 0 in the mean.
+- `ri.occupancy` is the fraction of frames in which the residue is a contact.
+  Its type and contact atoms are the most common over those frames.
+- `result.frame_energies` has one row per frame and residue, zeros included,
+  for spreads and time series.
+- `summary()`, `visualize()`, and `to_contact_result()` work on the means.
+  `to_contact_result()` also gives per-frame scores (1 where the frame energy
+  is at or below `min_energy`), so ligand contacts vary across frames in KIF.
+
+Each frame runs the full AP-Net ensemble; time one frame before choosing a
+stride.
+
+If the topology has no chain IDs (a prmtop, for example), they are assigned
+with the same rule ContactAnalyzer and WatCon use, and frame 0 is written to
+`<topology>_prepped.pdb` (`result.metadata["prepped_pdb"]`). The snapshots
+carry the same chains, so ligand, protein, and water contacts name residues the
+same way. `analyze_pdb` does the same for a PDB without chain IDs. For
+`visualize()`, load any snapshot PDB.
+
 ## LigandInteractionResult
 
 ### Energy Components
@@ -181,41 +217,12 @@ The classifier uses SAPT components to assign types:
 ### PyMOL Export
 
 ```python
-# Custom export with SAPT-based coloring
-def export_ligand_to_pymol(result, output_path, min_energy=-0.5, max_dist=5.0):
-    """Export ligand interactions to PyMOL."""
-    lines = [
-        "# Ligand Interaction Network",
-        "# Color by dominant SAPT component:",
-        "#   blue = electrostatic dominant",
-        "#   orange = dispersion dominant", 
-        "#   cyan = mixed strong",
-        "",
-    ]
-    
-    for i, ri in enumerate(result.residue_interactions, 1):
-        if ri.total_energy > min_energy or ri.distance > max_dist:
-            continue
-        
-        # Determine color from SAPT components
-        if abs(ri.elst) > abs(ri.disp) and ri.elst < -0.5:
-            color = "blue"
-        elif abs(ri.disp) > abs(ri.elst) and ri.disp < -0.3:
-            color = "orange"
-        elif ri.total_energy < -1.0:
-            color = "cyan"
-        else:
-            color = "gray"
-        
-        # Get residue number
-        res_num = ri.residue_id.split('-')[1]
-        
-        lines.append(f"distance lig_{i}, resn LIG, resi {res_num}")
-        lines.append(f"set dash_color, {color}, lig_{i}")
-    
-    with open(output_path, 'w') as f:
-        f.write('\n'.join(lines))
+# One script per SAPT0 component; red attractive, gray zero, blue repulsive
+paths = result.visualize("results/site.pml", scale=5.0)
 ```
+
+See [Visualization](visualization.md#binding-site-with-sapt-coloring) for the
+color scale and output files.
 
 ### Using with Full Network Export
 
@@ -327,6 +334,17 @@ print(f"Common binding site residues: {common}")
 ### 1. Structure Preparation
 
 - Include hydrogen atoms (required for accurate predictions)
+- Only protein residues are paired with the ligand: names in
+  `kinship.chemistry.PROTEIN_RESIDUE_NAMES`, or any residue with N, CA, and C
+  backbone atoms (modified amino acids such as MSE). ATOM/HETATM records do not
+  matter. Ions, cofactors, and other ligands within `binding_site_radius` are
+  left out and listed in `result.metadata["excluded_residues"]` and
+  `result.summary()`. Waters are handled by WatCon instead.
+- AP-Net only models H, C, N, O, F, and S. Atoms of any other element (P, Cl,
+  Br, I, metals) or with a blank element column are left out of the energies.
+  `analyze_pdb` then raises an `APNetIgnoredAtomsWarning` listing them, and
+  `result.summary()` repeats the list
+  (`result.metadata["ignored_ligand_atoms"]`, `["ignored_protein_atoms"]`)
 - Ensure ligand has correct protonation state
 - Remove waters unless analyzing water-mediated contacts
 

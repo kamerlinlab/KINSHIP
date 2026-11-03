@@ -35,6 +35,55 @@ def _get_color(interaction_type: str) -> str:
     return INTERACTION_COLORS.get(interaction_type.lower(), 'red')
 
 
+# SAPT0 coloring on one diverging scale, as in F-SAPT figures: attractive
+# energies are red, zero is light gray, repulsive energies are blue.
+SAPT_ATTRACTIVE_RGB = (0.8, 0.1, 0.1)
+SAPT_ZERO_RGB = (0.85, 0.85, 0.85)
+SAPT_REPULSIVE_RGB = (0.1, 0.1, 0.85)
+SAPT_TERMS = ('elst', 'exch', 'ind', 'disp')
+SAPT_COMPONENTS = SAPT_TERMS + ('total',)
+_SAPT_LABELS = {
+    'elst': 'electrostatics',
+    'exch': 'exchange',
+    'ind': 'induction',
+    'disp': 'dispersion',
+    'total': 'total',
+}
+LIGAND_COLOR_MODES = ('type',) + SAPT_COMPONENTS
+
+
+def sapt_energy_rgb(energy: float, scale: float = 5.0) -> Tuple[float, float, float]:
+    """Red (-scale, attractive) through light gray (0) to blue (+scale, repulsive)."""
+    fraction = max(-1.0, min(1.0, energy / scale))
+    end = SAPT_ATTRACTIVE_RGB if fraction < 0 else SAPT_REPULSIVE_RGB
+    return tuple(
+        round(zero + (high - zero) * abs(fraction), 3)
+        for zero, high in zip(SAPT_ZERO_RGB, end)
+    )
+
+
+def sapt_component(terms: Dict[str, float], component: str) -> float:
+    """One SAPT0 term, or their sum for ``"total"``."""
+    if component == 'total':
+        return sum(float(terms[term]) for term in SAPT_TERMS)
+    return float(terms[component])
+
+
+def _sapt_terms(interaction) -> Optional[Dict[str, float]]:
+    """SAPT0 components from a ligand contact's metadata, or None."""
+    metadata = interaction.metadata or {}
+    if not all(term in metadata for term in SAPT_TERMS):
+        return None
+    return {term: float(metadata[term]) for term in SAPT_TERMS}
+
+
+def _sapt_scale_note(component: str, scale: float) -> str:
+    return (
+        f"SAPT0 {_SAPT_LABELS[component]} (kcal/mol): red = -{scale:g} (attractive), "
+        f"gray = 0, blue = +{scale:g} (repulsive); larger values are clamped."
+    )
+
+
 def _rescale_scores(
     scores: Dict[Tuple[int, int], float],
     new_max: float = 0.3,
@@ -519,6 +568,84 @@ def export_residue_spheres_to_pymol(
     path.write_text(script)
 
 
+def _residue_selection(residue_id: str) -> str:
+    """``NAME-NUM-CHAIN`` to a whole-residue PyMOL selection."""
+    name, number, *rest = str(residue_id).split("-")
+    selection = f"resi {number} and resn {name.upper()}"
+    chain = rest[0].strip() if rest else ""
+    return selection + (f" and chain {chain}" if chain else "")
+
+
+def export_sapt_to_pymol(
+    output_path: str | Path,
+    residue_energies: Dict[str, Dict[str, float]],
+    ligand_atom_energies: Dict[str, Dict[str, float]],
+    ligand_resname: str,
+    ligand_resnum: int,
+    *,
+    components=SAPT_COMPONENTS,
+    scale: float = 5.0,
+    nearby: float = 5.0,
+) -> Dict[str, Path]:
+    """Color the structure by SAPT0 energy, one script per component.
+
+    Each protein residue takes the color of its summed energy with the
+    ligand, and each ligand heavy atom (with its hydrogens) the color of its
+    summed energy with the protein. Everything else is gray. Run one script
+    at a time; each recolors the whole scene.
+
+    Residues with an atom within ``nearby`` Å of the ligand are shown as
+    sticks (nonpolar hydrogens hidden), and the view zooms to the ligand
+    with that much margin.
+
+    ``foo.pml`` writes ``visualization/foo_sapt_<component>.pml``.
+    """
+    directory, stem = _visualization_location(output_path)
+    directory.mkdir(parents=True, exist_ok=True)
+    ligand = f"resi {ligand_resnum} and resn {str(ligand_resname).upper()}"
+    paths = {}
+    for component in components:
+        if component not in SAPT_COMPONENTS:
+            raise ValueError(
+                f"components must be from {', '.join(SAPT_COMPONENTS)}; got {component!r}"
+            )
+        total = sum(sapt_component(terms, component) for terms in residue_energies.values())
+        script = f"# Score: {_sapt_scale_note(component, scale)}\n"
+        script += f"# Interaction energy: {total:.1f} kcal/mol\n#\n"
+        script += _generate_pymol_header()
+        r, g, b = SAPT_ZERO_RGB
+        script += f"set_color sapt_zero, [{r}, {g}, {b}]\n"
+        script += "color sapt_zero\n"
+        script += f"show sticks, {ligand}\n"
+        for index, (residue_id, terms) in enumerate(residue_energies.items(), start=1):
+            energy = sapt_component(terms, component)
+            color = f"sapt_{component}_r{index}"
+            r, g, b = sapt_energy_rgb(energy, scale)
+            script += f"# {residue_id}: {energy:.2f}\n"
+            script += f"set_color {color}, [{r}, {g}, {b}]\n"
+            script += f"color {color}, {_residue_selection(residue_id)}\n"
+        for index, (atom_name, terms) in enumerate(ligand_atom_energies.items(), start=1):
+            energy = sapt_component(terms, component)
+            color = f"sapt_{component}_l{index}"
+            atom = f"{ligand} and name {_pymol_atom(atom_name)}"
+            r, g, b = sapt_energy_rgb(energy, scale)
+            script += f"# ligand {atom_name}: {energy:.2f}\n"
+            script += f"set_color {color}, [{r}, {g}, {b}]\n"
+            script += f"color {color}, ({atom}) or (hydro and neighbor ({atom}))\n"
+        if residue_energies:
+            site = " or ".join(f"({_residue_selection(rid)})" for rid in residue_energies)
+            script += f"sele sapt_site, {site}\n"
+            script += f"sele sapt_nearby, byres (sapt_site within {nearby:g} of ({ligand}))\n"
+            script += "show sticks, sapt_nearby\n"
+            script += "hide sticks, sapt_nearby and hydro and neighbor elem C\n"
+            script += "deselect\n"
+        script += f"zoom {ligand}, {nearby:g}\n"
+        path = directory / f"{stem}_sapt_{component}.pml"
+        path.write_text(script)
+        paths[component] = path
+    return paths
+
+
 def write_dual_pymol(
     output_path: str | Path,
     *,
@@ -533,6 +660,7 @@ def write_dual_pymol(
     residue_categories: Optional[Dict] = None,
     category_colors: Optional[Dict[str, str]] = None,
     category_scales: Optional[Dict[str, float]] = None,
+    ligand_color_by: str = "type",
 ) -> Tuple[Path, Path]:
     """Write interaction dashes and residue spheres as ``.pml`` files.
 
@@ -542,6 +670,8 @@ def write_dual_pymol(
     ``{stem}_{label}_residues.pml``, instead of the single residues file.
     ``residue_categories`` and ``category_colors`` color those spheres;
     ``category_scales`` fixes the size of the listed categories.
+    ``ligand_color_by`` colors ligand dashes by a SAPT0 energy; see
+    ``export_interactions_to_pymol``.
     """
     directory, stem = _visualization_location(output_path)
     interactions_path = directory / f"{stem}_{score_name}_interactions.pml"
@@ -556,6 +686,7 @@ def write_dual_pymol(
             min_score=min_score,
             color_by_type=color_by_type,
             score_name=score_name,
+            ligand_color_by=ligand_color_by,
         )
     if residue_score_files is not None:
         for label, scores_for_file in residue_score_files.items():
@@ -571,7 +702,12 @@ def write_dual_pymol(
         if residue_scores is None:
             residue_scores = residue_scores_from_interactions(interactions or (), scores)
         export_residue_spheres_to_pymol(
-            residue_scores, str(residues_path), score_name=score_name
+            residue_scores,
+            str(residues_path),
+            score_name=score_name,
+            categories=residue_categories,
+            category_colors=category_colors,
+            category_scales=category_scales,
         )
     return interactions_path, residues_path
 
@@ -610,6 +746,8 @@ def export_interactions_to_pymol(
     min_score: float = 0.0,
     color_by_type: bool = True,
     score_name: Optional[str] = None,
+    ligand_color_by: str = "type",
+    sapt_scale: float = 5.0,
 ) -> None:
     """Project molecule-neutral interactions into a PyMOL script.
 
@@ -617,7 +755,17 @@ def export_interactions_to_pymol(
     SAPT energy, water contacts use a WatCon importance score when one was
     passed, and the rest use occupancy. Each of those is scaled on its own
     so a value in kcal/mol is not compared with a fraction of frames.
+
+    ``ligand_color_by`` (``"elst"``, ``"exch"``, ``"ind"``, ``"disp"``, or
+    ``"total"``) colors dashes that carry SAPT0 metadata by that energy:
+    red at ``-sapt_scale`` kcal/mol, gray at 0, blue at ``+sapt_scale``.
+    Other dashes, and every dash with ``"type"``, keep their type color.
     """
+    if ligand_color_by not in LIGAND_COLOR_MODES:
+        raise ValueError(
+            f"ligand_color_by must be one of {', '.join(LIGAND_COLOR_MODES)}; "
+            f"got {ligand_color_by!r}"
+        )
     score_values = scores or {}
     selected = []
     for interaction in interactions:
@@ -629,6 +777,8 @@ def export_interactions_to_pymol(
         selected.append((interaction, family, score))
     radii = _family_radii(selected)
     script = _generate_pymol_header(score_name)
+    if ligand_color_by != "type":
+        script += f"# Ligand dash color: {_sapt_scale_note(ligand_color_by, sapt_scale)}\n#\n"
     traced = {
         id(endpoint)
         for interaction, _family, _score in selected
@@ -651,6 +801,14 @@ def export_interactions_to_pymol(
         name = f"interaction{index}"
         color = _get_color(interaction.interaction_type.value) if color_by_type else "red"
         script += f"# score: {family} {score:.6g}; key: {interaction.key.to_token()}\n"
+        terms = _sapt_terms(interaction) if ligand_color_by != "type" else None
+        if terms is not None:
+            script += "# SAPT0 kcal/mol: " + " ".join(
+                f"{term} {value:.2f}" for term, value in terms.items()
+            ) + "\n"
+            color = f"sapt_{name}"
+            r, g, b = sapt_energy_rgb(sapt_component(terms, ligand_color_by), sapt_scale)
+            script += f"set_color {color}, [{r}, {g}, {b}]\n"
         dashes = _interaction_dashes(interaction)
         if len(dashes) > 1:
             script += (

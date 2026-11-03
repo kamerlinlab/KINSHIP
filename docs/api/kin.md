@@ -21,7 +21,6 @@
         - subtract
         - project_to_structure
         - to_dataframe
-        - to_pymol
         - summary
         - analyze
         - visualize

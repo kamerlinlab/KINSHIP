@@ -48,13 +48,18 @@ class NetworkOperationResult:
         """Convert to simple (res1, res2, type) tuples."""
         return [(c['res1'], c['res2'], c['type']) for c in self.contacts]
 
-    def to_pymol(self, output_path: str, *, color_by_type: bool = True) -> None:
+    def visualize(
+        self, output_path: str, format: str = "pymol", *, color_by_type: bool = True
+    ) -> None:
         """Write dashes for these contacts. Load the structure the residue numbers belong to.
 
         Protein anchors are CA, nucleic acids C4', and waters O*. A name and
         chain on the contact are included in the selection. MSA differences
         use the residue numbers from the structure that was subtracted from.
+        The script is written to ``output_path`` as given.
         """
+        if format.lower() != "pymol":
+            raise ValueError("NetworkOperationResult currently supports the PyMOL projection")
         from kinship.visualization.pymol_export import export_interactions_to_pymol
 
         export_interactions_to_pymol(

@@ -191,7 +191,7 @@ strong = [i for i in result.interactions
 
 ## Limitations
 
-1. **Trajectory analysis**: Currently, ligand contacts are analyzed for the first frame only. Full trajectory PL analysis is planned for a future release.
+1. **Trajectory analysis**: With a trajectory, ligand contacts come from `LigandInteractionAnalyzer.analyze_trajectory` on the same frames as the protein contacts (`stride`), one frame at a time. Each frame runs AP-Net, so use a stride that keeps the run time reasonable.
 
 2. **AP-Net requirement**: Ligand analysis requires the AP-Net model files. See [Ligand Analysis](ligand.md) for setup instructions.
 

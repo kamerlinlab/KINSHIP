@@ -132,17 +132,17 @@ from kinship.kin import KINNetwork
 kin = KINNetwork.from_structures(pdb_files, chain="A")
 
 # Export conserved contacts
-kin.to_pymol(
+kin.visualize(
+    "conserved.pml",
     structure="protein1",
-    output_path="conserved.pml",
     mode="conserved",
     min_conservation=0.8,
 )
 
 # Export all shared contacts (in ≥2 structures)
-kin.to_pymol(
+kin.visualize(
+    "shared.pml",
     structure="protein1",
-    output_path="shared.pml",
     mode="full",
 )
 ```
@@ -165,127 +165,66 @@ export_conserved_network_to_pymol(
 
 ### Binding Site with SAPT Coloring
 
+`LigandInteractionResult.visualize()` colors the structure by SAPT0 energy, in
+the style of F-SAPT figures: one script per component, with each residue and
+each ligand heavy atom on the same diverging scale.
+
 ```python
-def export_binding_site_to_pymol(ligand_result, output_path, 
-                                  ligand_resname="LIG", 
-                                  min_energy=-0.5,
-                                  max_distance=5.0):
-    """Export ligand binding site with SAPT-based coloring."""
-    
-    lines = [
-        "# KINSHIP Binding Site Visualization",
-        "# Colors based on SAPT energy components:",
-        "#   Blue: Electrostatic dominant (H-bonds, salt bridges)",
-        "#   Orange: Dispersion dominant (hydrophobic)",
-        "#   Cyan: Strong mixed interaction",
-        "#   Lightblue: Weaker interaction",
-        "",
-        f"# Ligand: {ligand_resname}",
-        f"# Energy threshold: {min_energy} kcal/mol",
-        f"# Distance cutoff: {max_distance} Å",
-        "",
-    ]
-    
-    lig_idx = 1
-    for ri in ligand_result.residue_interactions:
-        # Apply filters
-        if ri.total_energy > min_energy:
-            continue
-        if ri.distance > max_distance:
-            continue
-        
-        # Determine color from SAPT components
-        if abs(ri.elst) > abs(ri.disp) and ri.elst < -0.5:
-            color = "blue"  # Electrostatic dominant
-        elif abs(ri.disp) > abs(ri.elst) and ri.disp < -0.3:
-            color = "orange"  # Dispersion dominant
-        elif ri.total_energy < -1.0:
-            color = "cyan"  # Strong mixed
-        else:
-            color = "lightblue"  # Weaker
-        
-        # Get residue number
-        res_num = ri.residue_id.split('-')[1]
-        
-        # Add distance measurement
-        lines.append(f"distance lig_{lig_idx}, resn {ligand_resname} and name CZ, "
-                    f"resi {res_num} and name CA")
-        lines.append(f"set dash_radius, 0.15, lig_{lig_idx}")
-        lines.append(f"set dash_color, {color}, lig_{lig_idx}")
-        lig_idx += 1
-    
-    # Finalize
-    lines.extend([
-        "",
-        "# Group and style",
-        "group Ligand_Contacts, lig_*",
-        "set dash_gap, 0.0, Ligand_Contacts",
-        "hide labels, Ligand_Contacts",
-        "",
-        "# Show ligand",
-        f"show sticks, resn {ligand_resname}",
-        f"color yellow, resn {ligand_resname}",
-    ])
-    
-    with open(output_path, 'w') as f:
-        f.write('\n'.join(lines))
-    
-    print(f"PyMOL script saved to: {output_path}")
+from kinship.ligand import LigandInteractionAnalyzer
+
+result = LigandInteractionAnalyzer().analyze_pdb("complex.pdb", ligand_resname="LIG")
+paths = result.visualize("results/site.pml", scale=5.0)
+# results/visualization/site_sapt_{elst,exch,ind,disp,total}.pml
 ```
+
+| Color | Energy |
+|-------|--------|
+| Red | `-scale` kcal/mol or below (attractive) |
+| Light gray | 0, and everything outside the binding site |
+| Blue | `+scale` kcal/mol or above (repulsive) |
+
+- A residue's color is its summed energy with the ligand. No energy threshold
+  is applied, so repulsive residues show up blue.
+- A ligand atom's color is its summed energy with the protein. Hydrogens carry
+  their heavy atom's color and energy.
+- Each script's header gives the total for that component.
+- The view zooms to the ligand. Residues with an atom within `nearby` Å
+  (default 5) are drawn as sticks, without nonpolar hydrogens, and collected
+  in the `sapt_nearby` selection.
+
+In PyMOL, load the analyzed PDB and run one script at a time (each recolors the
+scene). Pick components with `components=["elst", "total"]`. The ligand
+residue number comes from the PDB; pass `ligand_resnum=` when the structure has
+more than one residue with that name.
 
 ## Combined Network (PP + Ligand)
 
+Dashes for contacts that carry SAPT0 energies can use the same scale with
+`ligand_color_by` (`"elst"`, `"exch"`, `"ind"`, `"disp"`, or `"total"`).
+Protein contacts keep their type colors.
+
 ```python
-def export_full_network_with_ligand(
-    pp_result,
-    pl_result,
-    output_path,
+from kinship.contacts import ContactAnalyzer
+from kinship.visualization import write_dual_pymol
+
+complex_result = ContactAnalyzer().analyze_complex(
+    "complex.pdb",
     ligand_resname="LIG",
-    min_ligand_energy=-0.5,
-    max_ligand_distance=5.0,
-    binding_site_only=True,
-):
-    """Export combined protein-protein and protein-ligand network."""
-    
-    from kinship.visualization.pymol_export import (
-        _generate_pymol_header,
-        _get_color,
-    )
-    
-    lines = [_generate_pymol_header()]
-    lines.append("# Full Network: PP + Protein-Ligand\n")
-    
-    # Identify binding site residues
-    binding_site = set()
-    if pl_result and binding_site_only:
-        for ri in pl_result.residue_interactions:
-            if ri.distance <= max_ligand_distance:
-                res_num = int(ri.residue_id.split('-')[1])
-                binding_site.add(res_num)
-    
-    # Protein-protein contacts
-    pp_idx = 1
-    for interaction in pp_result.interactions:
-        # Filter to binding site if requested
-        if binding_site_only and binding_site:
-            if (interaction.endpoint1.number not in binding_site and 
-                interaction.endpoint2.number not in binding_site):
-                continue
-        
-        color = _get_color(interaction.interaction_type.to_string())
-        lines.append(f"distance pp_{pp_idx}, "
-                    f"resi {interaction.endpoint1.number} and name CA, "
-                    f"resi {interaction.endpoint2.number} and name CA")
-        lines.append(f"set dash_color, {color}, pp_{pp_idx}")
-        pp_idx += 1
-    
-    # Protein-ligand contacts (add similar code as above)
-    # ...
-    
-    # Save
-    with open(output_path, 'w') as f:
-        f.write('\n'.join(lines))
+    ligand_resnum=301,        # the ligand's residue number in complex.pdb
+)
+write_dual_pymol(
+    "results/complex.pml",
+    interactions=complex_result.interactions,
+    ligand_color_by="total",
+)
+
+# Network visualize() methods pass it through as well:
+# kif.visualize("results/kif.pml", ligand_color_by="elst")
 ```
+
+`analyze_complex()` labels the ligand residue 9999 unless `ligand_resnum` is
+given, and PyMOL selects ligand atoms by that number, so set it to the number
+in the structure you load.
 
 ## PyMOL Styling Tips
 

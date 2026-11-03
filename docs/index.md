@@ -119,36 +119,25 @@ top_discriminating = classifier.get_top_interactions(n=10)
 
 ## Architecture
 
-```
-kinship/
-├── contacts/              # Contact detection and analysis
-│   ├── ContactAnalyzer    # Main analyzer class
-│   ├── ContactResult      # Results container
-│   ├── InteractionType    # 6 interaction types
-│   ├── Scorers            # BinaryScorer, SigmoidScorer
-│   └── Detectors          # Specialized detectors
-│
-├── analysis/              # Statistical analysis (KIF-style)
-│   ├── RegressionAnalyzer # Correlation with CVs
-│   ├── ClassificationAnalyzer # State discrimination
-│   └── collective_variables # CV extraction
-│
-├── kin/                   # Conservation analysis (KIN-style)
-│   ├── KINNetwork        # MSA-aware conserved networks
-│   └── SharedContact     # Contact shared across aligned structures
-│
-├── alignment/             # Sequence alignment
-│   ├── MSAAligner         # MUSCLE interface
-│   └── ResidueMapper      # MSA position mapping
-│
-├── ligand/                # Ligand interaction analysis
-│   ├── APNetPredictor     # SAPT0 predictions
-│   └── LigandInteractionAnalyzer
-│
-└── visualization/         # Output generation
-    ├── pymol_export       # PyMOL scripts
-    └── network_operations # Set operations
-```
+Import classes and functions from the subpackage that holds them, for example `from kinship.contacts import ContactAnalyzer`.
+
+| Subpackage | Main imports | Purpose |
+|---|---|---|
+| `kinship.contacts` | `ContactAnalyzer`, `ContactResult`, `InteractionType`, `BinaryScorer`, `SigmoidScorer`, `save`, `load`, `load_legacy` | Detect contacts in structures and trajectories; save, load, and read KIN/KIF files |
+| `kinship.analysis` | `RegressionAnalyzer`, `ClassificationAnalyzer`, `extract_rmsd`, `extract_distance`, `extract_dihedral` | Rank contacts against a collective variable or between two states |
+| `kinship.kin` | `KINNetwork`, `SharedContact` | Conserved contacts across structures, matched by MSA column |
+| `kinship.kif` | `KIFNetwork` | Importance of contacts along a trajectory |
+| `kinship.watcon` | `WatConNetwork`, `WaterSite` | Water contacts, water sites, and conserved sites |
+| `kinship.protein_path` | `ProteinPathNetwork` | Residues that relay paths from distal residues to a functional site |
+| `kinship.ligand` | `LigandInteractionAnalyzer`, `LigandInteractionResult` | AP-Net SAPT0 protein–ligand energies |
+| `kinship.alignment` | `MSAAligner`, `ResidueMapper`, `StructuralAligner` | MUSCLE alignment, residue mapping, superposition |
+| `kinship.visualization` | `subtract_networks`, `intersect_networks`, `add_networks`, `symmetric_difference`, `write_dual_pymol`, `export_sapt_to_pymol` | Set operations on networks and PyMOL script writers |
+| `kinship.preparation` | `PreparationPipeline`, `InputCollection` | Input loading, molecule classification, chain IDs, and prepped PDB/PQR files |
+| `kinship.chemistry` | `PROTEIN_RESIDUE_NAMES`, `DEFAULT_CHEMISTRY` | Residue names and chemistry used by the detectors |
+| `kinship.scoring` | `KIN_PRESET`, `KIF_PRESET`, `WATCON_PRESET` | Scoring presets shared by the networks |
+| `kinship.core` | `InteractionNetwork`, `KINSHIPNetwork`, `Interaction`, `Endpoint` | Network base classes, and a contact with its two endpoints |
+
+`KINNetwork`, `KIFNetwork`, `WatConNetwork`, and `ProteinPathNetwork` extend `KINSHIPNetwork`. Each writes its PyMOL scripts with `visualize()`, as do `LigandInteractionResult` and the results of the network set operations.
 
 ## Getting Started
 
