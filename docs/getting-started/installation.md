@@ -21,7 +21,6 @@ For ligand analysis with AP-Net:
 For visualization:
 
 - PyMOL (for viewing generated scripts)
-- ChimeraX (alternative visualization)
 
 ## Installation Methods
 

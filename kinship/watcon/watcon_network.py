@@ -438,9 +438,7 @@ class WatConNetwork(KINSHIPNetwork):
             else self.geometry_result
         )
 
-    def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
-        if format.lower() != "pymol":
-            raise ValueError("WatCon visualization currently supports only 'pymol'")
+    def visualize(self, output_path: str, **kwargs) -> None:
         from kinship.visualization.pymol_export import (
             residue_scores_from_interactions,
             write_dual_pymol,

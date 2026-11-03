@@ -107,7 +107,7 @@ def main():
     
     # Generate visualization
     print("7. Generating PyMOL visualization script...")
-    network.visualize("output_kin_visualization.py", format="pymol")
+    network.visualize("output_kin_visualization.py")
     print("   Saved to: output_kin_visualization.py")
     print()
     

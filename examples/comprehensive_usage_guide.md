@@ -622,7 +622,6 @@ kin.add_structure("Form_B", topology="ptp_b.pdb")
 
 kin.visualize(
     "ptp_conserved.pml",
-    format="pymol",
     min_conservation=0.5,
 )
 ```
@@ -632,7 +631,7 @@ KIN PyMOL export uses conserved interactions and occupancy as the score. It does
 ### Trajectory importance (KIF)
 
 ```python
-kif.visualize("ptp_importance.pml", format="pymol", top_n=20)
+kif.visualize("ptp_importance.pml", top_n=20)
 ```
 
 KIF draws the top-N important interactions. Unsupported kwargs such as `color_by_importance` are ignored.
@@ -640,7 +639,7 @@ KIF draws the top-N important interactions. Unsupported kwargs such as `color_by
 ### Water network (WatCon)
 
 ```python
-watcon.visualize("ptp_waters.pml", format="pymol", min_score=0.0, color_by_type=True)
+watcon.visualize("ptp_waters.pml", min_score=0.0, color_by_type=True)
 ```
 
 If you already computed `calculate_water_importance_scores()`, those scores are used for dash radius. WatCon visualization is PyMOL-only.
