@@ -171,14 +171,23 @@ class TestLigandSaptVisualization:
         assert "set_color sapt_elst_l1, [0.81, 0.25, 0.25]" in elst
         assert 'or (hydro and neighbor (resi 301 and resn LIG and name "O1"))' in elst
 
+        # Zoom on the ligand; nearby residues as sticks without nonpolar H.
+        assert "sele sapt_nearby, byres (sapt_site within 5 of (resi 301 and resn LIG))" in elst
+        assert "show sticks, sapt_nearby" in elst
+        assert "hide sticks, sapt_nearby and hydro and neighbor elem C" in elst
+        assert elst.rstrip().endswith("zoom resi 301 and resn LIG, 5")
+
         # Exchange is repulsive: ARG-221 exch +3.0 is blue.
         assert "set_color sapt_exch_r1, [0.4, 0.4, 0.85]" in paths["exch"].read_text()
 
     def test_components_and_scale_are_options(self, tmp_path):
         result = _sapt_result(ligand_residue_ids=["LIG-301-A"])
-        paths = result.visualize(tmp_path / "site.pml", components=["total"], scale=10.0)
+        paths = result.visualize(
+            tmp_path / "site.pml", components=["total"], scale=10.0, nearby=4.0
+        )
         assert list(paths) == ["total"]
         assert "red = -10" in paths["total"].read_text()
+        assert "zoom resi 301 and resn LIG, 4" in paths["total"].read_text()
         with pytest.raises(ValueError, match="components"):
             result.visualize(tmp_path / "site.pml", components=["dominant"])
 

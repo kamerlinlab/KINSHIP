@@ -585,6 +585,7 @@ def export_sapt_to_pymol(
     *,
     components=SAPT_COMPONENTS,
     scale: float = 5.0,
+    nearby: float = 5.0,
 ) -> Dict[str, Path]:
     """Color the structure by SAPT0 energy, one script per component.
 
@@ -592,6 +593,10 @@ def export_sapt_to_pymol(
     ligand, and each ligand heavy atom (with its hydrogens) the color of its
     summed energy with the protein. Everything else is gray. Run one script
     at a time; each recolors the whole scene.
+
+    Residues with an atom within ``nearby`` Å of the ligand are shown as
+    sticks (nonpolar hydrogens hidden), and the view zooms to the ligand
+    with that much margin.
 
     ``foo.pml`` writes ``visualization/foo_sapt_<component>.pml``.
     """
@@ -630,7 +635,11 @@ def export_sapt_to_pymol(
         if residue_energies:
             site = " or ".join(f"({_residue_selection(rid)})" for rid in residue_energies)
             script += f"sele sapt_site, {site}\n"
+            script += f"sele sapt_nearby, byres (sapt_site within {nearby:g} of ({ligand}))\n"
+            script += "show sticks, sapt_nearby\n"
+            script += "hide sticks, sapt_nearby and hydro and neighbor elem C\n"
             script += "deselect\n"
+        script += f"zoom {ligand}, {nearby:g}\n"
         path = directory / f"{stem}_sapt_{component}.pml"
         path.write_text(script)
         paths[component] = path

@@ -188,6 +188,9 @@ paths = result.visualize("results/site.pml", scale=5.0)
 - A ligand atom's color is its summed energy with the protein. Hydrogens carry
   their heavy atom's color and energy.
 - Each script's header gives the total for that component.
+- The view zooms to the ligand. Residues with an atom within `nearby` Å
+  (default 5) are drawn as sticks, without nonpolar hydrogens, and collected
+  in the `sapt_nearby` selection.
 
 In PyMOL, load the analyzed PDB and run one script at a time (each recolors the
 scene). Pick components with `components=["elst", "total"]`. The ligand

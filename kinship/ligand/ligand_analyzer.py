@@ -62,8 +62,7 @@ def _ignored_atoms_report(
     protein_ignored: List[str],
 ) -> str:
     """Banner listing atoms AP-Net left out of the energies."""
-    rule = "!" * 78
-    lines = ["", rule, f"AP-Net IGNORED ATOMS in {source}"]
+    lines = ["", f"AP-Net IGNORED ATOMS in {source}"]
     if ligand_ignored:
         lines.append(
             f"  {len(ligand_ignored)} of {n_ligand} {ligand_resname} atoms: "
@@ -77,7 +76,6 @@ def _ignored_atoms_report(
     lines += [
         f"  AP-Net only models {_APNET_ELEMENTS}. These atoms are missing from every",
         "  SAPT0 energy, contact, and color for this structure. Do not trust them.",
-        rule,
     ]
     return "\n".join(lines)
 
@@ -362,13 +360,15 @@ class LigandInteractionResult:
         components=("elst", "exch", "ind", "disp", "total"),
         scale: float = 5.0,
         ligand_resnum: Optional[int] = None,
+        nearby: float = 5.0,
     ) -> Dict[str, Path]:
         """Color the structure by SAPT0 energy, one PyMOL script per component.
 
         Residues and ligand atoms run from red (``-scale`` kcal/mol,
         attractive) through gray (0) to blue (``+scale``, repulsive), as in
         F-SAPT figures. ``foo.pml`` writes ``visualization/foo_sapt_elst.pml``
-        and so on. Load the analyzed PDB, then run one script.
+        and so on. Load the analyzed PDB, then run one script. The view zooms
+        to the ligand and shows residues within ``nearby`` Å as sticks.
 
         Args:
             output_path: Base path for the scripts.
@@ -376,6 +376,8 @@ class LigandInteractionResult:
             scale: Energy (kcal/mol) at full red or blue.
             ligand_resnum: Ligand residue number in the loaded structure.
                 Defaults to the one ``analyze_pdb`` found.
+            nearby: Residues with an atom this close (Å) to the ligand are
+                drawn as sticks; also the zoom margin.
 
         Returns:
             Script path for each component.
@@ -403,6 +405,7 @@ class LigandInteractionResult:
             ligand_resnum,
             components=components,
             scale=scale,
+            nearby=nearby,
         )
 
     def summary(self) -> str:
