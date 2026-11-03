@@ -51,5 +51,5 @@ WatCon spatial workflows are represented by `SequenceConservation` and
 
 ## Visualization
 
-Call `network.visualize(path, format="pymol")` or `network.to_pymol(path)`.
+Call `network.visualize(path, format="pymol")`. An aligned `KINNetwork` also needs `structure=`.
 Every network now uses the same molecule-aware projection.

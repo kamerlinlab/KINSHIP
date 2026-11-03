@@ -81,7 +81,7 @@ kin = KINNetwork.from_structures(
 )
 ```
 
-`min_structures` is not set when the network is built. It is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, `project_to_structure()`, and `to_pymol()`, and defaults to 2.
+`min_structures` is not set when the network is built. It is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, `project_to_structure()`, and `visualize()`, and defaults to 2.
 
 ### Building the network by hand
 
@@ -282,17 +282,17 @@ for contact in projected[:10]:
 
 ```python
 # Export conserved contacts (uniform edge width)
-kin.to_pymol(
+kin.visualize(
+    "conserved_contacts.pml",
     structure="protein1",
-    output_path="conserved_contacts.pml",
     mode="conserved",
     min_conservation=0.8,  # Defaults to kin.conserved_threshold (0.5)
 )
 
 # Export all shared contacts with conservation-weighted edges
-kin.to_pymol(
+kin.visualize(
+    "full_network.pml",
     structure="protein1",
-    output_path="full_network.pml",
     mode="full",
 )
 ```
@@ -366,7 +366,7 @@ Contacts in one structure whose MSA columns are absent from another:
 
 ```python
 only_in_1 = kin.subtract("protein1", "protein2")
-only_in_1.to_pymol("only_in_protein1.pml")
+only_in_1.visualize("only_in_protein1.pml")
 print(only_in_1.summary())
 ```
 

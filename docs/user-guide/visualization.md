@@ -132,17 +132,17 @@ from kinship.kin import KINNetwork
 kin = KINNetwork.from_structures(pdb_files, chain="A")
 
 # Export conserved contacts
-kin.to_pymol(
+kin.visualize(
+    "conserved.pml",
     structure="protein1",
-    output_path="conserved.pml",
     mode="conserved",
     min_conservation=0.8,
 )
 
 # Export all shared contacts (in ≥2 structures)
-kin.to_pymol(
+kin.visualize(
+    "shared.pml",
     structure="protein1",
-    output_path="shared.pml",
     mode="full",
 )
 ```

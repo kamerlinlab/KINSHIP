@@ -364,8 +364,13 @@ class InteractionNetwork:
         
         return G
 
-    def to_pymol(self, output_path: str, **kwargs) -> None:
-        """Write interaction and residue-sphere PyMOL scripts."""
+    def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
+        """Write interaction and residue-sphere PyMOL scripts.
+
+        Subclasses override this with their own scores and options.
+        """
+        if format.lower() != "pymol":
+            raise ValueError("InteractionNetwork currently supports the PyMOL projection")
         from kinship.visualization.pymol_export import write_dual_pymol
 
         write_dual_pymol(
@@ -378,11 +383,6 @@ class InteractionNetwork:
             score_name=kwargs.get("score_name", "occupancy"),
             ligand_color_by=kwargs.get("ligand_color_by", "type"),
         )
-
-    def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
-        if format.lower() != "pymol":
-            raise ValueError("InteractionNetwork currently supports the PyMOL projection")
-        self.to_pymol(output_path, **kwargs)
 
     def get_CPL(
         self,

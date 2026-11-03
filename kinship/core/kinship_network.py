@@ -195,21 +195,6 @@ class KINSHIPNetwork(InteractionNetwork):
         else:
             raise ValueError(f"Unsupported format: {format}. Use 'pymol' or 'chimerax'")
     
-    def _generate_pymol_script(self, output_path: str, **kwargs) -> None:
-        """Generate PyMOL output through the shared entity-aware projector."""
-        from kinship.visualization.pymol_export import export_interactions_to_pymol
-
-        scores = kwargs.pop("scores", None)
-        if scores is None:
-            scores = getattr(self, "importance_scores", None)
-        export_interactions_to_pymol(
-            self.interactions,
-            output_path,
-            scores=scores,
-            min_score=kwargs.get("min_frequency", 0.0),
-            color_by_type=kwargs.get("color_by", "type") == "type",
-        )
-    
     def _generate_chimerax_script(self, output_path: str, **kwargs) -> None:
         """Generate ChimeraX visualization script."""
         min_frequency = kwargs.get('min_frequency', 0.0)

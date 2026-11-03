@@ -123,50 +123,127 @@ def calculate_distance(
 ## Project Structure
 
 ```
+AP-Net/          # AP-Net models and inference code used by kinship.ligand
+docs/            # MkDocs sources (mkdocs.yml at the root)
+examples/        # Example scripts and the usage guide
+tests/           # pytest suite; tests/baseline/ holds recorded outputs
+kinship/         # The package (below)
+```
+
+```
 kinship/
-├── contacts/           # Contact detection
-│   ├── __init__.py
-│   ├── contact_analyzer.py
-│   ├── interaction_types.py
-│   ├── scorers.py
-│   ├── detectors/
-│   │   ├── __init__.py
-│   │   ├── base.py
+├── contacts/                      # Contact detection
+│   ├── contact_analyzer.py        # ContactAnalyzer: entry point for structures and trajectories
+│   ├── contact_result.py          # ContactResult: contacts and per-frame scores
+│   ├── interaction_types.py       # InteractionType
+│   ├── scorers.py                 # BinaryScorer, SigmoidScorer
+│   ├── options.py                 # Shared analyze() defaults and option checks
+│   ├── constants.py               # Shared constants for contact analysis
+│   ├── geometry_utils.py          # Geometry helpers
+│   ├── hydrogen_utils.py          # Hydrogen handling
+│   ├── network_convert.py         # ContactResult to KIN, KIF, and WatCon networks
+│   ├── legacy_loaders.py          # Read KIN and KIF contact files
+│   ├── serialization.py           # JSON, pickle, and HDF5 save and load
+│   ├── detectors/                 # Detailed path: one detector per interaction type
+│   │   ├── base.py                # InteractionDetector base class
 │   │   ├── salt_bridge.py
 │   │   ├── hbond.py
-│   │   └── ...
-│   ├── serialization.py
-│   └── legacy_loaders.py
+│   │   ├── hydrophobic.py
+│   │   ├── pi_pi.py
+│   │   ├── cation_pi.py
+│   │   ├── vdw.py
+│   │   ├── base_pair.py           # Nucleic-acid base pairing
+│   │   └── base_stacking.py       # Nucleobase stacking
+│   └── fast/                      # Fast vectorized trajectory path (fast=True)
+│       ├── trajectory.py          # Orchestration
+│       ├── config.py              # Settings for one run
+│       ├── pairs.py               # Residue-pair scores from a neighbor search
+│       ├── scoring.py             # Score one residue pair
+│       ├── classification.py      # Contact type classification
+│       ├── hbonds.py              # Hydrogen-bond indexing
+│       ├── frame_geometry.py      # Per-frame residue indexing and geometric checks
+│       ├── hits.py                # Running totals in memory, per-frame hits on disk
+│       ├── active_region.py       # Active-region limit and water cap
+│       ├── water.py               # Water contact IDs and density-site remapping
+│       ├── parallel.py            # Process pool
+│       └── result_builder.py      # Build trajectory ContactResult objects
 │
-├── analysis/           # Statistical analysis
-│   ├── __init__.py
-│   ├── regression.py
-│   ├── classification.py
-│   └── collective_variables.py
+├── analysis/                      # Statistical analysis
+│   ├── base_analyzer.py           # BaseScoringAnalyzer
+│   ├── regression.py              # RegressionAnalyzer
+│   ├── classification.py          # ClassificationAnalyzer
+│   ├── collective_variables.py    # RMSD, distance, angle, dihedral, radius of gyration
+│   └── conservation/              # Conservation strategies
+│       ├── base.py                # Shared result types
+│       └── strategies.py          # Identity, sequence, structural, and spatial conservation
 │
-├── kin/               # KIN-specific
-│   ├── __init__.py
-│   └── kin_network.py
+├── kin/                           # Conserved contacts across structures
+│   ├── kin_network.py             # KINNetwork, SharedContact
+│   └── _msa_subtract.py           # MSA-aware subtraction
 │
-├── ligand/            # Ligand analysis
-│   ├── __init__.py
-│   ├── ligand_analyzer.py
-│   ├── apnet_predictor.py
-│   └── interaction_classifier.py
+├── kif/                           # Contact importance along a trajectory
+│   └── kif_network.py             # KIFNetwork
 │
-├── alignment/         # MSA utilities
-│   ├── __init__.py
-│   ├── msa.py
-│   └── residue_mapping.py
+├── watcon/                        # Water networks
+│   ├── watcon_network.py          # WatConNetwork
+│   ├── models.py                  # WaterSite and other result models
+│   ├── coordinates.py             # Water oxygens, site assignment, site PDBs
+│   ├── density.py                 # Water sites from a density grid
+│   ├── watcon_clustering.py       # HDBSCAN, DBSCAN, or OPTICS clustering
+│   ├── conservation.py            # Conserved water sites across structures
+│   ├── geometry.py                # Angle-based water interaction classes
+│   └── analysis.py                # Numerical analysis of water networks
 │
-├── visualization/     # Output generation
-│   ├── __init__.py
-│   └── pymol_export.py
+├── protein_path/                  # Paths to a functional site
+│   ├── protein_path_network.py    # ProteinPathNetwork
+│   ├── topology.py                # Residue nodes and covalent/peptide neighbors
+│   ├── contacts.py                # Contact filtering for path graphs
+│   ├── graph.py                   # Residue graph assembly
+│   ├── correlation.py             # Residue motion coupling
+│   ├── communication.py           # Source-to-sink betweenness
+│   ├── shortest_paths.py          # Shortest paths
+│   ├── ranking.py                 # Node roles and centrality
+│   └── constants.py               # Shared constants
 │
-└── core/             # Core utilities
-    ├── __init__.py
-    └── network.py
+├── ligand/                        # Protein-ligand SAPT0 energies
+│   ├── ligand_analyzer.py         # LigandInteractionAnalyzer, LigandInteractionResult
+│   ├── apnet_predictor.py         # APNetPredictor: AP-Net SAPT0 predictions
+│   └── interaction_classifier.py  # InteractionClassifier: contact types from SAPT0 terms
+│
+├── alignment/                     # Sequence and structure alignment
+│   ├── msa.py                     # MSAAligner, MultipleSequenceAlignment
+│   ├── residue_mapping.py         # ResidueMapper
+│   ├── structural.py              # StructuralAligner
+│   └── sequence_utils.py          # Sequence helpers
+│
+├── visualization/                 # Output
+│   ├── pymol_export.py            # PyMOL script writers
+│   └── network_operations.py      # Set operations, NetworkOperationResult
+│
+├── preparation/                   # Input preparation
+│   ├── pipeline.py                # PreparationPipeline
+│   ├── models.py                  # InputSource, InputCollection
+│   ├── prep_topology.py           # Chain IDs and prepped PDB/PQR files
+│   └── mapping/
+│       └── strategies.py          # Mapping strategies for conservation
+│
+├── chemistry/
+│   └── registry.py                # Residue names and chemistry registry
+│
+├── scoring/
+│   └── base.py                    # Scoring protocols and presets
+│
+├── core/                          # Network base classes
+│   ├── interaction_network.py     # InteractionNetwork
+│   ├── kinship_network.py         # KINSHIPNetwork: base of the KIN, KIF, WatCon, and path networks
+│   ├── interaction.py             # Interaction, InteractionKey
+│   ├── endpoints.py               # Endpoint, MoleculeKind
+│   └── progress.py                # Progress messages
+│
+└── utils/                         # Empty
 ```
+
+Each package's `__init__.py` exports its public names, so users import from the package (for example `from kinship.contacts import ContactAnalyzer`). Add a new public class to that `__init__.py` and to the table in the README's Architecture section.
 
 ## Contributing Guidelines
 

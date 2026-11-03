@@ -171,7 +171,7 @@ kin.align(chain="A")  # runs MUSCLE
 shared = kin.shared_contacts(min_structures=2)   # SharedContact list, MSA space
 conserved_ptp1b = kin.find_conserved_interactions(0.8, structure="PTP1B")  # PTP1B numbering
 print(kin.summary(min_structures=2))
-kin.to_pymol("PTP1B", "ptp1b_conserved.pml", mode="conserved", min_conservation=0.8)
+kin.visualize("ptp1b_conserved.pml", structure="PTP1B", mode="conserved", min_conservation=0.8)
 ```
 
 ### Example 3: Statistics and export
@@ -715,7 +715,7 @@ from kinship.visualization import subtract_networks
 
 only_in_kin = subtract_networks(kin, watcon, name_a="KIN", name_b="WatCon")
 print(only_in_kin.summary())
-only_in_kin.to_pymol("only_in_kin.pml")
+only_in_kin.visualize("only_in_kin.pml")
 ```
 
 A list of `(res1, res2, type)` tuples still matches on residue number only.
@@ -729,7 +729,7 @@ from kinship.kin import KINNetwork
 
 kin = KINNetwork.from_structures(["prot1.pdb", "prot2.pdb"], chain="A")
 only_in_prot1 = kin.subtract("prot1", "prot2")
-only_in_prot1.to_pymol("only_in_prot1.pml")
+only_in_prot1.visualize("only_in_prot1.pml")
 ```
 
 `msa_pos1` and `msa_pos2` are the alignment columns. `res1` and `res2` are residue numbers in `prot1`, which is the structure to load with `only_in_prot1.pml`. A water partner is compared by coordinate after superposition, not by its residue number, so a cluster and an individual water at the same place cancel.

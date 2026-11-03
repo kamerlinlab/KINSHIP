@@ -230,14 +230,14 @@ def test_subtracted_contacts_export_pymol_anchors(tmp_path):
 
     protein = subtract_networks(kin, watcon)
     protein_script = tmp_path / "protein.pml"
-    protein.to_pymol(protein_script)
+    protein.visualize(protein_script)
     protein_text = protein_script.read_text()
     assert "resi 10 and chain A and resn ALA and name CA" in protein_text
     assert "resi 20 and chain A and resn GLY and name CA" in protein_text
 
     water = subtract_networks(watcon, kin)
     water_path = tmp_path / "water.pml"
-    water.to_pymol(water_path)
+    water.visualize(water_path)
     water_text = water_path.read_text()
     assert "resi 5 and chain W and resn HOH and name O*" in water_text
 
@@ -252,7 +252,7 @@ def test_msa_subtraction_exports_source_residue_numbers(tmp_path):
         },
     )
     script = tmp_path / "diff.pml"
-    kin.subtract("a", "b").to_pymol(script)
+    kin.subtract("a", "b").visualize(script)
     text = script.read_text()
     assert "resi 1 and chain A and resn ALA and name CA" in text
     assert "resi 2 and chain A and resn CYS and name CA" in text
@@ -363,3 +363,24 @@ def test_subtract_partner_distance_is_none_without_coordinates():
     )
     contact = kin.subtract("a", "b", tolerance=10.0).contacts[0]
     assert contact["b_distance"] is None and contact["b_structure"] is None
+
+
+def test_aligned_kin_draws_through_visualize(tmp_path):
+    sequences = {"a": "ACD", "b": "ACD"}
+    contact = _contact("ALA", 1, "CYS", 2)
+    kin = _aligned_kin(sequences, {"a": [contact], "b": [contact]})
+
+    with pytest.raises(ValueError, match="structure="):
+        kin.visualize(str(tmp_path / "missing.pml"))
+
+    conserved = tmp_path / "conserved.pml"
+    kin.visualize(str(conserved), structure="a", min_conservation=1.0)
+    assert "resid 1 and name CA, resid 2 and name CA" in conserved.read_text()
+
+    full = tmp_path / "full.pml"
+    kin.visualize(str(full), structure="a", mode="full", min_structures=2)
+    assert "distance interaction1" in full.read_text()
+
+    # visualize is the one PyMOL entry point, including on subtraction results.
+    assert not hasattr(kin, "to_pymol")
+    assert not hasattr(kin.subtract("a", "b"), "to_pymol")

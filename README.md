@@ -139,20 +139,20 @@ conserved = kin.find_conserved_interactions(1.0, structure="protein1")
 shared_80 = kin.find_conserved_interactions(0.8, structure="protein1")
 
 # Export conserved network to PyMOL
-kin.to_pymol("protein1", "conserved.pml", mode="conserved", min_conservation=0.8)
+kin.visualize("conserved.pml", structure="protein1", mode="conserved", min_conservation=0.8)
 
 # Export full network with conservation-weighted edges
-kin.to_pymol("protein1", "full_network.pml", mode="full")
+kin.visualize("full_network.pml", structure="protein1", mode="full")
 
 # Export subtracted network
 only_in_first = kin.subtract("protein1", "protein2")
-only_in_first.to_pymol("only_in_protein1.pml")
+only_in_first.visualize("only_in_protein1.pml")
 
 # View summary
 print(kin.summary(min_structures=2))
 ```
 
-`chain` selects the sequence that is aligned. Structure IDs are the file stems unless you pass `names=[...]`. Once aligned, a contact is the pair of MSA columns of its two residues, whatever its interaction type; each structure's type is kept in `SharedContact.interaction_types`. Water contacts are left out of shared contacts (use `WatConNetwork` for conserved water sites). `min_structures` is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, and `to_pymol()` (default 2).
+`chain` selects the sequence that is aligned. Structure IDs are the file stems unless you pass `names=[...]`. Once aligned, a contact is the pair of MSA columns of its two residues, whatever its interaction type; each structure's type is kept in `SharedContact.interaction_types`. Water contacts are left out of shared contacts (use `WatConNetwork` for conserved water sites). `min_structures` is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, and `visualize()` (default 2).
 
 `kin.subtract` subtracts two structures from that same alignment. The residue numbers in the PyMOL script belong to the structure that was subtracted from.
 
@@ -474,7 +474,7 @@ common = intersect_networks(result_a, result_b, result_c)
 combined = add_networks(result_a, result_b, result_c)
 either = symmetric_difference(result_a, result_b, name_a="A", name_b="B")
 
-unique_to_a.to_pymol("unique_to_a.pml")
+unique_to_a.visualize("unique_to_a.pml")
 print(unique_to_a.summary())
 ```
 
@@ -583,76 +583,25 @@ result = load("contacts.h5")
 
 ## Architecture
 
-```
-kinship/
-├── contacts/                  # Contact detection and analysis
-│   ├── ContactAnalyzer        # Main analyzer class
-│   ├── ContactResult          # Results container
-│   ├── InteractionType        # Protein and nucleic-acid contact types
-│   ├── scorers                # BinaryScorer, SigmoidScorer
-│   ├── detectors/             # One detector per interaction type
-│   ├── fast/                  # Frame-parallel trajectory analysis
-│   ├── network_convert        # ContactResult to KIN/KIF/WatCon
-│   ├── legacy_loaders         # Load KIN/KIF format files
-│   └── serialization          # JSON, Pickle, HDF5 I/O
-│
-├── analysis/                  # Statistical analysis
-│   ├── RegressionAnalyzer     # Correlation and mutual information
-│   ├── ClassificationAnalyzer # State discrimination
-│   ├── collective_variables   # RMSD, distance, angle, dihedral, Rg
-│   └── conservation/          # Conservation strategies
-│
-├── kin/                       # KIN-specific analysis
-│   ├── KINNetwork             # Conserved contacts across structures (MSA-aware)
-│   └── SharedContact          # Contact shared across aligned structures
-│
-├── kif/                       # KIF-specific analysis
-│   └── KIFNetwork             # Trajectory importance scores
-│
-├── watcon/                    # Water-network analysis
-│   ├── WatConNetwork          # Water contacts, sites, and scores
-│   ├── WaterSite              # Spatially clustered water site
-│   ├── clustering, density    # Water sites by clustering or density
-│   ├── geometry               # Angle-based water interaction classes
-│   └── conservation           # Conserved water sites across structures
-│
-├── protein_path/              # Paths to a functional site
-│   ├── ProteinPathNetwork     # Residue graph: contacts and backbone
-│   ├── communication          # Betweenness, p-values, roles, paths
-│   ├── correlation            # Motion coupling: Pearson or MI
-│   ├── graph                  # Graph assembly and edge lengths
-│   ├── topology               # Residues, peptide and disulfide bonds
-│   ├── shortest_paths         # Seed-focused shortest paths
-│   └── ranking                # Seed-focused degree and betweenness
-│
-├── alignment/                 # Sequence alignment
-│   ├── MSAAligner             # MUSCLE interface
-│   ├── ResidueMapper          # MSA position mapping
-│   └── StructuralAligner      # Structure superposition
-│
-├── ligand/                    # Ligand interaction analysis
-│   ├── APNetPredictor         # AP-Net SAPT0 predictions
-│   ├── LigandInteractionAnalyzer
-│   └── InteractionClassifier
-│
-├── visualization/             # Output generation
-│   ├── pymol_export           # Dashes, spheres, paths, role colors
-│   └── network_operations     # Set operations on networks
-│
-├── preparation/               # Input preparation
-│   ├── PreparationPipeline    # Loading and molecule classification
-│   ├── InputCollection        # Topology and trajectory collections
-│   └── prep_topology          # Chain IDs and prepped PDB/PQR files
-│
-├── chemistry/                 # Residue chemistry registry
-├── scoring/                   # Shared scoring protocols
-│
-└── core/                      # Core network classes
-    ├── InteractionNetwork     # Contact container
-    ├── KINSHIPNetwork         # Base for KIN/KIF/WatCon/path networks
-    ├── Endpoint               # Residue, water, and ligand endpoints
-    └── Interaction            # One contact between two endpoints
-```
+Import classes and functions from the subpackage that holds them, for example `from kinship.contacts import ContactAnalyzer`.
+
+| Subpackage | Main imports | Purpose |
+|---|---|---|
+| `kinship.contacts` | `ContactAnalyzer`, `ContactResult`, `InteractionType`, `BinaryScorer`, `SigmoidScorer`, `save`, `load`, `load_legacy` | Detect contacts in structures and trajectories; save, load, and read KIN/KIF files |
+| `kinship.analysis` | `RegressionAnalyzer`, `ClassificationAnalyzer`, `extract_rmsd`, `extract_distance`, `extract_dihedral` | Rank contacts against a collective variable or between two states |
+| `kinship.kin` | `KINNetwork`, `SharedContact` | Conserved contacts across structures, matched by MSA column |
+| `kinship.kif` | `KIFNetwork` | Importance of contacts along a trajectory |
+| `kinship.watcon` | `WatConNetwork`, `WaterSite` | Water contacts, water sites, and conserved sites |
+| `kinship.protein_path` | `ProteinPathNetwork` | Residues that relay paths from distal residues to a functional site |
+| `kinship.ligand` | `LigandInteractionAnalyzer`, `LigandInteractionResult` | AP-Net SAPT0 protein–ligand energies |
+| `kinship.alignment` | `MSAAligner`, `ResidueMapper`, `StructuralAligner` | MUSCLE alignment, residue mapping, superposition |
+| `kinship.visualization` | `subtract_networks`, `intersect_networks`, `add_networks`, `symmetric_difference`, `write_dual_pymol`, `export_sapt_to_pymol` | Set operations on networks and PyMOL script writers |
+| `kinship.preparation` | `PreparationPipeline`, `InputCollection` | Input loading, molecule classification, chain IDs, and prepped PDB/PQR files |
+| `kinship.chemistry` | `PROTEIN_RESIDUE_NAMES`, `DEFAULT_CHEMISTRY` | Residue names and chemistry used by the detectors |
+| `kinship.scoring` | `KIN_PRESET`, `KIF_PRESET`, `WATCON_PRESET` | Scoring presets shared by the networks |
+| `kinship.core` | `InteractionNetwork`, `KINSHIPNetwork`, `Interaction`, `Endpoint` | Network base classes, and a contact with its two endpoints |
+
+`KINNetwork`, `KIFNetwork`, `WatConNetwork`, and `ProteinPathNetwork` extend `KINSHIPNetwork`. Each writes its PyMOL scripts with `visualize()`, as do `LigandInteractionResult` and the results of the network set operations.
 
 ## Comparison
 
