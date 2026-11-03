@@ -65,7 +65,6 @@ class KINNetwork(KINSHIPNetwork):
       one numbering, such as an ensemble of the same protein.
 
     Inherits from KINSHIPNetwork:
-    - Visualization (PyMOL, ChimeraX)
     - Network comparison and merging
     - Scoring capabilities
 
@@ -777,13 +776,12 @@ class KINNetwork(KINSHIPNetwork):
 
         return results
 
-    def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
+    def visualize(self, output_path: str, **kwargs) -> None:
         """
         Generate visualization script highlighting conserved interactions.
 
         Args:
             output_path: Path to save visualization script
-            format: Output format ('pymol' or 'chimerax')
             **kwargs: Additional parameters:
                 - min_conservation: Minimum conservation threshold. Aligned
                   networks default to conserved_threshold.
@@ -800,7 +798,7 @@ class KINNetwork(KINSHIPNetwork):
             >>> kin.visualize("full.pml", structure="kin_ssoptp", mode="full")
         """
         min_conservation = kwargs.pop('min_conservation', None)
-        if format.lower() == "pymol" and self.is_aligned:
+        if self.is_aligned:
             structure = kwargs.pop("structure", None)
             if structure is None:
                 raise ValueError("An aligned KINNetwork needs structure= to choose the numbering to draw")
@@ -813,18 +811,16 @@ class KINNetwork(KINSHIPNetwork):
             )
             return
         conserved = self.find_conserved_interactions(min_conservation)
-        if format.lower() == "pymol":
-            from kinship.visualization.pymol_export import write_dual_pymol
-            write_dual_pymol(
-                output_path,
-                interactions=conserved,
-                scores={interaction.key: interaction.occupancy for interaction in conserved},
-                min_score=min_conservation or 0.0,
-                score_name="kin_conservation",
-                ligand_color_by=kwargs.get("ligand_color_by", "type"),
-            )
-            return
-        super().visualize(output_path, format=format, **kwargs)
+        from kinship.visualization.pymol_export import write_dual_pymol
+
+        write_dual_pymol(
+            output_path,
+            interactions=conserved,
+            scores={interaction.key: interaction.occupancy for interaction in conserved},
+            min_score=min_conservation or 0.0,
+            score_name="kin_conservation",
+            ligand_color_by=kwargs.get("ligand_color_by", "type"),
+        )
 
     def __repr__(self) -> str:
         """String representation of the network."""

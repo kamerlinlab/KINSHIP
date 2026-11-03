@@ -364,13 +364,11 @@ class InteractionNetwork:
         
         return G
 
-    def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
+    def visualize(self, output_path: str, **kwargs) -> None:
         """Write interaction and residue-sphere PyMOL scripts.
 
         Subclasses override this with their own scores and options.
         """
-        if format.lower() != "pymol":
-            raise ValueError("InteractionNetwork currently supports the PyMOL projection")
         from kinship.visualization.pymol_export import write_dual_pymol
 
         write_dual_pymol(

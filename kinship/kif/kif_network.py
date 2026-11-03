@@ -29,7 +29,6 @@ class KIFNetwork(KINSHIPNetwork):
     - Calculate per-residue importance scores
     
     Inherits from KINSHIPNetwork:
-    - Visualization (PyMOL, ChimeraX)
     - Network comparison and merging
     - Scoring capabilities
     
@@ -353,19 +352,12 @@ class KIFNetwork(KINSHIPNetwork):
         
         return results
     
-    def visualize(
-        self, 
-        output_path: str, 
-        format: str = "pymol",
-        top_n: int = 20, 
-        **kwargs
-    ) -> None:
+    def visualize(self, output_path: str, top_n: int = 20, **kwargs) -> None:
         """
         Generate visualization script highlighting important interactions.
         
         Args:
             output_path: Path to save visualization script
-            format: Output format ('pymol' or 'chimerax')
             top_n: Number of top interactions to visualize
             **kwargs: Additional visualization parameters
         """
@@ -373,38 +365,35 @@ class KIFNetwork(KINSHIPNetwork):
             self.calculate_importance_scores()
         
         top_scores = dict(self.get_top_interactions(n=top_n))
-        if format.lower() == "pymol":
-            from kinship.visualization.pymol_export import (
-                residue_scores_from_interactions,
-                write_dual_pymol,
-            )
+        from kinship.visualization.pymol_export import (
+            residue_scores_from_interactions,
+            write_dual_pymol,
+        )
 
-            selected = [
-                interaction
-                for interaction in self.interactions
-                if interaction.key.to_token() in top_scores
-                or interaction.to_string() in top_scores
-            ]
-            residue_importance = self.calculate_residue_importance()
-            residue_scores = {}
-            for interaction in selected:
-                for endpoint in (interaction.endpoint1, interaction.endpoint2):
-                    score = residue_importance.get(endpoint.node_id())
-                    if score is not None:
-                        residue_scores[endpoint] = max(
-                            residue_scores.get(endpoint, score), score
-                        )
-            write_dual_pymol(
-                output_path,
-                interactions=selected,
-                scores=top_scores,
-                residue_scores=residue_scores
-                or residue_scores_from_interactions(selected, top_scores),
-                score_name="kif_importance",
-                ligand_color_by=kwargs.get("ligand_color_by", "type"),
-            )
-            return
-        super().visualize(output_path, format=format, **kwargs)
+        selected = [
+            interaction
+            for interaction in self.interactions
+            if interaction.key.to_token() in top_scores
+            or interaction.to_string() in top_scores
+        ]
+        residue_importance = self.calculate_residue_importance()
+        residue_scores = {}
+        for interaction in selected:
+            for endpoint in (interaction.endpoint1, interaction.endpoint2):
+                score = residue_importance.get(endpoint.node_id())
+                if score is not None:
+                    residue_scores[endpoint] = max(
+                        residue_scores.get(endpoint, score), score
+                    )
+        write_dual_pymol(
+            output_path,
+            interactions=selected,
+            scores=top_scores,
+            residue_scores=residue_scores
+            or residue_scores_from_interactions(selected, top_scores),
+            score_name="kif_importance",
+            ligand_color_by=kwargs.get("ligand_color_by", "type"),
+        )
     
     def __repr__(self) -> str:
         """String representation of the network."""

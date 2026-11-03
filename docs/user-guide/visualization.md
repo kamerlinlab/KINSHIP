@@ -1,6 +1,6 @@
 # Visualization
 
-Generate publication-quality visualizations of interaction networks using PyMOL and ChimeraX.
+Generate publication-quality visualizations of interaction networks as PyMOL scripts.
 
 ## Overview
 
@@ -264,30 +264,6 @@ colorblind_colors = {
     'cationpi': 'violet',
     'vdw': 'gray50',
 }
-```
-
-## ChimeraX Export
-
-### Basic ChimeraX Script
-
-```python
-def export_to_chimerax(result, output_path):
-    """Export interaction network to ChimeraX script."""
-    
-    lines = [
-        "# KINSHIP Network for ChimeraX",
-        "",
-    ]
-    
-    for i, interaction in enumerate(result.interactions):
-        # ChimeraX distance command
-        lines.append(
-            f"distance #1:{interaction.endpoint1.number}@CA "
-            f"#1:{interaction.endpoint2.number}@CA"
-        )
-    
-    with open(output_path, 'w') as f:
-        f.write('\n'.join(lines))
 ```
 
 ## Batch Visualization

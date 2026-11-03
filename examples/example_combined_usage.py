@@ -188,10 +188,10 @@ def main():
     # Generate Visualizations
     # ========================================
     print("8. Generating visualization scripts...")
-    kin_network.visualize("output_kin_conserved.py", format="pymol")
+    kin_network.visualize("output_kin_conserved.py")
     print("   - output_kin_conserved.py (conserved network)")
     
-    kif_network.visualize("output_kif_important.py", format="pymol", top_n=10)
+    kif_network.visualize("output_kif_important.py", top_n=10)
     print("   - output_kif_important.py (important interactions)")
     print()
     

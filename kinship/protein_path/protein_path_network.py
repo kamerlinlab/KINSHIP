@@ -442,7 +442,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
             ),
         )
 
-    def visualize(self, output_path: str, format: str = "pymol", **kwargs) -> None:
+    def visualize(self, output_path: str, **kwargs) -> None:
         """Write path dashes plus residue spheres scaled by betweenness and by degree.
 
         With ``sinks=[...]`` the spheres show distance-weighted source→sink
@@ -454,9 +454,6 @@ class ProteinPathNetwork(KINSHIPNetwork):
         :meth:`communication_profile`) so roles use its p-values; otherwise
         ``n_null`` defaults to 0 and bottlenecks are the top 20% of scores.
         """
-        if format.lower() != "pymol":
-            raise ValueError("Residue-focused visualization currently supports PyMOL")
-
         sinks = kwargs.pop("sinks", None)
         if sinks is not None:
             self._visualize_communication(output_path, sinks, kwargs)
