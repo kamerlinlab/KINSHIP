@@ -610,6 +610,23 @@ class LigandInteractionResult:
         )
 
 
+def _warn_once_each(caught, skip=None) -> None:
+    """Re-issue recorded warnings, one per distinct category and message.
+
+    Each keeps its original file and line, and the active warning filters
+    still apply. Warnings of category ``skip`` are dropped.
+    """
+    shown = set()
+    for record in caught:
+        if skip is not None and issubclass(record.category, skip):
+            continue
+        key = (record.category, str(record.message))
+        if key in shown:
+            continue
+        shown.add(key)
+        warnings.warn_explicit(record.message, record.category, record.filename, record.lineno)
+
+
 def _mean_energies(per_frame: List[Dict[str, Dict[str, float]]]) -> Dict[str, Dict[str, float]]:
     """Mean SAPT0 terms per key over all frames; a key missing from a frame counts as 0."""
     sums: Dict[str, Dict[str, float]] = {}
@@ -1102,7 +1119,11 @@ class LigandInteractionAnalyzer:
         frames = list(range(0, len(universe.trajectory), stride))
 
         results = []
-        with tempfile.TemporaryDirectory() as scratch:
+        # Every frame repeats the same warnings (MDAnalysis PDB writer fields,
+        # ignored atoms). They are collected and shown once each, below.
+        with warnings.catch_warnings(record=True) as caught, \
+                tempfile.TemporaryDirectory() as scratch:
+            warnings.simplefilter("always")
             directory = Path(snapshot_dir) if snapshot_dir else Path(scratch)
             directory.mkdir(parents=True, exist_ok=True)
             for count, frame in enumerate(frames, start=1):
@@ -1110,16 +1131,14 @@ class LigandInteractionAnalyzer:
                 universe.trajectory[frame]
                 pdb = directory / f"frame_{frame:06d}.pdb"
                 universe.select_atoms(selection).write(str(pdb))
-                # Ignored atoms are reported once for the trajectory, below.
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore", APNetIgnoredAtomsWarning)
-                    results.append(self.analyze_pdb(
-                        pdb,
-                        ligand_resname,
-                        protein_chain=protein_chain,
-                        binding_site_radius=binding_site_radius,
-                        ligand_resid=ligand_resid,
-                    ))
+                results.append(self.analyze_pdb(
+                    pdb,
+                    ligand_resname,
+                    protein_chain=protein_chain,
+                    binding_site_radius=binding_site_radius,
+                    ligand_resid=ligand_resid,
+                ))
+        _warn_once_each(caught, skip=APNetIgnoredAtomsWarning)
 
         result = _average_frames(frames, results, self.energy_threshold)
         result.protein_name = Path(trajectory).stem

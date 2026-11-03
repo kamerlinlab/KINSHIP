@@ -518,6 +518,20 @@ class TestLigandTrajectory:
         assert seen[0] == [("ALA", 1), ("LIG", 301), ("LIG", 302)]
         assert seen["ligand_resid"] == 301
 
+    def test_repeated_frame_warnings_are_shown_once(self, tmp_path):
+        import warnings
+
+        pdb = _multiframe_pdb(tmp_path / "traj.pdb", 3)
+        energies = {frame: {"ARG-221-A": self._terms(-2.0)} for frame in range(3)}
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            self._analyzer(energies).analyze_trajectory(
+                pdb, pdb, "LIG", ligand_resid=301, verbose=False
+            )
+        unit_cell = [w for w in caught if "Unit cell dimensions not found" in str(w.message)]
+        assert len(unit_cell) == 1  # MDAnalysis writes it for every frame
+        assert unit_cell[0].filename.endswith("PDB.py")
+
     def test_several_ligand_copies_need_a_resid(self, tmp_path):
         pdb = _multiframe_pdb(tmp_path / "traj.pdb", 1)
         with pytest.raises(ValueError, match=r"Pass ligand_resid: LIG residues found: \[301, 302\]"):

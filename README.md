@@ -48,7 +48,7 @@ Regression uses Pearson correlation and mutual information. Classification uses 
 - **Communication paths**: Toggleable paths into a site, with residue spheres colored by hub and bottleneck role
 - **Conservation-weighted edges**: Visualize conservation scores
 - **Water cluster sites**: Visualize conserved water clusters as distinct sites
-- **SAPT-based coloring**: Color ligand contacts by energy components
+- **SAPT0 coloring**: Color residues and ligand atoms by each AP-Net energy component
 
 ## Installation
 
@@ -56,7 +56,7 @@ Regression uses Pearson correlation and mutual information. Classification uses 
 - Python 3.10+
 - MDAnalysis, NumPy, Pandas, SciPy, scikit-learn, NetworkX, Joblib
 - MUSCLE, for aligned `KINNetwork` analysis (`conda install bioconda::muscle`)
-- Optional: AP-Net (for ligand analysis)
+- Optional: AP-Net (for ligand analysis) tensorflow
 
 ### Install from source
 
@@ -478,22 +478,88 @@ unique_to_a.to_pymol("unique_to_a.pml")
 print(unique_to_a.summary())
 ```
 
-### Ligand Interaction Analysis
+### Ligand interaction analysis
 
-Analyze protein-ligand interactions with SAPT0 energy decomposition:
+`LigandInteractionAnalyzer` uses AP-Net to split each protein–ligand contact into SAPT0 energy components (electrostatics, exchange, induction, dispersion) in kcal/mol.
+
+**Single structure**
 
 ```python
 from kinship.ligand import LigandInteractionAnalyzer
 
-ligand = LigandInteractionAnalyzer()
-result = ligand.analyze_pdb("complex.pdb", ligand_resname="LIG", binding_site_radius=10.0)
+analyzer = LigandInteractionAnalyzer()   # loads the AP-Net models
+result = analyzer.analyze_pdb("complex.pdb", ligand_resname="LIG")
+print(result.summary())
 
-for interaction in result.get_top_interactions(n=10):
-    print(
-        f"{interaction.residue_id}: {interaction.total_energy:.2f} kcal/mol "
-        f"(elst {interaction.elst:.2f}, disp {interaction.disp:.2f})"
-    )
+for contact in result.get_top_interactions(n=10):
+    print(f"{contact.residue_id}: {contact.total_energy:.2f} kcal/mol "
+          f"(elst {contact.elst:.2f}, disp {contact.disp:.2f})")
 ```
+
+**Trajectory**
+
+```python
+result = analyzer.analyze_trajectory(
+    "complex.prmtop", "complex.xtc",
+    ligand_resname="LIG",
+    ligand_resid=301,              # which copy, when there is more than one
+    stride=50,                     # frames 0, 50, 100, ...
+    snapshot_dir="snapshots_301",  # keep the frame PDBs (temporary if None)
+)
+print(result.summary())
+result.frame_energies.to_csv("LIG_301_frames.csv", index=False)
+```
+
+Each sampled frame is written to a PDB of the whole structure (without waters) and analyzed separately, one after another. The result holds the mean over those frames. A contact missing from a frame counts as 0 in that frame. `occupancy` on each contact is the fraction of frames with it. `frame_energies` has one row per frame and residue. Each frame runs the full AP-Net ensemble, so time one frame before choosing a stride.
+
+**PyMOL scripts**
+
+```python
+paths = result.visualize("results/site.pml")
+# results/visualization/site_sapt_{elst,exch,ind,disp,total}.pml
+```
+
+Each script colors residues and ligand atoms by one SAPT0 component: red is attractive (−5 kcal/mol), gray is 0, and blue is repulsive (+5 kcal/mol). The view zooms to the ligand and shows residues within 5 Å as sticks. Load the analyzed structure in PyMOL (a snapshot PDB for a trajectory), then run one script, for example `@results/visualization/site_sapt_elst.pml`. `scale=`, `components=`, and `nearby=` change the color range, the scripts written, and the stick radius.
+
+**What is included**
+
+- Only protein residues are paired with the ligand. Ions, cofactors, other ligand copies, and waters within the binding site are left out and listed in the summary.
+- AP-Net models H, C, N, O, F, and S only. Atoms of other elements (P, Cl, metals) are left out of every energy, and a warning lists them.
+- The structure must contain hydrogens.
+
+**LigandInteractionAnalyzer or WatConNetwork with a ligand**
+
+Both can analyze a protein–ligand complex, but they measure different things and are run separately.
+
+| | `LigandInteractionAnalyzer` | `WatConNetwork` with a ligand |
+|---|---|---|
+| Measures | SAPT0 interaction energy (kcal/mol) from AP-Net | Geometric contacts (hydrogen bonds, van der Waals, ...) |
+| Partners of the ligand | Protein residues only | Waters and water sites; on a trajectory also protein residues |
+| Waters | Left out | The main subject |
+| Trajectory score | Mean energy over sampled frames, absent = 0 | Occupancy: fraction of frames with the contact |
+| Speed | AP-Net on each sampled frame (seconds per frame) | Every frame, fast |
+| PyMOL output | `result.visualize()`: structure colored by energy | `watcon.visualize()`: contact dashes and site spheres |
+
+To follow waters around the ligand, center the WatCon analysis on it:
+
+```python
+from kinship.watcon import WatConNetwork
+
+watcon = WatConNetwork("complex")
+watcon.add_structure(
+    "complex",
+    topology="complex.prmtop",
+    trajectory="complex.xtc",
+    water_mode="clustered",
+    active_region="resname LIG",
+    active_region_radius=6.0,
+)
+watcon.visualize("results/waters.pml")
+```
+
+Run both for a full picture of a binding site: AP-Net energies for the direct protein contacts and WatCon for the water network around the ligand.
+
+`ContactAnalyzer.analyze_complex()` combines geometric protein contacts with AP-Net ligand contacts in one `ContactResult` for KIN, KIF, and network operations. See `docs/user-guide/ligand-integration.md`.
 
 ## Saving and loading contacts
 
