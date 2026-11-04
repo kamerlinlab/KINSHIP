@@ -17,6 +17,7 @@ from MDAnalysis.coordinates.memory import MemoryReader
 from kinship.contacts.constants import SITE_CUTOFF
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.options import water_shell_clause
+from kinship.chemistry.ligand import install_ligand_chemistry
 from kinship.contacts.selections import solute_selection, whole_molecule_check
 from kinship.core.progress import progress
 from kinship.contacts.fast.active_region import (
@@ -66,6 +67,7 @@ def analyze_trajectory_fast(
     topology: Optional[str] = None,
     trajectory: Optional[str] = None,
     ligand_selection: Optional[str] = None,
+    ligand_chemistry=None,
     active_region: Optional[str] = None,
     active_region_radius: float = 8.0,
     active_region_com: bool = False,
@@ -83,6 +85,9 @@ def analyze_trajectory_fast(
     frame_indices = list(range(0, n_frames, stride))
     trajectory_length = len(frame_indices)
     water_names = tuple(water_names or ())
+    # Fast analysis keys residues by number; ligand numbers are unique there.
+    ligand_chemistry = dict(ligand_chemistry or {})
+    ligands_by_resid = {resid: chemistry for (resid, _), chemistry in ligand_chemistry.items()}
 
     # Fail before the H-bond and density passes; every scored frame is checked again.
     universe.trajectory[frame_indices[0]]
@@ -184,6 +189,7 @@ def analyze_trajectory_fast(
             biggest_res,
             analyzer.min_sequence_separation,
             water_names=water_names,
+            ligand_chemistry=ligands_by_resid,
         )
         logger.info(
             "Found %s aromatic residues, %s cationic residues",
@@ -205,6 +211,7 @@ def analyze_trajectory_fast(
             )
         if aligned_trajectory and not use_parallel:
             score_universe = Universe(topology_path, aligned_trajectory)
+            install_ligand_chemistry(score_universe, ligand_chemistry)
             protein_heavy = score_universe.select_atoms(
                 solute_heavy_selection(
                     protein_selection, first_res, biggest_res, ligand_selection
@@ -255,6 +262,7 @@ def analyze_trajectory_fast(
             protein_selection=protein_selection,
             water_selection=water_selection,
             ligand_selection=ligand_selection,
+            ligand_chemistry=ligand_chemistry,
             scratch_dir=scratch_dir,
             site_cutoff=site_cutoff,
             verbose=verbose,
@@ -307,6 +315,7 @@ def analyze_trajectory_fast(
             catpi_detections=traces[KIND_CATPI],
             n_jobs=n_jobs,
             verbose=verbose,
+            ligand_chemistry=ligands_by_resid,
         )
     except BaseException:
         print(f"Analysis failed; scratch files kept for inspection:\n  {scratch_dir}")
@@ -387,6 +396,7 @@ def _score_frames_worker(topology, trajectory, frame_indices, first_position, co
     from kinship.contacts.fast.parallel import worker_universe
 
     universe = worker_universe(topology, trajectory)
+    install_ligand_chemistry(universe, config.ligand_chemistry)
     protein_heavy = universe.select_atoms(
         solute_heavy_selection(
             config.protein_selection,

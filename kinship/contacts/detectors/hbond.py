@@ -1,5 +1,6 @@
 """Hydrogen bond interaction detector."""
 
+from dataclasses import dataclass
 from typing import Optional, List, Tuple, Dict
 import itertools, logging
 import numpy as np
@@ -8,7 +9,13 @@ from MDAnalysis.analysis import distances
 from scipy.spatial import cKDTree
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atoms
+from kinship.contacts.detectors.base import (
+    InteractionDetector,
+    Interaction,
+    chemistry_part,
+    is_nucleic,
+    residue_atoms,
+)
 from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors
 from kinship.contacts.hydrogen_utils import get_hydrogens_for_donor
@@ -91,6 +98,18 @@ SC_HBOND_RES_ATOMS_DONOR = {
 }
 
 
+@dataclass
+class _HbondRoles:
+    donors: List[Dict[str, List[str]]]
+    acceptors: List[str]
+    chemistry: Optional[object] = None
+
+    def part(self, atom_name: str) -> str:
+        if self.chemistry is not None:
+            return chemistry_part(self.chemistry, atom_name)
+        return "mc" if atom_name in ("N", "O", "OXT") else "sc"
+
+
 class HydrogenBondDetector(InteractionDetector):
     """
     Detector for hydrogen bond interactions.
@@ -134,95 +153,63 @@ class HydrogenBondDetector(InteractionDetector):
         """Detect hydrogen bonds between two residues."""
         res1_name = self._get_residue_name(res1_num, universe, chain1)
         res2_name = self._get_residue_name(res2_num, universe, chain2)
-
-        # Get donor-acceptor combinations for both directions
-        res1_don_res2_acc, res2_don_res1_acc = self._prep_donor_acceptors(
-            res1_name, res2_name
-        )
-        hbonds_found = []
- 
-        # Check res1 as donor, res2 as acceptor
-        hbonds_found += self._identify_hbonds(
-            donor_acceptor_combos=res1_don_res2_acc,
-            donor_res_num=res1_num,
-            acceptor_res_num=res2_num,
-            universe=universe,
-            donor_chain=chain1,
-            acceptor_chain=chain2,
-        )
-        
-        # Check res2 as donor, res1 as acceptor
-        hbonds_found += self._identify_hbonds(
-            donor_acceptor_combos=res2_don_res1_acc,
-            donor_res_num=res2_num,
-            acceptor_res_num=res1_num,
-            universe=universe,
-            donor_chain=chain2,
-            acceptor_chain=chain1,
-        )
-        
-        if not hbonds_found:
+        roles1 = self._roles(universe, res1_num, chain1, res1_name)
+        roles2 = self._roles(universe, res2_num, chain2, res2_name)
+        # Base pairs are found by the base-pair detector.
+        if is_nucleic(roles1.chemistry) and is_nucleic(roles2.chemistry):
             return None
-        # Convert to Interaction objects
+
+        # (part on residue 1, part on residue 2, distance) for each direction.
+        found = [
+            (roles1.part(donor), roles2.part(acceptor), dist)
+            for _, donor, _, acceptor, dist in self._identify_hbonds(
+                donor_acceptor_combos=list(itertools.product(roles1.donors, roles2.acceptors)),
+                donor_res_num=res1_num,
+                acceptor_res_num=res2_num,
+                universe=universe,
+                donor_chain=chain1,
+                acceptor_chain=chain2,
+            )
+        ] + [
+            (roles1.part(acceptor), roles2.part(donor), dist)
+            for _, donor, _, acceptor, dist in self._identify_hbonds(
+                donor_acceptor_combos=list(itertools.product(roles2.donors, roles1.acceptors)),
+                donor_res_num=res2_num,
+                acceptor_res_num=res1_num,
+                universe=universe,
+                donor_chain=chain2,
+                acceptor_chain=chain1,
+            )
+        ]
+        if not found:
+            return None
         results = []
         seen = set()
-        
-        for donor_res_num, donor_atom, acceptor_res_num, acceptor_atom, dist in hbonds_found:
-            # Determine main chain or side chain
-            donor_part = "mc" if donor_atom == "N" else "sc"
-            acceptor_part = "mc" if acceptor_atom in ["O", "OXT"] else "sc"
-            
-            # Ensure consistent ordering (lower residue first)
-            if res1_num < res2_num:
-                if donor_res_num == res1_num:
-                    part1, part2 = donor_part, acceptor_part
-                else:
-                    part1, part2 = acceptor_part, donor_part
-            else:
-                if donor_res_num == res2_num:
-                    part1, part2 = acceptor_part, donor_part
-                else:
-                    part1, part2 = donor_part, acceptor_part
-            
-            key = (res1_num, res2_num, part1, part2)
-            if key in seen:
+        for part1, part2, dist in found:
+            if (part1, part2) in seen:
                 continue
-            seen.add(key)
-            
+            seen.add((part1, part2))
             results.append(Interaction(
                 Endpoint.from_residue(res1_name, res1_num, chain=chain1, part=part1),
                 Endpoint.from_residue(res2_name, res2_num, chain=chain2, part=part2),
                 InteractionType.HBOND,
                 distance=dist,
             ))
-        
-        return results if results else None
-    
-    def _prep_donor_acceptors(
-        self, res1_name: str, res2_name: str
-    ) -> Tuple[List, List]:
-        """Prepare donor-acceptor pairs for comparison."""
-        # Start with main chain donors and acceptors
-        res1_acceptors = ["O", "OXT"]
-        res2_acceptors = ["O", "OXT"]
-        res1_donors = [{"N": ["H"]}]
-        res2_donors = [{"N": ["H"]}]
-        
-        # Add side chain donors and acceptors
-        if res1_name in SC_HBOND_RES_ATOMS_ACCEPTOR:
-            res1_acceptors += SC_HBOND_RES_ATOMS_ACCEPTOR[res1_name]
-        if res1_name in SC_HBOND_RES_ATOMS_DONOR:
-            res1_donors += SC_HBOND_RES_ATOMS_DONOR[res1_name]
-        if res2_name in SC_HBOND_RES_ATOMS_ACCEPTOR:
-            res2_acceptors += SC_HBOND_RES_ATOMS_ACCEPTOR[res2_name]
-        if res2_name in SC_HBOND_RES_ATOMS_DONOR:
-            res2_donors += SC_HBOND_RES_ATOMS_DONOR[res2_name]
-        
-        # Create all combinations
-        res1_don_res2_acc = list(itertools.product(res1_donors, res2_acceptors))
-        res2_don_res1_acc = list(itertools.product(res2_donors, res1_acceptors))
-        
-        return res1_don_res2_acc, res2_don_res1_acc
+        return results
+
+    def _roles(self, universe: Universe, res_num: int, chain: str, res_name: str) -> "_HbondRoles":
+        """Donors (with hydrogen names), acceptors, and part labels of one residue."""
+        chemistry = self._chemistry(universe, res_num, chain, res_name)
+        if chemistry is not None:
+            return _HbondRoles(
+                donors=[{donor: list(hydrogens)} for donor, hydrogens in chemistry.donor_hydrogens],
+                acceptors=sorted(chemistry.acceptors),
+                chemistry=chemistry,
+            )
+        return _HbondRoles(
+            donors=[{"N": ["H"]}] + list(SC_HBOND_RES_ATOMS_DONOR.get(res_name, [])),
+            acceptors=["O", "OXT"] + list(SC_HBOND_RES_ATOMS_ACCEPTOR.get(res_name, [])),
+        )
     
     def _identify_hbonds(
         self,

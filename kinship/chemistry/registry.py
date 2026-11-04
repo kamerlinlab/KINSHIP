@@ -66,6 +66,13 @@ PROTEIN_ONE_LETTER = {
 
 @dataclass(frozen=True)
 class ResidueChemistry:
+    """Atom roles of one residue type, by atom name.
+
+    ``donor_hydrogens`` pairs each donor with the names of its hydrogens.
+    Detectors use these records for nucleic acids and named ligands; protein
+    atom roles live in the detector tables.
+    """
+
     kind: MoleculeKind
     donors: frozenset[str] = field(default_factory=frozenset)
     acceptors: frozenset[str] = field(default_factory=frozenset)
@@ -74,6 +81,7 @@ class ResidueChemistry:
     aromatic_rings: tuple[tuple[str, ...], ...] = ()
     hydrophobic_atoms: frozenset[str] = field(default_factory=frozenset)
     backbone_atoms: frozenset[str] = field(default_factory=frozenset)
+    donor_hydrogens: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
 
 class ChemistryRegistry:
@@ -98,6 +106,36 @@ class ChemistryRegistry:
         return dict(self._entries)
 
 
+# Sugar-phosphate atoms. Their donors and acceptors pair with proteins but not
+# in base pairs.
+NUCLEIC_BACKBONE_ATOMS = frozenset({
+    "P", "OP1", "OP2", "OP3", "O1P", "O2P", "O3P",
+    "O5'", "C5'", "C4'", "O4'", "C3'", "O3'", "C2'", "O2'", "C1'",
+})
+_PHOSPHATE_OXYGENS = frozenset({"OP1", "OP2", "OP3", "O1P", "O2P", "O3P"})
+_BACKBONE_ACCEPTORS = _PHOSPHATE_OXYGENS | {"O5'", "O4'", "O3'", "O2'"}
+# RNA 2'-hydroxyl; absent from DNA.
+_BACKBONE_DONORS = (("O2'", ("HO2'", "HO'2")),)
+
+
+def _nucleotide(base_donors, base_acceptors, ring, hydrophobic=()) -> ResidueChemistry:
+    donors = tuple(base_donors) + _BACKBONE_DONORS
+    return ResidueChemistry(
+        kind=MoleculeKind.NUCLEIC_ACID,
+        donors=frozenset(name for name, _hydrogens in donors),
+        acceptors=frozenset(base_acceptors) | _BACKBONE_ACCEPTORS,
+        negative_atoms=_PHOSPHATE_OXYGENS,
+        aromatic_rings=(ring,),
+        hydrophobic_atoms=frozenset(hydrophobic),
+        backbone_atoms=NUCLEIC_BACKBONE_ATOMS,
+        donor_hydrogens=donors,
+    )
+
+
+_PURINE = ("N9", "C8", "N7", "C5", "C6", "N1", "C2", "N3", "C4")
+_PYRIMIDINE = ("N1", "C2", "N3", "C4", "C5", "C6")
+
+
 def _build_default_registry() -> ChemistryRegistry:
     registry = ChemistryRegistry()
     registry.register(
@@ -106,43 +144,22 @@ def _build_default_registry() -> ChemistryRegistry:
     )
     registry.register(
         {"A", "DA", "ADE"},
-        ResidueChemistry(
-            kind=MoleculeKind.NUCLEIC_ACID,
-            donors=frozenset({"N6"}),
-            acceptors=frozenset({"N1", "N3", "N7"}),
-            aromatic_rings=(("N9", "C8", "N7", "C5", "C6", "N1", "C2", "N3", "C4"),),
-            backbone_atoms=frozenset({"P", "OP1", "OP2", "O3'", "O5'", "C3'", "C4'", "C5'"}),
-        ),
+        _nucleotide((("N6", ("H61", "H62")),), {"N1", "N3", "N7"}, _PURINE),
     )
     registry.register(
         {"G", "DG", "GUA"},
-        ResidueChemistry(
-            kind=MoleculeKind.NUCLEIC_ACID,
-            donors=frozenset({"N1", "N2"}),
-            acceptors=frozenset({"O6", "N3", "N7"}),
-            aromatic_rings=(("N9", "C8", "N7", "C5", "C6", "N1", "C2", "N3", "C4"),),
-            backbone_atoms=frozenset({"P", "OP1", "OP2", "O3'", "O5'", "C3'", "C4'", "C5'"}),
+        _nucleotide(
+            (("N1", ("H1",)), ("N2", ("H21", "H22"))), {"O6", "N3", "N7"}, _PURINE
         ),
     )
     registry.register(
         {"C", "DC", "CYT"},
-        ResidueChemistry(
-            kind=MoleculeKind.NUCLEIC_ACID,
-            donors=frozenset({"N4"}),
-            acceptors=frozenset({"O2", "N3"}),
-            aromatic_rings=(("N1", "C2", "N3", "C4", "C5", "C6"),),
-            backbone_atoms=frozenset({"P", "OP1", "OP2", "O3'", "O5'", "C3'", "C4'", "C5'"}),
-        ),
+        _nucleotide((("N4", ("H41", "H42")),), {"O2", "N3"}, _PYRIMIDINE),
     )
+    # Thymine's methyl carbon is C7 (AMBER) or C5M (CHARMM); uracil has none.
     registry.register(
         {"T", "DT", "THY", "U", "DU", "URA"},
-        ResidueChemistry(
-            kind=MoleculeKind.NUCLEIC_ACID,
-            donors=frozenset({"N3"}),
-            acceptors=frozenset({"O2", "O4"}),
-            aromatic_rings=(("N1", "C2", "N3", "C4", "C5", "C6"),),
-            backbone_atoms=frozenset({"P", "OP1", "OP2", "O3'", "O5'", "C3'", "C4'", "C5'"}),
-        ),
+        _nucleotide((("N3", ("H3",)),), {"O2", "O4"}, _PYRIMIDINE, hydrophobic=("C7", "C5M")),
     )
     registry.register(
         {"HOH", "WAT", "H2O", "SOL", "TIP3", "TIP4", "TIP5", "SPC", "OW"},

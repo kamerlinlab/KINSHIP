@@ -531,7 +531,6 @@ def test_residue_role_tables_agree_with_the_registry():
         assert name in SC_HBOND_RES_ATOMS_DONOR and name in SIDECHAIN_H_DONORS
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 4: ligand donors/acceptors are not read from protein atom names")
 def test_gtp_p_loop_hydrogen_bonds_are_detected(gtp_results):
     partners = {
         endpoint.number
@@ -701,3 +700,261 @@ def test_without_ligands_keeps_scores_aligned():
     trimmed = result.without_ligands()
     assert trimmed.interactions == [protein]
     assert trimmed.scores.iloc[:, 0].tolist() == [1.0, 0.0]
+
+
+# --- Ligand and nucleic-acid atom roles in the detectors -----------------------
+
+
+def _polar(radius, degrees, z=0.0):
+    angle = np.radians(degrees)
+    return (radius * np.cos(angle), radius * np.sin(angle), z)
+
+
+def _toward(start, end, length):
+    start, end = np.asarray(start), np.asarray(end)
+    return tuple(start + length * (end - start) / np.linalg.norm(end - start))
+
+
+def _drug_like_ligand(resid=300):
+    """A benzene ring with a carboxylate, an aminomethyl (NH3+), and a chlorine.
+
+    C1–C6 form the ring in the xy plane; C7 carries O1/O2; C8–N1 is the
+    ammonium arm on C2; CL is on C4.
+    """
+    n1 = _polar(4.37, 60)
+    atoms = [(f"C{k + 1}", _polar(1.39, 60 * k), "C") for k in range(6)]
+    atoms += [
+        ("C7", _polar(2.89, 0), "C"),
+        ("O1", (3.515, 1.083, 0.0), "O"),
+        ("O2", (3.515, -1.083, 0.0), "O"),
+        ("C8", _polar(2.90, 60), "C"),
+        ("H81", _polar(2.90, 60, 1.09), "H"),
+        ("H82", _polar(2.90, 60, -1.09), "H"),
+        ("N1", n1, "N"),
+        ("HN1", _polar(5.38, 60), "H"),
+        ("HN2", (n1[0], n1[1], 1.01), "H"),
+        ("HN3", (n1[0], n1[1], -1.01), "H"),
+        ("H3", _polar(2.47, 120), "H"),
+        ("CL", _polar(3.13, 180), "Cl"),
+        ("H5", _polar(2.47, 240), "H"),
+        ("H6", _polar(2.47, 300), "H"),
+    ]
+    return [(name, "LIG", resid, xyz, element, "HETATM") for name, xyz, element in atoms]
+
+
+def _drug_like_complex():
+    """The ligand with one protein partner per interaction type."""
+    o1 = (3.515, 1.083, 0.0)
+    lys13_nz = (6.3, 0.0, 0.0)
+    asp17_od1 = _polar(7.2, 60)
+    phe_ring = ["CG", "CD1", "CE1", "CZ", "CE2", "CD2"]
+    return _drug_like_ligand() + [
+        # PHE 5 stacked 3.7 Å above the ring
+        ("CA", "PHE", 5, (3.9, 1.0, 3.7), "C"),
+        ("CB", "PHE", 5, (2.9, 0.0, 3.7), "C"),
+        *[(name, "PHE", 5, _polar(1.39, 60 * k, 3.7), "C") for k, name in enumerate(phe_ring)],
+        # LYS 9 NZ 3.6 Å below the ring center: cation–π
+        ("CA", "LYS", 9, (0.0, 1.5, -7.5), "C"),
+        ("CE", "LYS", 9, (0.0, 0.0, -5.1), "C"),
+        ("NZ", "LYS", 9, (0.0, 0.0, -3.6), "N"),
+        ("HZ1", "LYS", 9, (0.95, 0.0, -3.25), "H"),
+        ("HZ2", "LYS", 9, (-0.48, 0.82, -3.25), "H"),
+        ("HZ3", "LYS", 9, (-0.48, -0.82, -3.25), "H"),
+        # LYS 13 NZ 3.0 Å from carboxylate O1, one H pointing at it
+        ("CA", "LYS", 13, (10.0, 1.0, 0.0), "C"),
+        ("CE", "LYS", 13, (7.8, 0.0, 0.0), "C"),
+        ("NZ", "LYS", 13, lys13_nz, "N"),
+        ("HZ1", "LYS", 13, _toward(lys13_nz, o1, 1.01), "H"),
+        ("HZ2", "LYS", 13, (6.6, -0.5, 0.85), "H"),
+        ("HZ3", "LYS", 13, (6.6, -0.5, -0.85), "H"),
+        # ASP 17 OD1 2.8 Å from the ammonium N1, on the line of HN1
+        ("CA", "ASP", 17, (5.0, 9.0, 0.0), "C"),
+        ("CG", "ASP", 17, _polar(8.45, 60), "C"),
+        ("OD1", "ASP", 17, asp17_od1, "O"),
+        ("OD2", "ASP", 17, (5.3, 7.0, 0.0), "O"),
+        # LEU 21 CD1 3.5 Å from ring carbons C5 and C6
+        ("CA", "LEU", 21, (-1.0, -8.3, 0.5), "C"),
+        ("CB", "LEU", 21, (-1.0, -6.8, 0.8), "C"),
+        ("CG", "LEU", 21, (0.0, -6.0, 0.5), "C"),
+        ("CD1", "LEU", 21, (0.0, -4.6, 0.0), "C"),
+        ("CD2", "LEU", 21, (1.2, -6.6, 0.0), "C"),
+    ]
+
+
+EXPECTED_PARTNER_TYPES = {
+    ("PHE", 5): InteractionType.PI_PI,
+    ("LYS", 9): InteractionType.CATION_PI,
+    ("LYS", 13): InteractionType.SALT_BRIDGE,
+    ("ASP", 17): InteractionType.SALT_BRIDGE,
+    ("LEU", 21): InteractionType.HYDROPHOBIC,
+}
+
+
+def _partner_types(result, ligand="LIG"):
+    found = {}
+    for interaction in result.interactions:
+        ends = (interaction.endpoint1, interaction.endpoint2)
+        if ligand not in (end.name for end in ends):
+            continue
+        partner = next(end for end in ends if end.name != ligand)
+        found.setdefault((partner.name, partner.number), set()).add(interaction.interaction_type)
+    return found
+
+
+def test_ligand_atom_roles():
+    from MDAnalysis import Universe
+
+    from kinship.chemistry.ligand import perceive_ligand
+
+    universe = Universe(io_pdb(_drug_like_ligand()), format="PDB")
+    with pytest.warns(UserWarning, match="CL counted as hydrophobic"):
+        roles = perceive_ligand(universe.residues[0])
+    assert roles.kind == MoleculeKind.LIGAND
+    assert dict(roles.donor_hydrogens) == {"N1": ("HN1", "HN2", "HN3")}
+    assert roles.acceptors == {"O1", "O2"}
+    assert roles.positive_atoms == {"N1"}
+    assert roles.negative_atoms == {"O1", "O2"}
+    assert [set(ring) for ring in roles.aromatic_rings] == [{"C1", "C2", "C3", "C4", "C5", "C6"}]
+    assert roles.hydrophobic_atoms == {"C1", "C2", "C3", "C5", "C6", "CL"}
+
+
+def test_gtp_atom_roles(gtp_pdb):
+    from MDAnalysis import Universe
+
+    from kinship.chemistry.ligand import perceive_ligand
+
+    roles = perceive_ligand(Universe(str(gtp_pdb)).select_atoms("resname GTP").residues[0])
+    # Terminal phosphate oxygens without hydrogen; O1G carries one in this file.
+    assert roles.negative_atoms == {"O1A", "O2A", "O1B", "O2B", "O2G", "O3G"}
+    assert "O1G" in roles.donors
+    assert {frozenset(ring) for ring in roles.aromatic_rings} == {
+        frozenset({"N9", "C8", "N7", "C5", "C4"}),
+        frozenset({"N1", "C2", "N3", "C4", "C5", "C6"}),
+    }
+    assert {"O6", "N7", "N3"} <= roles.acceptors
+
+
+def io_pdb(atoms):
+    import io
+
+    return io.StringIO(
+        "".join(_pdb_line(index + 1, *atom) for index, atom in enumerate(atoms)) + "END\n"
+    )
+
+
+def test_ligand_atom_role_problems_are_reported():
+    from MDAnalysis import Universe
+
+    from kinship.chemistry.ligand import perceive_ligand
+
+    duplicate = [atom for atom in _drug_like_ligand() if atom[0] != "C2"]
+    duplicate = [("C1", *atom[1:]) if atom[0] == "C3" else atom for atom in duplicate]
+    with pytest.raises(ValueError, match="duplicate atom names"):
+        perceive_ligand(Universe(io_pdb(duplicate), format="PDB").residues[0])
+
+    no_hydrogens = [atom for atom in _drug_like_ligand() if atom[4] != "H"]
+    with pytest.warns(UserWarning, match="no hydrogen atoms"):
+        perceive_ligand(Universe(io_pdb(no_hydrogens), format="PDB").residues[0])
+
+    charged = Universe(io_pdb(_drug_like_ligand()), format="PDB")
+    charges = np.zeros(charged.atoms.n_atoms)
+    charges[0] = 1.0
+    charged.add_TopologyAttr("charges", charges)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        perceive_ligand(charged.residues[0])
+    assert any("net charge of +0" in str(item.message) and "sum to +1" in str(item.message)
+               for item in caught)
+
+
+def test_detectors_type_each_ligand_partner(tmp_path):
+    pdb = _write_pdb(tmp_path / "complex.pdb", _drug_like_complex())
+    result = _analyze_quietly(ContactAnalyzer(), str(pdb), ligands=["LIG"])
+    found = _partner_types(result)
+    for partner, expected in EXPECTED_PARTNER_TYPES.items():
+        assert expected in found.get(partner, set()), (partner, found.get(partner))
+    # The ammonium donates to ASP 17 and LYS 13 donates to the carboxylate.
+    assert InteractionType.HBOND in found[("ASP", 17)]
+    assert InteractionType.HBOND in found[("LYS", 13)]
+
+
+def test_fast_and_detailed_paths_agree_on_ligand_contact_types(tmp_path):
+    from MDAnalysis import Universe, Writer
+
+    pdb = _write_pdb(tmp_path / "complex.pdb", _drug_like_complex())
+    dcd = tmp_path / "complex.dcd"
+    universe = Universe(str(pdb))
+    with Writer(str(dcd), n_atoms=universe.atoms.n_atoms) as writer:
+        for shift in (0.0, 0.02):
+            universe.atoms.positions = universe.atoms.positions + shift
+            writer.write(universe.atoms)
+
+    def run(fast):
+        loaded = Universe(str(pdb), str(dcd))
+        loaded.add_TopologyAttr("charges", np.zeros(loaded.atoms.n_atoms))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            return ContactAnalyzer()._analyze_universe(
+                loaded, str(pdb), trajectory=str(dcd), fast=fast, ligands=["LIG"], verbose=False
+            )
+
+    fast = _partner_types(run(True))
+    detailed = _partner_types(run(False))
+    for partner, expected in EXPECTED_PARTNER_TYPES.items():
+        assert fast.get(partner) == {expected}, (partner, fast.get(partner))
+        assert fast[partner] <= detailed[partner]
+
+
+def _protein_dna_complex():
+    """One adenosine with a lysine at its phosphate and a phenylalanine stacked on the base."""
+    hexagon = ["N1", "C2", "N3", "C4", "C5", "C6"]
+    op1 = (8.9, 1.0, 0.0)
+    nz = (11.6, 1.8, 0.0)
+    return [
+        ("P", "DA", 1, (8.0, 0.0, 0.0), "P"),
+        ("OP1", "DA", 1, op1, "O"),
+        ("OP2", "DA", 1, (8.9, -1.0, 0.0), "O"),
+        ("C4'", "DA", 1, (5.0, 0.0, 1.0), "C"),
+        *[("DA", name, _polar(1.39, 60 * k)) for k, name in enumerate(hexagon)],
+        ("N9", "DA", 1, (-2.3, -1.6, 0.0), "N"),
+        ("C8", "DA", 1, (-2.6, -0.3, 0.0), "C"),
+        ("N7", "DA", 1, (-1.8, 0.6, 0.0), "N"),
+        ("N6", "DA", 1, _polar(2.75, 300), "N"),
+        ("CA", "LYS", 30, (14.0, 3.0, 0.0), "C"),
+        ("NZ", "LYS", 30, nz, "N"),
+        ("HZ1", "LYS", 30, _toward(nz, op1, 1.01), "H"),
+        ("CA", "PHE", 40, (-3.0, 3.0, 3.6), "C"),
+        *[("PHE", name, _polar(1.39, 60 * k, 3.6))
+          for k, name in enumerate(["CG", "CD1", "CE1", "CZ", "CE2", "CD2"])],
+    ]
+
+
+def _expand(atoms):
+    """Accept (resname, name, xyz) shorthand for ring atoms."""
+    expanded = []
+    for atom in atoms:
+        if len(atom) == 3:
+            resname, name, xyz = atom
+            resid = 1 if resname == "DA" else 40
+            expanded.append((name, resname, resid, xyz, name[0]))
+        else:
+            expanded.append(atom)
+    return expanded
+
+
+def test_protein_nucleic_contacts_are_typed(tmp_path):
+    pdb = _write_pdb(tmp_path / "protein_dna.pdb", _expand(_protein_dna_complex()))
+    result = _analyze_quietly(ContactAnalyzer(), str(pdb))
+    found = {}
+    parts = {}
+    for interaction in result.interactions:
+        ends = {end.name: end for end in (interaction.endpoint1, interaction.endpoint2)}
+        if "DA" in ends and len(ends) == 2:
+            partner = next(name for name in ends if name != "DA")
+            found.setdefault(partner, set()).add(interaction.interaction_type)
+            parts[(partner, interaction.interaction_type)] = ends["DA"].part
+    assert {InteractionType.SALT_BRIDGE, InteractionType.HBOND} <= found["LYS"]
+    assert InteractionType.PI_PI in found["PHE"]
+    # The phosphate is backbone; the base ring is the base.
+    assert parts[("LYS", InteractionType.SALT_BRIDGE)] == "mc"
+    assert parts[("PHE", InteractionType.PI_PI)] == "sc"

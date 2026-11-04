@@ -270,8 +270,8 @@ def warn_ligands_with_nucleic_acid(universe, ligands) -> None:
     if len(ligands) == 0 or len(universe.select_atoms(nucleic_selection())) == 0:
         return
     warnings.warn(
-        "Ligand–nucleobase stacking is not detected yet; those contacts are "
-        "reported as other interaction types.",
+        "Ligand–nucleobase stacking is not detected yet: π–π and cation–π "
+        "between ligands and nucleic acids are reported as other interaction types.",
         UserWarning,
         stacklevel=3,
     )

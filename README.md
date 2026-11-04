@@ -43,7 +43,9 @@ result = analyzer.analyze("complex.pdb", ligands="resname ATP and resid 401")  #
 result = analyzer.analyze("complex.pdb", ligands={"ATP": "LIG", "ANP": "LIG"})  # compare different ligands as one
 ```
 
-A bare string is read as an MDAnalysis selection, so name a single residue as a list. Ligand endpoints have kind `ligand` and part `whole`; a label from the dict form is in `endpoint.attributes["ligand_label"]`. `KINNetwork`, `KIFNetwork`, and `WatConNetwork` pass `ligands=` through to the analysis. The fast trajectory path identifies residues by number, so a ligand must not share a residue number with a protein or nucleic-acid residue there.
+A bare string is read as an MDAnalysis selection, so name a single residue as a list. Ligand endpoints have kind `ligand` and part `whole`; a label from the dict form is in `endpoint.attributes["ligand_label"]`.
+
+Ligand atom roles come from the ligand's bonds (from the topology, or guessed from distances) and its explicit hydrogens: N, O, or S with a hydrogen donates; O, and N without a hydrogen and with fewer than three neighbors, accept; ammonium, amidinium, guanidinium, and imidazolium nitrogens are positive; carboxylate, phosphate, and sulfonate oxygens are negative; planar 5- and 6-membered sp2 rings are aromatic; carbons bonded only to carbon and hydrogen, and Cl, Br, and I, are hydrophobic. Every detector, in both the detailed and fast paths, uses these roles. A warning appears when a ligand has halogens (halogen bonds are not detected), has no hydrogens, or has topology charges that disagree with its charged groups. Nucleic acids use the roles in `kinship/chemistry/registry.py`, so protein–DNA/RNA contacts include hydrogen bonds, phosphate salt bridges, and π stacking with bases; their parts are backbone (`mc`) and base (`sc`). Ligand–nucleobase π stacking is not detected yet. `KINNetwork`, `KIFNetwork`, and `WatConNetwork` pass `ligands=` through to the analysis. The fast trajectory path identifies residues by number, so a ligand must not share a residue number with a protein or nucleic-acid residue there.
 
 ### Shared networks
 

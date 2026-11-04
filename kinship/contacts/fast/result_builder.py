@@ -110,6 +110,7 @@ def build_fast_result(
     catpi_detections,
     n_jobs=1,
     verbose=True,
+    ligand_chemistry=None,
 ):
     # Use clustered scores for result building if in clustered mode,
     # otherwise use the raw individual scores
@@ -185,7 +186,9 @@ def build_fast_result(
                 else InteractionType.VDW
             )
         else:
-            int_type = classify_fast_pair(res1, res2, res1_name, res2_name, hbond_map)
+            int_type = classify_fast_pair(
+                res1, res2, res1_name, res2_name, hbond_map, ligand_chemistry
+            )
 
         if int_type == InteractionType.HBOND:
             if is_water_cluster1 or is_water_cluster2:

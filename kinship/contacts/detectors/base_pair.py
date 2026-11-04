@@ -9,6 +9,11 @@ from kinship.contacts.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
 
 
+def _base_polar_atoms(chemistry) -> list:
+    """Base donors and acceptors; the sugar-phosphate backbone does not base-pair."""
+    return sorted((chemistry.donors | chemistry.acceptors) - chemistry.backbone_atoms)
+
+
 class BasePairDetector(InteractionDetector):
     default_cutoff = 3.5
 
@@ -27,12 +32,8 @@ class BasePairDetector(InteractionDetector):
             return None
         if first_chem.kind.value != "nucleic_acid" or second_chem.kind.value != "nucleic_acid":
             return None
-        first_atoms = first.select_atoms(
-            "name " + " ".join(sorted(first_chem.donors | first_chem.acceptors))
-        )
-        second_atoms = second.select_atoms(
-            "name " + " ".join(sorted(second_chem.donors | second_chem.acceptors))
-        )
+        first_atoms = first.select_atoms("name " + " ".join(_base_polar_atoms(first_chem)))
+        second_atoms = second.select_atoms("name " + " ".join(_base_polar_atoms(second_chem)))
         if not len(first_atoms) or not len(second_atoms):
             return None
         distances = distance_array(first_atoms.positions, second_atoms.positions)

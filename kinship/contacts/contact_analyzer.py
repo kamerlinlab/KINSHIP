@@ -31,6 +31,7 @@ from kinship.contacts.detectors.vdw import VanDerWaalsDetector
 from kinship.contacts.detectors.base_pair import BasePairDetector
 from kinship.contacts.detectors.base_stacking import BaseStackingDetector
 from kinship.chemistry import DEFAULT_CHEMISTRY
+from kinship.chemistry.ligand import install_ligand_chemistry, perceive_ligands
 from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.contacts.fast import presence_matrix, unique_interactions
 from kinship.contacts.fast.trajectory import analyze_trajectory_fast
@@ -389,6 +390,8 @@ class ContactAnalyzer:
         ligand_selection = ligand_spec.clause
         warn_left_out_residues(universe, named_ligands, water_names)
         warn_ligands_with_nucleic_acid(universe, named_ligands)
+        ligand_chemistry = perceive_ligands(named_ligands)
+        install_ligand_chemistry(universe, ligand_chemistry)
 
         all_resids = universe.residues.resids
         if first_res is None:
@@ -463,6 +466,7 @@ class ContactAnalyzer:
                 topology=prepped_pdb or source_file,
                 trajectory=trajectory,
                 ligand_selection=ligand_selection,
+                ligand_chemistry=ligand_chemistry,
                 active_region=active_region,
                 active_region_radius=active_region_radius,
                 active_region_com=active_region_com,
@@ -479,6 +483,7 @@ class ContactAnalyzer:
             result = self._analyze_trajectory(
                 universe, first_res, last_res, source_file, stride, water_names,
                 ligand_selection=ligand_selection,
+                ligand_chemistry=ligand_chemistry,
                 water_shell_radius=water_shell_radius,
                 include_waters=include_waters,
                 n_jobs=n_jobs,
@@ -548,6 +553,7 @@ class ContactAnalyzer:
         trajectory: Optional[str] = None,
         topology: Optional[str] = None,
         water_contacts_only: bool = False,
+        ligand_chemistry=None,
     ) -> ContactResult:
         """Analyze multiple frames in a trajectory (slow, detailed method)."""
         n_frames = len(universe.trajectory)
@@ -556,6 +562,7 @@ class ContactAnalyzer:
 
         frame_indices = [idx for idx in range(n_frames) if idx % stride == 0]
         frame_kwargs = dict(
+            ligand_chemistry=ligand_chemistry,
             first_res=first_res,
             last_res=last_res,
             water_names=water_names,
@@ -762,6 +769,11 @@ class ContactAnalyzer:
 
     def _contacts_on_frames(self, universe, frame_indices, frame_kwargs):
         """Detect contacts on each requested frame of an already-open Universe."""
+        frame_kwargs = dict(frame_kwargs)
+        chemistry = frame_kwargs.pop("ligand_chemistry", None)
+        if chemistry is not None:
+            # Parallel workers open their own Universe without the ligand roles.
+            install_ligand_chemistry(universe, chemistry)
         check_whole = whole_molecule_check(
             universe,
             frame_kwargs.get("ligand_selection"),
