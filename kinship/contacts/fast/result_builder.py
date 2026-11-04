@@ -230,18 +230,31 @@ def build_fast_result(
             )
         )
 
+    def strong(trace):
+        return trace is not None and trace.mean(trajectory_length) >= MIN_MEAN_CONTACT_SCORE
+
     def add_geometry_only(detections, int_type):
+        """Add aromatic contacts the loop above did not.
+
+        In individual mode that loop already added every aromatic pair with a
+        strong contact score. In clustered mode it only sees water sites, so
+        those pairs are added here with the same contact score.
+        """
         for (res1, res2), detection_scores in detections.items():
-            score_trace = all_contact_scores.get((res1, res2))
-            if score_trace is not None and score_trace.mean(trajectory_length) >= MIN_MEAN_CONTACT_SCORE:
+            pair = (res1, res2)
+            if strong(scores_for_result.get(pair)):
                 continue
-            if detection_scores.mean(trajectory_length) < MIN_MEAN_CONTACT_SCORE:
+            score_trace = all_contact_scores.get(pair)
+            if strong(score_trace):
+                pair_scores = score_trace
+            elif strong(detection_scores):
+                pair_scores = detection_scores
+            else:
                 continue
             res1_name, chain1, coord1, is_water1, number1 = lookup(res1)
             res2_name, chain2, coord2, is_water2, number2 = lookup(res2)
-            pair = (res1, res2)
             contact_labels_scores[_contact_label(res1_name, number1, res2_name, number2, int_type)] = (
-                detection_scores.densify(trajectory_length)
+                pair_scores.densify(trajectory_length)
             )
             interactions.append(
                 Interaction(

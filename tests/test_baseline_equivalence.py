@@ -13,13 +13,19 @@ from modes import BASELINE_DIR, BASELINE_FOR, MODES, run_mode, summarize  # noqa
 pytest.importorskip("MDAnalysisTests")
 
 
+@pytest.fixture(scope="module")
+def workdir(tmp_path_factory):
+    """One directory for every mode, so the unwrapped adk trajectory is written once."""
+    return tmp_path_factory.mktemp("baseline")
+
+
 @pytest.mark.parametrize("name", sorted(MODES))
-def test_matches_baseline(name, tmp_path):
+def test_matches_baseline(name, workdir):
     recorded = BASELINE_DIR / f"{BASELINE_FOR.get(name, name)}.npz"
     if not recorded.exists():
         pytest.skip(f"no baseline recorded for {name}")
     expected = np.load(recorded)
-    actual = summarize(run_mode(name, tmp_path))
+    actual = summarize(run_mode(name, workdir))
 
     missing = sorted(set(expected["keys"]) - set(actual["keys"]))
     extra = sorted(set(actual["keys"]) - set(expected["keys"]))

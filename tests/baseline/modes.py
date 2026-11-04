@@ -110,16 +110,29 @@ def structure_files(structure: str, workdir: Path) -> tuple[str, str | None]:
         from MDAnalysisTests.datafiles import TPR, XTC
 
         topology = workdir / Path(TPR).name
-        trajectory = workdir / Path(XTC).name
-        for source, target in ((TPR, topology), (XTC, trajectory)):
-            if not target.exists():
-                shutil.copy(source, target)
+        trajectory = workdir / "adk_whole.xtc"
+        if not topology.exists():
+            shutil.copy(TPR, topology)
+        if not trajectory.exists():
+            _write_whole_trajectory(TPR, XTC, trajectory)
         return str(topology), str(trajectory)
     source = TESTS_DIR / "1XTS_with_H.pdb"
     target = workdir / source.name
     if not target.exists():
         shutil.copy(source, target)
     return str(target), None
+
+
+def _write_whole_trajectory(topology, trajectory, target: Path) -> None:
+    """The adk test trajectory splits molecules across the box; analysis needs them whole."""
+    from MDAnalysis import Universe, Writer
+    from MDAnalysis.transformations import unwrap
+
+    universe = Universe(topology, trajectory)
+    universe.trajectory.add_transformations(unwrap(universe.atoms))
+    with Writer(str(target), universe.atoms.n_atoms) as writer:
+        for _ in universe.trajectory:
+            writer.write(universe.atoms)
 
 
 def run_mode(name: str, workdir: Path):

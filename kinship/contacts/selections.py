@@ -54,6 +54,27 @@ def solute_selection(ligand_selection: Optional[str] = None) -> str:
     return f"({macromolecule} or {ligand_selection})"
 
 
+def analyzed_selection(
+    ligand_selection: Optional[str],
+    include_waters: bool,
+    water_names: Collection[str],
+) -> str:
+    """Every residue an analysis may score: solute, plus all waters when included."""
+    selection = solute_selection(ligand_selection)
+    if include_waters:
+        selection = f"({selection} or {_water_clause(water_names)})"
+    return selection
+
+
+def whole_molecule_check(universe, ligand_selection, include_waters, water_names):
+    """Callable that raises when an analyzed molecule is split across the box."""
+    from kinship.contacts.pbc import WholeMoleculeCheck
+
+    return WholeMoleculeCheck(
+        universe.select_atoms(analyzed_selection(ligand_selection, include_waters, water_names))
+    )
+
+
 def water_shell_selection(
     radius: Optional[float],
     ligand_selection: Optional[str] = None,
@@ -146,6 +167,83 @@ def ligand_residues(universe, spec: LigandSpec, water_names: Collection[str]):
             f"it matched {_listed(overlap)}"
         )
     return residues
+
+
+def ligand_keys(ligands) -> dict:
+    """``(resname, resid)`` of each named ligand residue mapped to its chain IDs and segids."""
+    keys: dict = {}
+    for residue in ligands:
+        atom = residue.atoms[0]
+        chains = {str(getattr(atom, "chainID", "") or ""), str(getattr(atom, "segid", "") or "")}
+        keys.setdefault((str(residue.resname), int(residue.resid)), set()).update(chains - {""})
+    return keys
+
+
+def mark_ligand_endpoints(result, keys: Mapping, labels: Mapping[str, str]):
+    """Give named-ligand endpoints kind LIGAND and part ``whole``.
+
+    Detectors label ligand atoms with protein main-chain and side-chain
+    parts, so one ligand–residue contact can arrive under several parts.
+    Those become one interaction at its shortest distance, scored on each
+    frame by its best part. A ligand with a comparison label carries it in
+    ``attributes["ligand_label"]``.
+    """
+    from dataclasses import replace
+
+    import pandas as pd
+
+    from kinship.contacts.contact_result import ContactResult
+
+    if not keys:
+        return result
+
+    def mark(endpoint):
+        try:
+            key = (str(endpoint.name), int(endpoint.number))
+        except (TypeError, ValueError):
+            return endpoint
+        chains = keys.get(key)
+        if chains is None or (endpoint.chain and chains and endpoint.chain not in chains):
+            return endpoint
+        attributes = dict(endpoint.attributes)
+        if endpoint.name in labels:
+            attributes["ligand_label"] = labels[endpoint.name]
+        return replace(endpoint, kind=MoleculeKind.LIGAND, part="whole", attributes=attributes)
+
+    marked = [
+        replace(
+            interaction,
+            endpoint1=mark(interaction.endpoint1),
+            endpoint2=mark(interaction.endpoint2),
+        )
+        for interaction in result.interactions
+    ]
+    groups: dict = {}
+    for index, interaction in enumerate(marked):
+        groups.setdefault(interaction.key, []).append(index)
+    interactions = [
+        replace(
+            marked[indices[0]],
+            distance=min(marked[index].distance for index in indices),
+        )
+        for indices in groups.values()
+    ]
+    scores = result.scores
+    if scores is not None and len(groups) < len(marked):
+        scores = pd.concat(
+            [
+                scores.iloc[:, indices].max(axis=1).rename(scores.columns[indices[0]])
+                for indices in groups.values()
+            ],
+            axis=1,
+        )
+    return ContactResult(
+        interactions=interactions,
+        scores=scores,
+        scoring_type=result.scoring_type,
+        source_file=result.source_file,
+        metadata=result.metadata,
+    )
 
 
 def warn_left_out_residues(universe, ligands, water_names: Collection[str]) -> None:

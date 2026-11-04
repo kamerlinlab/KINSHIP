@@ -14,9 +14,11 @@ from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector
 # Cation atoms
 CAT_PI_RES_ATOMS_CATION = {
     "LYS": "NZ",
+    "LYSH": "NZ",
     "ARG": "CZ",
     "HIP": "CG",
     "HSP": "CG",
+    "HISH": "CG",
 }
 
 # For ARG, we also need the guanidinium plane atoms
@@ -29,6 +31,11 @@ CAT_PI_RES_ATOMS_PI = {
     "PTR": "CG CE1 CE2",
     "PHE": "CG CE1 CE2",
     "HIE": "CG CD2 CE1",
+    "HISA": "CG CD2 CE1",
+    "HISB": "CG CD2 CE1",
+    "HISD": "CG CD2 CE1",
+    "HISE": "CG CD2 CE1",
+    "HISH": "CG CD2 CE1",
     "HID": "CG CD2 CE1",
     "HIP": "CG CD2 CE1",
     "HIS": "CG CD2 CE1",

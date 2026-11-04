@@ -315,12 +315,220 @@ def test_networks_pass_ligands_through(gtp_pdb):
 # --- Later phases: recorded bugs ---------------------------------------------
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 2: named ligands get kind LIGAND and part 'whole'")
 def test_named_ligand_endpoints_are_ligands_with_part_whole(gtp_results):
     endpoints = _endpoints(gtp_results[(True, False)], "GTP")
     assert endpoints
     assert {endpoint.kind for endpoint in endpoints} == {MoleculeKind.LIGAND}
     assert {endpoint.part for endpoint in endpoints} == {"whole"}
+
+
+def test_label_map_is_carried_on_the_ligand_endpoint(gtp_pdb):
+    result = _analyze_quietly(ContactAnalyzer(), str(gtp_pdb), ligands={"GTP": "LIG"})
+    assert {endpoint.attributes.get("ligand_label") for endpoint in _endpoints(result, "GTP")} == {"LIG"}
+
+
+def test_ligand_contacts_under_several_parts_become_one():
+    from kinship.contacts.selections import mark_ligand_endpoints
+
+    def contact(ligand_part, distance):
+        return Interaction(
+            Endpoint.from_residue("LIG", 300, chain="A", part=ligand_part),
+            Endpoint.from_residue("ALA", 10, chain="A", part="sc"),
+            InteractionType.VDW,
+            distance=distance,
+        )
+
+    result = ContactResult(
+        interactions=[contact("mc", 3.9), contact("sc", 3.4), contact("wc", 4.1)],
+        scores=pd.DataFrame({"mc": [1.0, 0.0, 0.0], "sc": [0.0, 0.2, 0.0], "wc": [0.0, 0.5, 0.0]}),
+    )
+    merged = mark_ligand_endpoints(result, {("LIG", 300): {"A"}}, {})
+    assert merged.n_interactions == 1
+    ligand = merged.interactions[0].endpoint1
+    assert (ligand.kind, ligand.part) == (MoleculeKind.LIGAND, "whole")
+    assert merged.interactions[0].distance == pytest.approx(3.4)
+    assert merged.scores.iloc[:, 0].tolist() == [1.0, 0.5, 0.0]
+
+
+# --- Molecules split across the periodic box -----------------------------------
+
+
+def _boxed_pdb(path, atoms, box=20.0):
+    pdb = _write_pdb(path, atoms)
+    cryst = f"CRYST1{box:9.3f}{box:9.3f}{box:9.3f}  90.00  90.00  90.00 P 1           1\n"
+    pdb.write_text(cryst + pdb.read_text())
+    return pdb
+
+
+def test_residue_split_across_the_box_is_refused(tmp_path):
+    pdb = _boxed_pdb(tmp_path / "split.pdb", [
+        ("N", "ALA", 1, (1.0, 1.0, 1.0), "N"),
+        ("CA", "ALA", 1, (2.4, 1.0, 1.0), "C"),
+        ("CB", "ALA", 1, (19.5, 1.0, 1.0), "C"),
+        ("H", "ALA", 1, (0.5, 1.8, 1.0), "H"),
+    ])
+    with pytest.raises(ValueError, match="ALA-1-A is split across the periodic box"):
+        ContactAnalyzer().analyze(str(pdb), verbose=False)
+
+
+def test_chain_split_across_the_box_is_refused(tmp_path):
+    pdb = _boxed_pdb(tmp_path / "split_chain.pdb", [
+        ("CA", "ALA", 1, (1.0, 1.0, 1.0), "C"),
+        ("H", "ALA", 1, (0.5, 1.8, 1.0), "H"),
+        ("CA", "ALA", 2, (17.5, 1.0, 1.0), "C"),
+    ])
+    with pytest.raises(ValueError, match="ALA-1-A and ALA-2-A are on opposite sides"):
+        ContactAnalyzer().analyze(str(pdb), verbose=False)
+
+
+def test_whole_molecules_and_missing_boxes_pass(tmp_path, gtp_results):
+    from MDAnalysis import Universe
+
+    from kinship.contacts.selections import whole_molecule_check
+
+    # 1XTS has a crystal cell; the shell structure has no box at all.
+    assert gtp_results[(True, True)].n_interactions
+    pdb = _write_pdb(tmp_path / "far.pdb", [
+        ("CA", "ALA", 1, (0.0, 0.0, 0.0), "C"),
+        ("CA", "ALA", 2, (90.0, 0.0, 0.0), "C"),
+    ])
+    whole_molecule_check(Universe(str(pdb)), None, False, ["HOH"])()
+
+
+def test_fast_trajectory_refuses_the_first_split_frame(tmp_path):
+    from MDAnalysis.transformations.boxdimensions import set_dimensions
+
+    universe, pdb, dcd = _fast_universe(tmp_path, n_frames=3)
+    split = universe.atoms.positions.copy()
+    from MDAnalysis import Universe, Writer
+
+    with Writer(str(dcd), n_atoms=universe.atoms.n_atoms) as writer:
+        for frame in range(3):
+            positions = split.copy()
+            if frame == 2:
+                positions[universe.select_atoms("resid 5 and name CB").indices, 0] += 25.0
+            universe.atoms.positions = positions
+            writer.write(universe.atoms)
+    loaded = Universe(str(pdb), str(dcd))
+    loaded.add_TopologyAttr("charges", np.zeros(loaded.atoms.n_atoms))
+    loaded.trajectory.add_transformations(set_dimensions([30, 30, 30, 90, 90, 90]))
+    with pytest.raises(ValueError, match="Frame 2: residue ALA-5-A is split"):
+        ContactAnalyzer()._analyze_universe(
+            loaded, str(pdb), trajectory=str(dcd), verbose=False
+        )
+
+
+# --- Fast-path contact types ----------------------------------------------------
+
+
+@pytest.mark.parametrize("water_mode", ["individual", "clustered"])
+def test_aromatic_contact_with_a_strong_contact_score_is_kept(water_mode):
+    """Clustered mode used to drop aromatic pairs that also had a strong contact score."""
+    from MDAnalysis import Universe
+
+    from kinship.contacts.fast.hits import PairTrace
+    from kinship.contacts.fast.result_builder import build_fast_result
+
+    import io
+
+    pdb = io.StringIO(
+        _pdb_line(1, "CG", "PHE", 1, (0.0, 0.0, 0.0), "C")
+        + _pdb_line(2, "CG", "TYR", 5, (4.0, 0.0, 0.0), "C")
+        + "END\n"
+    )
+    universe = Universe(pdb, format="PDB")
+    trace = PairTrace(1.0, 3.8, np.array([1.0, 1.0], dtype=np.float32))
+
+    class _Analyzer:
+        class scorer:
+            name = "sigmoid"
+
+    result = build_fast_result(
+        analyzer=_Analyzer(),
+        universe=universe,
+        source_file="aromatic.pdb",
+        first_res=1,
+        last_res=5,
+        n_frames=2,
+        stride=1,
+        trajectory_length=2,
+        include_waters=water_mode == "clustered",
+        water_mode=water_mode,
+        residue_names={1: "PHE", 5: "TYR"},
+        protein_resids=np.array([1, 5]),
+        hbond_map={},
+        all_contact_scores={(1, 5): trace},
+        clustered_contact_scores={},
+        clustered_pair_to_water_resids={},
+        clustered_hbond_pairs=set(),
+        cluster_centers_dict={},
+        pipi_detections={(1, 5): PairTrace(1.0, 3.8, np.array([1.0, 1.0], dtype=np.float32))},
+        catpi_detections={},
+        verbose=False,
+    )
+    assert [item.interaction_type for item in result.interactions] == [InteractionType.PI_PI]
+    assert result.scores.iloc[:, 0].tolist() == [1.0, 1.0]
+
+
+GROMACS_NAMES = {
+    "LYSH": "K", "LYSN": "K", "CYSH": "C", "CYS2": "C", "ASPH": "D", "GLUH": "E",
+    "HISA": "H", "HISB": "H", "HISD": "H", "HISE": "H", "HISH": "H",
+}
+
+
+def test_gromacs_residue_names_are_protein():
+    from kinship.alignment.sequence_utils import three_to_one_letter
+    from kinship.chemistry import DEFAULT_CHEMISTRY
+    from kinship.contacts.fast.classification import classify_fast_pair
+
+    for name in GROMACS_NAMES:
+        assert DEFAULT_CHEMISTRY.kind_for(name) == MoleculeKind.PROTEIN, name
+    assert three_to_one_letter(list(GROMACS_NAMES)) == "".join(GROMACS_NAMES.values())
+
+    def kind(first, second):
+        return classify_fast_pair(1, 9, first, second, set())
+
+    # Charged forms pair with acids; neutral forms do not.
+    assert kind("LYSH", "ASP") == InteractionType.SALT_BRIDGE
+    assert kind("HISH", "GLU") == InteractionType.SALT_BRIDGE
+    for neutral in ("LYSN", "HISA", "HISD"):
+        assert kind(neutral, "ASP") != InteractionType.SALT_BRIDGE
+    assert kind("LYS", "ASPH") != InteractionType.SALT_BRIDGE
+    assert kind("ARG", "GLUH") != InteractionType.SALT_BRIDGE
+    assert kind("CYSH", "LEU") == InteractionType.HYDROPHOBIC
+    assert kind("CYS2", "LEU") == InteractionType.HYDROPHOBIC
+
+
+def test_residue_role_tables_agree_with_the_registry():
+    """A residue name added to a registry role must also be in that detector's atom table."""
+    from kinship.chemistry.registry import (
+        CATIONIC_RESIDUES,
+        HISTIDINE_RESIDUES,
+        SALT_NEGATIVE_RESIDUES,
+        SALT_POSITIVE_RESIDUES,
+    )
+    from kinship.contacts.detectors.cation_pi import CAT_PI_RES_ATOMS_CATION, CAT_PI_RES_ATOMS_PI
+    from kinship.contacts.detectors.hbond import (
+        SC_HBOND_RES_ATOMS_ACCEPTOR,
+        SC_HBOND_RES_ATOMS_DONOR,
+    )
+    from kinship.contacts.detectors.pi_pi import PI_PI_RES_ATOMS
+    from kinship.contacts.detectors.salt_bridge import SB_RES_ATOMS_NEGATIVE, SB_RES_ATOMS_POSITIVE
+    from kinship.contacts.hydrogen_utils import SIDECHAIN_H_DONORS
+
+    assert SALT_POSITIVE_RESIDUES <= set(SB_RES_ATOMS_POSITIVE)
+    assert SALT_NEGATIVE_RESIDUES <= set(SB_RES_ATOMS_NEGATIVE)
+    assert CATIONIC_RESIDUES <= set(CAT_PI_RES_ATOMS_CATION)
+    for table in (
+        PI_PI_RES_ATOMS,
+        CAT_PI_RES_ATOMS_PI,
+        SC_HBOND_RES_ATOMS_ACCEPTOR,
+        SC_HBOND_RES_ATOMS_DONOR,
+        SIDECHAIN_H_DONORS,
+    ):
+        assert HISTIDINE_RESIDUES <= set(table)
+    for name in ("LYSH", "LYSN", "CYSH", "ASPH", "GLUH"):
+        assert name in SC_HBOND_RES_ATOMS_DONOR and name in SIDECHAIN_H_DONORS
 
 
 @pytest.mark.xfail(strict=True, reason="Phase 4: ligand donors/acceptors are not read from protein atom names")

@@ -9,7 +9,7 @@ from kinship.contacts.detectors.base import InteractionDetector, Interaction, re
 from kinship.core.endpoints import Endpoint
 
 
-from kinship.chemistry.registry import HYDROPHOBIC_RESIDUES
+from kinship.chemistry.registry import DISULFIDE_CYSTEINES, HYDROPHOBIC_RESIDUES
 
 
 class HydrophobicDetector(InteractionDetector):
@@ -51,7 +51,7 @@ class HydrophobicDetector(InteractionDetector):
             return None
         
         # Skip disulfide-bonded cysteines
-        if res1_name == "CYX" and res2_name == "CYX":
+        if res1_name in DISULFIDE_CYSTEINES and res2_name in DISULFIDE_CYSTEINES:
             return None
         
         # Select side chain carbon atoms (excluding CA and C backbone carbons)

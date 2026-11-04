@@ -12,9 +12,11 @@ from kinship.core.endpoints import Endpoint
 # Atom definitions for salt bridge detection
 SB_RES_ATOMS_POSITIVE = {
     "LYS": "NZ",
+    "LYSH": "NZ",
     "ARG": "NE NH1 NH2",
     "HIP": "ND1 NE2",
     "HSP": "ND1 NE2",
+    "HISH": "ND1 NE2",
 }
 _PHOSPHATE_OXYGENS = "OP1 OP2 OP3 O1P O2P O3P O4P"
 SB_RES_ATOMS_NEGATIVE = {

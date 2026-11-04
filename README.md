@@ -27,6 +27,8 @@ A trajectory defaults to the fast path (`fast=True`). That path scores salt brid
 
 Every analyzed structure must contain hydrogen atoms. Hydrogen bonds use the donor–hydrogen–acceptor angle, so a structure without hydrogens is rejected.
 
+Molecules must be whole on every analyzed frame. Distances are measured without periodic images, so a residue or chain split across the box is rejected with the frame number. Fix the trajectory first, for example with `gmx trjconv -pbc mol -center`, cpptraj `autoimage`, or MDAnalysis `transformations.unwrap`.
+
 ### Water contacts
 
 `include_waters=True` adds water–solute and water–water hydrogen bonds. Waters within `water_shell_radius` (default 8 Å) of any protein, nucleic-acid, or named-ligand atom are kept, re-evaluated on every frame. `water_mode="individual"` keeps each water molecule. `water_mode="clustered"` groups waters into density sites and can write a density map and a hotspot PDB.
@@ -41,7 +43,7 @@ result = analyzer.analyze("complex.pdb", ligands="resname ATP and resid 401")  #
 result = analyzer.analyze("complex.pdb", ligands={"ATP": "LIG", "ANP": "LIG"})  # compare different ligands as one
 ```
 
-A bare string is read as an MDAnalysis selection, so name a single residue as a list. `KINNetwork`, `KIFNetwork`, and `WatConNetwork` pass `ligands=` through to the analysis. The fast trajectory path identifies residues by number, so a ligand must not share a residue number with a protein or nucleic-acid residue there.
+A bare string is read as an MDAnalysis selection, so name a single residue as a list. Ligand endpoints have kind `ligand` and part `whole`; a label from the dict form is in `endpoint.attributes["ligand_label"]`. `KINNetwork`, `KIFNetwork`, and `WatConNetwork` pass `ligands=` through to the analysis. The fast trajectory path identifies residues by number, so a ligand must not share a residue number with a protein or nucleic-acid residue there.
 
 ### Shared networks
 

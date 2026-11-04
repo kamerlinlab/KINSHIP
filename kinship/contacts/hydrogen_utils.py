@@ -29,14 +29,21 @@ SIDECHAIN_H_DONORS = {
     "THR": {"OG1": ["HG1", "1HG", "HOG1"]},
     "TYR": {"OH": ["HH", "HOH"]},
     "HIE": {"NE2": ["HE2", "HNE2"]},
+    "HISB": {"NE2": ["HE2", "HNE2"]},
+    "HISE": {"NE2": ["HE2", "HNE2"]},
     "HSE": {"NE2": ["HE2", "HNE2"]},
     "HID": {"ND1": ["HD1", "HND1"]},
     "HSD": {"ND1": ["HD1", "HND1"]},
+    "HISA": {"ND1": ["HD1", "HND1"]},
+    "HISD": {"ND1": ["HD1", "HND1"]},
     "HIP": {"NE2": ["HE2"], "ND1": ["HD1"]},
     "HSP": {"NE2": ["HE2"], "ND1": ["HD1"]},
+    "HISH": {"NE2": ["HE2"], "ND1": ["HD1"]},
     "HIS": {"ND1": ["HD1"], "NE2": ["HE2"]},  # Ambiguous protonation
     "LYS": {"NZ": ["HZ1", "HZ2", "HZ3", "1HZ", "2HZ", "3HZ"]},
+    "LYSH": {"NZ": ["HZ1", "HZ2", "HZ3", "1HZ", "2HZ", "3HZ"]},
     "LYN": {"NZ": ["HZ2", "HZ3"]},
+    "LYSN": {"NZ": ["HZ1", "HZ2", "HZ3", "1HZ", "2HZ", "3HZ"]},
     "ARN": {
         "NE": ["HE", "HNE"],
         "NH1": ["HH11", "1HH1"],
@@ -44,8 +51,11 @@ SIDECHAIN_H_DONORS = {
     },
     "TRP": {"NE1": ["HE1", "HNE1"]},
     "CYS": {"SG": ["HG", "HSG"]},
+    "CYSH": {"SG": ["HG", "HSG"]},
     "ASH": {"OD2": ["HD2"]},
+    "ASPH": {"OD2": ["HD2"]},
     "GLH": {"OE2": ["HE2"]},
+    "GLUH": {"OE2": ["HE2"]},
 }
 
 
