@@ -17,6 +17,7 @@ from MDAnalysis.coordinates.memory import MemoryReader
 from kinship.contacts.constants import SITE_CUTOFF
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.options import water_shell_clause
+from kinship.contacts.selections import solute_selection
 from kinship.core.progress import progress
 from kinship.contacts.fast.active_region import (
     abort_if_too_many_waters,
@@ -64,6 +65,7 @@ def analyze_trajectory_fast(
     n_jobs: int = 1,
     topology: Optional[str] = None,
     trajectory: Optional[str] = None,
+    ligand_selection: Optional[str] = None,
     active_region: Optional[str] = None,
     active_region_radius: float = 8.0,
     active_region_com: bool = False,
@@ -82,13 +84,12 @@ def analyze_trajectory_fast(
     trajectory_length = len(frame_indices)
     water_names = tuple(water_names or ())
 
-    biggest_protein_res = max(universe.select_atoms("name CA").resids)
+    biggest_protein_res = max(universe.select_atoms("protein and name CA").resids)
     biggest_res = min(last_res, biggest_protein_res)
 
     protein_selection = None
     water_selection = None
     hbond_selection = None
-    reference_resids: tuple[int, ...] = ()
     restrict_region = active_region_only and active_region
     if restrict_region:
         protein_selection, water_selection, hbond_selection = active_region_selections(
@@ -97,12 +98,10 @@ def analyze_trajectory_fast(
             active_region_radius,
             use_com=active_region_com,
             water_names=water_names,
-        )
-        reference_resids = tuple(
-            sorted({int(resid) for resid in universe.select_atoms(active_region).resids})
+            ligand_selection=ligand_selection,
         )
     protein_heavy = universe.select_atoms(
-        solute_heavy_selection(protein_selection, first_res, biggest_res, reference_resids)
+        solute_heavy_selection(protein_selection, first_res, biggest_res, ligand_selection)
     )
     water_heavy = _water_atomgroup(
         universe,
@@ -110,6 +109,7 @@ def analyze_trajectory_fast(
         include_waters=include_waters,
         selection=water_selection if restrict_region else None,
         water_shell_radius=water_shell_radius,
+        ligand_selection=ligand_selection,
     )
 
     if include_waters and water_heavy is not None and water_mode != "clustered":
@@ -203,7 +203,7 @@ def analyze_trajectory_fast(
             score_universe = Universe(topology_path, aligned_trajectory)
             protein_heavy = score_universe.select_atoms(
                 solute_heavy_selection(
-                    protein_selection, first_res, biggest_res, reference_resids
+                    protein_selection, first_res, biggest_res, ligand_selection
                 )
             )
             water_heavy = _water_atomgroup(
@@ -212,14 +212,15 @@ def analyze_trajectory_fast(
                 include_waters=include_waters,
                 selection=water_selection if restrict_region else None,
                 water_shell_radius=water_shell_radius,
+                ligand_selection=ligand_selection,
             )
 
         logger.info("Running H-bond analysis on trajectory...")
         if not hbond_selection:
             hbond_selection = (
-                water_region_selection(water_names, water_shell_radius)
+                water_region_selection(water_names, water_shell_radius, ligand_selection)
                 if include_waters
-                else "protein"
+                else solute_selection(ligand_selection)
             )
         hbond_map = map_hbonds(
             score_universe if aligned_trajectory else universe,
@@ -249,7 +250,7 @@ def analyze_trajectory_fast(
             hbond_pairs=frozenset(hbond_map.keys()),
             protein_selection=protein_selection,
             water_selection=water_selection,
-            reference_resids=reference_resids,
+            ligand_selection=ligand_selection,
             scratch_dir=scratch_dir,
             site_cutoff=site_cutoff,
             verbose=verbose,
@@ -318,6 +319,7 @@ def _water_atomgroup(
     include_waters: bool,
     selection: Optional[str],
     water_shell_radius: Optional[float],
+    ligand_selection: Optional[str] = None,
 ):
     """Heavy atoms of the waters included in this run, or None."""
     if not include_waters:
@@ -325,8 +327,9 @@ def _water_atomgroup(
     if selection:
         return universe.select_atoms(selection, updating=True)
     names = " ".join(water_names)
+    shell = water_shell_clause(water_shell_radius, ligand_selection)
     return universe.select_atoms(
-        f"resname {names} and not name H*{water_shell_clause(water_shell_radius)}",
+        f"resname {names} and not name H*{shell}",
         updating=True,
     )
 
@@ -385,7 +388,7 @@ def _score_frames_worker(topology, trajectory, frame_indices, first_position, co
             config.protein_selection,
             config.first_res,
             config.biggest_res,
-            config.reference_resids,
+            config.ligand_selection,
         )
     )
     water_heavy = _water_atomgroup(
@@ -394,6 +397,7 @@ def _score_frames_worker(topology, trajectory, frame_indices, first_position, co
         include_waters=config.include_waters,
         selection=config.water_selection,
         water_shell_radius=config.water_shell_radius,
+        ligand_selection=config.ligand_selection,
     )
     return _score_frame_chunk(universe, protein_heavy, water_heavy, frame_indices, config, first_position)
 
@@ -412,7 +416,8 @@ def _score_frame_chunk(
     clustered_hbond_pairs = set()
     solute_resids = protein_heavy.resids
     sequence_resids = universe.select_atoms("protein").resids
-    sequence_ids = {int(resid) for resid in np.asarray(sequence_resids).ravel()}
+    # Waters have contact IDs above WATER_CONTACT_ID_BASE, so they are never solute IDs.
+    solute_ids = {int(resid) for resid in np.asarray(solute_resids).ravel()}
     frame_scores = {}
     frame_minima = {}
 
@@ -464,7 +469,7 @@ def _score_frame_chunk(
             kept_scores = {
                 pair: score
                 for pair, score in frame_scores.items()
-                if pair[0] in sequence_ids and pair[1] in sequence_ids
+                if pair[0] in solute_ids and pair[1] in solute_ids
             }
         else:
             kept_scores = frame_scores

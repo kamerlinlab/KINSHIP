@@ -536,6 +536,7 @@ def test_active_region_keeps_ligand_outside_the_protein_range(tmp_path):
         active_region_selections,
         solute_heavy_selection,
     )
+    from kinship.contacts.selections import LigandSpec
 
     pdb = tmp_path / "ligand.pdb"
     pdb.write_text(
@@ -547,14 +548,25 @@ def test_active_region_keeps_ligand_outside_the_protein_range(tmp_path):
         "END\n"
     )
     universe = Universe(str(pdb))
+    ligand = LigandSpec.parse(["atp"]).clause
     solute_sel, water_sel, hbond_sel = active_region_selections(
-        universe, "resname atp", 8.0, use_com=False, water_names=["WAT"]
+        universe, "resname atp", 8.0, use_com=False, water_names=["WAT"],
+        ligand_selection=ligand,
     )
-    heavy = universe.select_atoms(solute_heavy_selection(solute_sel, 1, 2, [59]))
+    heavy = universe.select_atoms(solute_heavy_selection(solute_sel, 1, 2, ligand))
     assert set(heavy.resnames) == {"ALA", "atp"}
     assert set(heavy.resids) == {1, 59}
     assert set(universe.select_atoms(water_sel).resids) == {10}
     assert set(universe.select_atoms(hbond_sel).resids) == {1, 10, 59}
+
+    # Not named as a ligand: the reference still sets the region, but its own
+    # contacts are left out, with a warning.
+    with pytest.warns(UserWarning, match="not protein, nucleic acid, or a named ligand"):
+        solute_sel, _, _ = active_region_selections(
+            universe, "resname atp", 8.0, use_com=False, water_names=["WAT"]
+        )
+    heavy = universe.select_atoms(solute_heavy_selection(solute_sel, 1, 2))
+    assert set(heavy.resids) == {1}
 
 
 def test_clustered_ligand_contact_is_a_water_site(tmp_path):

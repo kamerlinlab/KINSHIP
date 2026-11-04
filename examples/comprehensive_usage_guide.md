@@ -302,15 +302,15 @@ Use `WatConNetwork` for water–water and water–macromolecule contacts. It set
 
 `active_region` and `tag_selection` are different jobs.
 
-`active_region` limits which atoms are scored. Pass an MDAnalysis selection, usually the ligand (`"resname ATP"` or `"resname atp"`). With `active_region_only=True` (the default), the run keeps:
+`active_region` limits which atoms are scored. Pass an MDAnalysis selection, usually the ligand (`"resname ATP"` or `"resname atp"`). Name the ligand in `ligands=` as well; otherwise it only sets the sphere, its own contacts are left out, and a warning says so. With `active_region_only=True` (the default), the run keeps:
 
-- the reference itself, even when it is not protein
-- protein heavy atoms inside `active_region_radius` (default 8 Å)
+- the reference residues that are protein, nucleic acid, or named ligands
+- protein, nucleic-acid, and named-ligand heavy atoms inside `active_region_radius` (default 8 Å)
 - waters inside that same sphere
 
 `active_region_com=True` centers that sphere on the reference center of mass from frame 0, fixed for the whole run. Leave it false to follow the reference atoms with `sphzone`.
 
-Without an active region, `water_shell_radius` (default 8.0 Å) keeps waters in a shell around protein atoms. Pass `None` for every water.
+Without an active region, `water_shell_radius` (default 8.0 Å) keeps waters within that distance of any protein, nucleic-acid, or named-ligand atom, re-evaluated on every frame. Pass `None` for every water.
 
 `tag_selection` does not change what is calculated. After contacts exist, it tags ones whose macromolecule residue falls in that selection so `summarize_water_network("active_region")` can filter them.
 

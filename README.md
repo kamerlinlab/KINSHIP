@@ -29,7 +29,19 @@ Every analyzed structure must contain hydrogen atoms. Hydrogen bonds use the don
 
 ### Water contacts
 
-`include_waters=True` adds water–solute and water–water hydrogen bonds. `water_mode="individual"` keeps each water molecule. `water_mode="clustered"` groups waters into density sites and can write a density map and a hotspot PDB.
+`include_waters=True` adds water–solute and water–water hydrogen bonds. Waters within `water_shell_radius` (default 8 Å) of any protein, nucleic-acid, or named-ligand atom are kept, re-evaluated on every frame. `water_mode="individual"` keeps each water molecule. `water_mode="clustered"` groups waters into density sites and can write a density map and a hotspot PDB.
+
+### Ligands
+
+Protein and nucleic acid are always analyzed. A ligand is analyzed only when it is named with `ligands=`, so a structure with several ligands, cofactors, or crystallization additives never includes one by accident. Ions and any other residue that is not named are left out, and a warning lists them.
+
+```python
+result = analyzer.analyze("complex.pdb", ligands=["ATP"])            # residue names
+result = analyzer.analyze("complex.pdb", ligands="resname ATP and resid 401")  # a selection
+result = analyzer.analyze("complex.pdb", ligands={"ATP": "LIG", "ANP": "LIG"})  # compare different ligands as one
+```
+
+A bare string is read as an MDAnalysis selection, so name a single residue as a list. `KINNetwork`, `KIFNetwork`, and `WatConNetwork` pass `ligands=` through to the analysis. The fast trajectory path identifies residues by number, so a ligand must not share a residue number with a protein or nucleic-acid residue there.
 
 ### Shared networks
 
@@ -551,6 +563,7 @@ watcon.add_structure(
     topology="complex.prmtop",
     trajectory="complex.xtc",
     water_mode="clustered",
+    ligands=["LIG"],
     active_region="resname LIG",
     active_region_radius=6.0,
 )

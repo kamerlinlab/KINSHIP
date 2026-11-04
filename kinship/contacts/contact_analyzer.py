@@ -35,6 +35,16 @@ from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.contacts.fast import presence_matrix, unique_interactions
 from kinship.contacts.fast.trajectory import analyze_trajectory_fast
 from kinship.contacts.options import validate_stride_jobs, warn_unused, water_shell_clause
+from kinship.contacts.selections import (
+    LigandSpec,
+    check_fast_ligand_numbering,
+    ligand_residues,
+    macromolecule_selection,
+    residue_label,
+    solute_selection,
+    warn_ligands_with_nucleic_acid,
+    warn_left_out_residues,
+)
 from kinship.core.progress import progress
 from kinship.contacts.constants import *
 from kinship.contacts.hydrogen_utils import require_hydrogens
@@ -144,7 +154,7 @@ class ContactAnalyzer:
         last_res: Optional[int] = None,
         stride: int = 1,
         fast: bool = True,
-        ca_only: bool = True,
+        ligands=None,
         include_waters: bool = False,
         water_mode: str = "individual",
         water_shell_radius: Optional[float] = 8.0,
@@ -162,23 +172,36 @@ class ContactAnalyzer:
         water_model: str = "TIP3P",
         scratch_dir: Optional[str] = None,
         verbose: bool = True,
+        ca_only=None,
     ) -> ContactResult:
         """
         Analyze contacts in a structure or trajectory.
-        
+
+        Protein and nucleic acid are always analyzed. Ligands are analyzed
+        only when named in ``ligands``, and waters only with
+        ``include_waters``. Ions, cofactors, and other residues are left out,
+        with a warning that lists them.
+
         Args:
             topology: Path to topology/structure file (PDB, GRO, etc.).
             trajectory: Optional path to trajectory file (XTC, DCD, etc.).
-            first_res: First residue to analyze (default: first in structure).
-            last_res: Last residue to analyze (default: last in structure).
+            first_res: First protein or nucleic-acid residue to analyze
+                  (default: first in structure). Named ligands are analyzed
+                  wherever they are numbered.
+            last_res: Last protein or nucleic-acid residue to analyze
+                  (default: last in structure).
             stride: Analyze every Nth frame (default: 1 = all frames).
             fast: Use fast vectorized analysis for trajectories (default: True).
                   The fast method computes H-bonds once upfront and uses
                   vectorized distance calculations. Much faster for large
                   trajectories but detects fewer interaction types
                   (salt bridge, hbond, hydrophobic, other).
-            ca_only: Only use CA atoms/C4'/P atoms for detecting possible contacts.
-                  Ligands still use all heavy atoms. Default True.
+            ligands: Ligands to include. Residue names (``["ATP"]``), a dict
+                  from residue name to the label used to compare different
+                  ligands across structures (``{"ATP": "LIG"}``), or an
+                  MDAnalysis selection string. A single residue name must be
+                  a list, since a bare string is read as a selection. Default
+                  None analyzes no ligands.
             include_waters: If True, include water–solute and water–water
                   hydrogen bonds. Honored by both the fast and detailed
                   detectors. Default False.
@@ -186,9 +209,9 @@ class ContactAnalyzer:
                   'individual': Each water is a separate atom group.
                   'clustered': Water atoms are grouped into site centroids.
                   Default 'individual'.
-            water_shell_radius: Waters within this many Å of protein atoms
-                  (an MDAnalysis ``sphzone``, a shell around protein atoms).
-                  Default 8.0. Pass None for every water. Ignored when
+            water_shell_radius: Waters within this many Å of any protein,
+                  nucleic-acid, or named-ligand atom, re-evaluated on every
+                  frame. Default 8.0. Pass None for every water. Ignored when
                   ``include_waters`` is False or an active region is used.
             water_names: Residue names treated as water.
             n_jobs: Number of processes for trajectory frame scoring
@@ -197,12 +220,13 @@ class ContactAnalyzer:
                   Requires on-disk topology and trajectory files.
             water_contacts_only: If True, skip solute–solute pairs (protein–
                   protein, nucleic–nucleic, etc.). Water–water and water–
-                  solute contacts (protein, nucleic acid, ligand, other)
+                  solute contacts (protein, nucleic acid, named ligands)
                   are still detected.
             active_region: MDAnalysis selection whose neighborhood is
-                  analyzed (for example ``resname ATP``). The reference is
-                  kept even when it is a ligand. None analyzes the residue
-                  window instead of a sphere.
+                  analyzed (for example ``resname ATP``). A ligand used as
+                  the reference must also be named in ``ligands`` for its
+                  own contacts to be kept. None analyzes the residue window
+                  instead of a sphere.
             active_region_radius: Sphere radius in Å around that reference.
                   Default 8.0.
             active_region_com: If True, the sphere is centered on the
@@ -226,6 +250,9 @@ class ContactAnalyzer:
             scratch_dir: Directory for temporary alignment and hit files.
                   Default is the current working directory.
             verbose: Print progress messages. Default True.
+            ca_only: Removed. Passing it raises TypeError. Candidate pairs
+                  always use CA/C4'/P for protein and nucleic acid and every
+                  heavy atom of named ligands and waters.
         Returns:
             ContactResult containing detected interactions and scores.
         Raises:
@@ -245,7 +272,7 @@ class ContactAnalyzer:
             last_res=last_res,
             stride=stride,
             fast=fast,
-            ca_only=ca_only,
+            ligands=ligands,
             include_waters=include_waters,
             water_mode=water_mode,
             water_shell_radius=water_shell_radius,
@@ -264,6 +291,7 @@ class ContactAnalyzer:
             water_model=water_model,
             scratch_dir=scratch_dir,
             verbose=verbose,
+            ca_only=ca_only,
         )
 
     def analyze_collection(self, inputs, mapping_strategy=None, **options):
@@ -298,7 +326,7 @@ class ContactAnalyzer:
         last_res: Optional[int] = None,
         stride: int = 1,
         fast: bool = True,
-        ca_only: bool = True,
+        ligands=None,
         include_waters: bool = False,
         water_mode: str = "individual",
         water_shell_radius: Optional[float] = 8.0,
@@ -317,7 +345,14 @@ class ContactAnalyzer:
         water_model: str = "TIP3P",
         scratch_dir: Optional[str] = None,
         verbose: bool = True,
+        ca_only=None,
     ) -> ContactResult:
+        if ca_only is not None:
+            raise TypeError(
+                "ca_only was removed. Ligands are analyzed only when named: pass "
+                "ligands=['ATP'] to include them. Candidate pairs always use "
+                "CA/C4'/P for protein and nucleic acid."
+            )
         if water_mode not in ['clustered', 'individual']:
             raise ValueError("water_mode selection is invalid. Valid options are 'clustered' or 'individual'.")
         validate_stride_jobs(stride, n_jobs)
@@ -343,6 +378,12 @@ class ContactAnalyzer:
                 write_prepped_pdb(universe, prepped_pdb)
             logger.info("Assigned missing chainIDs and wrote %s", prepped_pdb)
             universe = load_prepped_universe(prepped_pdb, trajectory)
+
+        ligand_spec = LigandSpec.parse(ligands)
+        named_ligands = ligand_residues(universe, ligand_spec, water_names)
+        ligand_selection = ligand_spec.clause
+        warn_left_out_residues(universe, named_ligands, water_names)
+        warn_ligands_with_nucleic_acid(universe, named_ligands)
 
         all_resids = universe.residues.resids
         if first_res is None:
@@ -392,7 +433,7 @@ class ContactAnalyzer:
         if n_frames == 1:
             result = self._analyze_single_frame(
                 universe, first_res, last_res, source_file, water_names,
-                ca_only=ca_only,
+                ligand_selection=ligand_selection,
                 water_shell_radius=water_shell_radius,
                 include_waters=include_waters,
                 water_contacts_only=water_contacts_only,
@@ -401,6 +442,7 @@ class ContactAnalyzer:
             if not hasattr(universe.atoms, 'charges'):
                 raise ValueError("Fast trajectory analysis requires a universe with charge information. Either use a topology "
                 "file with charges (prmtop, tpr, pqr, psf, parm7, mol2) or use fast=False to use the detailed contact analysis.")
+            check_fast_ligand_numbering(universe, named_ligands)
             result = analyze_trajectory_fast(
                 self,
                 universe,
@@ -415,6 +457,7 @@ class ContactAnalyzer:
                 n_jobs=n_jobs,
                 topology=prepped_pdb or source_file,
                 trajectory=trajectory,
+                ligand_selection=ligand_selection,
                 active_region=active_region,
                 active_region_radius=active_region_radius,
                 active_region_com=active_region_com,
@@ -430,7 +473,8 @@ class ContactAnalyzer:
         else:
             result = self._analyze_trajectory(
                 universe, first_res, last_res, source_file, stride, water_names,
-                ca_only, water_shell_radius,
+                ligand_selection=ligand_selection,
+                water_shell_radius=water_shell_radius,
                 include_waters=include_waters,
                 n_jobs=n_jobs,
                 trajectory=trajectory,
@@ -439,6 +483,9 @@ class ContactAnalyzer:
             )
         if prepped_pdb:
             result.metadata["prepped_pdb"] = prepped_pdb
+        result.metadata["ligands"] = [residue_label(residue) for residue in named_ligands]
+        if ligand_spec.labels:
+            result.metadata["ligand_labels"] = dict(ligand_spec.labels)
         return result
 
     def _analyze_single_frame(
@@ -448,7 +495,7 @@ class ContactAnalyzer:
         last_res: int,
         source_file: str,
         water_names: dict = None,
-        ca_only: bool = True,
+        ligand_selection: Optional[str] = None,
         water_shell_radius: Optional[float] = 8.0,
         include_waters: bool = False,
         water_contacts_only: bool = False,
@@ -459,7 +506,7 @@ class ContactAnalyzer:
             first_res,
             last_res,
             water_names,
-            ca_only,
+            ligand_selection,
             water_shell_radius,
             include_waters,
             water_contacts_only=water_contacts_only,
@@ -485,7 +532,7 @@ class ContactAnalyzer:
         source_file: str,
         stride: int = 1,
         water_names: dict = None,
-        ca_only: bool = True,
+        ligand_selection: Optional[str] = None,
         water_shell_radius: Optional[float] = 8.0,
         include_waters: bool = False,
         n_jobs: int = 1,
@@ -503,7 +550,7 @@ class ContactAnalyzer:
             first_res=first_res,
             last_res=last_res,
             water_names=water_names,
-            ca_only=ca_only,
+            ligand_selection=ligand_selection,
             water_shell_radius=water_shell_radius,
             include_waters=include_waters,
             water_contacts_only=water_contacts_only,
@@ -544,7 +591,7 @@ class ContactAnalyzer:
         first_res: int,
         last_res: int,
         water_names,
-        ca_only: bool,
+        ligand_selection: Optional[str],
         water_shell_radius: Optional[float],
         include_waters: bool,
         water_contacts_only: bool = False,
@@ -552,19 +599,19 @@ class ContactAnalyzer:
         """Detect contacts in the universe's current frame."""
         if water_contacts_only and include_waters:
             return self._detect_all_water_contacts(
-                universe, water_names, water_shell_radius
+                universe, water_names, water_shell_radius, ligand_selection
             )
-        if include_waters and water_shell_radius is not None:
-            available_residues = universe.select_atoms(
-                f"sphzone {water_shell_radius} protein"
-            ).residues.resids
-        else:
-            available_residues = range(first_res, last_res + 1)
-        available_residues = self._filter_available_residues(
-            universe, available_residues, include_waters, water_names
+        candidates = self._candidate_atoms(
+            universe,
+            first_res,
+            last_res,
+            water_names,
+            ligand_selection,
+            include_waters,
+            water_shell_radius,
         )
         residue_pairs = self._get_candidate_pairs(
-            universe, available_residues, ca_only, water_names, include_waters,
+            universe, candidates, water_names, include_waters,
             water_contacts_only=water_contacts_only,
         )
         logger.debug(f"residue pairs: {len(residue_pairs)}")
@@ -588,6 +635,7 @@ class ContactAnalyzer:
         universe: Universe,
         water_names,
         water_shell_radius: Optional[float],
+        ligand_selection: Optional[str] = None,
         cutoff: float = 3.5,
     ) -> List[Interaction]:
         """Find water H-bonds with one neighbor search (X-ray friendly, no hydrogens)."""
@@ -595,7 +643,8 @@ class ContactAnalyzer:
 
         names = " ".join(set(water_names or DEFAULT_WATER_NAMES))
         waters = universe.select_atoms(
-            f"resname {names} and name O*{water_shell_clause(water_shell_radius)}"
+            f"resname {names} and name O*"
+            f"{water_shell_clause(water_shell_radius, ligand_selection)}"
         )
         if len(waters) == 0:
             return []
@@ -607,7 +656,8 @@ class ContactAnalyzer:
         abort_if_too_many_waters(water_molecule_count(waters))
 
         solute = universe.select_atoms(
-            f"(not resname {names}) and (name {' '.join(POLAR_ATOM_NAMES)}) and not name H*"
+            f"{solute_selection(ligand_selection)} and (name {' '.join(POLAR_ATOM_NAMES)}) "
+            "and not name H*"
         )
         interactions = []
         seen = set()
@@ -709,57 +759,49 @@ class ContactAnalyzer:
             results.append(self._contacts_on_current_frame(universe, **frame_kwargs))
         return results
 
-    def _filter_available_residues(
-        self,
+    @staticmethod
+    def _candidate_atoms(
         universe: Universe,
-        residues,
-        include_waters: bool,
+        first_res: int,
+        last_res: int,
         water_names,
-    ) -> List[int]:
-        """Drop waters (unless requested) and single-atom ion residues."""
-        names = set(water_names or DEFAULT_WATER_NAMES)
-        resids = [int(resid) for resid in residues]
-        ion_resids = {
-            int(residue.resid)
-            for residue in universe.residues
-            if len(residue.atoms) == 1 and residue.resname not in names
-        }
-        resids = [resid for resid in resids if resid not in ion_resids]
+        ligand_selection: Optional[str] = None,
+        include_waters: bool = False,
+        water_shell_radius: Optional[float] = None,
+    ):
+        """Atoms whose distances choose candidate residue pairs.
+
+        CA, backbone O, C4', or P for each protein or nucleic-acid residue in
+        ``first_res``–``last_res``, every heavy atom of the named ligands, and,
+        with ``include_waters``, the heavy atoms of waters within
+        ``water_shell_radius`` of either. Distances ignore periodic images, so
+        the backbone O keeps sequence neighbors paired when a molecule is
+        split across the box on some frames.
+        """
+        names = " ".join(sorted(set(water_names or DEFAULT_WATER_NAMES)))
+        groups = [
+            f"({macromolecule_selection()} and name CA O C4' C4* P "
+            f"and resid {int(first_res)}:{int(last_res)})"
+        ]
+        if ligand_selection:
+            groups.append(f"({ligand_selection} and not name H*)")
         if include_waters:
-            return resids
-        water_resids = set(
-            universe.select_atoms(f"resname {' '.join(names)}").residues.resids
-        )
-        return [resid for resid in resids if resid not in water_resids]
+            groups.append(
+                f"(resname {names} and not name H*"
+                f"{water_shell_clause(water_shell_radius, ligand_selection)})"
+            )
+        return universe.select_atoms(" or ".join(groups))
 
     def _get_candidate_pairs(
         self,
         universe: Universe,
-        residues: list,
-        ca_only: bool,
+        ag_atoms,
         water_names: dict,
         include_waters: bool = False,
         water_contacts_only: bool = False,
     ) -> List[Tuple[int, str, int, str, str]]:
         """Get candidate residue pairs based on representative-atom distance."""
         water_names = set(water_names or DEFAULT_WATER_NAMES)
-        if not residues:
-            return []
-        selection = f"resid {' '.join(map(str, residues))}"
-        if ca_only:
-            # Polymer: one representative atom. Ligands/other: all heavy atoms
-            # so water–ligand contacts are not dropped by the CA/C4'/P filter.
-            polymer = f"(name CA C4' C4* P O OW) and {selection}"
-            if include_waters:
-                other = f"(not protein and not nucleic and not name H*) and {selection}"
-                ag_atoms = universe.select_atoms(f"({polymer}) or ({other})")
-            else:
-                ag_atoms = universe.select_atoms(polymer)
-        else:
-            ag_atoms = universe.select_atoms(
-                f"not name H* and {selection}"
-            )
-
         if len(ag_atoms) == 0:
             return []
         if include_waters:

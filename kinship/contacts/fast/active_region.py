@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 
 from kinship.contacts.constants import MAX_WATER_MOLECULES
+from kinship.contacts.selections import macromolecule_selection, solute_selection
 
 
 def active_region_selections(
@@ -14,17 +17,19 @@ def active_region_selections(
     *,
     use_com: bool,
     water_names,
+    ligand_selection: str | None = None,
 ) -> tuple[str, str, str]:
     """Return solute, water, and hydrogen-bond selections around a reference.
 
     Matches WatCon ``select_active_region``: reference residues are kept, and
-    every other protein atom or water within ``radius`` of the reference
+    every other solute atom or water within ``radius`` of the reference
     (or of its center of mass) is kept. The center of mass is taken from the
     current frame.
 
-    The reference itself is kept even when it is a ligand rather than protein,
-    so water–ligand contacts can be clustered onto ``WCL`` sites. Waters are
-    never part of the solute selection.
+    The solute is protein, nucleic acid, and the ligands in
+    ``ligand_selection``. A ligand used as the reference is kept only when it
+    is also named there; otherwise a warning says its contacts are left out.
+    Waters are never part of the solute selection.
     """
     ref = universe.select_atoms(reference)
     if len(ref) == 0:
@@ -34,48 +39,56 @@ def active_region_selections(
         zone = f"sphzone {float(radius)} point {x} {y} {z}"
     else:
         zone = f"sphzone {float(radius)} ({reference})"
-    resids = " ".join(str(int(resid)) for resid in sorted({int(resid) for resid in ref.resids}))
     waters = " ".join(str(name) for name in water_names)
+    solute_atoms = solute_selection(ligand_selection)
+    _warn_unnamed_reference(ref, solute_atoms, waters)
     solute = (
-        f"((protein and not name H* and ({zone})) or "
-        f"(resid {resids} and not name H* and not resname {waters}))"
+        f"({solute_atoms} and not name H* and (({zone}) or (byres ({reference}))))"
     )
     water = f"resname {waters} and not name H* and ({zone})"
     hbonds = f"({solute}) or (resname {waters} and ({zone}))"
     return solute, water, hbonds
 
 
-def resid_window_selection(first_res: int, last_res: int, extra_resids=()) -> str:
-    """Residue window for solute atoms, plus reference residues outside that window.
+def _warn_unnamed_reference(reference_atoms, solute_atoms: str, waters: str) -> None:
+    outside = reference_atoms.residues.atoms.select_atoms(
+        f"not {solute_atoms} and not resname {waters}"
+    ).residues
+    if len(outside) == 0:
+        return
+    from kinship.contacts.selections import residue_label
 
-    Protein contacts stay inside ``first_res``–``last_res`` (the CA range).
-    A ligand whose residue number sits past the last protein residue is still
-    included, otherwise its waters cannot be clustered.
-    """
-    window = f"resid {int(first_res)}-{int(last_res)}"
-    extras = sorted(
-        {
-            int(resid)
-            for resid in extra_resids
-            if int(resid) < int(first_res) or int(resid) > int(last_res)
-        }
+    labels = ", ".join(residue_label(residue) for residue in outside)
+    warnings.warn(
+        f"active_region reference includes {labels}, which is not protein, nucleic "
+        "acid, or a named ligand; its own contacts are left out. Add it to "
+        "ligands=[...] to include them.",
+        UserWarning,
+        stacklevel=3,
     )
-    if not extras:
-        return window
-    return f"({window} or resid {' '.join(str(resid) for resid in extras)})"
 
 
 def solute_heavy_selection(
-    protein_selection: str | None,
+    region: str | None,
     first_res: int,
     last_res: int,
-    reference_resids=(),
+    ligand_selection: str | None = None,
 ) -> str:
-    """Heavy-atom selection for trajectory scoring, including an out-of-range ligand."""
-    window = resid_window_selection(first_res, last_res, reference_resids)
-    if protein_selection:
-        return f"({protein_selection}) and ({window})"
-    return f"not name H* and ({window})"
+    """Heavy atoms scored in fast trajectory analysis.
+
+    Protein and nucleic-acid residues in ``first_res``–``last_res``, and every
+    named ligand wherever it is numbered. ``region`` limits both to an active
+    region.
+    """
+    solute = (
+        f"({macromolecule_selection()} and resid {int(first_res)}:{int(last_res)})"
+    )
+    if ligand_selection:
+        solute = f"({solute} or {ligand_selection})"
+    selection = f"not name H* and {solute}"
+    if region:
+        return f"({region}) and {selection}"
+    return selection
 
 
 def abort_if_too_many_waters(n_waters: int, *, limit: int = MAX_WATER_MOLECULES) -> None:

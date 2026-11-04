@@ -11,7 +11,7 @@ from kinship.contacts.constants import DEFAULT_WATER_NAMES, SITE_CUTOFF
 ANALYZE_DEFAULTS = {
     "stride": 1,
     "fast": True,
-    "ca_only": True,
+    "ligands": None,
     "include_waters": False,
     "water_mode": "individual",
     "water_shell_radius": 8.0,
@@ -53,11 +53,15 @@ _WATER_OPTIONS = (
 )
 
 
-def water_shell_clause(radius: Optional[float]) -> str:
-    """``sphzone`` clause for a protein water shell, or empty for all waters."""
-    if radius is None:
-        return ""
-    return f" and sphzone {float(radius)} protein"
+def water_shell_clause(radius: Optional[float], ligand_selection: Optional[str] = None) -> str:
+    """Clause keeping waters within ``radius`` Å of the macromolecule or named ligands.
+
+    Empty for every water when ``radius`` is None.
+    """
+    from kinship.contacts.selections import water_shell_selection
+
+    shell = water_shell_selection(radius, ligand_selection)
+    return f" and {shell}" if shell else ""
 
 
 def validate_stride_jobs(stride: int, n_jobs: int) -> None:

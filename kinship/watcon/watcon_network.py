@@ -103,7 +103,6 @@ class WatConNetwork(KINSHIPNetwork):
                 "fast": True,
                 "include_waters": True,
                 "water_mode": water_mode,
-                "ca_only": True,
                 "water_contacts_only": trajectory is None,
                 **analyze_kwargs,
             }
@@ -126,8 +125,13 @@ class WatConNetwork(KINSHIPNetwork):
             from MDAnalysis import Universe
             from kinship.watcon.coordinates import extract_water_coordinates
 
+            from kinship.contacts.selections import LigandSpec, water_shell_selection
+
             universe = Universe(topology, trajectory) if trajectory else Universe(topology)
-            water_limit = None
+            ligand_selection = LigandSpec.parse(analyze_kwargs.get("ligands")).clause
+            water_limit = water_shell_selection(
+                analyze_kwargs.get("water_shell_radius", 8.0), ligand_selection
+            )
             reference = analyze_kwargs.get("active_region")
             if reference and analyze_kwargs.get("active_region_only", True):
                 from kinship.contacts.constants import DEFAULT_WATER_NAMES
@@ -139,6 +143,7 @@ class WatConNetwork(KINSHIPNetwork):
                     float(analyze_kwargs.get("active_region_radius", 8.0)),
                     use_com=bool(analyze_kwargs.get("active_region_com", False)),
                     water_names=analyze_kwargs.get("water_names") or DEFAULT_WATER_NAMES,
+                    ligand_selection=ligand_selection,
                 )
             contacts = assign_ligand_trajectory_atoms(
                 contacts,
@@ -216,6 +221,7 @@ class WatConNetwork(KINSHIPNetwork):
             trajectory=trajectory,
             contact_result=result,
             water_mode=water_mode,
+            **analyze_kwargs,
         )
         self.regression_analyzer = RegressionAnalyzer(
             contact_result=result,
