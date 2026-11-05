@@ -10,7 +10,7 @@ import warnings
 import numpy as np
 import pandas as pd
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple, Union, Any
+from typing import Collection, Dict, List, Optional, Tuple, Union, Any
 from pathlib import Path
 from collections import defaultdict
 
@@ -711,17 +711,21 @@ class LigandInteractionAnalyzer:
         classifier: Optional[InteractionClassifier] = None,
         distance_cutoff: float = 8.0,
         energy_threshold: float = -0.1,
+        water_names: Collection[str] = DEFAULT_WATER_NAMES,
     ):
         """
         Initialize the analyzer.
-        
+
         Args:
             apnet_model_dir: Path to AP-Net models. Defaults to ``AP-Net/models``
                 next to the kinship package.
             classifier: Custom interaction classifier (uses default if None)
             distance_cutoff: Maximum distance for interactions (Å)
             energy_threshold: Minimum |energy| to consider as interaction
+            water_names: Residue names treated as water. Waters are left out
+                of the energies and of trajectory snapshots.
         """
+        self.water_names = tuple(water_names)
         self.predictor = APNetPredictor(
             model_dir=apnet_model_dir,
             cutoff=distance_cutoff,
@@ -814,6 +818,10 @@ class LigandInteractionAnalyzer:
         excluded_residues = []  # Non-protein residues near the ligand
         atom_to_residue = {}  # Map protein atom index to residue ID
         
+        # getattr: _parse_pdb also runs without __init__ (or without an instance).
+        water_names = {
+            str(name).upper() for name in getattr(self, "water_names", DEFAULT_WATER_NAMES)
+        }
         for chain in model:
             if protein_chain and chain.id != protein_chain:
                 continue
@@ -821,7 +829,7 @@ class LigandInteractionAnalyzer:
                 if is_ligand(residue):
                     continue  # Skip ligand
                 # Waters are clustered separately (WCL sites).
-                if residue.resname.strip().upper() in DEFAULT_WATER_NAMES:
+                if residue.resname.strip().upper() in water_names:
                     continue
                     
                 resname = residue.resname.strip()
@@ -1073,7 +1081,8 @@ class LigandInteractionAnalyzer:
 
         # Each snapshot is the whole frame without waters, so it can be
         # loaded on its own. Only ligand_resid is analyzed.
-        selection = f"not resname {' '.join(sorted(DEFAULT_WATER_NAMES))}"
+        water_names = getattr(self, "water_names", DEFAULT_WATER_NAMES)
+        selection = f"not resname {' '.join(sorted(water_names))}"
         frames = list(range(0, len(universe.trajectory), stride))
 
         results = []

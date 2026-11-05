@@ -33,7 +33,7 @@ Molecules must be whole on every analyzed frame. Distances are measured without 
 
 `include_waters=True` adds water–solute and water–water hydrogen bonds. Waters within `water_shell_radius` (default 8 Å) of any protein, nucleic-acid, or named-ligand atom are kept, re-evaluated on every frame. `water_mode="individual"` keeps each water molecule. `water_mode="clustered"` groups waters into density sites and can write a density map and a hotspot PDB.
 
-`water_names=` sets which residue names are water (default HOH, WAT, SOL, H2O, TIP3, TIP4, TIP5, SPC, OW). Custom names, such as `water_names=["T3P"]`, are used by every detector and by `WatConNetwork`; the water oxygen may be named O, O1, or OW. To change the defaults for every analysis, edit `DEFAULT_WATER_NAMES` in `kinship/core/endpoints.py`.
+`water_names=` sets which residue names are water (default HOH, WAT, SOL, H2O, TIP3, TIP4, TIP5, SPC, OW). Custom names, such as `water_names=["T3P"]`, are used by every detector and by `WatConNetwork`; the water oxygen may be named O, O1, or OW. Pass the same list to `LigandInteractionAnalyzer(water_names=...)` and `export_water_network_to_pymol(water_names=...)`. To change the defaults for every analysis, edit `DEFAULT_WATER_NAMES` in `kinship/core/endpoints.py`.
 
 ### Ligands
 

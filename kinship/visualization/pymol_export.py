@@ -6,7 +6,7 @@ scripts for 3D visualization.
 """
 
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Collection, Dict, List, Optional, Tuple, Union
 
 from kinship.contacts.constants import DEFAULT_WATER_NAMES
 
@@ -1126,26 +1126,36 @@ def _get_water_color(interaction_type: str) -> str:
     return WATER_INTERACTION_COLORS.get(interaction_type.lower(), 'red')
 
 
-def _get_atom_name(residue_name: str, is_water: bool = False) -> str:
+def _get_atom_name(
+    residue_name: str,
+    is_water: bool = False,
+    water_names: Collection[str] = DEFAULT_WATER_NAMES,
+) -> str:
     """
     Determine the appropriate atom name for PyMOL distance calculations.
-    
+
     Args:
         residue_name: Three-letter residue code (e.g., 'GLY', 'HOH')
-        is_water: If True, use O atom; if False, use CA atom
-    
+        is_water: If True, use the water oxygen; if False, use CA atom
+        water_names: Residue names treated as water.
+
     Returns:
         Atom name string for PyMOL commands
     """
-    if is_water or residue_name.upper() in DEFAULT_WATER_NAMES or residue_name.upper() == "WCL":
-        return 'O'  # Oxygen atom for water
-    else:
-        return 'CA'  # Alpha carbon for proteins
+    if residue_name.upper() == "WCL":
+        return 'O'
+    if is_water or _detect_water_residue(residue_name, water_names):
+        return 'O*'  # Water oxygen: O, OW, or O1 depending on the water model
+    return 'CA'  # Alpha carbon for proteins
 
 
-def _detect_water_residue(residue_name: str) -> bool:
-    """Detect if a residue is water or solvent."""
-    return residue_name.upper() in DEFAULT_WATER_NAMES or residue_name.upper() in {"WCL", "O"}
+def _detect_water_residue(
+    residue_name: str,
+    water_names: Collection[str] = DEFAULT_WATER_NAMES,
+) -> bool:
+    """Detect if a residue is water, a water site, or solvent."""
+    name = residue_name.upper()
+    return name in {str(water).upper() for water in water_names} or name in {"WCL", "O"}
 
 
 def export_water_network_to_pymol(
@@ -1160,6 +1170,7 @@ def export_water_network_to_pymol(
     color_by_importance: bool = False,
     default_color: str = "red",
     min_conservation: Optional[float] = None,
+    water_names: Collection[str] = DEFAULT_WATER_NAMES,
 ) -> None:
     """
     Export a water-specific interaction network to PyMOL.
@@ -1186,6 +1197,8 @@ def export_water_network_to_pymol(
         color_by_importance: If True, color by importance score (requires score in contacts)
         default_color: Color to use if no type-based coloring
         min_conservation: Filter interactions by minimum conservation threshold
+        water_names: Residue names treated as water. Pass the same names
+            given to the analysis, for example ``["T3P"]``.
     
     Example:
         >>> contacts = [
@@ -1240,12 +1253,12 @@ def export_water_network_to_pymol(
         int_type = contact.get('type', 'unknown')
         
         # Detect if residues are water
-        is_res1_water = _detect_water_residue(res1_name)
-        is_res2_water = _detect_water_residue(res2_name)
-        
+        is_res1_water = _detect_water_residue(res1_name, water_names)
+        is_res2_water = _detect_water_residue(res2_name, water_names)
+
         # Get appropriate atom names
-        atom1 = _get_atom_name(res1_name, is_res1_water)
-        atom2 = _get_atom_name(res2_name, is_res2_water)
+        atom1 = _get_atom_name(res1_name, is_res1_water, water_names)
+        atom2 = _get_atom_name(res2_name, is_res2_water, water_names)
         
         # Determine radius
         if weighted:

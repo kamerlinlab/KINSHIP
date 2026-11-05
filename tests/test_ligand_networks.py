@@ -1209,3 +1209,29 @@ def test_fast_score_columns_are_interaction_tokens():
         catpi_detections={}, verbose=False,
     )
     assert list(result.scores.columns) == [item.key.to_token() for item in result.interactions]
+
+
+def test_custom_water_names_in_the_water_pymol_export_and_ligand_parser(tmp_path):
+    from kinship.ligand.ligand_analyzer import LigandInteractionAnalyzer
+    from kinship.visualization.pymol_export import export_water_network_to_pymol
+
+    output = tmp_path / "waters.pml"
+    export_water_network_to_pymol(
+        [{"res1": 10, "res1_name": "GLY", "res2": 500, "res2_name": "T3P", "type": "hbond"}],
+        str(output),
+        water_names=["T3P"],
+    )
+    assert "resi 10 and name CA, resi 500 and name O*" in output.read_text()
+
+    pdb = tmp_path / "complex.pdb"
+    pdb.write_text(
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        "HETATM    2  C1  LIG A  59       3.000   0.000   0.000  1.00  0.00           C\n"
+        "HETATM    3  OW  T3P A  70       4.000   0.000   0.000  1.00  0.00           O\n"
+        "END\n"
+    )
+    analyzer = LigandInteractionAnalyzer.__new__(LigandInteractionAnalyzer)
+    analyzer.water_names = ("T3P",)
+    _, protein, _ = analyzer._parse_pdb(pdb, "LIG", binding_site_radius=10.0)
+    assert protein.residue_ids == ["ALA-1-A"]
+    assert protein.excluded_residues == []
