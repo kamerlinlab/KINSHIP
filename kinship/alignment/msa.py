@@ -351,3 +351,64 @@ class MSAAligner:
         msa = self.align(sequences)
         msa.method = "muscle_with_reference"
         return msa
+
+
+def find_muscle(muscle_exe: str = "muscle") -> Optional[str]:
+    """Path to a MUSCLE executable, or None.
+
+    Looks for ``muscle_exe`` as given, then on ``PATH``, then next to the
+    running Python, where conda puts it even when the environment is not
+    activated.
+    """
+    import sys
+
+    candidates = [muscle_exe, shutil.which(muscle_exe), str(Path(sys.executable).parent / muscle_exe)]
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
+            return str(candidate)
+    return None
+
+
+def pairwise_msa(sequences: Dict[str, str]) -> MultipleSequenceAlignment:
+    """Global BLOSUM62 alignment of exactly two sequences, as a two-row MSA."""
+    from Bio.Align import PairwiseAligner, substitution_matrices
+
+    if len(sequences) != 2:
+        raise ValueError("A pairwise alignment needs exactly two sequences")
+    aligner = PairwiseAligner(
+        mode="global",
+        substitution_matrix=substitution_matrices.load("BLOSUM62"),
+        open_gap_score=-10,
+        extend_gap_score=-0.5,
+    )
+    (first, first_seq), (second, second_seq) = sequences.items()
+    alignment = aligner.align(first_seq, second_seq)[0]
+    return MultipleSequenceAlignment(
+        sequences={first: str(alignment[0]), second: str(alignment[1])},
+        method="pairwise",
+    )
+
+
+def align_sequences(sequences: Dict[str, str], muscle_exe: str = "muscle") -> MultipleSequenceAlignment:
+    """Align with MUSCLE when it is available and works.
+
+    Otherwise two sequences fall back to a global pairwise alignment, with a
+    warning that says why. More than two sequences need MUSCLE.
+    """
+    import sys
+    import warnings
+
+    muscle = find_muscle(muscle_exe)
+    reason = f"MUSCLE ('{muscle_exe}') was not found on PATH or next to {Path(sys.executable).parent}"
+    if muscle:
+        try:
+            return MSAAligner(muscle_path=muscle).align(sequences)
+        except RuntimeError as exc:
+            reason = f"MUSCLE at {muscle} failed: {exc}"
+    if len(sequences) != 2:
+        raise RuntimeError(
+            f"{reason}. Aligning {len(sequences)} sequences needs MUSCLE: "
+            "conda install bioconda::muscle, or pass muscle_exe= or msa=."
+        )
+    warnings.warn(f"{reason}; using a global pairwise alignment instead.", UserWarning, stacklevel=2)
+    return pairwise_msa(sequences)

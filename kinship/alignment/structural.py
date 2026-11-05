@@ -72,13 +72,52 @@ def superposition_transform(
     Apply with ``coords @ rotation + translation``.
     """
     from MDAnalysis import Universe
-    from MDAnalysis.analysis.align import rotation_matrix
 
     reference = Universe(reference_topology)
     mobile = Universe(mobile_topology)
     ref_ca, mobile_ca = _match_ca_atoms(reference, mobile)
-    ref_xyz = np.asarray(ref_ca.positions, dtype=float)
-    mobile_xyz = np.asarray(mobile_ca.positions, dtype=float)
+    return _fit(ref_ca.positions, mobile_ca.positions)
+
+
+def superposition_transform_for_pairs(
+    reference_topology: str,
+    mobile_topology: str,
+    residue_pairs,
+) -> tuple[np.ndarray, np.ndarray]:
+    """(rotation, translation) fitting the CA atoms of matched residues.
+
+    ``residue_pairs`` are (reference residue number, mobile residue number),
+    for example residues on the same MSA column of two different proteins.
+    Pairs without a CA in either structure are skipped.
+    """
+    from MDAnalysis import Universe
+
+    reference = Universe(reference_topology)
+    mobile = Universe(mobile_topology)
+
+    def ca_by_resid(universe):
+        found = {}
+        for atom in universe.select_atoms("protein and name CA"):
+            found.setdefault(int(atom.resid), atom.index)
+        return found
+
+    ref_ca, mobile_ca = ca_by_resid(reference), ca_by_resid(mobile)
+    pairs = [
+        (ref_ca[int(first)], mobile_ca[int(second)])
+        for first, second in residue_pairs
+        if int(first) in ref_ca and int(second) in mobile_ca
+    ]
+    if len(pairs) < 3:
+        raise ValueError("Could not match at least 3 CA atoms between structures")
+    ref_ix, mobile_ix = zip(*pairs)
+    return _fit(reference.atoms[list(ref_ix)].positions, mobile.atoms[list(mobile_ix)].positions)
+
+
+def _fit(ref_positions, mobile_positions) -> tuple[np.ndarray, np.ndarray]:
+    from MDAnalysis.analysis.align import rotation_matrix
+
+    ref_xyz = np.asarray(ref_positions, dtype=float)
+    mobile_xyz = np.asarray(mobile_positions, dtype=float)
     ref_com = ref_xyz.mean(axis=0)
     mobile_com = mobile_xyz.mean(axis=0)
     rotation_left, _rmsd = rotation_matrix(mobile_xyz - mobile_com, ref_xyz - ref_com)

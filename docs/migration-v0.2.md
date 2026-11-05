@@ -100,6 +100,13 @@ Every network now uses the same molecule-aware projection.
   every contact). A single structure used to keep only water contacts.
 - Single-frame and detailed analysis find water contacts by heavy-atom
   distance when the waters have no hydrogens, alongside the other contacts.
+- `KINNetwork.align()` reads sequences with MDAnalysis (any topology), tries
+  MUSCLE first (also next to the running Python), and falls back to a
+  pairwise alignment for two structures. It takes `selections=`.
+  `KINNetwork.compare()` lists contacts side by side; `SharedContact` gains
+  `pdb_names` and `occupancies`, and its type is the most frequent
+  interaction on those positions. `subtract()` reads coordinates from the
+  prepped file when a topology has none and superposes by MSA column.
 - PyMOL interaction scripts put water contacts (named `water_interaction*`)
   and water-site spheres in a `Water_Interactions` group and the rest in
   `Solute_Interactions`, both inside `All_Interactions`.

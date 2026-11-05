@@ -1415,3 +1415,94 @@ def test_watcon_keeps_protein_contacts_unless_water_contacts_only(tmp_path):
 
     assert kinds() == {"protein", "water"}
     assert kinds(water_contacts_only=True) == {"water"}
+
+
+# --- KIN alignment from MD topologies and side-by-side comparison --------------
+
+
+def _residue_pdb(path, residues, chain=" "):
+    """One CA per residue: residues is [(resname, resid), ...]."""
+    return _write_pdb(path, [
+        ("CA", name, number, (3.8 * index, 0.0, 0.0), "C", "ATOM", chain)
+        for index, (name, number) in enumerate(residues)
+    ])
+
+
+def test_sequence_from_topology_follows_selection_order(tmp_path):
+    from kinship.alignment.sequence_utils import sequence_from_topology
+
+    pdb = _residue_pdb(tmp_path / "dimer.pdb", [("ALA", 1), ("LYS", 2), ("GLY", 3), ("TRP", 4)])
+    sequence, residue_map = sequence_from_topology(pdb)
+    assert sequence == "AKGW"
+    sequence, residue_map = sequence_from_topology(pdb, selection=["resid 3:4", "resid 1:2"])
+    assert sequence == "GWAK"
+    assert residue_map == {1: ("GLY", 3), 2: ("TRP", 4), 3: ("ALA", 1), 4: ("LYS", 2)}
+
+
+def test_align_tries_muscle_first_then_falls_back_for_two_structures(tmp_path, monkeypatch):
+    from kinship.alignment import msa as msa_module
+    from kinship.kin.kin_network import KINNetwork
+
+    def network():
+        kin = KINNetwork()
+        for name, residues in (("a", [("ALA", 1), ("LYS", 2), ("GLY", 3)]),
+                               ("b", [("ALA", 5), ("LYS", 6), ("GLY", 7)])):
+            pdb = _residue_pdb(tmp_path / f"{name}.pdb", residues)
+            kin.add_structure(name, [], topology=str(pdb))
+        return kin
+
+    if msa_module.find_muscle():
+        assert network().align().metadata["alignment_method"] == "muscle"
+
+    monkeypatch.setattr(msa_module, "find_muscle", lambda muscle_exe="muscle": None)
+    with pytest.warns(UserWarning, match="pairwise"):
+        kin = network().align()
+    assert kin.metadata["alignment_method"] == "pairwise"
+    assert kin.alignment.column("b", 6) == kin.alignment.column("a", 2)
+
+    with pytest.raises(RuntimeError, match="needs MUSCLE"):
+        msa_module.align_sequences({"a": "AKG", "b": "AKG", "c": "AKG"})
+
+
+def test_kin_compare_lists_each_structure_side_by_side():
+    first = [
+        Interaction(Endpoint.from_residue("ALA", 1, chain="A"), Endpoint.from_residue("LYS", 2, chain="A"),
+                    InteractionType.HBOND),
+        Interaction(_ligand_endpoint("ATP", 300), Endpoint.from_residue("LYS", 2, chain="A"),
+                    InteractionType.SALT_BRIDGE),
+    ]
+    second = [
+        Interaction(Endpoint.from_residue("ALA", 1, chain="A"), Endpoint.from_residue("LYS", 2, chain="A"),
+                    InteractionType.VDW),
+        Interaction(Endpoint.from_residue("LYS", 2, chain="A"), Endpoint.from_residue("SER", 4, chain="A"),
+                    InteractionType.HBOND),
+    ]
+    kin = _aligned_kin({"first": first, "second": second})
+    table = kin.compare()
+    rows = {(row.msa_pos1, row.msa_pos2): row for row in table.itertuples()}
+    shared = rows[(1, 2)]
+    assert (shared.present_in, shared.first_type, shared.second_type, shared.type_changed) == (
+        "both", "hbond", "vdw", True
+    )
+    ligand = rows[(2, ("ligand", "ATP"))]
+    assert (ligand.present_in, ligand.ligand, ligand.first, ligand.second) == (
+        "first only", True, "LYS2-ATP300", "LYS2-ATP"
+    )
+    assert ligand.second_type == "" and ligand.first_occupancy == 1.0
+    assert rows[(2, 4)].first == "LYS2-SER4"
+
+
+def test_coordinate_file_falls_back_to_the_prepped_file(tmp_path):
+    import shutil
+
+    from MDAnalysis import Universe
+    from MDAnalysisTests.datafiles import DCD, PSF
+
+    from kinship.preparation.prep_topology import prepped_pdb_path, write_prepped_pdb
+    from kinship.visualization.network_operations import _topology_path
+
+    psf = tmp_path / "adk.psf"
+    shutil.copy(PSF, psf)
+    assert _topology_path(str(psf)) is None  # a PSF has no coordinates
+    write_prepped_pdb(Universe(PSF, DCD), prepped_pdb_path(str(psf)))
+    assert _topology_path(str(psf)) == prepped_pdb_path(str(psf))

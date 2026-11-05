@@ -183,3 +183,54 @@ def get_residue_mapping_from_pdb(
         mapping[i] = (resname, resid)
     
     return mapping
+
+
+def sequence_from_topology(
+    path: str,
+    chain: Optional[str] = None,
+    selection=None,
+) -> Tuple[str, Dict[int, Tuple[str, int]]]:
+    """One-letter sequence and residue map from any file MDAnalysis reads.
+
+    Works for PDB, PQR, GRO, prmtop, psf, tpr, and other topologies. The
+    residue map is sequence index (1-based) → (residue name, residue number),
+    as :class:`ResidueMapper` expects.
+
+    Args:
+        path: Structure or topology file.
+        chain: Chain ID to read. When the file has chain IDs but not this one,
+            the first chain is used; without chain IDs, every protein residue.
+        selection: Residues to read instead of ``chain``: an MDAnalysis
+            selection, or a list of selections joined in that order (for
+            example to put one subunit first). Only protein residues are kept.
+    """
+    from MDAnalysis import Universe
+
+    from kinship.contacts.selections import macromolecule_selection
+
+    universe = Universe(str(path))
+    protein = universe.select_atoms(
+        f"{macromolecule_selection()} and not nucleic"
+    )
+    if selection is not None:
+        parts = [selection] if isinstance(selection, str) else list(selection)
+        residues, seen = [], set()
+        for part in parts:
+            for residue in (universe.select_atoms(part) & protein).residues:
+                if residue.resindex not in seen:
+                    seen.add(residue.resindex)
+                    residues.append(residue)
+        if not residues:
+            raise ValueError(f"Selection {selection!r} matched no protein residues in {path}")
+    else:
+        residues = list(protein.residues)
+        chains = [str(getattr(residue.atoms[0], "chainID", "") or "").strip() for residue in residues]
+        if any(chains):
+            wanted = chain if chain in chains else next(c for c in chains if c)
+            residues = [residue for residue, value in zip(residues, chains) if value == wanted]
+    sequence = three_to_one_letter([str(residue.resname) for residue in residues])
+    residue_map = {
+        index: (str(residue.resname), int(residue.resid))
+        for index, residue in enumerate(residues, start=1)
+    }
+    return sequence, residue_map

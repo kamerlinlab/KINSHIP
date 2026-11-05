@@ -86,7 +86,7 @@ cd KINSHIP
 pip install -e .
 ```
 
-MUSCLE must be on `PATH` (or passed as `muscle_exe=`) for `KINNetwork.from_structures` and `KINNetwork.align()`. That includes reusing a FASTA alignment with `MSAAligner().load(...)`, because `MSAAligner()` checks for MUSCLE when it is created. A `KINNetwork` that is never aligned does not need MUSCLE. HDF5 output needs `h5py`. Ligand energies need TensorFlow and AP-Net, which are loaded only when that analysis runs.
+`KINNetwork.from_structures` and `KINNetwork.align()` use MUSCLE when it is found: `muscle_exe=` as given, then `PATH`, then the folder of the running Python (a conda environment's `bin`, even when the environment is not activated). Without MUSCLE, two structures fall back to a global pairwise alignment with a warning; more than two need MUSCLE. `kin.metadata["alignment_method"]` records which was used. That includes reusing a FASTA alignment with `MSAAligner().load(...)`, because `MSAAligner()` checks for MUSCLE when it is created. A `KINNetwork` that is never aligned does not need MUSCLE. HDF5 output needs `h5py`. Ligand energies need TensorFlow and AP-Net, which are loaded only when that analysis runs.
 
 ## Quick start
 
@@ -197,6 +197,22 @@ kin.add_structure("protein1", topology="protein1.pdb")
 kin.add_structure("protein2", topology="protein2.pdb")
 kin.align(chain="A")                                    # runs MUSCLE
 # kin.align(chain="A", msa=MSAAligner().load("family.fasta"))  # or a precomputed MSA (MUSCLE must still be installed)
+```
+
+Sequences are read with MDAnalysis, so any topology works. `chain` picks the chain; a file without chain IDs uses every protein residue. `selections={"id": "resid 1:250"}` (or a list of selections, joined in order) aligns other residues, for example a dimer's ligand-bound subunit first.
+
+To compare two structures or simulations side by side, including ones from MD topologies (prmtop, psf, tpr), use `compare()`. It gives one row per aligned contact with the residues, type, and occupancy in each structure, where the contact occurs (`present_in`: `"both"`, `"hs only"`, ...), and whether the type changed. `subtract()` writes the contacts missing from the other structure, water sites included:
+
+```python
+kin = KINNetwork("hs_vs_mtb")
+kin.add_result("hs", hs_result)          # e.g. WatConNetwork or ContactAnalyzer results
+kin.add_result("mtb", mtb_result)
+kin.align(selections={                   # optional: residues to align, in order
+    "hs": ["resid 250:498", "resid 1:249"],
+    "mtb": ["resid 1:256", "resid 257:514"],
+})
+table = kin.compare()                     # pandas DataFrame
+kin.subtract("hs", "mtb", match_type=False).visualize("hs_only.pml")
 ```
 
 ### KIN networks without alignment

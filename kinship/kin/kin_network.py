@@ -15,7 +15,7 @@ from kinship.contacts.contact_result import ContactResult
 from kinship.alignment.msa import MultipleSequenceAlignment
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.core.endpoints import MoleculeKind
-from kinship.kin._msa_positions import StructurePositions, position_order
+from kinship.kin._msa_positions import StructurePositions, is_ligand_position, position_order
 from kinship.scoring import KIN_PRESET
 
 
@@ -35,6 +35,11 @@ class SharedContact:
         pdb_positions: Dict mapping structure to (res1, res2) residue numbers,
             in the order of msa_pos1 and msa_pos2.
         pdb_chains: Dict mapping structure to the (res1, res2) chain IDs.
+        pdb_names: Dict mapping structure to the (res1, res2) residue names.
+        occupancies: Dict mapping structure to the contact's occupancy there
+            (fraction of frames; 1 for a single structure). When several
+            interactions share the two positions, the most frequent one is
+            used for the type, residues, and occupancy.
     """
     msa_pos1: Union[int, Tuple[str, ...]]
     msa_pos2: Union[int, Tuple[str, ...]]
@@ -43,6 +48,8 @@ class SharedContact:
     interaction_types: Dict[str, str]
     pdb_positions: Dict[str, Tuple[int, int]]
     pdb_chains: Dict[str, Tuple[str, str]] = field(default_factory=dict)
+    pdb_names: Dict[str, Tuple[str, str]] = field(default_factory=dict)
+    occupancies: Dict[str, float] = field(default_factory=dict)
 
     @property
     def n_structures(self) -> int:
@@ -210,49 +217,67 @@ class KINNetwork(KINSHIPNetwork):
         msa: Optional[MultipleSequenceAlignment] = None,
         residue_maps: Optional[Dict[str, Dict[int, Tuple[str, int]]]] = None,
         reference: Optional[str] = None,
+        selections: Optional[Dict[str, Union[str, List[str]]]] = None,
     ) -> "KINNetwork":
         """
         Align the structures so contacts are matched by MSA column.
 
+        Sequences are read with MDAnalysis from each structure's file (PDB,
+        prmtop, psf, tpr, ...). They are aligned with MUSCLE when it is
+        found (``muscle_exe``, then ``PATH``, then the running Python's
+        ``bin``); otherwise two structures fall back to a global pairwise
+        alignment with a warning. ``metadata["alignment_method"]`` records
+        which was used.
+
         Args:
-            chain: Chain to read sequences and residue numbers from.
-            muscle_exe: Path to the MUSCLE executable. Used when ``msa`` is None.
+            chain: Chain to read sequences and residue numbers from. Files
+                without chain IDs use every protein residue.
+            muscle_exe: MUSCLE executable name or path. Used when ``msa`` is None.
             msa: A precomputed alignment whose sequence names are the structure IDs.
             residue_maps: Sequence index to (resname, PDB residue number) per
                 structure. Read from each structure file by default.
             reference: Reference structure ID. Defaults to the first structure.
+            selections: Per structure ID, the residues to align in place of
+                ``chain``: an MDAnalysis selection, or a list of selections
+                joined in order (for example ``["resid 250:498", "resid 1:249"]``
+                to align a dimer's second subunit first).
 
         Returns:
             This network.
         """
-        from kinship.alignment.msa import MSAAligner
-        from kinship.alignment.sequence_utils import (
-            extract_sequence_from_pdb,
-            get_residue_mapping_from_pdb,
-        )
+        from kinship.alignment.msa import align_sequences
+        from kinship.alignment.sequence_utils import sequence_from_topology
 
         if len(self.results) < 2:
             raise ValueError("Add at least two structures before aligning")
+        selections = dict(selections or {})
+        unknown = set(selections) - set(self.results)
+        if unknown:
+            raise ValueError(f"selections name unknown structures: {sorted(unknown)}")
+        read = {}
+        if msa is None or residue_maps is None:
+            for structure_id in self.results:
+                path = self._structure_file(structure_id, required=msa is None)
+                if path:
+                    read[structure_id] = sequence_from_topology(
+                        path, chain=chain, selection=selections.get(structure_id)
+                    )
         if msa is None:
-            sequences = {
-                structure_id: extract_sequence_from_pdb(self._structure_file(structure_id, required=True), chain)["sequence"]
-                for structure_id in self.results
-            }
-            msa = MSAAligner(muscle_path=muscle_exe).align(sequences)
+            msa = align_sequences(
+                {structure_id: sequence for structure_id, (sequence, _) in read.items()},
+                muscle_exe=muscle_exe,
+            )
         missing = [structure_id for structure_id in self.results if structure_id not in msa.names]
         if missing:
             raise ValueError(f"Structures {missing} are not in the alignment ({msa.names})")
         if residue_maps is None:
-            residue_maps = {
-                structure_id: get_residue_mapping_from_pdb(path, chain)
-                for structure_id in self.results
-                if (path := self._structure_file(structure_id))
-            }
+            residue_maps = {structure_id: mapping for structure_id, (_, mapping) in read.items()}
         self.alignment = ResidueMapper(
             msa,
             reference=reference or next(iter(self.results)),
             pdb_residue_mappings=residue_maps,
         )
+        self.metadata["alignment_method"] = msa.method
         return self
 
     def _structure_file(self, structure_id: str, required: bool = False) -> Optional[str]:
@@ -302,8 +327,14 @@ class KINNetwork(KINSHIPNetwork):
         The interaction's endpoints are swapped when needed so endpoint1 is
         on the first position.
         """
+        for positions, interaction, _occupancy in self._positioned_with_occupancy(structure_id):
+            yield positions, interaction
+
+    def _positioned_with_occupancy(self, structure_id: str):
+        """(ordered positions, interaction, occupancy) for each contact with two positions."""
         position = self._positions(structure_id)
-        for interaction in self.results[structure_id].interactions:
+        result = self.results[structure_id]
+        for interaction, occupancy in zip(result.interactions, result._occupancy_values()):
             first = position(interaction.endpoint1)
             second = position(interaction.endpoint2)
             if first is None or second is None:
@@ -313,7 +344,7 @@ class KINNetwork(KINSHIPNetwork):
                 interaction = replace(
                     interaction, endpoint1=interaction.endpoint2, endpoint2=interaction.endpoint1
                 )
-            yield (first, second), interaction
+            yield (first, second), interaction, float(occupancy)
 
     def _positions(self, structure_id: str) -> StructurePositions:
         def column_of(number):
@@ -343,22 +374,21 @@ class KINNetwork(KINSHIPNetwork):
         """
         self._require_alignment("shared_contacts()")
         raw_shared: Dict[Tuple, Dict[str, Any]] = {}
+        fields = ("types", "pdb_positions", "pdb_chains", "pdb_names", "occupancies")
         for structure_id in self.results:
-            for positions, interaction in self._positioned(structure_id):
+            for positions, interaction, occupancy in self._positioned_with_occupancy(structure_id):
                 info = raw_shared.setdefault(
-                    positions,
-                    {"structures": set(), "types": {}, "pdb_positions": {}, "pdb_chains": {}},
+                    positions, {"structures": set(), **{name: {} for name in fields}}
                 )
                 info["structures"].add(structure_id)
+                if occupancy < info["occupancies"].get(structure_id, -1.0):
+                    continue  # keep the most frequent interaction on these positions
+                first, second = interaction.endpoint1, interaction.endpoint2
                 info["types"][structure_id] = interaction.interaction_type.to_string()
-                info["pdb_positions"][structure_id] = (
-                    interaction.endpoint1.number,
-                    interaction.endpoint2.number,
-                )
-                info["pdb_chains"][structure_id] = (
-                    interaction.endpoint1.chain,
-                    interaction.endpoint2.chain,
-                )
+                info["pdb_positions"][structure_id] = (first.number, second.number)
+                info["pdb_chains"][structure_id] = (first.chain, second.chain)
+                info["pdb_names"][structure_id] = (first.name, second.name)
+                info["occupancies"][structure_id] = occupancy
         raw_shared = {
             positions: info
             for positions, info in raw_shared.items()
@@ -374,6 +404,8 @@ class KINNetwork(KINSHIPNetwork):
                 interaction_types=info["types"],
                 pdb_positions=info["pdb_positions"],
                 pdb_chains=info["pdb_chains"],
+                pdb_names=info["pdb_names"],
+                occupancies=info["occupancies"],
             )
             for (msa_pos1, msa_pos2), info in raw_shared.items()
         ]
@@ -712,6 +744,84 @@ class KINNetwork(KINSHIPNetwork):
                     'n_structures': contact.n_structures,
                 })
         return projected
+
+    def compare(
+        self,
+        structures: Optional[List[str]] = None,
+        min_occupancy: float = 0.0,
+    ) -> pd.DataFrame:
+        """Aligned contacts side by side, one row per pair of MSA positions.
+
+        For each structure the row gives the residues at those positions
+        (``NAME``+number, ``-`` at a gap, or the ligand label), the
+        interaction type, and the occupancy; type and occupancy are empty
+        where the contact is absent. ``present_in`` is ``"all"`` or the
+        structures that have it (``"hs only"`` for one), and
+        ``type_changed`` marks contacts present everywhere with more than
+        one type. ``present_in`` is ``"both"`` instead of ``"all"`` for two
+        structures. Contacts below ``min_occupancy`` count as absent.
+
+        Args:
+            structures: Structure IDs to compare. Defaults to all.
+            min_occupancy: Occupancy (fraction of frames) a contact needs to
+                count as present in a structure.
+        """
+        self._require_alignment("compare()")
+        structures = list(structures or self.results)
+        unknown = [structure for structure in structures if structure not in self.results]
+        if unknown:
+            raise ValueError(f"Unknown structure(s) {unknown}. This network has: {', '.join(self.results)}")
+        rows = []
+        for contact in self.shared_contacts(min_structures=1):
+            present = [
+                structure for structure in structures
+                if structure in contact.structures
+                and contact.occupancies.get(structure, 1.0) >= min_occupancy
+            ]
+            if not present:
+                continue
+            if len(present) == len(structures):
+                present_in = "both" if len(structures) == 2 else "all"
+            elif len(present) == 1:
+                present_in = f"{present[0]} only"
+            else:
+                present_in = ", ".join(present)
+            row = {
+                "present_in": present_in,
+                "ligand": any(is_ligand_position(p) for p in (contact.msa_pos1, contact.msa_pos2)),
+                "msa_pos1": contact.msa_pos1,
+                "msa_pos2": contact.msa_pos2,
+            }
+            for structure in structures:
+                row[structure] = self._contact_label(contact, structure)
+                here = structure in present
+                row[f"{structure}_type"] = contact.interaction_types[structure] if here else ""
+                row[f"{structure}_occupancy"] = contact.occupancies.get(structure) if here else None
+            row["type_changed"] = len(present) == len(structures) and len(
+                {contact.interaction_types[structure] for structure in structures}
+            ) > 1
+            rows.append(row)
+        table = pd.DataFrame(rows)
+        if table.empty:
+            return table
+        table["_order"] = [
+            (position_order(a), position_order(b)) for a, b in zip(table["msa_pos1"], table["msa_pos2"])
+        ]
+        return table.sort_values("_order").drop(columns="_order").reset_index(drop=True)
+
+    def _contact_label(self, contact: SharedContact, structure: str) -> str:
+        """``RES1-RES2`` in one structure; residues at the columns when the contact is absent there."""
+        if structure in contact.pdb_names:
+            names, numbers = contact.pdb_names[structure], contact.pdb_positions[structure]
+            return "-".join(f"{name}{number}" for name, number in zip(names, numbers))
+        labels = []
+        for position in (contact.msa_pos1, contact.msa_pos2):
+            if is_ligand_position(position):
+                labels.append(position[1])
+                continue
+            number = self.alignment.residue_at(structure, position)
+            labels.append("-" if number is None else f"{self.alignment.residue_name(structure, number)}{number}")
+        return "-".join(labels)
 
     def to_dataframe(self, min_structures: int = 2) -> pd.DataFrame:
         """Shared contacts as a DataFrame, one row per MSA column pair.

@@ -49,7 +49,7 @@ def subtract_aligned(
             continue
         contact["source"] = label_a
         contacts.append(contact)
-    reference = _reference_structure_file(results, names_a + names_b)
+    reference = _reference_structure(results, names_a + names_b)
     kept = spatial_water_difference(
         _water_entries(results, mapper, names_a, match_type, reference),
         _water_entries(results, mapper, names_b, match_type, reference),
@@ -128,14 +128,38 @@ def _msa_contacts(
     return set(records), records
 
 
-def _reference_structure_file(results: Mapping[str, ContactResult], names: List[str]) -> Optional[str]:
+def _reference_structure(results: Mapping[str, ContactResult], names: List[str]):
+    """(structure ID, coordinate file) of the first structure with coordinates, or None."""
     from kinship.visualization.network_operations import _topology_path
 
     for name in names:
         path = _topology_path(results[name].source_file)
         if path:
-            return path
+            return name, path
     return None
+
+
+def _aligned_frame_transform(results, mapper: ResidueMapper, reference, structure: str):
+    """Rotation and translation placing ``structure`` on the reference, fit on CA atoms per MSA column.
+
+    Residue numbers differ between homologs, so they are matched by column.
+    """
+    from kinship.alignment.structural import superposition_transform_for_pairs
+    from kinship.visualization.network_operations import _topology_path
+
+    if reference is None:
+        return None, None
+    reference_name, reference_path = reference
+    path = _topology_path(results[structure].source_file)
+    if path is None or structure == reference_name:
+        return None, None
+    reference_columns = {column: resid for resid, column in mapper.column_map(reference_name).items()}
+    pairs = [
+        (reference_columns[column], resid)
+        for resid, column in mapper.column_map(structure).items()
+        if column in reference_columns
+    ]
+    return superposition_transform_for_pairs(reference_path, path, pairs)
 
 
 _PACKING_TYPES = {"hydrophobic", "vdw"}
@@ -283,9 +307,7 @@ def _msa_solute_key(interaction, positions: StructurePositions, match_type: bool
     return (solutes, None)
 
 
-def _water_entries(results, mapper: ResidueMapper, names: List[str], match_type: bool, reference: Optional[str]):
-    from kinship.visualization.network_operations import _frame_transform
-
+def _water_entries(results, mapper: ResidueMapper, names: List[str], match_type: bool, reference):
     entries = []
     for structure in names:
         waters = [
@@ -297,7 +319,7 @@ def _water_entries(results, mapper: ResidueMapper, names: List[str], match_type:
         positions = StructurePositions(
             results[structure].interactions, mapper.column_map(structure).get
         )
-        rotation, translation = _frame_transform(reference, results[structure].source_file)
+        rotation, translation = _aligned_frame_transform(results, mapper, reference, structure)
         for interaction in waters:
             entries.append((
                 interaction,

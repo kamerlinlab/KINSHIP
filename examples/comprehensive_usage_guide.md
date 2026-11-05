@@ -142,7 +142,7 @@ wat = to_watcon_network(result, name="from_contacts")  # only if the result incl
 
 Waters are left out by default (`include_waters=False`). Aligned shared contacts never include them. A named ligand is not in the alignment: it is matched by its label (or residue name), so `msa_pos` is `("ligand", label)` on that side and the contact is conserved whatever the ligand's residue number.
 
-Aligning needs MUSCLE on `PATH`, or passed as `muscle_exe=`. That applies to `KINNetwork.from_structures(...)` with the default `align=True`, to `kin.align()`, and to loading a FASTA alignment with `MSAAligner().load(...)`, because `MSAAligner()` checks for MUSCLE when it is created. Identity-based comparison (no `align()`) does not need MUSCLE.
+Aligning uses MUSCLE when it is found: `muscle_exe=` as given, then `PATH`, then the running Python's folder (a conda environment's `bin`, even when not activated). Without it, two structures fall back to a global pairwise alignment with a warning, and more than two raise an error. `kin.metadata["alignment_method"]` says which ran. Loading a FASTA alignment with `MSAAligner().load(...)` still needs MUSCLE, because `MSAAligner()` checks for it when it is created. Identity-based comparison (no `align()`) does not need MUSCLE. Sequences are read with MDAnalysis, so prmtop, psf, and tpr topologies work.
 
 ### Example 1: Two-structure comparison
 
@@ -226,7 +226,14 @@ for struct_id, result in kin.results.items():
 df = kin.to_dataframe(min_structures=2)
 # columns: msa_pos1, msa_pos2, n_structures, conservation_score, dominant_type, structures
 df.to_csv("kin_shared.csv", index=False)
+
+# Aligned networks only: every contact side by side across structures
+table = kin.compare()
+# columns: present_in, ligand, msa_pos1, msa_pos2, then per structure <id>, <id>_type,
+#          <id>_occupancy, and type_changed
 ```
+
+`kin.align(selections={...})` aligns chosen residues in place of `chain`, in the order given; see the README. `kin.subtract(a, b)` works on MD topologies too: it reads coordinates from the prepped PDB/PQR written next to a topology without coordinates, and superposes structures on CA atoms matched by MSA column.
 
 KIN does not compute JS distance or mutual information. Those live on `KIFNetwork` (two conformational classes) or `ClassificationAnalyzer` / `RegressionAnalyzer` given `ContactResult` objects.
 
@@ -981,7 +988,7 @@ Increase `stride`, keep `fast=True` for protein KIF, and use clustered water sit
 Load the PDB first. Residue numbers and chain IDs must match the analyzed structure.
 
 **`MUSCLE not found`**  
-Aligning a `KINNetwork` (`from_structures`, `align()`, or `MSAAligner().load(...)`) needs MUSCLE. Install it with `conda install bioconda::muscle`, activate that environment, or pass `muscle_exe="/path/to/muscle"`.
+Aligning more than two structures, or loading a FASTA with `MSAAligner().load(...)`, needs MUSCLE. Install it with `conda install bioconda::muscle` in the environment you run Python from (KINSHIP also looks next to the running Python), or pass `muscle_exe="/path/to/muscle"`. Two structures fall back to a pairwise alignment with a warning.
 
 **Subtraction lists contacts that look identical in both structures**  
 Check `b_distance`. A value just past the cutoff is a borderline contact; use `tolerance=`. A short polar distance with `type == "vdw"` usually means the other structure has a hydrogen bond there, and the two structures were protonated differently.
