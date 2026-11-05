@@ -23,7 +23,7 @@ KINSHIP provides a comprehensive system for analyzing non-covalent interaction n
 
 A single structure uses the detailed detectors: salt bridges, hydrogen bonds, hydrophobic contacts, π–π stacking, cation–π, and van der Waals, plus base pairing and base stacking when nucleic acids are present. Van der Waals is the fallback when no more specific contact is found.
 
-A trajectory defaults to the fast path (`fast=True`). That path scores salt bridges, hydrogen bonds, hydrophobic contacts, and a generic other contact. It needs a topology that carries charges, such as a prmtop, tpr, pqr, psf, parm7, or mol2 file. `fast=False` runs the detailed detectors on every sampled frame. `n_jobs` parallelizes frames for both paths when the topology and trajectory are files on disk.
+A trajectory defaults to the fast path (`fast=True`). That path scores salt bridges, hydrogen bonds, hydrophobic contacts, π–π stacking, cation–π, and a generic other contact. It needs a topology that carries charges, such as a prmtop, tpr, pqr, psf, parm7, or mol2 file. `fast=False` runs the detailed detectors on every sampled frame. `n_jobs` parallelizes frames for both paths when the topology and trajectory are files on disk.
 
 Every analyzed structure must contain hydrogen atoms. Hydrogen bonds use the donor–hydrogen–acceptor angle, so a structure without hydrogens is rejected.
 
@@ -618,7 +618,7 @@ Import classes and functions from the subpackage that holds them, for example `f
 | `kinship.alignment` | `MSAAligner`, `ResidueMapper`, `StructuralAligner` | MUSCLE alignment, residue mapping, superposition |
 | `kinship.visualization` | `subtract_networks`, `intersect_networks`, `add_networks`, `symmetric_difference`, `write_dual_pymol`, `export_sapt_to_pymol` | Set operations on networks and PyMOL script writers |
 | `kinship.preparation` | `PreparationPipeline`, `InputCollection` | Input loading, molecule classification, chain IDs, and prepped PDB/PQR files |
-| `kinship.chemistry` | `PROTEIN_RESIDUE_NAMES`, `DEFAULT_CHEMISTRY` | Residue names and chemistry used by the detectors |
+| `kinship.chemistry` | `PROTEIN_RESIDUE_NAMES`, `DEFAULT_CHEMISTRY`, `perceive_ligand` | Residue names and chemistry used by the detectors, and ligand atom roles |
 | `kinship.scoring` | `KIN_PRESET`, `KIF_PRESET`, `WATCON_PRESET` | Scoring presets shared by the networks |
 | `kinship.core` | `InteractionNetwork`, `KINSHIPNetwork`, `Interaction`, `Endpoint` | Network base classes, and a contact with its two endpoints |
 
