@@ -16,7 +16,8 @@ directly:
 * aromatic ring: a planar 5- or 6-membered ring of sp2 atoms
 * hydrophobic: C bonded only to C and H, and Cl, Br, and I
 
-Pyridinium-type cations and halogen bonds are not identified.
+Pyridinium-type cations, halogen bonds, and metal coordination are not
+identified. A metal atom has no role, so its contacts are labelled vdW.
 """
 
 from __future__ import annotations
@@ -37,6 +38,10 @@ _COVALENT_RADII = {
 _BOND_TOLERANCE = 0.4
 _PLANAR_TOLERANCE = 0.25
 _HALOGENS = frozenset({"CL", "BR", "I"})
+_METALS = frozenset({
+    "LI", "NA", "K", "RB", "CS", "MG", "CA", "SR", "BA", "MN", "FE", "CO", "NI",
+    "CU", "ZN", "CD", "HG", "PT", "AU", "AG", "PB", "AL", "GA", "MO", "W", "V", "CR",
+})
 _CACHE = "_kinship_ligand_chemistry"
 
 ChemistryMap = Dict[Tuple[int, str], ResidueChemistry]
@@ -158,7 +163,17 @@ def perceive_ligand(residue) -> ResidueChemistry:
             "Atom roles are kept by name, so each atom in a ligand needs a unique name."
         )
     elements = [_element(atom) for atom in atoms]
-    if "H" not in elements:
+    if len(atoms) == 1 and names[0].upper() in _METALS:
+        elements = [names[0].upper()]
+    metals = sorted(names[atom] for atom in range(len(atoms)) if elements[atom] in _METALS)
+    if metals:
+        warnings.warn(
+            f"Ligand {label}: metal atom(s) {', '.join(metals)}. Metal coordination is "
+            "not detected, so their contacts are labelled vdW.",
+            UserWarning,
+            stacklevel=3,
+        )
+    if "H" not in elements and len(metals) < len(atoms):
         warnings.warn(
             f"Ligand {label} has no hydrogen atoms, so its donors and charged groups "
             "cannot be identified.",
@@ -220,7 +235,9 @@ def perceive_ligand(residue) -> ResidueChemistry:
         hydrophobic_atoms=frozenset(hydrophobic),
         donor_hydrogens=donor_hydrogens,
     )
-    _warn_if_charges_disagree(residue, label, chemistry, neighbors, elements, names)
+    if not metals:
+        # Atom roles carry no metal charge, so a metal always disagrees.
+        _warn_if_charges_disagree(residue, label, chemistry, neighbors, elements, names)
     return chemistry
 
 

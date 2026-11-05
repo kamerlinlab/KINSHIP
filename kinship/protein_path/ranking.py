@@ -8,6 +8,11 @@ import networkx as nx
 import pandas as pd
 
 
+def is_ligand_node(graph: nx.Graph, node) -> bool:
+    """True for a ligand node, which connects paths but is never ranked."""
+    return graph.nodes[node].get("kind") == "ligand"
+
+
 def classify_from_kinds(kinds: set[str]) -> str:
     has_contact = "contact" in kinds
     has_covalent = "covalent" in kinds
@@ -34,7 +39,10 @@ def rank_graph_nodes(
     graph: nx.Graph,
     metrics: Sequence[str] = ("degree", "betweenness"),
 ) -> pd.DataFrame:
-    """Rank residues by unweighted degree and/or betweenness centrality."""
+    """Rank residues by unweighted degree and/or betweenness centrality.
+
+    Ligand nodes count as intermediates for betweenness but get no row.
+    """
     requested = tuple(metrics)
     allowed = {"degree", "betweenness"}
     unknown = set(requested) - allowed
@@ -55,6 +63,7 @@ def rank_graph_nodes(
             "betweenness": float(betweenness.get(node, 0.0)),
         }
         for node in graph.nodes
+        if not is_ligand_node(graph, node)
     ]
     frame = pd.DataFrame(rows)
     if frame.empty:

@@ -108,7 +108,11 @@ protein_only = result.without_ligands()   # same contacts, ligand contacts dropp
 
 A bare string is a selection, so name one residue as a list. The networks accept `ligands=` in `add_structure`, `add_trajectory`, and `from_structures`, and have `without_ligands()` too.
 
-Ligand atom roles (donors, acceptors, charged groups, rings, hydrophobic carbons and halogens) are read from the ligand's bonds and hydrogens, so every detector types ligand contacts on both the detailed and fast paths. Ligand endpoints have kind `ligand` and part `whole`.
+Ligand atom roles (donors, acceptors, charged groups, rings, hydrophobic carbons and halogens) are read from the ligand's bonds and hydrogens, so every detector types ligand contacts on both the detailed and fast paths. Ligand endpoints have kind `ligand` and part `whole`. Metal coordination is not detected: a named metal ion has only vdW contacts, and a warning says so.
+
+`ProteinPathNetwork.from_structure(..., ligands=["GTP"])` adds each named ligand as a node that paths can pass through and that can be a sink (`sinks=["GTP"]`). Only protein residues are ranked; ligands have no rows in `rank_nodes()` or `communication_profile()` and no spheres in PyMOL.
+
+PyMOL scripts select ligands by number, name, and chain, so copies in different chains are drawn apart. When KINSHIP assigned missing chains, load the `_prepped.pdb` or `_prepped.pqr` file named in `result.metadata["prepped_pdb"]`.
 
 AP-Net SAPT0 energies are separate and run only when you call `LigandInteractionAnalyzer`. Merge its contacts into a geometric result; they replace the geometric ligand–protein contacts:
 
@@ -948,8 +952,11 @@ Ligands are analyzed only when named: `ligands=["LIG"]`. The "Left out of contac
 **Contacts are missing or look wrong on some frames of a trajectory**  
 Check that molecules are whole on every frame. KINSHIP measures distances without periodic images and does not detect split molecules. Fix the trajectory first (`gmx trjconv -pbc mol -center`, cpptraj `autoimage`, or MDAnalysis `transformations.unwrap`).
 
-**"share a number with a protein or nucleic-acid residue"**  
-The fast trajectory path identifies residues by number. Renumber the ligand or use `fast=False`.
+**"share a number with a protein or nucleic-acid residue"** or **"share a number with each other"**  
+The fast trajectory path identifies residues by number, so a named ligand cannot share one with the macromolecule or with another named ligand (one ATP 401 in each chain). Renumber the ligands or use `fast=False`.
+
+**Ligand dashes in PyMOL go nowhere**  
+Ligands are selected with their chain. If KINSHIP assigned chains, load the prepped file it wrote, not the original.
 
 **`ca_only` raises `TypeError`**  
 It was removed. Candidate pairs always use CA/C4'/P for the macromolecule; include ligands with `ligands=`.

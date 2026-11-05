@@ -47,9 +47,9 @@ result = analyzer.analyze("complex.pdb", ligands={"ATP": "LIG", "ANP": "LIG"})  
 
 A bare string is read as an MDAnalysis selection, so name a single residue as a list. Ligand endpoints have kind `ligand` and part `whole`; a label from the dict form is in `endpoint.attributes["ligand_label"]`.
 
-Ligand atom roles come from the ligand's bonds (from the topology, or guessed from distances) and its explicit hydrogens: N, O, or S with a hydrogen donates; O, and N without a hydrogen and with fewer than three neighbors, accept; ammonium, amidinium, guanidinium, and imidazolium nitrogens are positive; carboxylate, phosphate, and sulfonate oxygens are negative; planar 5- and 6-membered sp2 rings are aromatic; carbons bonded only to carbon and hydrogen, and Cl, Br, and I, are hydrophobic. Every detector, in both the detailed and fast paths, uses these roles. A warning appears when a ligand has halogens (halogen bonds are not detected), has no hydrogens, or has topology charges that disagree with its charged groups. Nucleic acids use the roles in `kinship/chemistry/registry.py`, so protein–DNA/RNA contacts include hydrogen bonds, phosphate salt bridges, and π stacking with bases; their parts are backbone (`mc`) and base (`sc`). Ligand–nucleobase π stacking is not detected yet.
+Ligand atom roles come from the ligand's bonds (from the topology, or guessed from distances) and its explicit hydrogens: N, O, or S with a hydrogen donates; O, and N without a hydrogen and with fewer than three neighbors, accept; ammonium, amidinium, guanidinium, and imidazolium nitrogens are positive; carboxylate, phosphate, and sulfonate oxygens are negative; planar 5- and 6-membered sp2 rings are aromatic; carbons bonded only to carbon and hydrogen, and Cl, Br, and I, are hydrophobic. Every detector, in both the detailed and fast paths, uses these roles. A warning appears when a ligand has halogens (halogen bonds are not detected), has no hydrogens, has a metal atom (metal coordination is not detected, so a named ion such as Mg²⁺ has only vdW contacts), or has topology charges that disagree with its charged groups. Nucleic acids use the roles in `kinship/chemistry/registry.py`, so protein–DNA/RNA contacts include hydrogen bonds, phosphate salt bridges, and π stacking with bases; their parts are backbone (`mc`) and base (`sc`). Ligand–nucleobase π stacking is not detected yet.
 
-`result.without_ligands()`, and `without_ligands()` on `KINNetwork`, `KIFNetwork`, and `WatConNetwork`, return a copy without contacts that involve a named ligand, so one analysis can be compared with and without its ligands. In an aligned `KINNetwork`, a ligand is matched by its label (or residue name) and its protein partner by MSA column, so the same ligand contact is conserved across structures whatever the ligand's residue number. `WatConNetwork` counts water–ligand edges separately from water–macromolecule edges. `KINNetwork`, `KIFNetwork`, and `WatConNetwork` pass `ligands=` through to the analysis. The fast trajectory path identifies residues by number, so a ligand must not share a residue number with a protein or nucleic-acid residue there.
+`result.without_ligands()`, and `without_ligands()` on `KINNetwork`, `KIFNetwork`, and `WatConNetwork`, return a copy without contacts that involve a named ligand, so one analysis can be compared with and without its ligands. In an aligned `KINNetwork`, a ligand is matched by its label (or residue name) and its protein partner by MSA column, so the same ligand contact is conserved across structures whatever the ligand's residue number; copies of a ligand in different chains stay separate. `WatConNetwork` counts water–ligand edges separately from water–macromolecule edges. `KINNetwork`, `KIFNetwork`, and `WatConNetwork` pass `ligands=` through to the analysis. `ProteinPathNetwork` adds named ligands as connecting nodes that are never ranked (see below). The fast trajectory path identifies residues by number, so a ligand must not share a residue number with a protein or nucleic-acid residue, or with another named ligand, there. PyMOL scripts select ligands by number, name, and chain; when KINSHIP assigned missing chains, load the `_prepped.pdb` or `_prepped.pqr` file it wrote.
 
 ### Shared networks
 
@@ -405,6 +405,13 @@ network.visualize("site", sinks=site, profile=profile, top_n=10)
 ```
 
 A bare residue number matches that residue in every chain. Use `("A", 181)` to pick one chain.
+
+Ligands are left out unless named. With `ligands=`, each named ligand is a node that paths can pass through and that can be a sink, but only protein residues are ranked: ligands get no row in `rank_nodes()` or `communication_profile()`, are not sources, and get no sphere in PyMOL.
+
+```python
+network = ProteinPathNetwork.from_structure("complex.pdb", ligands=["GTP", "MG"])
+profile = network.communication_profile(sinks=["GTP"], n_null=100, seed=0)   # "GTP" or "GTP-179-A"
+```
 
 #### From a trajectory
 

@@ -4,7 +4,7 @@ from typing import Dict, List, Mapping, Optional, Set, Tuple, Union
 
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.contacts.contact_result import ContactResult
-from kinship.kin._msa_positions import is_ligand_position, msa_position, position_order
+from kinship.kin._msa_positions import StructurePositions, is_ligand_position, position_order
 
 
 def subtract_aligned(
@@ -94,10 +94,12 @@ def _msa_contacts(
     """MSA-column keys for every contact in ``structures``."""
     records = {}
     for structure in structures:
-        resid_to_column = mapper.column_map(structure)
+        position = StructurePositions(
+            results[structure].interactions, mapper.column_map(structure).get
+        )
         for interaction in results[structure].interactions:
-            first = msa_position(interaction.endpoint1, resid_to_column.get)
-            second = msa_position(interaction.endpoint2, resid_to_column.get)
+            first = position(interaction.endpoint1)
+            second = position(interaction.endpoint2)
             if first is None or second is None:
                 continue
             if position_order(first) <= position_order(second):
@@ -266,12 +268,12 @@ def _within_tolerance(contact: Dict, cutoffs: Mapping[str, float], tolerance: Op
     return cutoff is not None and contact["b_distance"] <= cutoff + tolerance
 
 
-def _msa_solute_key(interaction, pdb_to_msa, match_type: bool):
+def _msa_solute_key(interaction, positions: StructurePositions, match_type: bool):
     solutes = []
     for endpoint in (interaction.endpoint1, interaction.endpoint2):
         if endpoint.is_water:
             continue
-        position = msa_position(endpoint, pdb_to_msa.get)
+        position = positions(endpoint)
         if position is None:
             return None
         solutes.append((position, endpoint.part, endpoint.kind.value))
@@ -292,13 +294,15 @@ def _water_entries(results, mapper: ResidueMapper, names: List[str], match_type:
         ]
         if not waters:
             continue
-        resid_to_column = mapper.column_map(structure)
+        positions = StructurePositions(
+            results[structure].interactions, mapper.column_map(structure).get
+        )
         rotation, translation = _frame_transform(reference, results[structure].source_file)
         for interaction in waters:
             entries.append((
                 interaction,
                 rotation,
                 translation,
-                _msa_solute_key(interaction, resid_to_column, match_type),
+                _msa_solute_key(interaction, positions, match_type),
             ))
     return entries

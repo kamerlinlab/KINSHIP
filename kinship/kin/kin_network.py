@@ -2,7 +2,7 @@
 
 import warnings
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import List, Dict, Optional, Any, Set, Tuple, Union
 import numpy as np
@@ -15,7 +15,7 @@ from kinship.contacts.contact_result import ContactResult
 from kinship.alignment.msa import MultipleSequenceAlignment
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.core.endpoints import MoleculeKind
-from kinship.kin._msa_positions import ligand_label, msa_position, position_order
+from kinship.kin._msa_positions import StructurePositions, position_order
 from kinship.scoring import KIN_PRESET
 
 
@@ -25,20 +25,24 @@ class SharedContact:
     A contact shared across multiple aligned structures.
 
     Attributes:
-        msa_pos1: MSA column for first residue, or ``("ligand", label)``.
-        msa_pos2: MSA column for second residue, or ``("ligand", label)``.
+        msa_pos1: MSA column for first residue, or a ligand position
+            (``("ligand", label)``, or ``("ligand", label, chain)`` for a
+            copy outside the main chain).
+        msa_pos2: MSA column or ligand position for the second residue.
         structures: Set of structure names containing this contact.
         conservation_score: Fraction of structures with this contact.
         interaction_types: Dict mapping structure to interaction type.
         pdb_positions: Dict mapping structure to (res1, res2) residue numbers,
             in the order of msa_pos1 and msa_pos2.
+        pdb_chains: Dict mapping structure to the (res1, res2) chain IDs.
     """
-    msa_pos1: Union[int, Tuple[str, str]]
-    msa_pos2: Union[int, Tuple[str, str]]
+    msa_pos1: Union[int, Tuple[str, ...]]
+    msa_pos2: Union[int, Tuple[str, ...]]
     structures: Set[str]
     conservation_score: float
     interaction_types: Dict[str, str]
     pdb_positions: Dict[str, Tuple[int, int]]
+    pdb_chains: Dict[str, Tuple[str, str]] = field(default_factory=dict)
 
     @property
     def n_structures(self) -> int:
@@ -286,8 +290,9 @@ class KINNetwork(KINSHIPNetwork):
     def _column_pairs(self, structure_id: str) -> Dict[Tuple, Interaction]:
         """Non-water contacts in one structure keyed by their ordered MSA positions.
 
-        A position is an MSA column, or ``("ligand", label)`` for a named
-        ligand, which is matched by label instead of residue number.
+        A position is an MSA column, or a ligand position for a named ligand,
+        which is matched by label (and chain, for copies outside the main
+        chain) instead of residue number; see ``kinship.kin._msa_positions``.
         """
         return dict(self._positioned(structure_id))
 
@@ -297,12 +302,10 @@ class KINNetwork(KINSHIPNetwork):
         The interaction's endpoints are swapped when needed so endpoint1 is
         on the first position.
         """
-        def column_of(number):
-            return self.alignment.column(structure_id, number)
-
+        position = self._positions(structure_id)
         for interaction in self.results[structure_id].interactions:
-            first = msa_position(interaction.endpoint1, column_of)
-            second = msa_position(interaction.endpoint2, column_of)
+            first = position(interaction.endpoint1)
+            second = position(interaction.endpoint2)
             if first is None or second is None:
                 continue
             if position_order(second) < position_order(first):
@@ -311,6 +314,12 @@ class KINNetwork(KINSHIPNetwork):
                     interaction, endpoint1=interaction.endpoint2, endpoint2=interaction.endpoint1
                 )
             yield (first, second), interaction
+
+    def _positions(self, structure_id: str) -> StructurePositions:
+        def column_of(number):
+            return self.alignment.column(structure_id, number)
+
+        return StructurePositions(self.results[structure_id].interactions, column_of)
 
     def _keys(self, structure_id: str) -> Set:
         """Contact keys used to compare structures."""
@@ -325,7 +334,8 @@ class KINNetwork(KINSHIPNetwork):
         Interaction type is not compared. Each structure's type is kept in
         ``interaction_types``. A named ligand is matched by its comparison
         label (``ligands={"ATP": "LIG"}``) or residue name, so ``msa_pos`` is
-        ``("ligand", label)`` on its side. Water contacts are left out; use
+        ``("ligand", label)`` on its side, or ``("ligand", label, chain)`` for
+        a copy outside the structure's main chain. Water contacts are left out; use
         WatConNetwork for conserved water sites.
 
         Returns:
@@ -336,13 +346,18 @@ class KINNetwork(KINSHIPNetwork):
         for structure_id in self.results:
             for positions, interaction in self._positioned(structure_id):
                 info = raw_shared.setdefault(
-                    positions, {"structures": set(), "types": {}, "pdb_positions": {}}
+                    positions,
+                    {"structures": set(), "types": {}, "pdb_positions": {}, "pdb_chains": {}},
                 )
                 info["structures"].add(structure_id)
                 info["types"][structure_id] = interaction.interaction_type.to_string()
                 info["pdb_positions"][structure_id] = (
                     interaction.endpoint1.number,
                     interaction.endpoint2.number,
+                )
+                info["pdb_chains"][structure_id] = (
+                    interaction.endpoint1.chain,
+                    interaction.endpoint2.chain,
                 )
         raw_shared = {
             positions: info
@@ -358,6 +373,7 @@ class KINNetwork(KINSHIPNetwork):
                 conservation_score=len(info["structures"]) / n_structures,
                 interaction_types=info["types"],
                 pdb_positions=info["pdb_positions"],
+                pdb_chains=info["pdb_chains"],
             )
             for (msa_pos1, msa_pos2), info in raw_shared.items()
         ]
@@ -443,13 +459,14 @@ class KINNetwork(KINSHIPNetwork):
     def _project(self, interaction: Interaction, source: str, target: str) -> Optional[Interaction]:
         """Interaction from ``source`` renumbered to ``target``'s residues on the same columns.
 
-        A ligand endpoint becomes ``target``'s ligand with the same label.
+        A ligand endpoint becomes ``target``'s ligand at the same ligand position.
         """
         endpoints = []
         chain = self._protein_chain(target)
+        source_positions = self._positions(source)
         for endpoint in (interaction.endpoint1, interaction.endpoint2):
             if endpoint.kind == MoleculeKind.LIGAND:
-                ligand = self._ligand_in(target, ligand_label(endpoint))
+                ligand = self._ligand_in(target, source_positions(endpoint))
                 if ligand is None:
                     return None
                 endpoints.append(ligand)
@@ -475,11 +492,12 @@ class KINNetwork(KINSHIPNetwork):
             metadata=dict(interaction.metadata),
         )
 
-    def _ligand_in(self, structure_id: str, label: str):
-        """The ligand endpoint with ``label`` in one structure, or None."""
+    def _ligand_in(self, structure_id: str, position):
+        """The ligand endpoint at ``position`` in one structure, or None."""
+        positions = self._positions(structure_id)
         for interaction in self.results[structure_id].interactions:
             for endpoint in (interaction.endpoint1, interaction.endpoint2):
-                if endpoint.kind == MoleculeKind.LIGAND and ligand_label(endpoint) == label:
+                if endpoint.kind == MoleculeKind.LIGAND and positions(endpoint) == position:
                     return endpoint
         return None
 

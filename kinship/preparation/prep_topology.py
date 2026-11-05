@@ -108,7 +108,8 @@ def _pqr_atom_line(atom, serial: int) -> str:
     if len(name) < 4:
         name = " " + name
     chain = (chain_id_of_atom(atom) or " ")[:1]
-    resname = str(atom.resname or "UNK")[:3]
+    # Fields are whitespace separated, so 4-letter names (ASPH, HISE, TIP4) are kept whole.
+    resname = str(atom.resname or "UNK")
     record = str(getattr(atom, "record_type", "ATOM") or "ATOM")
     if record not in {"ATOM", "HETATM"}:
         record = "ATOM"

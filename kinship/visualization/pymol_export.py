@@ -175,9 +175,9 @@ def _endpoint_selection(endpoint) -> str:
     if endpoint.kind == MoleculeKind.WATER_SITE:
         return f"wcl_{endpoint.number}"
     selection = f"resi {endpoint.number}"
-    # Omit the chain for a ligand: the contact chain and the structure chain
-    # often disagree, and PyMOL stores residue names in uppercase.
-    if endpoint.kind not in {MoleculeKind.LIGAND, MoleculeKind.OTHER} and endpoint.chain:
+    # Chains are those of the analyzed structure, which is the prepped file
+    # when chains were assigned. PyMOL stores residue names in uppercase.
+    if endpoint.chain:
         selection += f" and chain {endpoint.chain}"
     if endpoint.name:
         selection += f" and resn {endpoint.name.upper()}"
@@ -194,7 +194,22 @@ def _endpoint_selection(endpoint) -> str:
 
 
 def _ligand_object_name(endpoint) -> str:
-    return f"lig_{str(endpoint.name).upper()}_{endpoint.number}"
+    """``lig_NAME_NUM_CHAIN``, so copies of a ligand in different chains stay apart."""
+    name = f"lig_{str(endpoint.name).upper()}_{endpoint.number}"
+    return f"{name}_{endpoint.chain}" if endpoint.chain else name
+
+
+def _ligand_pseudoatom(obj: str, name: str, number, chain: str = "") -> str:
+    """A hidden pseudoatom ``obj`` at the center of one ligand's heavy atoms."""
+    selection = f"resi {number} and resn {str(name).upper()}"
+    if chain:
+        selection += f" and chain {chain}"
+    chain_option = f", chain={chain}" if chain else ""
+    return (
+        f"pseudoatom {obj}, {selection} and not name H*, name=C, "
+        f"resn={str(name).upper()}, resi={number}{chain_option}\n"
+        f"hide everything, {obj}\n"
+    )
 
 
 def _uses_ligand_centroid(endpoint) -> bool:
@@ -217,14 +232,7 @@ def _ligand_pseudoatoms(endpoints, skip=()) -> str:
         if obj in seen:
             continue
         seen.add(obj)
-        selection = (
-            f"resi {endpoint.number} and resn {str(endpoint.name).upper()} and not name H*"
-        )
-        lines.append(
-            f"pseudoatom {obj}, {selection}, name=C, resn={str(endpoint.name).upper()}, "
-            f"resi={endpoint.number}\n"
-        )
-        lines.append(f"hide everything, {obj}\n")
+        lines.append(_ligand_pseudoatom(obj, endpoint.name, endpoint.number, endpoint.chain))
     return "".join(lines)
 
 
@@ -263,8 +271,8 @@ def _water_site_pseudoatoms(items) -> str:
     return "".join(lines)
 
 
-def _node_ca_selection(node_id: str, data: Optional[dict] = None) -> str:
-    """PyMOL CA selection from a NAME-NUM-CHAIN graph node."""
+def _node_fields(node_id: str, data: Optional[dict] = None):
+    """(name, number, chain) of a NAME-NUM-CHAIN graph node."""
     data = data or {}
     number = data.get("number")
     chain = data.get("chain")
@@ -275,6 +283,29 @@ def _node_ca_selection(node_id: str, data: Optional[dict] = None) -> str:
             name = name or parts[0]
             number = number or parts[1]
             chain = chain or parts[-1]
+    return name, number, chain
+
+
+def _is_ligand_node(data: Optional[dict]) -> bool:
+    return (data or {}).get("kind") == "ligand"
+
+
+def _node_ligand_object(node_id: str, data: Optional[dict]) -> str:
+    name, number, chain = _node_fields(node_id, data)
+    base = f"lig_{str(name).upper()}_{number}"
+    return f"{base}_{chain}" if chain else base
+
+
+def _node_anchor(node_id: str, data: Optional[dict] = None) -> str:
+    """CA of a residue node, or the centroid pseudoatom of a ligand node."""
+    if _is_ligand_node(data):
+        return _node_ligand_object(node_id, data)
+    return _node_ca_selection(node_id, data)
+
+
+def _node_ca_selection(node_id: str, data: Optional[dict] = None) -> str:
+    """PyMOL CA selection from a NAME-NUM-CHAIN graph node."""
+    name, number, chain = _node_fields(node_id, data)
     selection = f"resi {number}"
     if chain:
         selection += f" and chain {chain}"
@@ -315,6 +346,13 @@ def export_graph_paths_to_pymol(
     script = _generate_pymol_header(score_name)
     script += "# Each path_* group contains all hops of that path (covalent + contacts).\n"
     script += f"# {len(paths)} path(s) in this file.\n\n"
+    ligand_nodes = sorted({
+        node for path in paths for node in path if _is_ligand_node(graph.nodes.get(node))
+    })
+    for node in ligand_nodes:
+        data = graph.nodes[node]
+        name, number, chain = _node_fields(node, data)
+        script += _ligand_pseudoatom(_node_ligand_object(node, data), name, number, chain or "")
     group_names = []
     for index, path in enumerate(paths, start=1):
         if len(path) < 2:
@@ -327,8 +365,8 @@ def export_graph_paths_to_pymol(
         script += f"# {group}{label}: {len(path) - 1} hops; {' -> '.join(path)}\n"
         members = []
         for edge_index, (left, right) in enumerate(zip(path, path[1:]), start=1):
-            left_sel = _node_ca_selection(left, graph.nodes.get(left, {}))
-            right_sel = _node_ca_selection(right, graph.nodes.get(right, {}))
+            left_sel = _node_anchor(left, graph.nodes.get(left, {}))
+            right_sel = _node_anchor(right, graph.nodes.get(right, {}))
             kinds = _edge_kinds(graph, left, right)
             interaction_type = "vdw"
             if graph.has_edge(left, right):
@@ -859,6 +897,8 @@ def export_network_to_pymol(
                  and optionally 'conservation_score' or 'weight'. A side
                  with 'res1_ligand' or 'res2_ligand' set is a ligand; its
                  dash ends at the ligand's heavy-atom center instead of CA.
+                 'res1_chain' and 'res2_chain', when given, restrict each
+                 side to that chain.
         output_path: Path to save the PyMOL script.
         weighted: If True, vary edge thickness by weight/conservation.
                  If False, use uniform thickness.
@@ -893,19 +933,29 @@ def export_network_to_pymol(
     
     # Generate script
     script = _generate_pymol_header()
+
+    def residue(contact, side):
+        return contact[f'res{side}'], contact.get(f'res{side}_chain') or ""
+
+    def ligand_object(resid, chain):
+        return f"lig_{resid}_{chain}" if chain else f"lig_{resid}"
+
     ligands = sorted({
-        contact[f'res{side}']
+        residue(contact, side)
         for contact in contacts
         for side in (1, 2)
         if contact.get(f'res{side}_ligand')
     })
-    for resid in ligands:
-        script += f"pseudoatom lig_{resid}, selection=resid {resid} and not name H*\n"
-        script += f"hide everything, lig_{resid}\n"
+    for resid, chain in ligands:
+        selection = f"resid {resid}" + (f" and chain {chain}" if chain else "")
+        script += f"pseudoatom {ligand_object(resid, chain)}, selection={selection} and not name H*\n"
+        script += f"hide everything, {ligand_object(resid, chain)}\n"
 
     def anchor(contact, side):
-        resid = contact[f'res{side}']
-        return f"lig_{resid}" if contact.get(f'res{side}_ligand') else f"resid {resid} and name CA"
+        resid, chain = residue(contact, side)
+        if contact.get(f'res{side}_ligand'):
+            return ligand_object(resid, chain)
+        return f"resid {resid}" + (f" and chain {chain}" if chain else "") + " and name CA"
 
     for i, contact in enumerate(contacts, start=1):
         res1 = contact['res1']
@@ -951,6 +1001,14 @@ def export_network_to_pymol(
     print(f"PyMOL script saved to: {output_path}")
 
 
+def _contact_chains(contact, structure: str) -> Dict[str, str]:
+    """``res1_chain``/``res2_chain`` of a shared contact in one structure, when known."""
+    chains = getattr(contact, "pdb_chains", {}).get(structure)
+    if not chains:
+        return {}
+    return {"res1_chain": chains[0], "res2_chain": chains[1]}
+
+
 def export_conserved_network_to_pymol(
     shared_contacts: List,  # List[SharedContact]
     structure: str,
@@ -985,6 +1043,7 @@ def export_conserved_network_to_pymol(
                 'conservation_score': contact.conservation_score,
                 'res1_ligand': isinstance(contact.msa_pos1, tuple),
                 'res2_ligand': isinstance(contact.msa_pos2, tuple),
+                **_contact_chains(contact, structure),
             })
     
     if not contacts:
@@ -1025,6 +1084,7 @@ def export_full_network_to_pymol(
                 'conservation_score': contact.conservation_score,
                 'res1_ligand': isinstance(contact.msa_pos1, tuple),
                 'res2_ligand': isinstance(contact.msa_pos2, tuple),
+                **_contact_chains(contact, structure),
             })
     
     if not contacts:

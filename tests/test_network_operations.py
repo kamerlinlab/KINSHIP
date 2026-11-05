@@ -375,7 +375,7 @@ def test_aligned_kin_draws_through_visualize(tmp_path):
 
     conserved = tmp_path / "conserved.pml"
     kin.visualize(str(conserved), structure="a", min_conservation=1.0)
-    assert "resid 1 and name CA, resid 2 and name CA" in conserved.read_text()
+    assert "resid 1 and chain A and name CA, resid 2 and chain A and name CA" in conserved.read_text()
 
     full = tmp_path / "full.pml"
     kin.visualize(str(full), structure="a", mode="full", min_structures=2)

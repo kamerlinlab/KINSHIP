@@ -8,8 +8,8 @@ The default KIN/KIF `to_networkx()` graph is unchanged: it remains contact-only.
 
 | Piece | Source |
 |-------|--------|
-| **Nodes** | Every protein residue in a PDB/topology (waters and ligands omitted) |
-| **Contact edges** | Protein–protein interactions after a conservation or occupancy threshold |
+| **Nodes** | Every protein residue in a PDB/topology, plus ligands named with `ligands=` (waters omitted) |
+| **Contact edges** | Protein–protein interactions (and contacts with named ligands) after a conservation or occupancy threshold |
 | **Covalent edges** | Peptide bonds from the topology (C–N distance or existing bonds). Chain breaks are not connected. |
 
 If two residues are both peptide-bonded and in contact, they share **one** undirected edge tagged as both `contact` and `covalent`.
@@ -48,6 +48,34 @@ paths = ProteinPathNetwork.from_kin(
 ```
 
 `from_network(..., score="conservation")` is the same as `from_kin`. `score="occupancy"` keeps contacts whose occupancy (trajectory or scored result) is at least `min_score`.
+
+## Ligand nodes
+
+Ligands are left out unless named. Name them as for `ContactAnalyzer.analyze`:
+
+```python
+paths = ProteinPathNetwork.from_structure("complex.pdb", ligands=["GTP", "MG"])
+paths = ProteinPathNetwork.from_kin(kin, "homolog1.pdb", ligands=["ATP"])
+```
+
+Each named ligand is one node (kind `ligand`), joined by its contacts with
+protein residues and with other named ligands. A ligand is a connecting node:
+
+- Shortest paths, betweenness, and communication paths may pass through it.
+- It can be a sink or a seed, by node id (`"GTP-179-A"`) or residue name
+  (`"GTP"`, which selects every copy).
+- It is never ranked. `rank_nodes()` and `communication_profile()` have no
+  ligand rows, PyMOL sphere scripts have no ligand spheres, and ranks and role
+  cut-offs are computed over protein residues only.
+- In `communication_profile()` a ligand is not a source, and random sink sets
+  for p-values are drawn from protein residues only, with the same number of
+  sinks. A ligand sink touches many residues, but each random set member is
+  one residue, so the null sites are smaller than the real one. For p-values,
+  consider using the ligand's contact residues as the sinks instead.
+- With `add_motion_correlation()`, a ligand moves with the center of its heavy
+  atoms.
+
+Contacts with ligands that are not named are left out with a warning.
 
 ## Classify and rank residues
 
@@ -98,3 +126,4 @@ paths.visualize(
 - Missing PDB chain IDs are filled the same way as contact analysis (`assign_chain_ids`): unique residue numbers get chain `A`, extra copies of the same number get `B`, `C`, … (homodimers). Segid (`SYSTEM`) is never used as a chain.
 - Optional `include_disulfides=True` adds SG–SG cysteine links.
 - WatCon water sites are not mixed into this graph.
+- Path dashes to a ligand end at its heavy-atom center (`lig_NAME_NUM_CHAIN`).

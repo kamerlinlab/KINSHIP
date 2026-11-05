@@ -10,6 +10,7 @@ is none of these are left out.
 from __future__ import annotations
 
 import warnings
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Collection, Optional
@@ -257,7 +258,11 @@ def warn_ligands_with_nucleic_acid(universe, ligands) -> None:
 
 
 def check_fast_ligand_numbering(universe, ligands) -> None:
-    """Fast analysis keys residues by number, so a ligand must not share one."""
+    """Fast analysis keys residues by number, so a ligand must not share one.
+
+    That covers a macromolecule residue and another named ligand, such as
+    one ATP 401 in each chain of a dimer.
+    """
     if len(ligands) == 0:
         return
     numbers = set(universe.select_atoms(macromolecule_selection()).resids.tolist())
@@ -267,4 +272,12 @@ def check_fast_ligand_numbering(universe, ligands) -> None:
             "Fast trajectory analysis identifies residues by number, and these "
             f"ligands share a number with a protein or nucleic-acid residue: {_listed(shared)}. "
             "Renumber the ligands or use fast=False."
+        )
+    counts = Counter(int(residue.resid) for residue in ligands)
+    repeated = [residue for residue in ligands if counts[int(residue.resid)] > 1]
+    if repeated:
+        raise ValueError(
+            "Fast trajectory analysis identifies residues by number, and these "
+            f"named ligands share a number with each other: {_listed(repeated)}. "
+            "Their contacts would be merged. Renumber the ligands or use fast=False."
         )

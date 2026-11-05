@@ -979,7 +979,7 @@ def test_apnet_dash_runs_between_the_contact_atoms(tmp_path):
     output = tmp_path / "apnet.pml"
     export_interactions_to_pymol(_sapt_result("O1G").to_contact_result().interactions, output)
     script = output.read_text()
-    assert 'resi 179 and resn GTP and name "O1G"' in script
+    assert 'resi 179 and chain A and resn GTP and name "O1G"' in script
     assert 'resi 16 and chain A and resn LYS and name "NZ"' in script
     assert "lig_GTP_179" not in script
 
@@ -1105,8 +1105,72 @@ def test_aligned_kin_pymol_draws_ligand_dashes_to_the_ligand(tmp_path):
     output = tmp_path / "conserved.pml"
     export_conserved_network_to_pymol(kin.shared_contacts(), "second", str(output), min_conservation=1.0)
     script = output.read_text()
-    assert "pseudoatom lig_301, selection=resid 301 and not name H*" in script
-    assert "distance interaction1, resid 2 and name CA, lig_301" in script
+    assert "pseudoatom lig_301_A, selection=resid 301 and chain A and not name H*" in script
+    assert "distance interaction1, resid 2 and chain A and name CA, lig_301_A" in script
+
+
+def test_aligned_kin_keeps_ligand_copies_in_different_chains_apart(tmp_path):
+    from kinship.visualization.pymol_export import export_conserved_network_to_pymol
+
+    def copy(chain):
+        return Interaction(
+            Endpoint.from_residue("ATP", 401, chain=chain, part="whole", kind=MoleculeKind.LIGAND),
+            Endpoint.from_residue("LYS", 2, chain=chain),
+            InteractionType.HBOND,
+        )
+
+    main = Interaction(Endpoint.from_residue("ALA", 1, chain="A"), Endpoint.from_residue("LYS", 2, chain="A"),
+                       InteractionType.HBOND)
+    kin = _aligned_kin({"dimer": [main, copy("A"), copy("B")], "monomer": [copy("A")]})
+    positions = {(contact.msa_pos1, contact.msa_pos2): contact for contact in kin.shared_contacts(1)}
+    assert positions[(2, ("ligand", "ATP"))].structures == {"dimer", "monomer"}
+    assert positions[(2, ("ligand", "ATP", "B"))].structures == {"dimer"}
+
+    output = tmp_path / "dimer.pml"
+    export_conserved_network_to_pymol(kin.shared_contacts(1), "dimer", str(output), min_conservation=0.0)
+    script = output.read_text()
+    assert "pseudoatom lig_401_A, selection=resid 401 and chain A" in script
+    assert "pseudoatom lig_401_B, selection=resid 401 and chain B" in script
+
+
+def test_aligned_kin_matches_a_single_ligand_copy_whatever_its_chain():
+    def structure(chain):
+        return [Interaction(
+            Endpoint.from_residue("ATP", 401, chain=chain, part="whole", kind=MoleculeKind.LIGAND),
+            Endpoint.from_residue("LYS", 2, chain=chain),
+            InteractionType.HBOND,
+        )]
+
+    kin = _aligned_kin({"first": structure("A"), "second": structure("B")})
+    (contact,) = kin.shared_contacts()
+    assert contact.msa_pos2 == ("ligand", "ATP")
+    assert contact.structures == {"first", "second"}
+
+
+def test_aligned_kin_projects_a_ligand_copy_onto_the_same_chain_copy():
+    def copy(chain, number):
+        return Interaction(
+            Endpoint.from_residue("ATP", number, chain=chain, part="whole", kind=MoleculeKind.LIGAND),
+            Endpoint.from_residue("LYS", 2, chain="A"),
+            InteractionType.HBOND,
+        )
+
+    main = Interaction(Endpoint.from_residue("ALA", 1, chain="A"), Endpoint.from_residue("LYS", 2, chain="A"),
+                       InteractionType.HBOND)
+    kin = _aligned_kin({
+        "first": [main, copy("A", 401), copy("B", 402)],
+        "second": [main, copy("A", 501), copy("C", 502)],
+    })
+    projected = [
+        interaction for interaction in kin.find_conserved_interactions(0.5, structure="second")
+        if interaction.metadata["msa_pos2"] == ("ligand", "ATP", "B")
+    ]
+    assert projected == []  # "second" has no chain-B copy to project onto
+    (main_copy,) = [
+        interaction for interaction in kin.find_conserved_interactions(1.0, structure="second")
+        if interaction.metadata["msa_pos2"] == ("ligand", "ATP")
+    ]
+    assert main_copy.endpoint2.node_id() == "ATP-501-A"
 
 
 def test_fast_score_columns_are_interaction_tokens():
@@ -1167,3 +1231,154 @@ def test_custom_water_names_in_the_water_pymol_export_and_ligand_parser(tmp_path
     _, protein, _ = analyzer._parse_pdb(pdb, "LIG", binding_site_radius=10.0)
     assert protein.residue_ids == ["ALA-1-A"]
     assert protein.excluded_residues == []
+
+
+# --- Ligand copies, metals, prepped files ---------------------------------------
+
+
+def test_fast_trajectory_rejects_ligands_sharing_a_number():
+    from MDAnalysis import Universe
+
+    from kinship.contacts.selections import check_fast_ligand_numbering
+
+    universe = Universe(io_pdb([
+        ("CA", "ALA", 1, (0.0, 0.0, 0.0), "C", "ATOM", "A"),
+        ("C1", "ATP", 401, (5.0, 0.0, 0.0), "C", "HETATM", "A"),
+        ("CA", "ALA", 1, (20.0, 0.0, 0.0), "C", "ATOM", "B"),
+        ("C1", "ATP", 401, (25.0, 0.0, 0.0), "C", "HETATM", "B"),
+    ]), format="PDB")
+    ligands = universe.select_atoms("resname ATP").residues
+    with pytest.raises(ValueError, match="share a number with each other"):
+        check_fast_ligand_numbering(universe, ligands)
+
+
+def test_metal_ion_warns_that_its_contacts_are_vdw():
+    from MDAnalysis import Universe
+
+    from kinship.chemistry.ligand import perceive_ligand
+
+    ion = Universe(io_pdb([("MG", "MG", 178, (0.0, 0.0, 0.0), "MG", "HETATM")]), format="PDB")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        chemistry = perceive_ligand(ion.residues[0])
+    messages = [str(item.message) for item in caught]
+    assert any("Metal coordination is not detected" in message for message in messages)
+    assert not any("no hydrogen atoms" in message for message in messages)
+    assert not chemistry.positive_atoms and not chemistry.donors
+
+
+def test_prepped_pqr_keeps_four_letter_residue_names(tmp_path):
+    from MDAnalysis import Universe
+
+    from kinship.preparation.prep_topology import load_prepped_universe, write_prepped_pqr
+
+    universe = Universe(io_pdb([
+        ("CA", "HISE", 1, (0.0, 0.0, 0.0), "C"),
+        ("CA", "ASPH", 2, (3.8, 0.0, 0.0), "C"),
+        ("C1", "LIG1", 3, (8.0, 0.0, 0.0), "C", "HETATM"),
+    ]), format="PDB")
+    universe.add_TopologyAttr("charges", np.zeros(3))
+    path = write_prepped_pqr(universe, tmp_path / "prepped.pqr")
+    reloaded = load_prepped_universe(path)
+    assert list(reloaded.residues.resnames) == ["HISE", "ASPH", "LIG1"]
+    assert set(reloaded.atoms.chainIDs) == {"A"}
+
+
+def test_pymol_keeps_ligand_copies_in_different_chains_apart(tmp_path):
+    from kinship.visualization import export_interactions_to_pymol
+
+    interactions = [
+        Interaction(
+            Endpoint.from_residue("ATP", 401, chain=chain, part="whole", kind=MoleculeKind.LIGAND),
+            Endpoint.from_residue("LYS", 2, chain=chain),
+            InteractionType.HBOND,
+        )
+        for chain in ("A", "B")
+    ]
+    output = tmp_path / "copies.pml"
+    export_interactions_to_pymol(interactions, output)
+    script = output.read_text()
+    for chain in ("A", "B"):
+        assert (
+            f"pseudoatom lig_ATP_401_{chain}, resi 401 and resn ATP and chain {chain} and not name H*"
+            in script
+        )
+        assert f"lig_ATP_401_{chain}, resi 2 and chain {chain} and resn LYS and name CA" in script
+
+
+# --- Ligand nodes in ProteinPathNetwork ----------------------------------------
+
+
+@pytest.fixture(scope="module")
+def gtp_path_network(gtp_pdb):
+    from kinship.protein_path import ProteinPathNetwork
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        return ProteinPathNetwork.from_structure(gtp_pdb, ligands=["GTP", "MG"])
+
+
+def test_path_network_adds_named_ligands_as_nodes(gtp_path_network):
+    graph = gtp_path_network.to_networkx()
+    assert gtp_path_network.metadata["ligand_nodes"] == ["GTP-179-A", "MG-178-A"]
+    assert graph.nodes["GTP-179-A"]["kind"] == "ligand"
+    assert graph.has_edge("GTP-179-A", "LYS-19-A")
+    assert graph.has_edge("GTP-179-A", "MG-178-A")
+
+
+def test_path_network_never_ranks_ligand_nodes(gtp_path_network, tmp_path):
+    ligands = {"GTP-179-A", "MG-178-A"}
+    ranked = gtp_path_network.rank_nodes()
+    assert not ligands & set(ranked["node_id"])
+    assert len(ranked) == len(gtp_path_network.get_residues())
+
+    profile = gtp_path_network.communication_profile(sinks=["GTP"], n_null=10, seed=0)
+    assert not ligands & set(profile["node_id"])
+    assert "sink" not in set(profile["role"])  # the only sink is the ligand
+    for path in gtp_path_network.communication_paths(["GTP"], top_n=3):
+        assert path[-1] == "GTP-179-A"
+
+    output = tmp_path / "communication.pml"
+    gtp_path_network.visualize(str(output), sinks=["GTP"])
+    written = {path.name: path.read_text() for path in (tmp_path / "visualization").glob("*.pml")}
+    for name, script in written.items():
+        if name.endswith("_residues.pml"):
+            assert "GTP" not in script and "resn MG" not in script, name
+        else:
+            assert "pseudoatom lig_GTP_179_A" in script
+            assert ", lig_GTP_179_A\n" in script  # paths end at the ligand marker
+
+
+def test_ligand_nodes_carry_paths_but_are_not_sources():
+    import networkx as nx
+
+    from kinship.protein_path import sink_communication_profile
+
+    graph = nx.path_graph(["a", "b", "c"])
+    graph.add_node("L", kind="ligand", name="LIG")
+    graph.add_edge("c", "L")
+    profile = sink_communication_profile(graph, ["a"], n_null=0)
+    assert set(profile["node_id"]) == {"a", "b", "c"}
+    # Only c routes through b; nothing routes through c because L is not a source.
+    assert profile.set_index("node_id").loc["c", "betweenness_st"] == 0.0
+
+    bridge = nx.Graph([("x", "L"), ("L", "y")])
+    bridge.nodes["L"].update(kind="ligand", name="LIG")
+    profile = sink_communication_profile(bridge, ["LIG"], n_null=0)
+    assert set(profile["node_id"]) == {"x", "y"}
+
+
+def test_path_network_warns_about_contacts_with_unnamed_ligands(gtp_pdb, gtp_results):
+    from kinship.protein_path import ProteinPathNetwork
+
+    with pytest.warns(UserWarning, match="GTP-179-A"):
+        network = ProteinPathNetwork.from_structure(gtp_pdb, gtp_results[(True, False)])
+    assert not any(node.startswith("GTP") for node in network.to_networkx())
+
+
+def test_motion_correlation_tracks_ligand_centers(tmp_path):
+    from kinship.protein_path import residue_motion_correlation
+
+    _, pdb, dcd = _fast_universe(tmp_path, n_frames=4)
+    matrix = residue_motion_correlation(pdb, dcd, ligands=["LIG"], align=False)
+    assert list(matrix.index) == ["ALA-1-A", "ALA-5-A", "LIG-99-A"]

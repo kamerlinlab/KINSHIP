@@ -127,8 +127,42 @@ A ligand is not in the alignment, so it is matched by its label (from the
 that side. The same ligand–residue contact is then conserved across structures
 even when the ligand's residue number differs, and a ligand number is never
 read as a protein residue. `find_conserved_interactions(structure=...)`
-projects a ligand contact onto that structure's ligand with the same label.
+projects a ligand contact onto that structure's ligand at the same position.
 In PyMOL, ligand dashes end at the ligand's heavy-atom center.
+
+Copies of a ligand in different chains, such as one ATP in each chain of a
+dimer, stay apart. The copy in the structure's main chain (the chain with the
+most contacts), or the only copy, is `("ligand", "LIG")`, so it matches
+across structures even when their chain letters differ. Every other copy is
+`("ligand", "LIG", chain)` and matches the copy in the same chain of another
+structure. Two copies in the same chain share one position.
+
+## Ligands in protein path networks
+
+`ProteinPathNetwork` leaves ligands out unless they are named. With
+`ligands=`, each named ligand is a node joined by its contacts:
+
+```python
+from kinship.protein_path import ProteinPathNetwork
+
+paths = ProteinPathNetwork.from_structure("complex.pdb", ligands=["GTP", "MG"])
+profile = paths.communication_profile(sinks=["GTP"])
+```
+
+A ligand can carry a path from one residue to another and can be a sink or
+seed (by node id, `"GTP-179-A"`, or residue name, `"GTP"`). Only protein
+residues are ranked: ligand nodes are not sources, have no row in
+`rank_nodes()` or `communication_profile()`, and have no sphere in the PyMOL
+scripts. Path dashes end at the ligand's heavy-atom center. See
+[Protein Path Network](protein-path-network.md#ligand-nodes).
+
+## PyMOL and chains
+
+Ligand dashes and centers select the ligand by residue number, name, and
+chain, so copies in different chains are drawn separately. When chains were
+missing and KINSHIP assigned them, load the prepped file it wrote
+(`result.metadata["prepped_pdb"]`, a `_prepped.pdb` or `_prepped.pqr`) in
+PyMOL, since the original file has no chains to match.
 
 ## Limitations
 
@@ -138,6 +172,13 @@ In PyMOL, ligand dashes end at the ligand's heavy-atom center.
    that keeps the run time reasonable.
 3. **Ligand–nucleobase stacking** is not detected yet; a warning appears when
    ligands and nucleic acids are analyzed together.
+4. **Metal ions**: metal coordination is not detected. A named metal ion (or a
+   ligand with a metal atom) has no atom role, so its contacts are labelled
+   vdW, with a warning.
+5. **Fast trajectory analysis** identifies residues by number, so named
+   ligands must not share a number with a protein or nucleic-acid residue or
+   with each other (one ATP 401 in each chain of a dimer). Renumber them or
+   use `fast=False`.
 
 ## API Reference
 

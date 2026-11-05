@@ -23,7 +23,7 @@ import pandas as pd
 from MDAnalysis import Universe
 
 from kinship.preparation.prep_topology import assign_chain_ids, needs_chain_assignment
-from kinship.protein_path.topology import protein_residues, residue_node_id
+from kinship.protein_path.topology import named_ligand_residues, protein_residues, residue_node_id
 
 ALIGN_ITERATIONS = 3
 MOTION_METHODS = ("pearson", "mi")
@@ -114,6 +114,11 @@ def _residue_atoms(residues, selection: str):
     return atoms, kept
 
 
+def _heavy_atoms(residue):
+    heavy = residue.atoms.select_atoms("not name H*")
+    return heavy if len(heavy) else residue.atoms
+
+
 def residue_motion_correlation(
     topology: Union[str, Path],
     trajectory: Union[str, Path, List[str]],
@@ -124,11 +129,13 @@ def residue_motion_correlation(
     stop: Optional[int] = None,
     align: bool = True,
     method: str = "pearson",
+    ligands=None,
 ) -> pd.DataFrame:
     """Residue × residue motion coupling indexed by path-graph node ids.
 
     One atom per protein residue is tracked (``selection``, Cα by default);
-    residues without a matching atom are left out. ``method`` is
+    residues without a matching atom are left out. Each ligand named by
+    ``ligands`` is tracked by the center of its heavy atoms. ``method`` is
     ``"pearson"`` or ``"mi"`` (see the module docstring).
     """
     universe = Universe(str(topology), trajectory)
@@ -138,9 +145,12 @@ def residue_motion_correlation(
     if not indices:
         raise ValueError(f"No protein atoms match selection {selection!r}")
     atoms = universe.atoms[indices]
-    positions = np.array(
-        [atoms.positions.copy() for _ in universe.trajectory[start:stop:stride]]
-    )
-    labels = [residue_node_id(residue) for residue in residues]
+    ligand_residues = list(named_ligand_residues(universe, ligands)) if ligands else []
+    ligand_atoms = [_heavy_atoms(residue) for residue in ligand_residues]
+    positions = np.array([
+        np.vstack([atoms.positions] + [group.center_of_geometry()[None, :] for group in ligand_atoms])
+        for _ in universe.trajectory[start:stop:stride]
+    ])
+    labels = [residue_node_id(residue) for residue in residues + ligand_residues]
     matrix = correlation_from_positions(positions, align=align, method=method)
     return pd.DataFrame(matrix, index=labels, columns=labels)

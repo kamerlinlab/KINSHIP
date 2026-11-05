@@ -79,3 +79,13 @@ Every network now uses the same molecule-aware projection.
 - `KIFNetwork.calculate_residue_importance()` keys residues by
   `NAME-NUM-CHAIN`.
 - `WatConNetwork` edge counts gain a `"water-ligand"` category.
+- Fast trajectory analysis raises `ValueError` when two named ligands share a
+  residue number (for example one ATP 401 in each chain).
+- PyMOL ligand centers are named `lig_NAME_NUM_CHAIN` and select the chain, so
+  load the prepped file when KINSHIP assigned chains.
+- In an aligned KIN, a ligand copy outside the structure's main chain has
+  position `("ligand", label, chain)`; `SharedContact` gains `pdb_chains`.
+- Prepped PQR files keep 4-letter residue names (they were cut to 3).
+- `ProteinPathNetwork.from_structure`/`from_network`/`from_kin` take
+  `ligands=` to add ligand nodes, which are never ranked. Without it, contacts
+  with ligands are left out with a warning.

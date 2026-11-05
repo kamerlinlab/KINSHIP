@@ -11,6 +11,10 @@ weighted by its graph distance to T, so distal residues dominate:
 from s, so B is the weighted fraction of source–sink geodesics through v.
 An optional per-step tolerance also counts near-optimal paths.
 Significance compares B against random sink sets of the same size.
+
+Ligand nodes (from ``ProteinPathNetwork(ligands=...)``) carry paths and may
+be sinks, but they are not sources, are not drawn into random sink sets, and
+get no row in the profile: only protein residues are scored.
 """
 
 from __future__ import annotations
@@ -25,7 +29,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
-from kinship.protein_path.ranking import classify_graph_nodes
+from kinship.protein_path.ranking import classify_graph_nodes, is_ligand_node
 from kinship.protein_path.shortest_paths import resolve_residue_nodes
 
 VALID_NULLS = {"random", "compact"}
@@ -117,6 +121,7 @@ class _Engine:
     def __init__(self, graph: nx.Graph, weighted: bool, tolerance: float = 0.0):
         self.nodes = list(graph.nodes)
         self.index = {node: i for i, node in enumerate(self.nodes)}
+        self.ligands = {i for i, node in enumerate(self.nodes) if is_ligand_node(graph, node)}
         length = edge_length_getter(weighted)
         adjacency: List[List[tuple[int, float]]] = [[] for _ in self.nodes]
         for left, right, data in graph.edges(data=True):
@@ -143,6 +148,7 @@ class _Engine:
         weights = np.zeros(len(self.nodes))
         finite = np.isfinite(distances)
         finite[list(sinks)] = False
+        finite[list(self.ligands)] = False
         if finite.any():
             farthest = distances[finite].max()
             if farthest > 0:
@@ -172,8 +178,11 @@ class _Engine:
         return scores / total if total > 0 else scores
 
     def compact_set(self, center: int, size: int) -> List[int]:
-        """The ``size`` nodes nearest to ``center`` (a random 'site')."""
-        ranked = sorted(self.dags[center].dist.items(), key=lambda item: (item[1], item[0]))
+        """The ``size`` residues nearest to ``center`` (a random 'site')."""
+        ranked = sorted(
+            (item for item in self.dags[center].dist.items() if item[0] not in self.ligands),
+            key=lambda item: (item[1], item[0]),
+        )
         return [node for node, _ in ranked[:size]]
 
 
@@ -199,7 +208,7 @@ def _null_sink_sets(
     component: set[int] = set()
     for sink in sinks:
         component.update(engine.dags[sink].dist)
-    pool = sorted(component - sink_set)
+    pool = sorted(component - sink_set - engine.ligands)
     size = len(sinks)
     if len(pool) < size:
         return []
@@ -318,6 +327,7 @@ def sink_communication_profile(
             "p": p,
         }
     )
+    frame = frame[[index not in engine.ligands for index in range(len(engine.nodes))]].copy()
     frame["role"] = _roles(frame, sink_nodes, alpha, hub_quantile, use_null)
     return frame.sort_values(
         ["betweenness_st", "contact_degree"], ascending=False
