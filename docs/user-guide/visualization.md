@@ -39,6 +39,12 @@ load protein.pdb
 @network.pml
 ```
 
+Contacts are grouped so each set can be toggled on its own:
+`Solute_Interactions` (protein, nucleic-acid, and ligand contacts with each
+other) and `Water_Interactions` (every contact with a water or water site,
+plus the site spheres), both inside `All_Interactions`. In PyMOL,
+`disable Water_Interactions` hides the waters and leaves the rest.
+
 ### Weighted Networks
 
 For trajectory results, weight edges by occupancy:

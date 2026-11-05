@@ -110,9 +110,17 @@ class WatConNetwork(KINSHIPNetwork):
         water_mode: str = "individual",
         contact_result: Optional[ContactResult] = None,
         tag_selection: Optional[str] = None,
+        water_contacts_only: bool = False,
         **analyze_kwargs,
     ) -> None:
-        """Add contacts and store water oxygens. Does not cluster sites."""
+        """Add contacts and store water oxygens. Does not cluster sites.
+
+        With ``topology``, contacts are computed with waters included. By
+        default every contact is kept: protein, nucleic-acid, and ligand
+        contacts with each other and with waters. ``water_contacts_only=True``
+        keeps only contacts that involve a water or water site. An
+        ``active_region`` limits the waters only, never the other contacts.
+        """
         if water_mode not in {"individual", "clustered"}:
             raise ValueError("water_mode must be 'individual' or 'clustered'")
 
@@ -121,7 +129,7 @@ class WatConNetwork(KINSHIPNetwork):
                 "fast": True,
                 "include_waters": True,
                 "water_mode": water_mode,
-                "water_contacts_only": trajectory is None,
+                "water_contacts_only": water_contacts_only,
                 **analyze_kwargs,
             }
             contact_result = self.contact_analyzer.analyze(topology, trajectory, **options)
@@ -159,7 +167,7 @@ class WatConNetwork(KINSHIPNetwork):
             if reference and analyze_kwargs.get("active_region_only", True):
                 from kinship.contacts.fast.active_region import active_region_selections
 
-                _, water_limit, _ = active_region_selections(
+                water_limit, _ = active_region_selections(
                     universe,
                     reference,
                     float(analyze_kwargs.get("active_region_radius", 8.0)),
@@ -223,7 +231,11 @@ class WatConNetwork(KINSHIPNetwork):
         water_mode: str = "individual",
         **analyze_kwargs,
     ) -> None:
-        """Analyze a trajectory and prepare KIF-style water importance scoring."""
+        """Analyze a trajectory and prepare KIF-style water importance scoring.
+
+        Takes the same options as :meth:`add_structure`, including
+        ``water_contacts_only``.
+        """
         if target_type not in {"continuous", "categorical"}:
             raise ValueError("target_type must be 'continuous' or 'categorical'")
         options = {

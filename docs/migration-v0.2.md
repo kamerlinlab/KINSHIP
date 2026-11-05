@@ -86,6 +86,23 @@ Every network now uses the same molecule-aware projection.
 - In an aligned KIN, a ligand copy outside the structure's main chain has
   position `("ligand", label, chain)`; `SharedContact` gains `pdb_chains`.
 - Prepped PQR files keep 4-letter residue names (they were cut to 3).
+- Fast clustered water mode now keeps protein, nucleic-acid, and ligand
+  contacts with each other, as individual mode does; it used to keep only
+  water-site contacts plus π contacts. `water_contacts_only=True` drops
+  them in both fast modes (it was ignored there). π and cation–π contacts
+  are kept only between analyzed solute residues.
+- `active_region` now limits the waters only. Protein, nucleic-acid, and
+  ligand contacts with each other cover the whole system (they were limited
+  to atoms inside the region). `active_region_selections()` returns
+  `(water, hbond)` selections and `solute_heavy_selection()` no longer takes
+  a region.
+- `WatConNetwork.add_structure` takes `water_contacts_only` (default False,
+  every contact). A single structure used to keep only water contacts.
+- Single-frame and detailed analysis find water contacts by heavy-atom
+  distance when the waters have no hydrogens, alongside the other contacts.
+- PyMOL interaction scripts put water contacts (named `water_interaction*`)
+  and water-site spheres in a `Water_Interactions` group and the rest in
+  `Solute_Interactions`, both inside `All_Interactions`.
 - `ProteinPathNetwork.from_structure`/`from_network`/`from_kin` take
   `ligands=` to add ligand nodes, which are never ranked. Without it, contacts
   with ligands are left out with a warning.

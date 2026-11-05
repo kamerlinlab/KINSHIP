@@ -322,11 +322,12 @@ def test_active_region_limits_waters_and_water_guard(tmp_path):
         "END\n"
     )
     universe = Universe(str(pdb))
-    protein_sel, water_sel, _ = active_region_selections(
+    water_sel, hbond_sel = active_region_selections(
         universe, "resid 1", 8.0, use_com=False, water_names=["WAT"]
     )
     assert set(universe.select_atoms(water_sel).resids) == {10}
-    assert 1 in set(universe.select_atoms(protein_sel).resids)
+    # The region limits waters only: every protein residue stays in.
+    assert set(universe.select_atoms(hbond_sel).resids) == {1, 2, 10}
 
     from kinship.contacts.fast.active_region import (
         MAX_WATER_MOLECULES,
@@ -359,7 +360,7 @@ def test_clustered_density_uses_active_region_waters(tmp_path):
         "END\n"
     )
     universe = Universe(str(pdb))
-    _, water_sel, _ = active_region_selections(
+    water_sel, _ = active_region_selections(
         universe, "resid 1", 8.0, use_com=False, water_names=["WAT"]
     )
     result = compute_density_sites(
@@ -407,7 +408,7 @@ def test_persistent_shell_water_is_a_density_site(tmp_path):
     coordinates = np.zeros((4, 3, 3))
     coordinates[:, 2, 0] = 3.0
     universe = _universe_with_dcd(pdb, coordinates)
-    _, water_sel, _ = active_region_selections(
+    water_sel, _ = active_region_selections(
         universe, "resname ATP", 8.0, use_com=False, water_names=["WAT"]
     )
     import warnings
@@ -457,7 +458,7 @@ def test_density_grid_follows_a_moving_active_region(tmp_path):
     coordinates[2:, 1, 0] = 30.0
     coordinates[2:, 2, 0] = 33.0
     universe = _universe_with_dcd(pdb, coordinates)
-    _, water_sel, _ = active_region_selections(
+    water_sel, _ = active_region_selections(
         universe, "resname ATP", 8.0, use_com=False, water_names=["WAT"]
     )
     import warnings
@@ -529,7 +530,7 @@ def test_measured_minimum_allows_unscored_geometry_pair():
     assert measured_minimum((np.int64(55), np.int64(58)), {}) == 0.0
 
 
-def test_active_region_keeps_ligand_outside_the_protein_range(tmp_path):
+def test_active_region_limits_waters_but_not_the_solute(tmp_path):
     from MDAnalysis import Universe
 
     from kinship.contacts.fast.active_region import (
@@ -549,24 +550,24 @@ def test_active_region_keeps_ligand_outside_the_protein_range(tmp_path):
     )
     universe = Universe(str(pdb))
     ligand = LigandSpec.parse(["atp"]).clause
-    solute_sel, water_sel, hbond_sel = active_region_selections(
+    water_sel, hbond_sel = active_region_selections(
         universe, "resname atp", 8.0, use_com=False, water_names=["WAT"],
         ligand_selection=ligand,
     )
-    heavy = universe.select_atoms(solute_heavy_selection(solute_sel, 1, 2, ligand))
-    assert set(heavy.resnames) == {"ALA", "atp"}
-    assert set(heavy.resids) == {1, 59}
+    # ALA 2 is 29 Å from the ligand but is still analyzed; only waters are limited.
+    heavy = universe.select_atoms(solute_heavy_selection(1, 2, ligand))
+    assert set(heavy.resids) == {1, 2, 59}
     assert set(universe.select_atoms(water_sel).resids) == {10}
-    assert set(universe.select_atoms(hbond_sel).resids) == {1, 10, 59}
+    assert set(universe.select_atoms(hbond_sel).resids) == {1, 2, 10, 59}
 
     # Not named as a ligand: the reference still sets the region, but its own
     # contacts are left out, with a warning.
     with pytest.warns(UserWarning, match="not protein, nucleic acid, or a named ligand"):
-        solute_sel, _, _ = active_region_selections(
+        active_region_selections(
             universe, "resname atp", 8.0, use_com=False, water_names=["WAT"]
         )
-    heavy = universe.select_atoms(solute_heavy_selection(solute_sel, 1, 2))
-    assert set(heavy.resids) == {1}
+    heavy = universe.select_atoms(solute_heavy_selection(1, 2))
+    assert set(heavy.resids) == {1, 2}
 
 
 def test_clustered_ligand_contact_is_a_water_site(tmp_path):
@@ -644,3 +645,57 @@ def test_ligand_parser_skips_atom_record_waters(tmp_path):
         None, pdb, "LIG", binding_site_radius=10.0
     )
     assert protein.residue_ids == ["ALA-1-A"]
+
+
+def _clustered_result(water_contacts_only=False, water_mode="clustered"):
+    """ALA 1 and GLY 5 are in the analyzed region; PHE 10 and PHE 20 are not."""
+    import io
+
+    from MDAnalysis import Universe
+
+    from kinship.contacts.fast.hits import PairTrace
+    from kinship.contacts.fast.result_builder import build_fast_result
+
+    lines = [
+        ("CA", "ALA", 1, 0.0), ("CA", "GLY", 5, 4.0), ("CA", "PHE", 10, 30.0), ("CA", "PHE", 20, 34.0),
+    ]
+    universe = Universe(io.StringIO("".join(
+        f"ATOM  {index:>5}  {name:<3} {resname} A{resid:>4}    {x:8.3f}{0.0:8.3f}{0.0:8.3f}  1.00  0.00           C\n"
+        for index, (name, resname, resid, x) in enumerate(lines, start=1)
+    ) + "END\n"), format="PDB")
+
+    class _Analyzer:
+        class scorer:
+            name = "binary"
+
+    def trace():
+        return PairTrace(2.0, 3.8, np.array([1.0, 1.0], dtype=np.float32))
+
+    return build_fast_result(
+        analyzer=_Analyzer(), universe=universe, source_file="x.pdb", first_res=1, last_res=20,
+        n_frames=2, stride=1, trajectory_length=2, include_waters=True, water_mode=water_mode,
+        residue_names={1: "ALA", 5: "GLY", 10: "PHE", 20: "PHE"},
+        protein_resids=np.array([1, 5]), hbond_map={},
+        all_contact_scores={(1, 5): trace()},
+        clustered_contact_scores={(1, 1000): trace()},
+        clustered_pair_to_water_resids={(1, 1000): {900}},
+        clustered_hbond_pairs=set(), cluster_centers_dict={1000: (1.0, 1.0, 1.0)},
+        pipi_detections={(10, 20): trace()}, catpi_detections={}, verbose=False,
+        water_contacts_only=water_contacts_only,
+    )
+
+
+def _pairs(result):
+    return {
+        (interaction.endpoint1.number, interaction.endpoint2.number, interaction.interaction_type.to_string())
+        for interaction in result.interactions
+    }
+
+
+def test_clustered_mode_keeps_solute_contacts_in_the_region():
+    """Clustered mode used to keep only water-site contacts and out-of-region π pairs."""
+    assert _pairs(_clustered_result()) == {(1, 5, "vdw"), (1, 1000, "vdw")}
+
+
+def test_water_contacts_only_drops_solute_contacts_in_fast_modes():
+    assert _pairs(_clustered_result(water_contacts_only=True)) == {(1, 1000, "vdw")}

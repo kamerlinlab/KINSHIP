@@ -585,6 +585,8 @@ watcon.add_structure(
 watcon.visualize("results/waters.pml")
 ```
 
+The active region limits the waters only: protein and ligand contacts cover the whole system. Pass `water_contacts_only=True` to keep only contacts with waters. In PyMOL, `Water_Interactions` and `Solute_Interactions` are separate groups, so the water contacts can be toggled on their own.
+
 Run both for a full picture of a binding site: AP-Net energies for the direct protein contacts and WatCon for the water network around the ligand.
 
 AP-Net runs only when `LigandInteractionAnalyzer` is called. To use its contacts in KIN, KIF, or network operations, merge `result.to_contact_result()` into a geometric result; the AP-Net contacts replace the geometric ligand–protein contacts. See `docs/user-guide/ligand-integration.md`.

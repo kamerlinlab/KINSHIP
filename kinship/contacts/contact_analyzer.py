@@ -229,17 +229,21 @@ class ContactAnalyzer:
                   protein, nucleic–nucleic, etc.). Water–water and water–
                   solute contacts (protein, nucleic acid, named ligands)
                   are still detected.
-            active_region: MDAnalysis selection whose neighborhood is
-                  analyzed (for example ``resname ATP``). A ligand used as
-                  the reference must also be named in ``ligands`` for its
-                  own contacts to be kept. None analyzes the residue window
-                  instead of a sphere.
+            active_region: MDAnalysis selection (for example
+                  ``resname ATP``) whose neighborhood sets which waters are
+                  analyzed: only waters within ``active_region_radius`` of it,
+                  in place of the water shell. It limits waters only; protein,
+                  nucleic-acid, and ligand contacts with each other are
+                  analyzed everywhere (drop them with ``water_contacts_only``).
+                  A ligand used as the reference must also be named in
+                  ``ligands`` for its own contacts to be kept. Fast trajectory
+                  analysis with ``include_waters`` only.
             active_region_radius: Sphere radius in Å around that reference.
                   Default 8.0.
             active_region_com: If True, the sphere is centered on the
                   reference center of mass from frame 0, fixed for the run.
-            active_region_only: If True and a reference is set, only that
-                  sphere is scored. Default True.
+            active_region_only: If True and a reference is set, only waters
+                  in that sphere are analyzed. Default True.
             site_density_threshold: Minimum bulk-relative density for a
                   local maximum to become a clustered site. 1 is bulk water,
                   the same scale as the DX file. Default 1.0.
@@ -468,6 +472,7 @@ class ContactAnalyzer:
                 trajectory=trajectory,
                 ligand_selection=ligand_selection,
                 ligand_chemistry=ligand_chemistry,
+                water_contacts_only=water_contacts_only,
                 active_region=active_region,
                 active_region_radius=active_region_radius,
                 active_region_com=active_region_com,
@@ -610,12 +615,23 @@ class ContactAnalyzer:
         include_waters: bool,
         water_contacts_only: bool = False,
     ) -> List[Interaction]:
-        """Detect contacts in the universe's current frame."""
+        """Detect contacts in the universe's current frame.
+
+        Water contacts use the H-bond detector when the waters have
+        hydrogens, and a heavy-atom distance search when they do not (or
+        with ``water_contacts_only``).
+        """
         install_water_names(universe, water_names or DEFAULT_WATER_NAMES)
-        if water_contacts_only and include_waters:
-            return self._detect_all_water_contacts(
+        water_hits = []
+        if include_waters and (
+            water_contacts_only or not _waters_have_hydrogens(universe, water_names)
+        ):
+            water_hits = self._detect_all_water_contacts(
                 universe, water_names, water_shell_radius, ligand_selection
             )
+            if water_contacts_only:
+                return water_hits
+            include_waters = False  # solute contacts below; waters are done
         candidates = self._candidate_atoms(
             universe,
             first_res,
@@ -643,7 +659,7 @@ class ContactAnalyzer:
                     res1, res2, universe, chain1, chain2
                 )
             frame_interactions.extend(interactions)
-        return frame_interactions
+        return frame_interactions + water_hits
 
     def _detect_all_water_contacts(
         self,
@@ -1042,3 +1058,9 @@ def _contacts_on_trajectory_frames(
         worker_universe(topology, trajectory), frames, frame_kwargs
     )
 
+
+
+def _waters_have_hydrogens(universe: Universe, water_names) -> bool:
+    """True when the topology has water hydrogens (absent from most crystal structures)."""
+    names = " ".join(sorted(set(water_names or DEFAULT_WATER_NAMES)))
+    return len(universe.select_atoms(f"resname {names} and name H*")) > 0

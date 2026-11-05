@@ -68,6 +68,7 @@ def analyze_trajectory_fast(
     trajectory: Optional[str] = None,
     ligand_selection: Optional[str] = None,
     ligand_chemistry=None,
+    water_contacts_only: bool = False,
     active_region: Optional[str] = None,
     active_region_radius: float = 8.0,
     active_region_com: bool = False,
@@ -92,12 +93,12 @@ def analyze_trajectory_fast(
     biggest_protein_res = max(universe.select_atoms("protein and name CA").resids)
     biggest_res = min(last_res, biggest_protein_res)
 
-    protein_selection = None
     water_selection = None
     hbond_selection = None
+    # An active region limits the waters; solute contacts are scored everywhere.
     restrict_region = active_region_only and active_region
     if restrict_region:
-        protein_selection, water_selection, hbond_selection = active_region_selections(
+        water_selection, hbond_selection = active_region_selections(
             universe,
             active_region,
             active_region_radius,
@@ -106,7 +107,7 @@ def analyze_trajectory_fast(
             ligand_selection=ligand_selection,
         )
     protein_heavy = universe.select_atoms(
-        solute_heavy_selection(protein_selection, first_res, biggest_res, ligand_selection)
+        solute_heavy_selection(first_res, biggest_res, ligand_selection)
     )
     water_heavy = _water_atomgroup(
         universe,
@@ -209,9 +210,7 @@ def analyze_trajectory_fast(
             score_universe = Universe(topology_path, aligned_trajectory)
             install_ligand_chemistry(score_universe, ligand_chemistry)
             protein_heavy = score_universe.select_atoms(
-                solute_heavy_selection(
-                    protein_selection, first_res, biggest_res, ligand_selection
-                )
+                solute_heavy_selection(first_res, biggest_res, ligand_selection)
             )
             water_heavy = _water_atomgroup(
                 score_universe,
@@ -255,7 +254,6 @@ def analyze_trajectory_fast(
             catpi_detector=analyzer.detectors.get(InteractionType.CATION_PI),
             cluster_centers=cluster_centers_dict,
             hbond_pairs=frozenset(hbond_map.keys()),
-            protein_selection=protein_selection,
             water_selection=water_selection,
             ligand_selection=ligand_selection,
             ligand_chemistry=ligand_chemistry,
@@ -312,6 +310,7 @@ def analyze_trajectory_fast(
             n_jobs=n_jobs,
             verbose=verbose,
             ligand_chemistry=ligands_by_resid,
+            water_contacts_only=water_contacts_only and include_waters,
         )
     except BaseException:
         print(f"Analysis failed; scratch files kept for inspection:\n  {scratch_dir}")
@@ -395,7 +394,6 @@ def _score_frames_worker(topology, trajectory, frame_indices, first_position, co
     install_ligand_chemistry(universe, config.ligand_chemistry)
     protein_heavy = universe.select_atoms(
         solute_heavy_selection(
-            config.protein_selection,
             config.first_res,
             config.biggest_res,
             config.ligand_selection,

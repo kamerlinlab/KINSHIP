@@ -362,7 +362,7 @@ def export_graph_paths_to_pymol(
         label = ""
         if path_labels and index - 1 < len(path_labels) and path_labels[index - 1]:
             label = f" [{path_labels[index - 1]}]"
-        script += f"# {group}{label}: {len(path) - 1} hops; {' -> '.join(path)}\n"
+        script += f"# {group}{label}: {len(path) - 1} hops, {' -> '.join(path)}\n"
         members = []
         for edge_index, (left, right) in enumerate(zip(path, path[1:]), start=1):
             left_sel = _node_anchor(left, graph.nodes.get(left, {}))
@@ -593,7 +593,7 @@ def export_residue_spheres_to_pymol(
                 if label in category_colors:
                     script += f"set sphere_color, {category_colors[label]}, {selection}\n"
                 by_category.setdefault(label, []).append(f"({selection})")
-            script += f"# score: {float(score):.6g}" + (f"; {label}" if label else "") + "\n"
+            script += f"# score: {float(score):.6g}" + (f", {label}" if label else "") + "\n"
             selections.append(f"({selection})")
         if selections:
             script += f"\nsele All_Spheres, {' or '.join(selections)}\n"
@@ -844,10 +844,14 @@ def export_interactions_to_pymol(
     script += _water_site_pseudoatoms(
         interaction for interaction, _family, _score in selected
     )
+    groups = {"Solute_Interactions": False, "Water_Interactions": False}
     for index, (interaction, family, score) in enumerate(selected, start=1):
-        name = f"interaction{index}"
+        is_water = interaction.endpoint1.is_water or interaction.endpoint2.is_water
+        name = f"water_interaction{index}" if is_water else f"interaction{index}"
+        groups["Water_Interactions" if is_water else "Solute_Interactions"] = True
         color = _get_color(interaction.interaction_type.value) if color_by_type else "red"
-        script += f"# score: {family} {score:.6g}; key: {interaction.key.to_token()}\n"
+        # PyMOL splits commands on ";" even inside comments.
+        script += f"# score: {family} {score:.6g}, key: {interaction.key.to_token()}\n"
         terms = _sapt_terms(interaction) if ligand_color_by != "type" else None
         if terms is not None:
             script += "# SAPT0 kcal/mol: " + " ".join(
@@ -870,13 +874,33 @@ def export_interactions_to_pymol(
             script += f"distance {dash_name}, {selection}\n"
             script += f"set dash_radius, {radii.get(index - 1, 0.15)}, {dash_name}\n"
             script += f"set dash_color, {color}, {dash_name}\n"
-    script += "\ngroup All_Interactions, interaction*\n"
+    script += _interaction_groups(groups)
     script += "set dash_gap, 0.00, All_Interactions\n"
     script += "set dash_round_ends, off, All_Interactions\n"
     script += "hide labels\n"
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(script)
+
+
+def _interaction_groups(present: Dict[str, bool]) -> str:
+    """Water dashes and water sites in one group, other contacts in another, both in All_Interactions.
+
+    Each group can be toggled on its own in PyMOL.
+    """
+    members = {
+        "Solute_Interactions": "interaction*",
+        "Water_Interactions": "water_interaction* wcl_*",
+    }
+    script = "\n"
+    kept = []
+    for group, pattern in members.items():
+        if present.get(group):
+            script += f"group {group}, {pattern}\n"
+            kept.append(group)
+    if kept:
+        script += f"group All_Interactions, {' '.join(kept)}\n"
+    return script
 
 
 def export_network_to_pymol(

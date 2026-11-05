@@ -772,30 +772,26 @@ class TestContactAnalyzer:
         )
 
     def test_detailed_trajectory_detects_waters_when_requested(self, universe_with_water):
-        """include_waters=True must still send water pairs to the water detector."""
+        """include_waters=True finds water contacts even when waters have no hydrogens."""
         from MDAnalysis.coordinates.memory import MemoryReader
 
         universe = universe_with_water
+        assert len(universe.select_atoms("resname HOH WAT and name H*")) == 0
         universe.load_new(
             np.stack([universe.atoms.positions, universe.atoms.positions]),
             format=MemoryReader,
         )
         analyzer = ContactAnalyzer(interaction_types=[InteractionType.HBOND])
-        calls = []
-        original = analyzer._detect_water_interactions
-
-        def track_calls(res1, res2, univ, chain1="", chain2=""):
-            calls.append((res1, res2))
-            return original(res1, res2, univ, chain1, chain2)
-
-        analyzer._detect_water_interactions = track_calls
-        analyzer._analyze_universe(
+        result = analyzer._analyze_universe(
             universe,
             "mini_with_water.pdb",
             fast=False,
             include_waters=True,
         )
-        assert calls
+        assert any(
+            interaction.endpoint1.is_water or interaction.endpoint2.is_water
+            for interaction in result.interactions
+        )
 
     def test_detailed_trajectory_n_jobs_matches_sequential(self, universe_with_water):
         """n_jobs>1 must keep default sequential results for in-memory trajectories."""

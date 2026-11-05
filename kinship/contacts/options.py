@@ -114,7 +114,8 @@ def _unused_names(mode: str, values: Mapping[str, object]) -> set[str]:
     elif water_mode != "clustered":
         names.update(_SITE_OPTIONS)
     if not include_waters:
-        names.update(_WATER_OPTIONS)
+        # The active region limits waters only.
+        names.update(_WATER_OPTIONS, _REGION_OPTIONS)
     if active_region and values.get("active_region_only", True):
         names.add("water_shell_radius")
     if not active_region:

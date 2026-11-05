@@ -104,21 +104,41 @@ def build_fast_result(
     n_jobs=1,
     verbose=True,
     ligand_chemistry=None,
+    water_contacts_only=False,
 ):
-    # Use clustered scores for result building if in clustered mode,
-    # otherwise use the raw individual scores
+    """Contacts and score columns from the per-frame traces.
+
+    Solute–solute contacts (between residues in ``protein_resids``, the
+    analyzed protein, nucleic acid, and named ligands) are kept in both water
+    modes unless ``water_contacts_only``. In clustered mode, water contacts
+    are those with water sites; in individual mode, with each water.
+    Aromatic contacts are kept only between analyzed solute residues, so an
+    active region limits them too.
+    """
+    solute_ids = {int(resid) for resid in np.asarray(protein_resids).ravel()}
+
+    def solute_pair(pair):
+        return pair[0] in solute_ids and pair[1] in solute_ids
+
     if include_waters and water_mode == "clustered":
-        scores_for_result = clustered_contact_scores
+        # Solute–solute traces are on the residue table; water traces are on sites.
+        scores_for_result = {
+            **{pair: trace for pair, trace in all_contact_scores.items() if solute_pair(pair)},
+            **clustered_contact_scores,
+        }
         for site_id in cluster_centers_dict.keys():
             residue_names[site_id] = "WCL"
     else:
         scores_for_result = all_contact_scores
+    if water_contacts_only:
+        scores_for_result = {
+            pair: trace for pair, trace in scores_for_result.items() if not solute_pair(pair)
+        }
 
     progress("Determining interaction types...", verbose=verbose)
     # One score column per interaction, in the same order.
     score_columns = []
     interactions = []
-    solute_ids = {int(resid) for resid in np.asarray(protein_resids).ravel()}
     records = _residue_table(universe, residue_names, cluster_centers_dict)
     pipi_pairs = set(pipi_detections.keys())
     catpi_pairs = set(catpi_detections.keys())
@@ -231,12 +251,14 @@ def build_fast_result(
     def add_geometry_only(detections, int_type):
         """Add aromatic contacts the loop above did not.
 
-        In individual mode that loop already added every aromatic pair with a
-        strong contact score. In clustered mode it only sees water sites, so
-        those pairs are added here with the same contact score.
+        That loop already added every aromatic pair with a strong contact
+        score. A pair detected by ring geometry alone is added here, when both
+        residues are analyzed solute residues.
         """
         for (res1, res2), detection_scores in detections.items():
             pair = (res1, res2)
+            if water_contacts_only or not solute_pair(pair):
+                continue
             if strong(scores_for_result.get(pair)):
                 continue
             score_trace = all_contact_scores.get(pair)

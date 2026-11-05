@@ -338,11 +338,9 @@ Use `WatConNetwork` for water–water and water–macromolecule contacts. It set
 
 `active_region` and `tag_selection` are different jobs.
 
-`active_region` limits which atoms are scored. Pass an MDAnalysis selection, usually the ligand (`"resname ATP"` or `"resname atp"`). Name the ligand in `ligands=` as well; otherwise it only sets the sphere, its own contacts are left out, and a warning says so. With `active_region_only=True` (the default), the run keeps:
+`active_region` limits which waters are analyzed. Pass an MDAnalysis selection, usually the ligand (`"resname ATP"` or `"resname atp"`). With `active_region_only=True` (the default), only waters within `active_region_radius` (default 8 Å) of it are analyzed, in place of the water shell. Protein, nucleic-acid, and named-ligand contacts with each other are not limited: they cover the whole system. Name the ligand in `ligands=` as well; otherwise it only sets the sphere, its own contacts are left out, and a warning says so.
 
-- the reference residues that are protein, nucleic acid, or named ligands
-- protein, nucleic-acid, and named-ligand heavy atoms inside `active_region_radius` (default 8 Å)
-- waters inside that same sphere
+`WatConNetwork.add_structure` and `add_trajectory` keep every contact by default. Pass `water_contacts_only=True` to keep only contacts that involve a water or water site. In the PyMOL scripts, water contacts are in their own `Water_Interactions` group, so they can be toggled separately from `Solute_Interactions`.
 
 `active_region_com=True` centers that sphere on the reference center of mass from frame 0, fixed for the whole run. Leave it false to follow the reference atoms with `sphzone`.
 
@@ -350,7 +348,7 @@ Without an active region, `water_shell_radius` (default 8.0 Å) keeps waters wit
 
 `tag_selection` does not change what is calculated. After contacts exist, it tags ones whose macromolecule residue falls in that selection so `summarize_water_network("active_region")` can filter them.
 
-In clustered mode the ligand is solute, not water. Water–ligand and water–water pairs are scored with the same sigmoid as protein contacts, then moved onto the `WCL` sites those waters were assigned to. A water–water pair becomes one `WCL`–`WCL` contact when the two waters sit at different sites. Protein–ligand geometry from this loop is not kept; add those with `LigandInteractionAnalyzer` and merge. Contact score is occupancy (fraction of frames). `calculate_water_importance_scores` ranks those same contact columns against a target when you have one.
+In clustered mode the ligand is solute, not water. Water–ligand and water–water pairs are scored with the same sigmoid as protein contacts, then moved onto the `WCL` sites those waters were assigned to. A water–water pair becomes one `WCL`–`WCL` contact when the two waters sit at different sites. Protein–ligand and protein–protein contacts are kept as in individual mode (unless `water_contacts_only=True`). Contact score is occupancy (fraction of frames). `calculate_water_importance_scores` ranks those same contact columns against a target when you have one.
 
 There is no maximum site count. Fewer peaks survive a higher `site_density_threshold` (default 1.0, bulk water on the DX scale). `site_grid_spacing` (default 0.5 Å) sets the grid spacing. Both are arguments of `analyze` and `add_trajectory`.
 

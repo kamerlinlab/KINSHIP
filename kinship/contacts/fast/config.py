@@ -26,7 +26,6 @@ class FastConfig:
     catpi_detector: object
     cluster_centers: dict
     hbond_pairs: frozenset
-    protein_selection: Optional[str]
     water_selection: Optional[str]
     ligand_selection: Optional[str]
     ligand_chemistry: dict

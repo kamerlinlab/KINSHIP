@@ -1382,3 +1382,36 @@ def test_motion_correlation_tracks_ligand_centers(tmp_path):
     _, pdb, dcd = _fast_universe(tmp_path, n_frames=4)
     matrix = residue_motion_correlation(pdb, dcd, ligands=["LIG"], align=False)
     assert list(matrix.index) == ["ALA-1-A", "ALA-5-A", "LIG-99-A"]
+
+
+def test_watcon_keeps_protein_contacts_unless_water_contacts_only(tmp_path):
+    """Crystal-style waters (no hydrogens) still give water contacts alongside protein ones."""
+    from kinship.watcon.watcon_network import WatConNetwork
+
+    pdb = _write_pdb(tmp_path / "packed.pdb", [
+        ("N", "ALA", 1, (0.0, 0.0, 0.0), "N"),
+        ("CA", "ALA", 1, (1.5, 0.0, 0.0), "C"),
+        ("C", "ALA", 1, (2.0, 1.4, 0.0), "C"),
+        ("O", "ALA", 1, (1.5, 2.4, 0.0), "O"),
+        ("CB", "ALA", 1, (2.0, -0.8, 1.2), "C"),
+        ("H", "ALA", 1, (-0.6, -0.8, 0.0), "H"),
+        ("N", "ALA", 10, (3.0, -1.0, 6.0), "N"),
+        ("CA", "ALA", 10, (2.5, -0.8, 4.8), "C"),
+        ("C", "ALA", 10, (3.5, -0.8, 7.5), "C"),
+        ("O", "ALA", 10, (3.0, -0.8, 8.6), "O"),
+        ("CB", "ALA", 10, (2.0, -0.8, 5.0), "C"),
+        ("O", "HOH", 20, (1.5, 5.0, 0.0), "O", "HETATM"),
+    ])
+
+    def kinds(**options):
+        network = WatConNetwork()
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            network.add_structure("s", topology=str(pdb), **options)
+        return {
+            "water" if interaction.endpoint1.is_water or interaction.endpoint2.is_water else "protein"
+            for interaction in network.results["s"].interactions
+        }
+
+    assert kinds() == {"protein", "water"}
+    assert kinds(water_contacts_only=True) == {"water"}
