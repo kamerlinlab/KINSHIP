@@ -19,7 +19,7 @@
         - total_energy
         - get_interactions_by_type
         - get_top_interactions
-        - to_interaction_network
+        - to_contact_result
 
 ## ResidueInteraction
 

@@ -1,239 +1,128 @@
 # Protein-Ligand Complex Analysis
 
-KINSHIP enables unified analysis of protein-protein **and** protein-ligand contacts, allowing you to run KIN/KIF-style analyses on complete molecular complexes.
+KINSHIP finds protein–ligand contacts in two ways:
 
-## Overview
+| | Geometric (`ContactAnalyzer`) | AP-Net (`LigandInteractionAnalyzer`) |
+|---|---|---|
+| What it measures | Hydrogen bonds, salt bridges, hydrophobic, π–π, cation–π, and van der Waals contacts | SAPT0 interaction energy per residue (kcal/mol) |
+| Ligand partners | Protein, nucleic acid, waters, water sites | Protein residues |
+| Elements | Any | H, C, N, O, F, S only |
+| When it runs | Whenever the ligand is named in `ligands=` | Only when you call it |
 
-The integration bridges two analysis systems:
+AP-Net is never run for you: a ligand with elements it cannot model would
+silently lose those atoms from every energy. Call `LigandInteractionAnalyzer`
+yourself when you want energies, and merge them in as below.
 
-| System | What it Analyzes | Scoring Approach |
-|--------|------------------|------------------|
-| **ContactAnalyzer** | Protein-protein contacts | Geometric + frequency-based |
-| **LigandInteractionAnalyzer** | Protein-ligand contacts | AP-Net SAPT0 energies |
+## Geometric ligand contacts
 
-The **`analyze_complex()`** method unifies these into a single `ContactResult` that can be used with all KINSHIP tools.
-
-## Key Methods
-
-### `analyze_complex()`
-
-Single entry point for analyzing both PP and PL contacts:
+Name each ligand. Ligands are never detected automatically, so a structure
+with several ligands, cofactors, or crystallization additives never includes
+one by accident.
 
 ```python
 from kinship.contacts import ContactAnalyzer
 
 analyzer = ContactAnalyzer(scoring="sigmoid")
-
-# Analyze protein-ligand complex
-result = analyzer.analyze_complex(
-    topology="complex.pdb",
-    ligand_resname="LIG",          # Required: residue name of ligand
-)
-
-print(f"PP contacts: {result.metadata.get('n_pp_contacts')}")
-print(f"PL contacts: {result.metadata.get('n_ligand_contacts')}")
-print(f"Total: {result.n_interactions}")
+result = analyzer.analyze("complex.pdb", ligands=["LIG"])
 ```
 
-### `LigandInteractionResult.to_contact_result()`
+Ligand endpoints have kind `ligand`, part `whole`, and the ligand's own
+residue name, number, and chain. The ligand's atom roles (donors, acceptors,
+charged groups, aromatic rings, hydrophobic atoms) come from its bonds and
+hydrogens; see the README section on ligands for the rules and warnings.
 
-Convert ligand analysis results to ContactResult format:
+The networks pass `ligands=` through:
+
+```python
+from kinship.kin import KINNetwork
+from kinship.kif import KIFNetwork
+from kinship.watcon import WatConNetwork
+
+kin = KINNetwork.from_structures(["bound1.pdb", "bound2.pdb"], ligands=["LIG"])
+kif = KIFNetwork()
+kif.add_trajectory("system.prmtop", "traj.dcd", target_values=rmsd, ligands=["LIG"])
+watcon = WatConNetwork()
+watcon.add_structure("site", topology="complex.pdb", ligands=["LIG"])
+```
+
+### Comparing different ligands
+
+Give ligands a shared label to compare them across structures:
+
+```python
+result = analyzer.analyze("complex_atp.pdb", ligands={"ATP": "LIG", "ANP": "LIG"})
+```
+
+The label is kept in `endpoint.attributes["ligand_label"]`.
+
+## AP-Net energies
 
 ```python
 from kinship.ligand import LigandInteractionAnalyzer
 
-# Standalone ligand analysis
-lig_analyzer = LigandInteractionAnalyzer()
-lig_result = lig_analyzer.analyze_pdb("complex.pdb", ligand_resname="ATP")
-
-# Convert to ContactResult
-contact_result = lig_result.to_contact_result(
-    ligand_resnum=9999,    # Residue number for ligand
-    ligand_chain="L",       # Chain ID for ligand
-    min_energy=-0.5,        # Energy threshold (kcal/mol)
-)
+energies = LigandInteractionAnalyzer().analyze_pdb("complex.pdb", ligand_resname="LIG")
+print(energies.summary())
+contacts = energies.to_contact_result(min_energy=-0.5)
 ```
 
-### `ContactResult.merge()`
+`to_contact_result()`:
 
-Combine multiple ContactResults:
+- uses the analyzed ligand residue (`NAME-NUM-CHAIN`) as the ligand endpoint,
+  so it is the same node as the geometric analysis. When several copies were
+  analyzed together, pass `ligand_residue="LIG-301-A"`.
+- keeps contacts at or below `min_energy` (kcal/mol).
+- labels the protein endpoint `mc` when the closest protein atom is in the
+  backbone and `sc` otherwise. The contact atoms are in
+  `metadata["ligand_atoms"]` and `metadata["protein_atom"]`, not in the contact
+  identity, so the same residue contact made through different atoms in two
+  structures is one contact.
+- scores a trajectory by presence: 1 in frames where the energy is at or below
+  `min_energy`. A single structure has no score table.
+- puts the SAPT0 total energies in the `"sapt_energy"` score channel:
 
 ```python
-# Analyze separately
-pp_result = analyzer.analyze("complex.pdb")
-pl_result = lig_result.to_contact_result()
-
-# Merge
-merged = pp_result.merge(pl_result, name="complex_full")
+contacts.get_score_channel("sapt_energy")   # frames x contacts, kcal/mol
+contacts.interactions[0].metadata["elst"]   # components of the mean energy
 ```
 
-## Complete Workflow Example
-
-### Classification: Bound vs Apo State
+## Merging geometric and AP-Net contacts
 
 ```python
-from kinship.contacts import ContactAnalyzer
-from kinship.analysis import ClassificationAnalyzer
-
-# Initialize
-analyzer = ContactAnalyzer(scoring="sigmoid")
-
-# Analyze bound complex (includes ligand contacts)
-bound = analyzer.analyze_complex(
-    "bound_complex.pdb",
-    ligand_resname="LIG",
-)
-
-# Analyze apo structure (PP contacts only)
-apo = analyzer.analyze("apo.pdb")
-
-# Classification analysis
-classifier = ClassificationAnalyzer(
-    results={"bound": bound, "apo": apo},
-    class_names=["bound", "apo"]
-)
-
-# Top discriminating contacts - may include ligand!
-top_contacts = classifier.get_top_interactions(
-    n=15,
-    method="js_distance"
-)
-
-print("Top interactions distinguishing bound from apo:")
-for contact, score in top_contacts:
-    if contact.endpoint1.number == 9999 or contact.endpoint2.number == 9999:
-        print(f"  [LIGAND] {contact.label}: {score:.3f}")
-    else:
-        print(f"  [PP] {contact.label}: {score:.3f}")
+geometric = analyzer.analyze("complex.pdb", ligands=["LIG"])
+merged = geometric.merge(contacts)
 ```
 
-### Regression: Correlate with Activity
+- AP-Net contacts replace the geometric contacts between that ligand and its
+  non-water partners.
+- Ligand–water and water-site contacts are kept and attached to the same
+  ligand node.
+- Scores: geometric contacts keep their scores (for example sigmoid
+  occupancy); AP-Net contacts are presence per frame. A single-structure
+  result merged into a trajectory counts as present on every frame.
+- The `"sapt_energy"` channel has the AP-Net energies and NaN for every other
+  contact.
 
-```python
-from kinship.analysis import RegressionAnalyzer
-
-# Analyze multiple complexes
-results = {}
-activities = {}
-
-for pdb, ic50 in [("complex1.pdb", 0.5), ("complex2.pdb", 2.1), ...]:
-    results[pdb] = analyzer.analyze_complex(
-        pdb,
-        ligand_resname="LIG",
-    )
-    activities[pdb] = ic50
-
-# Correlation analysis
-regressor = RegressionAnalyzer(
-    results=results,
-    target_values=activities
-)
-
-# Find contacts correlated with activity
-correlated = regressor.get_top_correlated(
-    n=10,
-    method="linear"
-)
-
-for contact, corr in correlated:
-    print(f"{contact.label}: r = {corr:.3f}")
-```
-
-### Conservation Analysis with Ligand
-
-```python
-from kinship.kin import KINNetwork
-
-# Analyze multiple orthologs with same ligand
-kin = KINNetwork("orthologs")
-for species in ["human", "mouse", "rat"]:
-    result = analyzer.analyze_complex(
-        f"{species}_complex.pdb",
-        ligand_resname="LIG",
-    )
-    kin.add_structure(species, interactions=result.interactions)
-
-# Conservation analysis (matches contacts by identical residue numbering)
-conserved = kin.find_conserved_interactions(min_conservation=0.8)
-
-# Conserved ligand contacts
-for contact in conserved:
-    if contact.endpoint1.number == 9999 or contact.endpoint2.number == 9999:
-        print(f"Conserved ligand contact: {contact.label}")
-```
-
-Without `align()`, `KINNetwork` matches contacts by identical endpoints, so the orthologs must share residue numbering. After `align()`, contacts are matched by MSA column, and contacts to a ligand residue that is not in the alignment are left out.
-
-## Energy-Based Filtering
-
-Ligand contacts include SAPT0 energy decomposition in metadata:
-
-```python
-# Access ligand energy components
-for interaction in result.interactions:
-    if 'total_energy' in interaction.metadata:
-        meta = interaction.metadata
-        print(f"{interaction.label}:")
-        print(f"  Total: {meta['total_energy']:.2f} kcal/mol")
-        print(f"  Elst:  {meta['elst']:.2f}")
-        print(f"  Exch:  {meta['exch']:.2f}")
-        print(f"  Ind:   {meta['ind']:.2f}")
-        print(f"  Disp:  {meta['disp']:.2f}")
-```
-
-Filter by energy:
-
-```python
-# Strong interactions only
-strong = [i for i in result.interactions 
-          if i.metadata.get('total_energy', 0) < -2.0]
-```
+The merged result works with KIN, KIF, classification, regression, and
+network operations like any other `ContactResult`.
 
 ## Limitations
 
-1. **Trajectory analysis**: With a trajectory, ligand contacts come from `LigandInteractionAnalyzer.analyze_trajectory` on the same frames as the protein contacts (`stride`), one frame at a time. Each frame runs AP-Net, so use a stride that keeps the run time reasonable.
-
-2. **AP-Net requirement**: Ligand analysis requires the AP-Net model files. See [Ligand Analysis](ligand.md) for setup instructions.
-
-3. **Energy vs frequency**: PP contacts use frequency-based scores, while PL contacts use energy-based scores. Be aware of this difference when interpreting merged results.
+1. **AP-Net elements**: H, C, N, O, F, and S. Other atoms are left out of the
+   energies with a warning. See [Ligand Analysis](ligand.md) for setup.
+2. **Trajectory cost**: AP-Net runs once per analyzed frame; choose a stride
+   that keeps the run time reasonable.
+3. **Ligand–nucleobase stacking** is not detected yet; a warning appears when
+   ligands and nucleic acids are analyzed together.
 
 ## API Reference
-
-### `ContactAnalyzer.analyze_complex()`
-
-```python
-def analyze_complex(
-    self,
-    topology: str,
-    ligand_resname: str,
-    trajectory: Optional[str] = None,
-    ligand_analyzer: Optional[LigandInteractionAnalyzer] = None,
-    apnet_model_dir: Optional[str] = None,
-    ligand_resnum: int = 9999,
-    min_ligand_energy: float = -0.5,
-    **kwargs,
-) -> ContactResult:
-```
-
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `topology` | `str` | Path to structure file |
-| `ligand_resname` | `str` | Residue name of ligand (e.g., "LIG", "ATP") |
-| `trajectory` | `Optional[str]` | Path to trajectory (optional) |
-| `ligand_analyzer` | `Optional[LigandInteractionAnalyzer]` | Pre-configured analyzer |
-| `apnet_model_dir` | `Optional[str]` | Override for `AP-Net/models` next to the kinship package |
-| `ligand_resnum` | `int` | Residue number for ligand (default: 9999) |
-| `min_ligand_energy` | `float` | Energy threshold (default: -0.5 kcal/mol) |
-| `**kwargs` | | Additional args for `analyze()` |
 
 ### `LigandInteractionResult.to_contact_result()`
 
 ```python
 def to_contact_result(
     self,
-    ligand_resnum: int = 9999,
-    ligand_chain: str = "L",
     min_energy: float = -0.5,
+    ligand_residue: Optional[str] = None,
 ) -> ContactResult:
 ```
 
@@ -243,6 +132,6 @@ def to_contact_result(
 def merge(
     self,
     other: "ContactResult",
-    name: Optional[str] = None,
+    name: str = "merged",
 ) -> "ContactResult":
 ```

@@ -319,66 +319,6 @@ class LigandInteractionResult:
         return sorted(self.residue_interactions, 
                      key=lambda x: getattr(x, by))[:n]
     
-    def to_interaction_network(
-        self,
-        ligand_residue_id: str = "LIG-1-L",
-        min_energy: float = -0.5,
-        mode: str = "binary",
-    ) -> "InteractionNetwork":
-        """
-        Convert to KINSHIP InteractionNetwork format.
-        
-        Args:
-            ligand_residue_id: Residue ID to use for ligand
-            min_energy: Minimum energy threshold for inclusion
-            mode: "binary" (frequency=1 if present) or "continuous" (frequency=normalized energy)
-            
-        Returns:
-            InteractionNetwork object compatible with other KINSHIP modules
-        """
-        from kinship.core.interaction_network import InteractionNetwork, Interaction
-        from kinship.core.endpoints import Endpoint
-        
-        network = InteractionNetwork(name=f"{self.ligand_name}_{self.protein_name}")
-        
-        # Find max energy for normalization
-        if mode == "continuous":
-            min_e = min(i.total_energy for i in self.residue_interactions)
-            if min_e >= 0:
-                min_e = -1.0  # Avoid division by zero
-        
-        for res_int in self.residue_interactions:
-            if res_int.total_energy > min_energy:
-                continue  # Skip weak interactions
-            
-            # Calculate frequency based on mode
-            if mode == "binary":
-                frequency = 1.0
-            else:
-                # Normalize energy to 0-1 range (more negative = higher frequency)
-                frequency = min(1.0, abs(res_int.total_energy) / abs(min_e))
-            
-            ligand_name, ligand_num, ligand_chain = ligand_residue_id.split('-')
-            residue_name, residue_num, residue_chain = res_int.residue_id.split('-')
-            interaction = Interaction(
-                Endpoint.from_residue(ligand_name, int(ligand_num), chain=ligand_chain),
-                Endpoint.from_residue(residue_name, int(residue_num), chain=residue_chain),
-                res_int.interaction_type,
-                distance=res_int.distance,
-                occupancy=frequency,
-                metadata={
-                    'elst': res_int.elst,
-                    'exch': res_int.exch,
-                    'ind': res_int.ind,
-                    'disp': res_int.disp,
-                    'n_atom_pairs': res_int.n_atom_pairs,
-                    'energy': res_int.total_energy,
-                }
-            )
-            network.add_interaction(interaction)
-        
-        return network
-    
     def visualize(
         self,
         output_path: Union[str, Path],
@@ -497,117 +437,135 @@ class LigandInteractionResult:
     
     def to_contact_result(
         self,
-        ligand_resnum: int = 9999,
-        ligand_chain: str = "L",
         min_energy: float = -0.5,
+        ligand_residue: Optional[str] = None,
     ) -> "ContactResult":
         """
-        Convert to ContactResult format for integration with KIN/KIF analysis.
-        
-        This enables using protein-ligand contacts in:
-        - KINNetwork (conservation analysis)
-        - RegressionAnalyzer (correlation with CVs)
-        - ClassificationAnalyzer (state discrimination)
-        - Network operations (subtract, union, intersection)
-        
+        Convert to a ContactResult for KIN, KIF, and WatCon analysis.
+
+        The ligand endpoint is the analyzed residue itself (``NAME-NUM-CHAIN``
+        from the structure), kind ``ligand`` and part ``whole``, so it is the
+        same node as that ligand in ``ContactAnalyzer.analyze(ligands=[...])``.
+        The protein endpoint is ``mc`` when the closest protein atom is in the
+        backbone and ``sc`` otherwise. The contact atoms are kept in
+        ``metadata["ligand_atoms"]`` and ``metadata["protein_atom"]`` rather
+        than in the identity, so the same residue contact made through
+        different atoms is one contact across structures.
+
+        Scores are presence: 1 in frames where the contact energy is at or
+        below ``min_energy`` (a single structure has no score table). SAPT0
+        total energies are the ``"sapt_energy"`` score channel.
+
         Args:
-            ligand_resnum: Residue number to assign to ligand (default: 9999).
-            ligand_chain: Chain ID for ligand (default: "L").
-            min_energy: Minimum energy threshold for inclusion (kcal/mol).
-                       More negative = stronger interaction. For a
-                       trajectory, the mean energy is filtered, and the
-                       per-frame scores are 1 where that frame's energy is
-                       at or below it.
-                       
+            min_energy: Energy threshold for inclusion (kcal/mol). More
+                negative is stronger. For a trajectory, the mean energy is
+                filtered.
+            ligand_residue: ``NAME-NUM-CHAIN`` of the ligand. Defaults to the
+                residue the analysis recorded; required when several ligand
+                copies were analyzed together.
+
         Returns:
-            ContactResult with ligand interactions as Interaction objects.
-            
+            ContactResult of protein–ligand contacts.
+
         Example:
-            >>> lig_result = ligand_analyzer.analyze("complex.pdb", "LIG")
-            >>> contact_result = lig_result.to_contact_result()
-            >>> # Now can merge with protein contacts
-            >>> merged = pp_result.merge(contact_result)
-            >>> # Or use directly in classification
-            >>> classifier = ClassificationAnalyzer({"bound": contact_result, ...})
+            >>> lig_result = LigandInteractionAnalyzer().analyze_pdb("complex.pdb", "LIG")
+            >>> contacts = lig_result.to_contact_result()
+            >>> merged = ContactAnalyzer().analyze("complex.pdb", ligands=["LIG"]).merge(contacts)
         """
-        from kinship.contacts.contact_result import ContactResult
+        from kinship.contacts.contact_result import SAPT_ENERGY_CHANNEL, ContactResult
         from kinship.contacts.detectors.base import Interaction
-        from kinship.core.endpoints import Endpoint
-        
+        from kinship.core.endpoints import Endpoint, MoleculeKind
+
+        ligand_name, ligand_number, ligand_chain = _parse_residue_id(
+            ligand_residue or self._ligand_residue_id()
+        )
+        ligand = Endpoint.from_residue(
+            ligand_name, ligand_number, chain=ligand_chain, part="whole", kind=MoleculeKind.LIGAND
+        )
+
         interactions = []
         residue_ids = []
-        
         for res_int in self.residue_interactions:
             # Skip weak interactions
             if res_int.total_energy > min_energy:
                 continue
-            
-            # Parse residue ID: "ResName-ResNum-Chain"
-            parts = res_int.residue_id.split("-")
-            if len(parts) >= 3:
-                res_name = parts[0]
-                res_num = int(parts[1])
-                chain = parts[2]
-            elif len(parts) == 2:
-                res_name = parts[0]
-                res_num = int(parts[1])
-                chain = "A"
-            else:
-                res_name = res_int.residue_id
-                res_num = 0
-                chain = "A"
-            
-            # Create Interaction
-            interaction = Interaction(
-                Endpoint.from_residue(
-                    self.ligand_name,
-                    ligand_resnum,
-                    chain=ligand_chain,
-                    part="wc",
-                    atom=res_int.ligand_atom,
-                ),
-                Endpoint.from_residue(
-                    res_name, res_num, chain=chain, part="sc", atom=res_int.protein_atom
-                ),
+            res_name, res_num, chain = _parse_residue_id(res_int.residue_id)
+            part = "mc" if res_int.protein_atom in _BACKBONE_ATOMS else "sc"
+            metadata = {
+                'total_energy': res_int.total_energy,
+                'elst': res_int.elst,
+                'exch': res_int.exch,
+                'ind': res_int.ind,
+                'disp': res_int.disp,
+                'n_atom_pairs': res_int.n_atom_pairs,
+                'source': 'ligand_analysis',
+            }
+            if res_int.ligand_atom:
+                metadata['ligand_atoms'] = [res_int.ligand_atom]
+            if res_int.protein_atom:
+                metadata['protein_atom'] = res_int.protein_atom
+            interactions.append(Interaction(
+                ligand,
+                Endpoint.from_residue(res_name, res_num, chain=chain, part=part),
                 res_int.interaction_type,
                 distance=res_int.distance,
-                metadata={
-                    'total_energy': res_int.total_energy,
-                    'elst': res_int.elst,
-                    'exch': res_int.exch,
-                    'ind': res_int.ind,
-                    'disp': res_int.disp,
-                    'n_atom_pairs': res_int.n_atom_pairs,
-                    'source': 'ligand_analysis',
-                }
-            )
-            interactions.append(interaction)
+                metadata=metadata,
+            ))
             residue_ids.append(res_int.residue_id)
 
         scores = None  # Single frame
         if self.frame_energies is not None:
             totals = self.frame_energies.pivot(index="frame", columns="residue", values="total")
-            scores = pd.DataFrame(
+            energies = pd.DataFrame(
                 {
-                    interaction.key.to_token(): (totals[residue_id] <= min_energy).astype(float)
+                    interaction.key.to_token(): totals[residue_id].to_numpy()
                     for interaction, residue_id in zip(interactions, residue_ids)
                 },
-                index=totals.index,
-            ).reset_index(drop=True)
-        
-        return ContactResult(
+                index=range(len(totals)),
+            )
+            scores = (energies <= min_energy).astype(float)
+        else:
+            energies = pd.DataFrame(
+                [[interaction.metadata['total_energy'] for interaction in interactions]],
+                columns=[interaction.key.to_token() for interaction in interactions],
+            )
+
+        result = ContactResult(
             interactions=interactions,
             scores=scores,
             scoring_type="binary",
-            source_file=self.metadata.get('source_file', ''),
+            source_file=self.metadata.get('pdb_path') or self.metadata.get('source_file', ''),
             metadata={
-                'ligand_name': self.ligand_name,
+                'ligand_name': ligand_name,
+                'ligand_residue': f"{ligand_name}-{ligand_number}-{ligand_chain}",
                 'protein_name': self.protein_name,
                 'total_energy': self.total_energy,
                 'n_residue_interactions': len(self.residue_interactions),
+                'min_energy': min_energy,
                 'source': 'ligand_analysis',
-            }
+            },
         )
+        result.add_score_channel(SAPT_ENERGY_CHANNEL, energies)
+        return result
+
+    def _ligand_residue_id(self) -> str:
+        residue_ids = list(dict.fromkeys(self.metadata.get("ligand_residue_ids") or []))
+        if len(residue_ids) != 1:
+            found = ", ".join(residue_ids) or "none recorded"
+            raise ValueError(
+                "Pass ligand_residue='NAME-NUM-CHAIN': the analyzed ligand residue "
+                f"is ambiguous ({found})"
+            )
+        return residue_ids[0]
+
+
+_BACKBONE_ATOMS = frozenset({"N", "CA", "C", "O", "OXT"})
+
+
+def _parse_residue_id(residue_id: str) -> Tuple[str, int, str]:
+    """``NAME-NUM-CHAIN`` (chain may be empty) as (name, number, chain)."""
+    name, number, *chain = str(residue_id).split("-")
+    return name, int(number), (chain[0] if chain else "").strip()
 
 
 def _warn_once_each(caught, skip=None) -> None:
@@ -744,7 +702,7 @@ class LigandInteractionAnalyzer:
         >>> analyzer = LigandInteractionAnalyzer()
         >>> result = analyzer.analyze_pdb("complex.pdb", ligand_resname="LIG")
         >>> print(result.summary())
-        >>> network = result.to_interaction_network()
+        >>> contacts = result.to_contact_result()
     """
     
     def __init__(

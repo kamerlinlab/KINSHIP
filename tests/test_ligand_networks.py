@@ -27,9 +27,11 @@ GTP_HBOND_PARTNERS = {18, 19, 20, 21}
 
 def _pdb_line(serial, name, resname, resid, xyz, element, record="ATOM", chain="A"):
     atom_name = f" {name:<3}" if len(name) < 4 else name
+    # Columns 18-21 hold the residue name, so a 4-letter name (TIP4) fills the gap.
+    residue = f"{resname:>3} " if len(resname) < 4 else resname
     x, y, z = xyz
     return (
-        f"{record:<6}{serial:>5} {atom_name} {resname:>3} {chain}{resid:>4}    "
+        f"{record:<6}{serial:>5} {atom_name} {residue}{chain}{resid:>4}    "
         f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00          {element:>2}\n"
     )
 
@@ -568,20 +570,17 @@ def _sapt_result(ligand_atom, protein_atom="NZ", residue_id="LYS-16-A", frames=N
     return result
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 5: contact atoms are part of the AP-Net contact identity")
 def test_apnet_contacts_through_different_atoms_are_one_contact():
     first = _sapt_result("O1G").to_contact_result()
     second = _sapt_result("O2G").to_contact_result()
     assert first.interactions[0].key == second.interactions[0].key
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 5: AP-Net contacts use ligand number 9999, chain L")
 def test_apnet_contacts_use_the_real_ligand_residue():
     ligand = _sapt_result("O1G").to_contact_result().interactions[0].endpoint1
     assert (ligand.name, ligand.number, ligand.chain) == ("GTP", 179, "A")
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 5: merge leaves the ligand as two graph nodes")
 def test_merge_puts_geometric_and_apnet_contacts_on_one_ligand_node():
     site = ContactResult(interactions=[Interaction(
         Endpoint.from_residue("GTP", 179, chain="A"),
@@ -958,3 +957,110 @@ def test_protein_nucleic_contacts_are_typed(tmp_path):
     # The phosphate is backbone; the base ring is the base.
     assert parts[("LYS", InteractionType.SALT_BRIDGE)] == "mc"
     assert parts[("PHE", InteractionType.PI_PI)] == "sc"
+
+
+@pytest.mark.parametrize(
+    "water, hydrogens",
+    [("HOH", ("H1", "H2")), ("WAT", ("H1", "H2")), ("TIP4", ("HW1", "HW2")), ("SPC", ("HW1", "HW2"))],
+)
+def test_every_default_water_name_donates_hydrogen_bonds(tmp_path, water, hydrogens):
+    """The detailed H-bond tables used to let only WAT, SOL, and TIP3 donate."""
+    pdb = _write_pdb(tmp_path / "water_donor.pdb", [
+        ("CA", "ALA", 1, (0.0, 0.0, 0.0), "C"),
+        ("C", "ALA", 1, (1.5, 0.0, 0.0), "C"),
+        ("O", "ALA", 1, (2.0, 1.2, 0.0), "O"),
+        ("O", water, 10, (2.0, 4.1, 0.0), "O", "HETATM"),
+        (hydrogens[0], water, 10, (2.0, 3.14, 0.0), "H", "HETATM"),
+        (hydrogens[1], water, 10, (2.9, 4.4, 0.0), "H", "HETATM"),
+    ])
+    result = _analyze_quietly(ContactAnalyzer(), str(pdb), include_waters=True)
+    hbonds = [item for item in result.interactions if item.interaction_type == InteractionType.HBOND]
+    assert len(hbonds) == 1
+    alanine = next(end for end in (hbonds[0].endpoint1, hbonds[0].endpoint2) if end.name == "ALA")
+    assert alanine.part == "mc"
+
+
+# --- AP-Net contacts in ContactResult ------------------------------------------
+
+
+def _geometric_with_ligand():
+    """Geometric contacts of the named ligand GTP 179: one with protein, one with water."""
+    ligand = Endpoint.from_residue("GTP", 179, chain="A", part="whole", kind=MoleculeKind.LIGAND)
+    return ContactResult(
+        interactions=[
+            Interaction(Endpoint.from_residue("ALA", 1, chain="A"),
+                        Endpoint.from_residue("GLY", 5, chain="A"), InteractionType.VDW),
+            Interaction(ligand, Endpoint.from_residue("ALA", 18, chain="A"), InteractionType.VDW),
+            Interaction(ligand, Endpoint.from_residue("HOH", 400, chain="A"), InteractionType.HBOND),
+        ],
+        scores=pd.DataFrame({"pp": [1.0, 0.0, 1.0], "lp": [1.0, 1.0, 1.0], "lw": [0.0, 1.0, 1.0]}),
+        scoring_type="sigmoid",
+    )
+
+
+def _summary(result):
+    return {
+        tuple(sorted(f"{end.name}{end.number}" for end in (item.endpoint1, item.endpoint2)))
+        for item in result.interactions
+    }
+
+
+@pytest.mark.parametrize("apnet_first", [False, True])
+def test_apnet_contacts_replace_geometric_ligand_protein_contacts(apnet_first):
+    geometric = _geometric_with_ligand()
+    apnet = _sapt_result("O1G", frames=3).to_contact_result()
+    merged = apnet.merge(geometric) if apnet_first else geometric.merge(apnet)
+
+    assert _summary(merged) == {("ALA1", "GLY5"), ("GTP179", "HOH400"), ("GTP179", "LYS16")}
+    assert {end.node_id() for end in _endpoints(merged, "GTP")} == {"GTP-179-A"}
+    # The geometric side keeps its scores; the AP-Net contact is presence per frame.
+    by_pair = dict(zip(map(lambda item: _summary(ContactResult([item])).pop(), merged.interactions),
+                       merged.scores.T.values.tolist()))
+    assert by_pair[("ALA1", "GLY5")] == [1.0, 0.0, 1.0]
+    assert by_pair[("GTP179", "HOH400")] == [0.0, 1.0, 1.0]
+    assert by_pair[("GTP179", "LYS16")] == [1.0, 1.0, 1.0]
+    assert merged.scoring_type == "sigmoid"
+
+    energies = merged.get_score_channel("sapt_energy")
+    lysine = next(item for item in merged.interactions if "LYS" in (item.endpoint1.name, item.endpoint2.name))
+    assert energies[lysine.key.to_token()].tolist() == [-3.0, -3.0, -3.0]
+    others = [item.key.to_token() for item in merged.interactions if item is not lysine]
+    assert energies[others].isna().all().all()
+
+
+def test_single_structure_apnet_result_keeps_energies_as_a_channel():
+    contacts = _sapt_result("O1G", protein_atom="N").to_contact_result()
+    assert contacts.scores is None
+    (contact,) = contacts.interactions
+    lysine = contact.endpoint2
+    assert (lysine.part, lysine.atom) == ("mc", None)
+    assert contact.metadata["ligand_atoms"] == ["O1G"]
+    assert contact.metadata["protein_atom"] == "N"
+    assert contacts.get_score_channel("sapt_energy").iloc[0, 0] == -3.0
+
+
+def test_apnet_result_needs_a_ligand_residue_when_several_were_analyzed():
+    result = _sapt_result("O1G")
+    result.metadata["ligand_residue_ids"] = ["GTP-179-A", "GTP-179-B"]
+    with pytest.raises(ValueError, match="ligand_residue="):
+        result.to_contact_result()
+    ligand = result.to_contact_result(ligand_residue="GTP-179-B").interactions[0].endpoint1
+    assert ligand.node_id() == "GTP-179-B"
+
+
+def test_apnet_dash_runs_between_the_contact_atoms(tmp_path):
+    from kinship.visualization import export_interactions_to_pymol
+
+    output = tmp_path / "apnet.pml"
+    export_interactions_to_pymol(_sapt_result("O1G").to_contact_result().interactions, output)
+    script = output.read_text()
+    assert 'resi 179 and resn GTP and name "O1G"' in script
+    assert 'resi 16 and chain A and resn LYS and name "NZ"' in script
+    assert "lig_GTP_179" not in script
+
+
+def test_contact_analyzer_no_longer_runs_apnet():
+    from kinship.ligand.ligand_analyzer import LigandInteractionResult
+
+    assert not hasattr(ContactAnalyzer, "analyze_complex")
+    assert not hasattr(LigandInteractionResult, "to_interaction_network")

@@ -16,7 +16,7 @@ from kinship.contacts.detectors.base import (
     is_nucleic,
     residue_atoms,
 )
-from kinship.core.endpoints import Endpoint
+from kinship.core.endpoints import DEFAULT_WATER_NAMES, Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors
 from kinship.contacts.hydrogen_utils import get_hydrogens_for_donor
 
@@ -53,9 +53,6 @@ SC_HBOND_RES_ATOMS_ACCEPTOR = {
     "PTR": ["OH", "OG", "OP1", "OP2", "OP3", "O1P", "O2P", "O3P"],
     "CYM": ["SG"],
     "CSP": ["SG", "OP1", "OP2", "OP3", "O1P", "O2P", "O3P"],
-    "WAT": ["O", "O1", "OW"],
-    "SOL": ["O", "O1", "OW"],
-    "TIP3": ["O", "O1", "OW"],
 }
 
 # Keys are the donor atom, values are lists of hydrogens belonging to that donor
@@ -92,10 +89,18 @@ SC_HBOND_RES_ATOMS_DONOR = {
     "ASPH": [{"OD2": ["HD2"]}],
     "GLH": [{"OE2": ["HE2"]}],
     "GLUH": [{"OE2": ["HE2"]}],
-    "WAT": [{"O": ["H1", "H2"]}, {"O1": ["H1", "H2"]}, {"OW": ["H1", "H2"]}],
-    "SOL": [{"O": ["HW1", "HW2"]}, {"O1": ["HW1", "HW2"]}, {"OW": ["HW1", "HW2"]}],
-    "TIP3": [{"O": ["H1", "H2"]}, {"O1": ["H1", "H2"]}, {"OW": ["H1", "H2"]}],
 }
+
+# Every default water name donates and accepts through its oxygen. Hydrogen
+# names differ by water model (H1/H2, HW1/HW2); absent names fall back to the
+# distance-based search.
+_WATER_OXYGENS = ("O", "O1", "OW")
+_WATER_HYDROGENS = ["H1", "H2", "HW1", "HW2"]
+for _water in DEFAULT_WATER_NAMES:
+    SC_HBOND_RES_ATOMS_ACCEPTOR[_water] = list(_WATER_OXYGENS)
+    SC_HBOND_RES_ATOMS_DONOR[_water] = [
+        {oxygen: list(_WATER_HYDROGENS)} for oxygen in _WATER_OXYGENS
+    ]
 
 
 @dataclass

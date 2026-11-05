@@ -576,7 +576,7 @@ watcon.visualize("results/waters.pml")
 
 Run both for a full picture of a binding site: AP-Net energies for the direct protein contacts and WatCon for the water network around the ligand.
 
-`ContactAnalyzer.analyze_complex()` combines geometric protein contacts with AP-Net ligand contacts in one `ContactResult` for KIN, KIF, and network operations. See `docs/user-guide/ligand-integration.md`.
+AP-Net runs only when `LigandInteractionAnalyzer` is called. To use its contacts in KIN, KIF, or network operations, merge `result.to_contact_result()` into a geometric result; the AP-Net contacts replace the geometric ligand–protein contacts. See `docs/user-guide/ligand-integration.md`.
 
 ## Saving and loading contacts
 

@@ -9,7 +9,6 @@
       show_source: true
       members:
         - analyze
-        - analyze_complex
 
 ## ContactResult
 

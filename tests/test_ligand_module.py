@@ -366,7 +366,7 @@ def test_contact_dashes_use_the_same_sapt_scale(tmp_path):
     from kinship.visualization import export_interactions_to_pymol
 
     result = _sapt_result(ligand_residue_ids=["LIG-301-A"])
-    contacts = result.to_contact_result(ligand_resnum=301)
+    contacts = result.to_contact_result()
     output = tmp_path / "dashes.pml"
     export_interactions_to_pymol(contacts.interactions, output, ligand_color_by="exch")
     script = output.read_text()
@@ -496,7 +496,7 @@ class TestLigandTrajectory:
         assert "Mean over 2 frames (stride 1)" in result.summary()
         assert "50% of frames" in result.summary()
 
-        contacts = result.to_contact_result(ligand_resnum=301, min_energy=-0.5)
+        contacts = result.to_contact_result(min_energy=-0.5)
         assert contacts.n_frames == 2
         assert list(contacts.scores.iloc[:, 0]) == [1.0, 0.0]
 

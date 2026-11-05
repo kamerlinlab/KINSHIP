@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     from kinship.kin.kin_network import KINNetwork
     from kinship.kif.kif_network import KIFNetwork
     from kinship.watcon.watcon_network import WatConNetwork
-    from kinship.ligand.ligand_analyzer import LigandInteractionAnalyzer
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.scorers import Scorer, get_scorer
@@ -1030,118 +1029,6 @@ class ContactAnalyzer:
                         attributes=info,
                     ),
                 )
-
-    def analyze_complex(
-        self,
-        topology: str,
-        ligand_resname: str,
-        trajectory: Optional[str] = None,
-        ligand_analyzer: Optional["LigandInteractionAnalyzer"] = None,
-        apnet_model_dir: Optional[str] = None,
-        ligand_resnum: int = 9999,
-        min_energy: float = -0.5,
-        **kwargs,
-    ) -> ContactResult:
-        """
-        Analyze both protein-protein and protein-ligand contacts in a complex.
-        
-        This method creates a unified ContactResult containing both PP and PL
-        interactions, enabling KIN/KIF analysis on the complete interaction
-        network including ligand contacts.
-        
-        Args:
-            topology: Path to topology/structure file (PDB, GRO, etc.).
-            ligand_resname: Residue name of the ligand (e.g., "LIG", "ATP").
-            trajectory: Optional path to trajectory file.
-            ligand_analyzer: Pre-configured LigandInteractionAnalyzer.
-                            If None, one is created from the installed AP-Net models.
-            apnet_model_dir: Override for the AP-Net models directory.
-            ligand_resnum: Residue number to assign to ligand for contact labeling.
-            min_energy: Minimum energy threshold for ligand contacts.
-            **kwargs: Additional arguments passed to analyze().
-            
-        Returns:
-            ContactResult with both PP and PL contacts merged.
-            
-        Example:
-            >>> # Analyze bound complex
-            >>> analyzer = ContactAnalyzer(scoring="sigmoid")
-            >>> bound = analyzer.analyze_complex(
-            ...     "complex.pdb",
-            ...     ligand_resname="LIG",
-            ... )
-            >>> 
-            >>> # Analyze apo structure
-            >>> apo = analyzer.analyze("apo.pdb")
-            >>> 
-            >>> # Classification: what contacts distinguish bound vs apo?
-            >>> from kinship.analysis import ClassificationAnalyzer
-            >>> classifier = ClassificationAnalyzer(
-            ...     results={"bound": bound, "apo": apo},
-            ...     class_names=["bound", "apo"]
-            ... )
-            >>> top_discriminating = classifier.get_top_interactions(10)
-            >>> # This can identify key ligand contacts!
-            
-        Note:
-            With a trajectory, ligand contacts come from
-            ``LigandInteractionAnalyzer.analyze_trajectory`` on the same
-            frames as the protein contacts (``stride``), one frame at a time.
-            Their scores are 1 in frames where the contact energy is at or
-            below ``min_energy``.
-        """
-        # Analyze protein-protein contacts
-        pp_result = self.analyze(topology, trajectory, **kwargs)
-        
-        # Create or validate ligand analyzer
-        if ligand_analyzer is None:
-            from kinship.ligand import LigandInteractionAnalyzer
-            ligand_analyzer = LigandInteractionAnalyzer(
-                apnet_model_dir=apnet_model_dir,
-            )
-        
-        # Analyze protein-ligand contacts
-        try:
-            if trajectory is None:
-                lig_result = ligand_analyzer.analyze_pdb(
-                    topology,
-                    ligand_resname=ligand_resname,
-                )
-            else:
-                lig_result = ligand_analyzer.analyze_trajectory(
-                    topology,
-                    trajectory,
-                    ligand_resname,
-                    stride=kwargs.get("stride", 1),
-                    verbose=kwargs.get("verbose", True),
-                )
-            
-            # Convert to ContactResult format
-            pl_result = lig_result.to_contact_result(
-                ligand_resnum=ligand_resnum,
-                min_energy=min_energy,
-            )
-            
-            # Merge PP and PL contacts
-            merged = pp_result.merge(pl_result, name=f"{topology}_complex")
-            merged.metadata['ligand_resname'] = ligand_resname
-            merged.metadata['ligand_total_energy'] = lig_result.total_energy
-            merged.metadata['n_ligand_contacts'] = pl_result.n_interactions
-            
-            progress(
-                f"Merged {pp_result.n_interactions} PP contacts with "
-                f"{pl_result.n_interactions} PL contacts",
-                verbose=kwargs.get("verbose", True),
-            )
-            
-            return merged
-            
-        except Exception as e:
-            warnings.warn(
-                f"Ligand analysis failed: {e}. "
-                f"Returning protein-only contacts."
-            )
-            return pp_result
 
 
 def _contacts_on_trajectory_frames(

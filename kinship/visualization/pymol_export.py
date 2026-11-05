@@ -713,15 +713,24 @@ def write_dual_pymol(
 
 
 def _interaction_dashes(interaction) -> list:
-    """One dash, or one per ligand atom recorded across the trajectory."""
+    """One dash, or one per ligand atom recorded across the trajectory.
+
+    An AP-Net contact also records its protein atom; the dash ends there.
+    """
     from dataclasses import replace
 
-    atoms = list((interaction.metadata or {}).get("ligand_atoms") or [])
+    metadata = interaction.metadata or {}
+    atoms = list(metadata.get("ligand_atoms") or [])
     ends = (interaction.endpoint1, interaction.endpoint2)
     ligand_index = next(
         (index for index, endpoint in enumerate(ends) if _uses_ligand_centroid(endpoint)),
         None,
     )
+    protein_atom = metadata.get("protein_atom")
+    if protein_atom and ligand_index is not None:
+        ends = list(ends)
+        ends[1 - ligand_index] = replace(ends[1 - ligand_index], atom=protein_atom)
+        ends = tuple(ends)
     if not atoms or ligand_index is None:
         return [(
             None,
