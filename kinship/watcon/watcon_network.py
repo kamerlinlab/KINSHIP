@@ -59,6 +59,24 @@ class WatConNetwork(KINSHIPNetwork):
         self.commonality_result: Optional[WaterCommonalityResult] = None
         self.geometry_result: Optional[pd.DataFrame] = None
 
+    def _clear_derived(self) -> None:
+        self.water_importance_scores = {}
+        self.analysis_result = None
+        self.commonality_result = None
+        trajectory = self.trajectory_result
+        if (
+            self.regression_analyzer is not None
+            and trajectory is not None
+            and trajectory.scores is not None
+        ):
+            self.regression_analyzer = RegressionAnalyzer(
+                contact_result=trajectory,
+                target_values=self.trajectory_target_values,
+                scale_features=True,
+            )
+        else:
+            self.regression_analyzer = None
+
     def _contact_analysis_defaults(self) -> Dict[str, Any]:
         return {
             "include_waters": True,
@@ -125,16 +143,20 @@ class WatConNetwork(KINSHIPNetwork):
             from MDAnalysis import Universe
             from kinship.watcon.coordinates import extract_water_coordinates
 
-            from kinship.contacts.selections import LigandSpec, water_shell_selection
+            from kinship.contacts.constants import DEFAULT_WATER_NAMES
+            from kinship.contacts.options import water_shell_clause
+            from kinship.contacts.selections import LigandSpec
 
             universe = Universe(topology, trajectory) if trajectory else Universe(topology)
             ligand_selection = LigandSpec.parse(analyze_kwargs.get("ligands")).clause
-            water_limit = water_shell_selection(
-                analyze_kwargs.get("water_shell_radius", 8.0), ligand_selection
+            water_names = tuple(analyze_kwargs.get("water_names") or DEFAULT_WATER_NAMES)
+            # Water heavy atoms in the shell, the same waters the analysis scored.
+            water_limit = (
+                f"resname {' '.join(water_names)} and not name H*"
+                + water_shell_clause(analyze_kwargs.get("water_shell_radius", 8.0), ligand_selection)
             )
             reference = analyze_kwargs.get("active_region")
             if reference and analyze_kwargs.get("active_region_only", True):
-                from kinship.contacts.constants import DEFAULT_WATER_NAMES
                 from kinship.contacts.fast.active_region import active_region_selections
 
                 _, water_limit, _ = active_region_selections(
@@ -142,7 +164,7 @@ class WatConNetwork(KINSHIPNetwork):
                     reference,
                     float(analyze_kwargs.get("active_region_radius", 8.0)),
                     use_com=bool(analyze_kwargs.get("active_region_com", False)),
-                    water_names=analyze_kwargs.get("water_names") or DEFAULT_WATER_NAMES,
+                    water_names=water_names,
                     ligand_selection=ligand_selection,
                 )
             contacts = assign_ligand_trajectory_atoms(
@@ -159,7 +181,9 @@ class WatConNetwork(KINSHIPNetwork):
                 metadata=contact_result.metadata,
                 score_channels=contact_result.score_channels,
             )
-            coordinates, _, _ = extract_water_coordinates(universe, selection=water_limit)
+            coordinates, _, _ = extract_water_coordinates(
+                universe, selection=water_limit, water_names=water_names
+            )
             self.water_coordinates[structure_id] = coordinates
             self.structure_topologies[structure_id] = topology
             if tag_selection:

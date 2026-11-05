@@ -36,7 +36,8 @@ print(summary.graph_density)
 hydration = summary.to_dataframe()
 ```
 
-The summary includes water–water and water–macromolecule edge counts,
+The summary includes water–water, water–macromolecule, and water–ligand
+(waters bonded to a ligand named in `ligands=`) edge counts,
 per-residue contact occupancy and simultaneous-water statistics, connected
 component sizes, graph density, characteristic path length, degree entropy,
 and clustering coefficients.

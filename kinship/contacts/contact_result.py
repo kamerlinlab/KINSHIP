@@ -302,7 +302,7 @@ def assign_ligand_trajectory_atoms(
 
 def _present_on_every_frame(interactions: List[Interaction], n_frames: int) -> pd.DataFrame:
     """Score columns for contacts that have no trajectory of their own."""
-    columns = [interaction.to_string() for interaction in interactions]
+    columns = [interaction.key.to_token() for interaction in interactions]
     if n_frames == 0 or not columns:
         return pd.DataFrame(index=range(n_frames), columns=columns)
     return pd.DataFrame(1.0, index=range(n_frames), columns=columns)
@@ -504,56 +504,65 @@ class ContactResult:
         
         return None
     
-    def filter_by_occupancy(self, min_occupancy: float = 0.5) -> "ContactResult":
-        """Filter interactions by minimum occupancy."""
-        occupancies = self.get_occupancies()
-        filtered_interactions = [
-            i for i in self.interactions
-            if occupancies.get(i.to_string(), 0) >= min_occupancy
-        ]
-        filtered_scores = None
-        if self.scores is not None:
-            cols_to_keep = [
-                col for col in self.scores.columns
-                if occupancies.get(col, 0) >= min_occupancy
-            ]
-            filtered_scores = self.scores[cols_to_keep]
-        
+    def _occupancy_values(self) -> List[float]:
+        """Occupancy of each interaction, by position; see ``get_occupancies``."""
+        if self.scores is None:
+            return [1.0] * len(self.interactions)
+        values = self.scores.to_numpy(dtype=float)
+        if self.scoring_type == "continuous":
+            return values.mean(axis=0).tolist()
+        return (values > 0).mean(axis=0).tolist()
+
+    def _subset(self, indices: List[int]) -> "ContactResult":
+        """These interactions, by position, with their score columns and score channels."""
+        indices = list(indices)
+        channels = {
+            name: channel.iloc[:, indices]
+            for name, channel in self.score_channels.items()
+            if name != self.scoring_type and channel.shape[1] == len(self.interactions)
+        }
         return ContactResult(
-            interactions=filtered_interactions,
-            scores=filtered_scores,
+            interactions=[self.interactions[index] for index in indices],
+            scores=None if self.scores is None else self.scores.iloc[:, indices],
             scoring_type=self.scoring_type,
             source_file=self.source_file,
-            metadata=self.metadata,
+            metadata=dict(self.metadata),
+            score_channels=channels,
         )
-    
+
+    def filter_by_occupancy(self, min_occupancy: float = 0.5) -> "ContactResult":
+        """Filter interactions by minimum occupancy."""
+        occupancies = self._occupancy_values()
+        return self._subset(
+            index for index, value in enumerate(occupancies) if value >= min_occupancy
+        )
+
     def filter_by_type(
-        self, 
+        self,
         interaction_types: List[InteractionType]
     ) -> "ContactResult":
         """Filter interactions by type."""
-        filtered_interactions = [
-            i for i in self.interactions
-            if i.interaction_type in interaction_types
-        ]
-        filtered_labels = {i.to_string() for i in filtered_interactions}
-        
-        filtered_scores = None
-        if self.scores is not None:
-            cols_to_keep = [
-                col for col in self.scores.columns
-                if col in filtered_labels
-            ]
-            filtered_scores = self.scores[cols_to_keep]
-
-        return ContactResult(
-            interactions=filtered_interactions,
-            scores=filtered_scores,
-            scoring_type=self.scoring_type,
-            source_file=self.source_file,
-            metadata=self.metadata,
+        wanted = set(interaction_types)
+        return self._subset(
+            index
+            for index, interaction in enumerate(self.interactions)
+            if interaction.interaction_type in wanted
         )
-    
+
+    def without_ligands(self) -> "ContactResult":
+        """Copy without contacts that involve a named ligand.
+
+        Score columns and score channels follow their contacts, so one
+        analysis can be compared with and without its ligands.
+        """
+        from kinship.core.endpoints import MoleculeKind
+
+        return self._subset(
+            index
+            for index, interaction in enumerate(self.interactions)
+            if MoleculeKind.LIGAND not in (interaction.endpoint1.kind, interaction.endpoint2.kind)
+        )
+
     def merge(
         self,
         other: "ContactResult",

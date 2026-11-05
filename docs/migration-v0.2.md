@@ -53,3 +53,29 @@ WatCon spatial workflows are represented by `SequenceConservation` and
 
 Call `network.visualize(path)`. An aligned `KINNetwork` also needs `structure=`.
 Every network now uses the same molecule-aware projection.
+
+## Ligands, waters, and score columns
+
+- `ContactAnalyzer.analyze(ca_only=...)` was removed and raises `TypeError`.
+  Ligands are analyzed only when named: `analyze(..., ligands=["ATP"])`.
+  Residues that are not protein, nucleic acid, water, or a named ligand are
+  left out with a warning.
+- `ContactAnalyzer.analyze_complex()` and
+  `LigandInteractionResult.to_interaction_network()` were removed. Run
+  `LigandInteractionAnalyzer` yourself and merge
+  `result.to_contact_result()` into a geometric result.
+- `to_contact_result(ligand_resnum=..., ligand_chain=...)` is now
+  `to_contact_result(min_energy=-0.5, ligand_residue=None)`. The ligand
+  endpoint is the analyzed residue; contact atoms are in `metadata`; energies
+  are the `"sapt_energy"` score channel.
+- Named ligand endpoints have kind `ligand` and part `whole`.
+- The water shell is every water within `water_shell_radius` of a protein,
+  nucleic-acid, or named-ligand atom (it was a sphere around the protein
+  center). Custom `water_names` are used by every detector and by WatCon.
+- Molecules must be whole across periodic boundaries; a split residue or
+  chain raises `ValueError` with the frame number.
+- Score columns are named by interaction token in every path.
+  `filter_by_occupancy` and `filter_by_type` match columns by position.
+- `KIFNetwork.calculate_residue_importance()` keys residues by
+  `NAME-NUM-CHAIN`.
+- `WatConNetwork` edge counts gain a `"water-ligand"` category.

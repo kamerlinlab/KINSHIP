@@ -572,9 +572,8 @@ def test_active_region_keeps_ligand_outside_the_protein_range(tmp_path):
 def test_clustered_ligand_contact_is_a_water_site(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.fast.result_builder import _contact_label, build_fast_result
+    from kinship.contacts.fast.result_builder import build_fast_result
     from kinship.contacts.fast.hits import PairTrace
-    from kinship.contacts.interaction_types import InteractionType
 
     pdb = tmp_path / "ligand.pdb"
     pdb.write_text(
@@ -627,7 +626,8 @@ def test_clustered_ligand_contact_is_a_water_site(tmp_path):
         if endpoint.name == "atp"
     )
     assert ligand.node_id() == "atp-59-A"
-    assert _contact_label("atp", 59, "WCL", 1000, InteractionType.VDW) in result.scores.columns
+    (site_contact,) = result.interactions
+    assert list(result.scores.columns) == [site_contact.key.to_token()]
 
 
 def test_ligand_parser_skips_atom_record_waters(tmp_path):

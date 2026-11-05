@@ -105,6 +105,31 @@ merged = geometric.merge(contacts)
 The merged result works with KIN, KIF, classification, regression, and
 network operations like any other `ContactResult`.
 
+## With and without ligands
+
+`without_ligands()` drops every contact that involves a named ligand. Score
+columns and score channels follow their contacts.
+
+```python
+protein_only = merged.without_ligands()
+kin_protein = kin.without_ligands()      # also KIFNetwork and WatConNetwork
+```
+
+A network copy shares the original's alignment, target values, and water
+coordinates. Values computed from the old results (KIF importance scores,
+WatCon summaries) are cleared and recomputed on request.
+
+## Ligands in aligned KIN networks
+
+After `align()`, protein and nucleic-acid residues are matched by MSA column.
+A ligand is not in the alignment, so it is matched by its label (from the
+`ligands={...}` dict) or its residue name: `msa_pos` is `("ligand", "LIG")` on
+that side. The same ligand–residue contact is then conserved across structures
+even when the ligand's residue number differs, and a ligand number is never
+read as a protein residue. `find_conserved_interactions(structure=...)`
+projects a ligand contact onto that structure's ligand with the same label.
+In PyMOL, ligand dashes end at the ligand's heavy-atom center.
+
 ## Limitations
 
 1. **AP-Net elements**: H, C, N, O, F, and S. Other atoms are left out of the

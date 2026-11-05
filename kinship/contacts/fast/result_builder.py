@@ -16,13 +16,6 @@ from kinship.core.endpoints import Endpoint
 from kinship.core.progress import progress
 
 
-def _contact_label(name1, res1, name2, res2, int_type, part1="sc", part2="sc") -> str:
-    return (
-        f"{str(name1).upper()}{res1} {str(name2).upper()}{res2} "
-        f"{int_type.to_string()} {part1}-{part2}"
-    )
-
-
 def _residue_table(universe, residue_names, cluster_centers_dict) -> dict:
     """Internal contact id -> (name, chain, coordinate, is_water, topology_resid).
 
@@ -122,7 +115,8 @@ def build_fast_result(
         scores_for_result = all_contact_scores
 
     progress("Determining interaction types...", verbose=verbose)
-    contact_labels_scores = {}
+    # One score column per interaction, in the same order.
+    score_columns = []
     interactions = []
     solute_ids = {int(resid) for resid in np.asarray(protein_resids).ravel()}
     records = _residue_table(universe, residue_names, cluster_centers_dict)
@@ -209,9 +203,7 @@ def build_fast_result(
             res1_part, res2_part = "sc", "sc"
 
         pair = (res1, res2)
-        contact_labels_scores[
-            _contact_label(res1_name, number1, res2_name, number2, int_type, res1_part, res2_part)
-        ] = contact_scores.densify(trajectory_length)
+        score_columns.append(contact_scores.densify(trajectory_length))
         interactions.append(
             Interaction(
                 Endpoint.from_residue(
@@ -256,9 +248,7 @@ def build_fast_result(
                 continue
             res1_name, chain1, coord1, is_water1, number1 = lookup(res1)
             res2_name, chain2, coord2, is_water2, number2 = lookup(res2)
-            contact_labels_scores[_contact_label(res1_name, number1, res2_name, number2, int_type)] = (
-                pair_scores.densify(trajectory_length)
-            )
+            score_columns.append(pair_scores.densify(trajectory_length))
             interactions.append(
                 Interaction(
                     Endpoint.from_residue(
@@ -281,7 +271,10 @@ def build_fast_result(
     add_geometry_only(pipi_detections, InteractionType.PI_PI)
     add_geometry_only(catpi_detections, InteractionType.CATION_PI)
 
-    scores_df = pd.DataFrame(contact_labels_scores)
+    scores_df = pd.DataFrame(
+        {interaction.key.to_token(): column for interaction, column in zip(interactions, score_columns)},
+        columns=[interaction.key.to_token() for interaction in interactions],
+    )
     n_pipi = sum(item.interaction_type == InteractionType.PI_PI for item in interactions)
     n_catpi = sum(item.interaction_type == InteractionType.CATION_PI for item in interactions)
     progress(

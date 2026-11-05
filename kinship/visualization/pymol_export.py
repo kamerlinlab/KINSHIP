@@ -855,8 +855,10 @@ def export_network_to_pymol(
     Export an interaction network to a PyMOL script.
     
     Args:
-        contacts: List of contact dicts with 'res1', 'res2', 'type', 
-                 and optionally 'conservation_score' or 'weight'.
+        contacts: List of contact dicts with 'res1', 'res2', 'type',
+                 and optionally 'conservation_score' or 'weight'. A side
+                 with 'res1_ligand' or 'res2_ligand' set is a ligand; its
+                 dash ends at the ligand's heavy-atom center instead of CA.
         output_path: Path to save the PyMOL script.
         weighted: If True, vary edge thickness by weight/conservation.
                  If False, use uniform thickness.
@@ -891,7 +893,20 @@ def export_network_to_pymol(
     
     # Generate script
     script = _generate_pymol_header()
-    
+    ligands = sorted({
+        contact[f'res{side}']
+        for contact in contacts
+        for side in (1, 2)
+        if contact.get(f'res{side}_ligand')
+    })
+    for resid in ligands:
+        script += f"pseudoatom lig_{resid}, selection=resid {resid} and not name H*\n"
+        script += f"hide everything, lig_{resid}\n"
+
+    def anchor(contact, side):
+        resid = contact[f'res{side}']
+        return f"lig_{resid}" if contact.get(f'res{side}_ligand') else f"resid {resid} and name CA"
+
     for i, contact in enumerate(contacts, start=1):
         res1 = contact['res1']
         res2 = contact['res2']
@@ -910,7 +925,7 @@ def export_network_to_pymol(
             color = default_color
         
         # Generate PyMOL commands
-        script += f"distance interaction{i}, resid {res1} and name CA, resid {res2} and name CA\n"
+        script += f"distance interaction{i}, {anchor(contact, 1)}, {anchor(contact, 2)}\n"
         script += f"set dash_radius, {radius}, interaction{i}\n"
         script += f"set dash_color, {color}, interaction{i}\n"
     
@@ -968,6 +983,8 @@ def export_conserved_network_to_pymol(
                 'res2': res2,
                 'type': contact.interaction_types.get(structure, contact.get_dominant_type()),
                 'conservation_score': contact.conservation_score,
+                'res1_ligand': isinstance(contact.msa_pos1, tuple),
+                'res2_ligand': isinstance(contact.msa_pos2, tuple),
             })
     
     if not contacts:
@@ -1006,6 +1023,8 @@ def export_full_network_to_pymol(
                 'res2': res2,
                 'type': contact.interaction_types.get(structure, contact.get_dominant_type()),
                 'conservation_score': contact.conservation_score,
+                'res1_ligand': isinstance(contact.msa_pos1, tuple),
+                'res2_ligand': isinstance(contact.msa_pos2, tuple),
             })
     
     if not contacts:

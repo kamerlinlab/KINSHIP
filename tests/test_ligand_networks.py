@@ -605,19 +605,16 @@ def _merged_trajectory():
     return protein.merge(_sapt_result("O1G", frames=3).to_contact_result())
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 7: score columns are named three different ways")
 def test_filter_by_occupancy_on_a_merged_result():
     filtered = _merged_trajectory().filter_by_occupancy(0.5)
     assert filtered.n_interactions == 2
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 7: score columns are named three different ways")
 def test_filter_by_type_on_a_merged_result():
     filtered = _merged_trajectory().filter_by_type([InteractionType.HBOND])
     assert filtered.n_interactions == 1
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 7: residue importance parses token feature names")
 def test_kif_residue_importance_is_not_empty():
     rng = np.random.default_rng(0)
     target = rng.normal(size=40)
@@ -653,7 +650,6 @@ def _aligned_kin(contacts):
     )
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 6: ligand numbers are mapped onto protein MSA columns")
 def test_aligned_kin_does_not_match_a_ligand_to_a_protein_residue():
     lysine = Endpoint.from_residue("LYS", 2, chain="A")
     kin = _aligned_kin({
@@ -663,7 +659,6 @@ def test_aligned_kin_does_not_match_a_ligand_to_a_protein_residue():
     assert kin.find_conserved_interactions(min_conservation=1.0) == []
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 6: aligned KIN drops ligand contacts")
 def test_aligned_kin_conserves_a_ligand_contact_across_numbering():
     kin = _aligned_kin({
         "first": [Interaction(_ligand_endpoint("ATP", 300), Endpoint.from_residue("LYS", 2, chain="A"),
@@ -674,7 +669,6 @@ def test_aligned_kin_conserves_a_ligand_contact_across_numbering():
     assert len(kin.find_conserved_interactions(min_conservation=1.0)) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 6: ligand–water edges count as water-macromolecule")
 def test_watcon_classifies_water_ligand_edges():
     from kinship.watcon.analysis import classify_edge
 
@@ -686,7 +680,6 @@ def test_watcon_classifies_water_ligand_edges():
     assert classify_edge(edge) == "water-ligand"
 
 
-@pytest.mark.xfail(strict=True, reason="Phase 6: no way to drop ligand contacts from a result")
 def test_without_ligands_keeps_scores_aligned():
     protein = Interaction(Endpoint.from_residue("ALA", 1, chain="A"),
                           Endpoint.from_residue("GLY", 5, chain="A"), InteractionType.VDW)
@@ -1064,3 +1057,155 @@ def test_contact_analyzer_no_longer_runs_apnet():
 
     assert not hasattr(ContactAnalyzer, "analyze_complex")
     assert not hasattr(LigandInteractionResult, "to_interaction_network")
+
+
+def test_custom_water_names_work_in_contacts_and_watcon(tmp_path):
+    """A water name passed in water_names donates, accepts, and counts as a WatCon water."""
+    from kinship.watcon.watcon_network import WatConNetwork
+
+    pdb = _write_pdb(tmp_path / "custom_water.pdb", [
+        ("CA", "ALA", 1, (0.0, 0.0, 0.0), "C"),
+        ("C", "ALA", 1, (1.5, 0.0, 0.0), "C"),
+        ("O", "ALA", 1, (2.0, 1.2, 0.0), "O"),
+        ("OW", "T3P", 10, (2.0, 4.1, 0.0), "O", "HETATM"),
+        ("HW1", "T3P", 10, (2.0, 3.14, 0.0), "H", "HETATM"),
+        ("HW2", "T3P", 10, (2.9, 4.4, 0.0), "H", "HETATM"),
+    ])
+    result = _analyze_quietly(
+        ContactAnalyzer(), str(pdb), include_waters=True, water_names=["T3P"]
+    )
+    hbonds = [item for item in result.interactions if item.interaction_type == InteractionType.HBOND]
+    assert len(hbonds) == 1
+    water = next(end for end in (hbonds[0].endpoint1, hbonds[0].endpoint2) if end.name == "T3P")
+    assert water.is_water
+
+    network = WatConNetwork()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        network.add_structure("s", topology=str(pdb), water_names=["T3P"])
+    assert len(network.water_coordinates["s"]) == 1
+
+
+# --- Including and excluding ligands in the networks ---------------------------
+
+
+def test_networks_drop_ligand_contacts_on_request(gtp_pdb):
+    from kinship.kin.kin_network import KINNetwork
+
+    kin = KINNetwork()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        kin.add_structure("named", topology=str(gtp_pdb), ligands=["GTP"])
+    without = kin.without_ligands()
+    assert _endpoints(kin.results["named"], "GTP")
+    assert not _endpoints(without.results["named"], "GTP")
+    assert without.results["named"].n_interactions == (
+        kin.results["named"].n_interactions - len(_keys(kin.results["named"], "GTP"))
+    )
+
+
+def test_kif_without_ligands_recomputes_importance():
+    rng = np.random.default_rng(1)
+    target = rng.normal(size=30)
+    result = ContactResult(
+        interactions=[
+            Interaction(Endpoint.from_residue("ALA", 1, chain="A"),
+                        Endpoint.from_residue("GLY", 5, chain="A"), InteractionType.VDW),
+            Interaction(_ligand_endpoint("ATP", 300), Endpoint.from_residue("LYS", 16, chain="A"),
+                        InteractionType.HBOND),
+        ],
+        scores=pd.DataFrame({"a": rng.random(30), "b": (target > 0).astype(float)}),
+        scoring_type="sigmoid",
+    )
+    kif = result.to_kif_network(target)
+    kif.calculate_importance_scores()
+    assert "ATP-300-A" in kif.calculate_residue_importance()
+    trimmed = kif.without_ligands()
+    assert trimmed.importance_scores is None
+    assert "ATP-300-A" not in trimmed.calculate_residue_importance()
+    assert kif.importance_scores is not None  # the original is unchanged
+
+
+def test_aligned_kin_projects_a_ligand_contact_onto_the_other_structure():
+    lysine = Endpoint.from_residue("LYS", 2, chain="A")
+    kin = _aligned_kin({
+        "first": [Interaction(_ligand_endpoint("ATP", 300), lysine, InteractionType.HBOND)],
+        "second": [
+            Interaction(_ligand_endpoint("ATP", 301), Endpoint.from_residue("ALA", 1, chain="A"),
+                        InteractionType.VDW),
+        ],
+    })
+    (missing,) = kin.find_missing_interactions("second", min_conservation=0.5)
+    ligand = next(end for end in (missing.endpoint1, missing.endpoint2) if end.kind == MoleculeKind.LIGAND)
+    assert (ligand.name, ligand.number) == ("ATP", 301)
+    shared = {(contact.msa_pos1, contact.msa_pos2) for contact in kin.shared_contacts(min_structures=1)}
+    # MSA columns are 1-based: LYS 2 and ALA 1.
+    assert shared == {(2, ("ligand", "ATP")), (1, ("ligand", "ATP"))}
+
+
+def test_aligned_subtract_keeps_ligand_contacts_by_label():
+    kin = _aligned_kin({
+        "bound": [
+            Interaction(_ligand_endpoint("ATP", 300), Endpoint.from_residue("LYS", 2, chain="A"),
+                        InteractionType.HBOND),
+            Interaction(Endpoint.from_residue("ALA", 1, chain="A"),
+                        Endpoint.from_residue("SER", 4, chain="A"), InteractionType.HBOND),
+        ],
+        "other": [
+            Interaction(Endpoint.from_residue("ALA", 1, chain="A"),
+                        Endpoint.from_residue("SER", 4, chain="A"), InteractionType.HBOND),
+        ],
+    })
+    difference = kin.subtract("bound", "other")
+    assert [(item["msa_pos1"], item["msa_pos2"]) for item in difference.contacts] == [
+        (2, ("ligand", "ATP"))
+    ]
+
+
+def test_aligned_kin_pymol_draws_ligand_dashes_to_the_ligand(tmp_path):
+    from kinship.visualization.pymol_export import export_conserved_network_to_pymol
+
+    kin = _aligned_kin({
+        name: [Interaction(_ligand_endpoint("ATP", number), Endpoint.from_residue("LYS", 2, chain="A"),
+                           InteractionType.HBOND)]
+        for name, number in (("first", 300), ("second", 301))
+    })
+    output = tmp_path / "conserved.pml"
+    export_conserved_network_to_pymol(kin.shared_contacts(), "second", str(output), min_conservation=1.0)
+    script = output.read_text()
+    assert "pseudoatom lig_301, selection=resid 301 and not name H*" in script
+    assert "distance interaction1, resid 2 and name CA, lig_301" in script
+
+
+def test_fast_score_columns_are_interaction_tokens():
+    """Every path names score columns by token, so filters and merges line up."""
+    import io
+
+    from MDAnalysis import Universe
+
+    from kinship.contacts.fast.hits import PairTrace
+    from kinship.contacts.fast.result_builder import build_fast_result
+
+    universe = Universe(io.StringIO(
+        _pdb_line(1, "CA", "ALA", 1, (0.0, 0.0, 0.0), "C", chain="A")
+        + _pdb_line(2, "CA", "GLY", 5, (4.0, 0.0, 0.0), "C", chain="A")
+        + "END\n"
+    ), format="PDB")
+
+    class _Analyzer:
+        class scorer:
+            name = "binary"
+
+    traces = {
+        pair: PairTrace(2.0, 3.8, np.array([1.0, 1.0], dtype=np.float32))
+        for pair in ((1, 5),)
+    }
+    result = build_fast_result(
+        analyzer=_Analyzer(), universe=universe, source_file="x.pdb", first_res=1, last_res=5,
+        n_frames=2, stride=1, trajectory_length=2, include_waters=False, water_mode="individual",
+        residue_names={1: "ALA", 5: "GLY"}, protein_resids=np.array([1, 5]), hbond_map={},
+        all_contact_scores=traces, clustered_contact_scores={}, clustered_pair_to_water_resids={},
+        clustered_hbond_pairs=set(), cluster_centers_dict={}, pipi_detections={},
+        catpi_detections={}, verbose=False,
+    )
+    assert list(result.scores.columns) == [item.key.to_token() for item in result.interactions]

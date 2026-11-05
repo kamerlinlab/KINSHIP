@@ -4,6 +4,7 @@ from typing import Dict, List, Mapping, Optional, Set, Tuple, Union
 
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.contacts.contact_result import ContactResult
+from kinship.kin._msa_positions import is_ligand_position, msa_position, position_order
 
 
 def subtract_aligned(
@@ -61,7 +62,9 @@ def subtract_aligned(
         contact["msa_pos2"] = columns[1] if len(columns) > 1 else None
         contact["source"] = label_a
         contacts.append(contact)
-    contacts.sort(key=lambda item: (item.get("msa_pos1") or 0, item.get("msa_pos2") or 0, item["type"]))
+    contacts.sort(key=lambda item: (
+        position_order(item.get("msa_pos1")), position_order(item.get("msa_pos2")), item["type"]
+    ))
     return NetworkOperationResult(
         contacts=contacts,
         operation=f"{label_a} - {label_b}",
@@ -93,13 +96,11 @@ def _msa_contacts(
     for structure in structures:
         resid_to_column = mapper.column_map(structure)
         for interaction in results[structure].interactions:
-            if interaction.endpoint1.is_water or interaction.endpoint2.is_water:
-                continue
-            first = resid_to_column.get(int(interaction.endpoint1.number))
-            second = resid_to_column.get(int(interaction.endpoint2.number))
+            first = msa_position(interaction.endpoint1, resid_to_column.get)
+            second = msa_position(interaction.endpoint2, resid_to_column.get)
             if first is None or second is None:
                 continue
-            if first <= second:
+            if position_order(first) <= position_order(second):
                 low, high = first, second
                 low_end, high_end = interaction.endpoint1, interaction.endpoint2
             else:
@@ -225,6 +226,8 @@ class _PartnerGeometry:
         from MDAnalysis.lib.distances import distance_array
 
         best = (None, None)
+        if is_ligand_position(contact["msa_pos1"]) or is_ligand_position(contact["msa_pos2"]):
+            return best  # A ligand has no MSA column to look up in the other structures.
         for structure in self.names:
             universe = self._universe(structure)
             if universe is None:
@@ -268,11 +271,11 @@ def _msa_solute_key(interaction, pdb_to_msa, match_type: bool):
     for endpoint in (interaction.endpoint1, interaction.endpoint2):
         if endpoint.is_water:
             continue
-        column = pdb_to_msa.get(int(endpoint.number))
-        if column is None:
+        position = msa_position(endpoint, pdb_to_msa.get)
+        if position is None:
             return None
-        solutes.append((column, endpoint.part, endpoint.kind.value))
-    solutes = tuple(sorted(solutes))
+        solutes.append((position, endpoint.part, endpoint.kind.value))
+    solutes = tuple(sorted(solutes, key=lambda item: (position_order(item[0]), item[1], item[2])))
     if match_type:
         return (solutes, interaction.interaction_type.value)
     return (solutes, None)

@@ -52,6 +52,21 @@ def residue_atoms(universe, res_num: int, chain: str = "", names: Optional[str] 
     return atoms
 
 
+_WATER_NAMES_CACHE = "_kinship_water_names"
+
+
+def install_water_names(universe, names) -> None:
+    """Residue names the detectors treat as water for analyses on ``universe``."""
+    universe.__dict__[_WATER_NAMES_CACHE] = frozenset(names)
+
+
+def analysis_water_names(universe) -> frozenset:
+    """Water residue names of the current analysis, or the defaults."""
+    from kinship.core.endpoints import DEFAULT_WATER_NAMES
+
+    return universe.__dict__.get(_WATER_NAMES_CACHE, DEFAULT_WATER_NAMES)
+
+
 def residue_chemistry(universe, res_num: int, chain: str, res_name: str):
     """Atom roles of a named ligand or nucleic-acid residue; None for protein and water.
 

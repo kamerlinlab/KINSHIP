@@ -12,11 +12,12 @@ from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.detectors.base import (
     InteractionDetector,
     Interaction,
+    analysis_water_names,
     chemistry_part,
     is_nucleic,
     residue_atoms,
 )
-from kinship.core.endpoints import DEFAULT_WATER_NAMES, Endpoint
+from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors
 from kinship.contacts.hydrogen_utils import get_hydrogens_for_donor
 
@@ -91,16 +92,11 @@ SC_HBOND_RES_ATOMS_DONOR = {
     "GLUH": [{"OE2": ["HE2"]}],
 }
 
-# Every default water name donates and accepts through its oxygen. Hydrogen
-# names differ by water model (H1/H2, HW1/HW2); absent names fall back to the
-# distance-based search.
+# A water (any name in the analysis's ``water_names``) donates and accepts
+# through its oxygen. Hydrogen names differ by water model (H1/H2, HW1/HW2);
+# absent names fall back to the distance-based search.
 _WATER_OXYGENS = ("O", "O1", "OW")
-_WATER_HYDROGENS = ["H1", "H2", "HW1", "HW2"]
-for _water in DEFAULT_WATER_NAMES:
-    SC_HBOND_RES_ATOMS_ACCEPTOR[_water] = list(_WATER_OXYGENS)
-    SC_HBOND_RES_ATOMS_DONOR[_water] = [
-        {oxygen: list(_WATER_HYDROGENS)} for oxygen in _WATER_OXYGENS
-    ]
+_WATER_HYDROGENS = ("H1", "H2", "HW1", "HW2")
 
 
 @dataclass
@@ -204,6 +200,11 @@ class HydrogenBondDetector(InteractionDetector):
 
     def _roles(self, universe: Universe, res_num: int, chain: str, res_name: str) -> "_HbondRoles":
         """Donors (with hydrogen names), acceptors, and part labels of one residue."""
+        if res_name in analysis_water_names(universe):
+            return _HbondRoles(
+                donors=[{oxygen: list(_WATER_HYDROGENS)} for oxygen in _WATER_OXYGENS],
+                acceptors=list(_WATER_OXYGENS),
+            )
         chemistry = self._chemistry(universe, res_num, chain, res_name)
         if chemistry is not None:
             return _HbondRoles(

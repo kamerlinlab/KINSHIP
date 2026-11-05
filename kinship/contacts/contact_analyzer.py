@@ -19,7 +19,12 @@ if TYPE_CHECKING:
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.scorers import Scorer, get_scorer
-from kinship.contacts.detectors.base import _RESIDUE_CACHE, Interaction, InteractionDetector
+from kinship.contacts.detectors.base import (
+    _RESIDUE_CACHE,
+    Interaction,
+    InteractionDetector,
+    install_water_names,
+)
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.detectors.salt_bridge import SaltBridgeDetector
 from kinship.contacts.detectors.hbond import HydrogenBondDetector
@@ -612,6 +617,7 @@ class ContactAnalyzer:
         water_contacts_only: bool = False,
     ) -> List[Interaction]:
         """Detect contacts in the universe's current frame."""
+        install_water_names(universe, water_names or DEFAULT_WATER_NAMES)
         if water_contacts_only and include_waters:
             return self._detect_all_water_contacts(
                 universe, water_names, water_shell_radius, ligand_selection

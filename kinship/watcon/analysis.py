@@ -11,6 +11,7 @@ import pandas as pd
 
 from kinship.contacts.constants import DEFAULT_WATER_NAMES
 from kinship.contacts.detectors.base import Interaction
+from kinship.core.endpoints import MoleculeKind
 from kinship.watcon.models import WaterAnalysisSummary
 
 WATER_CLUSTER_NAME = "WCL"
@@ -28,12 +29,19 @@ def is_water_name(residue_name: str) -> bool:
 
 
 def classify_edge(interaction: Interaction) -> str:
-    """Classify an interaction by the molecular kinds at its endpoints."""
+    """Classify an interaction by the molecular kinds at its endpoints.
+
+    A water bonded to a named ligand is ``water-ligand``; to protein or
+    nucleic acid, ``water-macromolecule``.
+    """
     first_water = interaction.endpoint1.is_water
     second_water = interaction.endpoint2.is_water
     if first_water and second_water:
         return "water-water"
     if first_water or second_water:
+        partner = interaction.endpoint2 if first_water else interaction.endpoint1
+        if partner.kind == MoleculeKind.LIGAND:
+            return "water-ligand"
         return "water-macromolecule"
     return "non-water"
 
@@ -48,6 +56,7 @@ def interaction_counts(
     return {
         "water-water": counts["water-water"],
         "water-macromolecule": counts["water-macromolecule"],
+        "water-ligand": counts["water-ligand"],
         "non-water": counts["non-water"],
     }
 
