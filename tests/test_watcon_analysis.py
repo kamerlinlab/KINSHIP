@@ -46,11 +46,13 @@ def test_interaction_counts_support_active_selection(water_interactions):
     assert interaction_counts(water_interactions) == {
         "water-water": 1,
         "water-macromolecule": 3,
+        "water-ligand": 0,
         "non-water": 0,
     }
     assert interaction_counts(water_interactions, "active_region") == {
         "water-water": 1,
         "water-macromolecule": 2,
+        "water-ligand": 0,
         "non-water": 0,
     }
 

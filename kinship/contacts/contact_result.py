@@ -12,50 +12,57 @@ from kinship.contacts.detectors.base import Interaction
 from kinship.contacts.interaction_types import InteractionType
 
 
-def _retarget_ligand_sites(interactions: List[Interaction], ligand_result: "ContactResult") -> List[Interaction]:
-    """Point trajectory contacts at the ligand endpoint used by a SAPT result.
+# Score channel holding SAPT0 total energies (kcal/mol) of AP-Net contacts.
+SAPT_ENERGY_CHANNEL = "sapt_energy"
 
-    Clustered water contacts take the chain from the topology. The ligand
-    analyzer uses the chain given to ``to_contact_result``. Those only form
-    one graph node when the endpoint identity matches.
+
+def _apnet_ligand(result: "ContactResult"):
+    """The ligand endpoint of a ``LigandInteractionResult.to_contact_result`` result, or None."""
+    if result.metadata.get("source") != "ligand_analysis":
+        return None
+    ligand_name = str(result.metadata.get("ligand_name") or "").upper()
+    for interaction in result.interactions:
+        for endpoint in (interaction.endpoint1, interaction.endpoint2):
+            if ligand_name and endpoint.name.upper() == ligand_name:
+                return endpoint
+    return None
+
+
+def _is_ligand_residue(endpoint, ligand) -> bool:
+    if endpoint.is_water:
+        return False
+    try:
+        same_number = int(endpoint.number) == int(ligand.number)
+    except (TypeError, ValueError):
+        same_number = endpoint.number == ligand.number
+    return same_number and endpoint.name.upper() == ligand.name.upper()
+
+
+def _defer_to_apnet(interactions: List[Interaction], ligand) -> List[Optional[Interaction]]:
+    """Geometric contacts as they enter a merge with AP-Net contacts of ``ligand``.
+
+    Contacts between that ligand and a non-water partner become None: the
+    AP-Net contacts replace them. Ligand–water and water-site contacts are
+    kept and point at the AP-Net ligand endpoint, so the ligand is one node.
     """
     from dataclasses import replace
 
-    if ligand_result.metadata.get("source") != "ligand_analysis":
-        return list(interactions)
-    ligand_name = str(ligand_result.metadata.get("ligand_name") or "")
-    ligand = None
-    for interaction in ligand_result.interactions:
-        for endpoint in (interaction.endpoint1, interaction.endpoint2):
-            if ligand_name and endpoint.name.upper() == ligand_name.upper():
-                ligand = endpoint
-                break
-        if ligand is not None:
-            break
-    if ligand is None:
-        return list(interactions)
-    # Residue identity only. One SAPT atom must not be reused for every water
-    # site; assign_ligand_trajectory_atoms records the atoms that form the contact.
+    # Residue identity only. assign_ligand_trajectory_atoms records the atoms.
     ligand = replace(ligand, atom=None)
-
-    def same_residue(endpoint) -> bool:
-        if endpoint.is_water:
-            return False
-        try:
-            same_number = int(endpoint.number) == int(ligand.number)
-        except (TypeError, ValueError):
-            same_number = endpoint.number == ligand.number
-        return same_number and endpoint.name.upper() == ligand.name.upper()
-
-    rewritten = []
+    kept: List[Optional[Interaction]] = []
     for interaction in interactions:
-        updates = {}
-        if same_residue(interaction.endpoint1):
-            updates["endpoint1"] = ligand
-        if same_residue(interaction.endpoint2):
-            updates["endpoint2"] = ligand
-        rewritten.append(replace(interaction, **updates) if updates else interaction)
-    return rewritten
+        first = _is_ligand_residue(interaction.endpoint1, ligand)
+        second = _is_ligand_residue(interaction.endpoint2, ligand)
+        if not (first or second):
+            kept.append(interaction)
+            continue
+        partner = interaction.endpoint2 if first else interaction.endpoint1
+        if not partner.is_water:
+            kept.append(None)
+            continue
+        updates = {"endpoint1": ligand} if first else {"endpoint2": ligand}
+        kept.append(replace(interaction, **updates))
+    return kept
 
 
 def _ligand_water_pair(interaction):
@@ -295,10 +302,27 @@ def assign_ligand_trajectory_atoms(
 
 def _present_on_every_frame(interactions: List[Interaction], n_frames: int) -> pd.DataFrame:
     """Score columns for contacts that have no trajectory of their own."""
-    columns = [interaction.to_string() for interaction in interactions]
+    columns = [interaction.key.to_token() for interaction in interactions]
     if n_frames == 0 or not columns:
         return pd.DataFrame(index=range(n_frames), columns=columns)
     return pd.DataFrame(1.0, index=range(n_frames), columns=columns)
+
+
+def _merged_energy_channel(merged: "ContactResult", source: "ContactResult", n_rows: int):
+    """SAPT energies of ``source`` laid out over ``merged``'s contacts; NaN elsewhere."""
+    channel = source.score_channels.get(SAPT_ENERGY_CHANNEL)
+    if channel is None:
+        return None
+    if len(channel) == 1 and n_rows > 1:
+        channel = pd.concat([channel] * n_rows, ignore_index=True)
+    if len(channel) != n_rows:
+        return None
+    channel = channel.reset_index(drop=True)
+    columns = [interaction.key.to_token() for interaction in merged.interactions]
+    return pd.DataFrame(
+        {column: channel[column] if column in channel else np.nan for column in columns},
+        index=range(n_rows),
+    )
 
 
 @dataclass
@@ -480,56 +504,65 @@ class ContactResult:
         
         return None
     
-    def filter_by_occupancy(self, min_occupancy: float = 0.5) -> "ContactResult":
-        """Filter interactions by minimum occupancy."""
-        occupancies = self.get_occupancies()
-        filtered_interactions = [
-            i for i in self.interactions
-            if occupancies.get(i.to_string(), 0) >= min_occupancy
-        ]
-        filtered_scores = None
-        if self.scores is not None:
-            cols_to_keep = [
-                col for col in self.scores.columns
-                if occupancies.get(col, 0) >= min_occupancy
-            ]
-            filtered_scores = self.scores[cols_to_keep]
-        
+    def _occupancy_values(self) -> List[float]:
+        """Occupancy of each interaction, by position; see ``get_occupancies``."""
+        if self.scores is None:
+            return [1.0] * len(self.interactions)
+        values = self.scores.to_numpy(dtype=float)
+        if self.scoring_type == "continuous":
+            return values.mean(axis=0).tolist()
+        return (values > 0).mean(axis=0).tolist()
+
+    def _subset(self, indices: List[int]) -> "ContactResult":
+        """These interactions, by position, with their score columns and score channels."""
+        indices = list(indices)
+        channels = {
+            name: channel.iloc[:, indices]
+            for name, channel in self.score_channels.items()
+            if name != self.scoring_type and channel.shape[1] == len(self.interactions)
+        }
         return ContactResult(
-            interactions=filtered_interactions,
-            scores=filtered_scores,
+            interactions=[self.interactions[index] for index in indices],
+            scores=None if self.scores is None else self.scores.iloc[:, indices],
             scoring_type=self.scoring_type,
             source_file=self.source_file,
-            metadata=self.metadata,
+            metadata=dict(self.metadata),
+            score_channels=channels,
         )
-    
+
+    def filter_by_occupancy(self, min_occupancy: float = 0.5) -> "ContactResult":
+        """Filter interactions by minimum occupancy."""
+        occupancies = self._occupancy_values()
+        return self._subset(
+            index for index, value in enumerate(occupancies) if value >= min_occupancy
+        )
+
     def filter_by_type(
-        self, 
+        self,
         interaction_types: List[InteractionType]
     ) -> "ContactResult":
         """Filter interactions by type."""
-        filtered_interactions = [
-            i for i in self.interactions
-            if i.interaction_type in interaction_types
-        ]
-        filtered_labels = {i.to_string() for i in filtered_interactions}
-        
-        filtered_scores = None
-        if self.scores is not None:
-            cols_to_keep = [
-                col for col in self.scores.columns
-                if col in filtered_labels
-            ]
-            filtered_scores = self.scores[cols_to_keep]
-
-        return ContactResult(
-            interactions=filtered_interactions,
-            scores=filtered_scores,
-            scoring_type=self.scoring_type,
-            source_file=self.source_file,
-            metadata=self.metadata,
+        wanted = set(interaction_types)
+        return self._subset(
+            index
+            for index, interaction in enumerate(self.interactions)
+            if interaction.interaction_type in wanted
         )
-    
+
+    def without_ligands(self) -> "ContactResult":
+        """Copy without contacts that involve a named ligand.
+
+        Score columns and score channels follow their contacts, so one
+        analysis can be compared with and without its ligands.
+        """
+        from kinship.core.endpoints import MoleculeKind
+
+        return self._subset(
+            index
+            for index, interaction in enumerate(self.interactions)
+            if MoleculeKind.LIGAND not in (interaction.endpoint1.kind, interaction.endpoint2.kind)
+        )
+
     def merge(
         self,
         other: "ContactResult",
@@ -537,86 +570,99 @@ class ContactResult:
     ) -> "ContactResult":
         """
         Merge two ContactResults into one.
-        
-        This is useful for combining protein-protein and protein-ligand contacts
-        to create a unified contact network for KIN/KIF analysis.
-        
+
+        Merging geometric contacts with an AP-Net result from
+        ``LigandInteractionResult.to_contact_result`` (on either side): the
+        AP-Net contacts replace the geometric contacts between that ligand
+        and its non-water partners. Ligand–water and water-site contacts are
+        kept and attached to the same ligand node. The ``"sapt_energy"``
+        channel has the AP-Net energies, NaN for every other contact.
+
         Args:
             other: Another ContactResult to merge with this one.
             name: Name for the merged result.
-            
+
         Returns:
             New ContactResult containing interactions from both inputs.
-            
+
         Example:
-            >>> # Analyze protein-protein contacts
-            >>> pp_result = analyzer.analyze("complex.pdb")
-            >>> # Analyze protein-ligand contacts
-            >>> pl_result = ligand_analyzer.analyze("complex.pdb", "LIG").to_contact_result()
-            >>> # Merge for unified analysis
-            >>> merged = pp_result.merge(pl_result)
-            >>> # Now use in KIN/KIF analysis
-            >>> classifier = ClassificationAnalyzer({"bound": merged, "apo": apo_result})
+            >>> geometric = ContactAnalyzer().analyze("complex.pdb", ligands=["LIG"])
+            >>> energies = LigandInteractionAnalyzer().analyze_pdb("complex.pdb", "LIG")
+            >>> merged = geometric.merge(energies.to_contact_result())
         """
-        # Merge interactions. Water-site contacts use the topology chain;
-        # ligand SAPT contacts use the chain passed to the ligand analyzer.
-        # Attach site edges to that ligand endpoint so they are the same node.
-        merged_interactions = _retarget_ligand_sites(self.interactions, other) + list(
-            other.interactions
-        )
-        
+        first, second = self, other
+        apnet_first = _apnet_ligand(self) is not None and _apnet_ligand(other) is None
+        if apnet_first:
+            first, second = other, self
+        ligand = _apnet_ligand(second)
+        if ligand is not None:
+            deferred = _defer_to_apnet(first.interactions, ligand)
+            kept = [index for index, interaction in enumerate(deferred) if interaction is not None]
+            first_interactions = [deferred[index] for index in kept]
+            first_scores = None if first.scores is None else first.scores.iloc[:, kept]
+        else:
+            first_interactions = list(first.interactions)
+            first_scores = first.scores
+        merged_interactions = first_interactions + list(second.interactions)
+
         # Merge scores DataFrames if both have them. A result with no score
         # table is a single structure, so those contacts are present on every
         # frame of the other result.
         merged_scores = None
-        if self.scores is not None and other.scores is not None:
-            if len(self.scores) == len(other.scores):
+        if first_scores is not None and second.scores is not None:
+            if len(first_scores) == len(second.scores):
                 merged_scores = pd.concat(
-                    [self.scores.reset_index(drop=True), other.scores.reset_index(drop=True)],
+                    [first_scores.reset_index(drop=True), second.scores.reset_index(drop=True)],
                     axis=1,
                 )
             else:
                 warnings.warn(
                     f"Cannot merge scores: different number of frames "
-                    f"({len(self.scores)} vs {len(other.scores)}). "
+                    f"({len(first_scores)} vs {len(second.scores)}). "
                     "Scores will be None in merged result."
                 )
-        elif self.scores is not None:
+        elif first_scores is not None:
             merged_scores = pd.concat(
                 [
-                    self.scores.reset_index(drop=True),
-                    _present_on_every_frame(other.interactions, len(self.scores)),
+                    first_scores.reset_index(drop=True),
+                    _present_on_every_frame(second.interactions, len(first_scores)),
                 ],
                 axis=1,
             )
-        elif other.scores is not None:
+        elif second.scores is not None:
             merged_scores = pd.concat(
                 [
-                    _present_on_every_frame(self.interactions, len(other.scores)),
-                    other.scores.reset_index(drop=True),
+                    _present_on_every_frame(first_interactions, len(second.scores)),
+                    second.scores.reset_index(drop=True),
                 ],
                 axis=1,
             )
-        
+
         # Merge metadata
         merged_metadata = {
             'merged_from': [
-                self.metadata.get('source', self.source_file),
-                other.metadata.get('source', other.source_file),
+                first.metadata.get('source', first.source_file),
+                second.metadata.get('source', second.source_file),
             ],
-            'n_interactions_source1': self.n_interactions,
-            'n_interactions_source2': other.n_interactions,
-            **self.metadata,
+            'n_interactions_source1': len(first_interactions),
+            'n_interactions_source2': second.n_interactions,
+            **first.metadata,
         }
-        
-        return ContactResult(
+
+        merged = ContactResult(
             interactions=merged_interactions,
             scores=merged_scores,
-            scoring_type=self.scoring_type,
+            scoring_type=first.scoring_type,
             source_file=name,
             metadata=merged_metadata,
         )
-    
+        energies = _merged_energy_channel(
+            merged, second, n_rows=1 if merged_scores is None else len(merged_scores)
+        )
+        if energies is not None:
+            merged.add_score_channel(SAPT_ENERGY_CHANNEL, energies)
+        return merged
+
     def to_dataframe(self) -> pd.DataFrame:
         """
         Convert interactions to a summary DataFrame.

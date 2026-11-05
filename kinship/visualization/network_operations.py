@@ -8,6 +8,7 @@ Provides set-like operations on interaction networks:
 """
 
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Dict, List, Optional, Set, Tuple, Union
 
 from pathlib import Path
@@ -274,9 +275,31 @@ def _placed_water(endpoint: Endpoint, rotation, translation) -> Optional[np.ndar
 
 
 def _topology_path(source: Optional[str]) -> Optional[str]:
+    """A file with coordinates for ``source``.
+
+    That is ``source`` itself, or, for a topology without coordinates
+    (prmtop, psf, ...), the prepped PDB or PQR that contact analysis wrote
+    beside it when it assigned chains. None when neither exists.
+    """
     if not source or not Path(source).is_file():
         return None
-    return str(source)
+    from kinship.preparation.prep_topology import prepped_pdb_path, prepped_pqr_path
+
+    for path in (str(source), prepped_pdb_path(str(source)), prepped_pqr_path(str(source))):
+        if Path(path).is_file() and _has_coordinates(path, Path(path).stat().st_mtime):
+            return path
+    return None
+
+
+@lru_cache(maxsize=64)
+def _has_coordinates(path: str, _mtime: float) -> bool:
+    from MDAnalysis import Universe
+
+    try:
+        Universe(path).atoms.positions
+    except Exception:
+        return False
+    return True
 
 
 def _frame_transform(reference: Optional[str], mobile: Optional[str]):

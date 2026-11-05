@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import math
-from typing import Any, Iterable, Mapping, Sequence, Tuple
+from typing import Any, Iterable, Mapping, Optional, Sequence, Tuple
 
 import networkx as nx
 
 from kinship.contacts.detectors.base import Interaction
-from kinship.protein_path.contacts import endpoint_graph_id, is_protein_protein
+from kinship.protein_path.contacts import endpoint_graph_id, is_path_contact
 
 MIN_SCORE_FOR_LENGTH = 1e-6
 
@@ -48,9 +48,12 @@ def build_residue_graph(
     protein_nodes: Mapping[str, Mapping[str, Any]],
     covalent_edges: Sequence[Tuple[str, str, str]],
     interactions: Iterable[Interaction],
+    ligand_nodes: Optional[Mapping[str, Mapping[str, Any]]] = None,
 ) -> nx.Graph:
+    """Residue graph; ``ligand_nodes`` (kind ``"ligand"``) join it through their contacts."""
     graph = nx.Graph()
-    for node_id, attrs in protein_nodes.items():
+    nodes = {**protein_nodes, **(ligand_nodes or {})}
+    for node_id, attrs in nodes.items():
         graph.add_node(node_id, **attrs)
     for left, right, covalent_type in covalent_edges:
         graph.add_edge(
@@ -64,10 +67,10 @@ def build_residue_graph(
             length=1.0,
         )
     for interaction in interactions:
-        if not is_protein_protein(interaction):
+        if not is_path_contact(interaction, ligand_nodes):
             continue
-        res1 = endpoint_graph_id(interaction.endpoint1, protein_nodes)
-        res2 = endpoint_graph_id(interaction.endpoint2, protein_nodes)
+        res1 = endpoint_graph_id(interaction.endpoint1, nodes)
+        res2 = endpoint_graph_id(interaction.endpoint2, nodes)
         if res1 is None or res2 is None or res1 == res2:
             continue
         _ensure_endpoint_node(graph, res1, interaction.endpoint1)

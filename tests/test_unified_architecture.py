@@ -94,7 +94,7 @@ def test_shared_pymol_projection_is_entity_aware(tmp_path):
     assert "resi 501 and chain W and resn HOH and name O*" in script
 
 
-def test_pymol_ligand_selection_ignores_chain_and_places_sites(tmp_path):
+def test_pymol_ligand_selection_keeps_chain_and_places_sites(tmp_path):
     from kinship.core.endpoints import MoleculeKind
 
     interaction_value = Interaction(
@@ -111,11 +111,10 @@ def test_pymol_ligand_selection_ignores_chain_and_places_sites(tmp_path):
     output = tmp_path / "ligand.pml"
     export_interactions_to_pymol([interaction_value], output)
     script = output.read_text()
-    assert "pseudoatom lig_ATP_59, resi 59 and resn ATP and not name H*" in script
-    assert "chain A" not in script
+    assert "pseudoatom lig_ATP_59_A, resi 59 and resn ATP and chain A and not name H*" in script
     assert "name CA" not in script
     assert "pseudoatom wcl_1001, pos=[1.000,2.000,3.500]" in script
-    assert "distance interaction1, lig_ATP_59, wcl_1001" in script
+    assert "distance water_interaction1, lig_ATP_59_A, wcl_1001" in script
     assert "show spheres, wcl_1001" in script
 
 
@@ -130,7 +129,7 @@ def test_pymol_ligand_dash_uses_the_contact_heavy_atom(tmp_path):
     output = tmp_path / "ligand.pml"
     export_interactions_to_pymol([interaction_value], output)
     script = output.read_text()
-    assert 'resi 59 and resn ATP and name "O2A"' in script
+    assert 'resi 59 and chain A and resn ATP and name "O2A"' in script
     assert 'resi 37 and chain X and resn THR and name "OG1"' in script
     assert "lig_ATP_59" not in script
     assert "name CA" not in script
@@ -327,9 +326,9 @@ def test_pymol_protein_ligand_dash_does_not_use_ligand_ca(tmp_path):
         interactions=[interaction_value],
     )
     dashes = interactions_path.read_text()
-    assert "pseudoatom lig_ATP_59, resi 59 and resn ATP and not name H*" in dashes
+    assert "pseudoatom lig_ATP_59_A, resi 59 and resn ATP and chain A and not name H*" in dashes
     assert (
-        "distance interaction1, lig_ATP_59, "
+        "distance interaction1, lig_ATP_59_A, "
         "resi 37 and chain X and resn THR and name CA"
     ) in dashes
     assert dashes.count("distance interaction1") == 1
@@ -362,9 +361,10 @@ def test_pymol_residue_file_draws_water_sites_as_spheres(tmp_path):
 
 
 def _dash_radius(script: str, name: str) -> float:
+    """Radius of dash ``name``; water dashes are named ``water_<name>``."""
     prefix = "set dash_radius, "
     for line in script.splitlines():
-        if line.startswith(prefix) and line.endswith(f", {name}"):
+        if line.startswith(prefix) and line.endswith((f", {name}", f", water_{name}")):
             return float(line[len(prefix):].split(",", 1)[0])
     raise AssertionError(f"{name} has no dash radius")
 
@@ -512,3 +512,31 @@ def test_named_channels_round_trip_json(tmp_path):
     loaded = ContactResult.load(path)
     assert loaded.get_score_channel("importance").iloc[0, 0] == 0.75
     assert loaded.interactions[0].endpoint1 == value.endpoint1
+
+
+def test_pymol_water_contacts_are_their_own_group(tmp_path):
+    from kinship.core.endpoints import MoleculeKind
+
+    protein = Interaction(
+        endpoint1=Endpoint(MoleculeKind.PROTEIN, "LYS", 10, "A"),
+        endpoint2=Endpoint(MoleculeKind.PROTEIN, "ASP", 40, "A"),
+        interaction_type=InteractionType.SALT_BRIDGE,
+    )
+    water = Interaction(
+        endpoint1=Endpoint(MoleculeKind.PROTEIN, "SER", 12, "A"),
+        endpoint2=Endpoint(MoleculeKind.WATER_SITE, "WCL", 1001, coordinate=(1.0, 2.0, 3.0)),
+        interaction_type=InteractionType.HBOND,
+    )
+    output = tmp_path / "groups.pml"
+    export_interactions_to_pymol([protein, water], output)
+    script = output.read_text()
+    assert "distance interaction1, " in script
+    assert "distance water_interaction2, " in script
+    assert "group Solute_Interactions, interaction*" in script
+    assert "group Water_Interactions, water_interaction* wcl_*" in script
+    assert "group All_Interactions, Solute_Interactions Water_Interactions" in script
+
+    export_interactions_to_pymol([protein], output)
+    script = output.read_text()
+    assert "Water_Interactions" not in script
+    assert "group All_Interactions, Solute_Interactions" in script

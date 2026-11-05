@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
@@ -25,11 +26,13 @@ from kinship.protein_path.constants import (
     PEPTIDE_CN_CUTOFF,
     VALID_SCORES,
 )
+from kinship.core.endpoints import MoleculeKind
 from kinship.protein_path.contacts import (
     as_interactions,
     endpoint_graph_id,
     filter_protein_contacts,
-    is_protein_protein,
+    is_path_contact,
+    score_contacts,
 )
 from kinship.protein_path.correlation import residue_motion_correlation
 from kinship.protein_path.graph import apply_motion_correlation, build_residue_graph
@@ -45,6 +48,7 @@ from kinship.protein_path.shortest_paths import (
 )
 from kinship.protein_path.topology import (
     covalent_neighbors_from_universe,
+    ligand_nodes_from_universe,
     protein_nodes_from_universe,
 )
 from kinship.preparation.prep_topology import assign_chain_ids, needs_chain_assignment
@@ -71,6 +75,13 @@ class ProteinPathNetwork(KINSHIPNetwork):
     Nodes are protein residues from a topology. Edges are occupancy- or
     conservation-filtered protein–protein contacts plus peptide (optionally
     disulfide) bonds, so shortest paths and betweenness can walk the chain.
+
+    With ``ligands=`` (named as for :meth:`ContactAnalyzer.analyze`), each
+    named ligand is also a node, joined by its contacts with protein residues
+    and other named ligands. Paths may pass through a ligand and a ligand may
+    be a sink or seed, but only protein residues are ranked: ligand nodes get
+    no row in :meth:`rank_nodes` or :meth:`communication_profile` and no
+    sphere in :meth:`visualize`.
     """
 
     def __init__(
@@ -81,6 +92,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
         include_disulfides: bool = False,
         peptide_cutoff: float = PEPTIDE_CN_CUTOFF,
         disulfide_cutoff: float = DISULFIDE_SG_CUTOFF,
+        ligands=None,
     ):
         super().__init__(name)
         self.topology = str(topology) if topology is not None else None
@@ -88,7 +100,9 @@ class ProteinPathNetwork(KINSHIPNetwork):
         self.include_disulfides = include_disulfides
         self.peptide_cutoff = peptide_cutoff
         self.disulfide_cutoff = disulfide_cutoff
+        self.ligands = ligands
         self._protein_nodes: Dict[str, Dict[str, Any]] = {}
+        self._ligand_nodes: Dict[str, Dict[str, Any]] = {}
         self._covalent_edges: List[Tuple[str, str, str]] = []
         self._motion_correlation: Optional[pd.DataFrame] = None
         if self.topology:
@@ -99,6 +113,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
         if needs_chain_assignment(universe):
             assign_chain_ids(universe)
         self._protein_nodes = protein_nodes_from_universe(universe)
+        self._ligand_nodes = ligand_nodes_from_universe(universe, self.ligands) if self.ligands else {}
         self._covalent_edges = covalent_neighbors_from_universe(
             universe,
             peptide_cutoff=self.peptide_cutoff,
@@ -108,6 +123,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
         self.topology = str(topology)
         self.metadata["topology"] = self.topology
         self.metadata["n_covalent_edges"] = len(self._covalent_edges)
+        self.metadata["ligand_nodes"] = sorted(self._ligand_nodes)
 
     @classmethod
     def from_structure(
@@ -121,24 +137,29 @@ class ProteinPathNetwork(KINSHIPNetwork):
         name: Optional[str] = None,
         include_disulfides: bool = False,
         peptide_cutoff: float = PEPTIDE_CN_CUTOFF,
+        ligands=None,
         **analyze_kwargs,
     ) -> "ProteinPathNetwork":
         """Build from a topology and occupancy-filtered protein contacts.
 
         When ``interactions`` is ``None``, contacts are computed from the
         topology (and ``trajectory``, if given) with binary scoring, passing
-        ``analyze_kwargs`` such as ``stride`` or ``n_jobs`` to
+        ``ligands`` and ``analyze_kwargs`` such as ``stride`` or ``n_jobs`` to
         :meth:`ContactAnalyzer.analyze`. Pass ``[]`` for peptide bonds only.
+
+        ``ligands`` makes each named ligand a node (see the class docstring).
+        Contacts with any other ligand are left out with a warning.
         """
         if interactions is None:
             interactions = ContactAnalyzer(scoring="binary").analyze(
-                str(topology), trajectory, **analyze_kwargs
+                str(topology), trajectory, ligands=ligands, **analyze_kwargs
             )
         network = cls(
             name=name or Path(str(topology)).stem,
             topology=topology,
             include_disulfides=include_disulfides,
             peptide_cutoff=peptide_cutoff,
+            ligands=ligands,
         )
         network.trajectory = trajectory
         items, occupancies = as_interactions(interactions)
@@ -147,7 +168,9 @@ class ProteinPathNetwork(KINSHIPNetwork):
             min_score=min_occupancy,
             occupancies=occupancies,
             exclude_types=exclude_types,
+            ligand_nodes=network._ligand_nodes,
         )
+        network._warn_left_out_ligands(items)
         if kept:
             source = (
                 interactions.source_file
@@ -194,8 +217,12 @@ class ProteinPathNetwork(KINSHIPNetwork):
         include_disulfides: bool = False,
         peptide_cutoff: float = PEPTIDE_CN_CUTOFF,
         structure: Optional[str] = None,
+        ligands=None,
     ) -> "ProteinPathNetwork":
         """Build from a KIN or KIF network using conservation or occupancy.
+
+        ``ligands`` makes those ligands nodes, joined by the network's
+        contacts with them (see the class docstring).
 
         ``score="conservation"`` keeps KIN contacts present in at least
         ``min_score`` of the structures (default: the KIN's
@@ -223,7 +250,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
         else:
             min_score = min_score or 0.0
             occupancies = network.get_occupancies() if hasattr(network, "get_occupancies") else None
-            kept = filter_protein_contacts(
+            kept = score_contacts(
                 network.interactions,
                 min_score=min_score,
                 occupancies=occupancies,
@@ -234,9 +261,28 @@ class ProteinPathNetwork(KINSHIPNetwork):
             name=name or getattr(network, "name", None),
             include_disulfides=include_disulfides,
             peptide_cutoff=peptide_cutoff,
+            ligands=ligands,
         )
         path_network.metadata.update(score=score, min_score=min_score)
         return path_network
+
+    def _warn_left_out_ligands(self, interactions) -> None:
+        names = sorted({
+            endpoint.node_id()
+            for interaction in interactions
+            if not is_path_contact(interaction, self._ligand_nodes)
+            for endpoint in (interaction.endpoint1, interaction.endpoint2)
+            if endpoint.kind == MoleculeKind.LIGAND
+            and endpoint_graph_id(endpoint, self._ligand_nodes) not in self._ligand_nodes
+        })
+        if names:
+            shown = ", ".join(names[:10]) + (f", and {len(names) - 10} more" if len(names) > 10 else "")
+            warnings.warn(
+                f"Contacts with ligands that are not graph nodes were left out: {shown}. "
+                "Pass ligands=[...] to add them as nodes.",
+                UserWarning,
+                stacklevel=3,
+            )
 
     def add_motion_correlation(
         self,
@@ -254,7 +300,8 @@ class ProteinPathNetwork(KINSHIPNetwork):
         Every edge then has length ``1 - ln(occupancy * |C_ij|)``: short when a
         contact is persistent and the two residues move together. ``method``
         is ``"pearson"`` (DCCM) or ``"mi"`` (Gaussian generalized correlation,
-        which also counts coupling along perpendicular directions). Returns the
+        which also counts coupling along perpendicular directions). A ligand
+        node moves with the center of its heavy atoms. Returns the
         correlation matrix so it can be saved and reused with
         :meth:`set_motion_correlation`. The trajectory defaults to the one
         the contacts were computed from.
@@ -271,6 +318,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
             start=start,
             stop=stop,
             method=method,
+            ligands=self.ligands if self._ligand_nodes else None,
         )
         self.set_motion_correlation(matrix)
         return matrix
@@ -302,6 +350,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
             self._protein_nodes,
             self._covalent_edges,
             self.interactions,
+            ligand_nodes=self._ligand_nodes,
         )
         if self._motion_correlation is not None:
             apply_motion_correlation(graph, self._motion_correlation)
@@ -329,18 +378,19 @@ class ProteinPathNetwork(KINSHIPNetwork):
         residues: Optional[Sequence[Any]] = None,
         require: str = "any",
     ) -> List[Interaction]:
-        """Protein contacts whose endpoints both lie on the focused paths."""
+        """Graph contacts whose endpoints both lie on the focused paths."""
         if residues is None:
             return [
-                item for item in self.interactions if is_protein_protein(item)
+                item for item in self.interactions if is_path_contact(item, self._ligand_nodes)
             ]
         nodes = set(self.to_networkx(residues=residues, require=require).nodes)
+        known = {**self._protein_nodes, **self._ligand_nodes}
         kept = []
         for interaction in self.interactions:
-            if not is_protein_protein(interaction):
+            if not is_path_contact(interaction, self._ligand_nodes):
                 continue
-            res1 = endpoint_graph_id(interaction.endpoint1, self._protein_nodes)
-            res2 = endpoint_graph_id(interaction.endpoint2, self._protein_nodes)
+            res1 = endpoint_graph_id(interaction.endpoint1, known)
+            res2 = endpoint_graph_id(interaction.endpoint2, known)
             if res1 in nodes and res2 in nodes:
                 kept.append(interaction)
         return kept
@@ -359,9 +409,11 @@ class ProteinPathNetwork(KINSHIPNetwork):
     ) -> pd.DataFrame:
         """Distance-weighted source→sink betweenness for every residue.
 
-        ``sinks`` are the functional residues (e.g. an active site). Every
-        other residue is a source weighted by its distance to the sinks, so
-        distal-to-site routes dominate. Scores are computed on the full graph.
+        ``sinks`` are the functional residues (e.g. an active site), and may
+        include ligand nodes (by node id or residue name, e.g. ``"GTP"``).
+        Every other protein residue is a source weighted by its distance to
+        the sinks, so distal-to-site routes dominate. Scores are computed on
+        the full graph; ligand nodes carry paths but get no row.
         ``tolerance`` > 0 also credits near-optimal paths (per step, in edge
         length units, below 1).
         See :mod:`kinship.protein_path.communication` for the definition.
@@ -547,10 +599,11 @@ class ProteinPathNetwork(KINSHIPNetwork):
         residues: Optional[Sequence[Any]] = None,
         require: str = "any",
     ) -> pd.DataFrame:
-        """Rank nodes by unweighted degree and/or betweenness.
+        """Rank protein residues by unweighted degree and/or betweenness.
 
         With ``residues`` the ranking is over the seed-focused subgraph. For
         site-directed scores on the full graph use :meth:`communication_profile`.
+        Ligand nodes count toward betweenness as intermediates but are not ranked.
         """
         graph = self.to_networkx(residues=residues, require=require)
         return rank_graph_nodes(graph, metrics=metrics)

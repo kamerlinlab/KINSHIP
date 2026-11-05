@@ -101,6 +101,14 @@ kin.align(chain="A", msa=MSAAligner().load("family.fasta"))
 
 `align()` also accepts `residue_maps=` (sequence index to `(resname, PDB number)` per structure) when the residue numbering should not be read from the structure files.
 
+Sequences are read with MDAnalysis from any topology (PDB, prmtop, psf, tpr). MUSCLE is tried first: `muscle_exe` as given, then `PATH`, then the running Python's folder. Without it, two structures fall back to a global pairwise alignment with a warning; `kin.metadata["alignment_method"]` records the method. `selections={"id": "resid 1:250"}`, or a list of selections joined in order, aligns chosen residues in place of `chain`.
+
+### Comparing two structures side by side
+
+`kin.compare()` returns one row per aligned contact: `present_in` (`"both"`, `"<id> only"`, or the structures that have it), whether a ligand is involved, the MSA positions, and for each structure the residues (`ASN261-DHA499`, or the residues at those columns when the contact is absent), the interaction type, and the occupancy. `type_changed` marks contacts present in every structure with different types. `SharedContact` carries the same per-structure `occupancies` and `pdb_names`.
+
+`kin.subtract(a, b, match_type=False)` gives the contacts of `a` missing from `b` and writes them with `.visualize()`. Water sites are compared by position after superposing the structures on CA atoms matched by MSA column. A topology without coordinates (prmtop, psf) uses the prepped PDB or PQR that contact analysis wrote beside it.
+
 ### How contacts are matched
 
 - **Aligned** (after `align()` or `from_structures()`): a contact is the pair of MSA columns of its two residues, whatever the interaction type. Each structure's type is kept in `SharedContact.interaction_types`.

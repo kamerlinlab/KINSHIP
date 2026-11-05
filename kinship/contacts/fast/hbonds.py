@@ -145,12 +145,18 @@ def map_hbonds(
     return hbond_map
 
 
-def water_region_selection(water_names, water_shell_radius: float | None = 8.0) -> str:
-    """Protein plus the waters scored when no active region is set."""
+def water_region_selection(
+    water_names,
+    water_shell_radius: float | None = 8.0,
+    ligand_selection: str | None = None,
+) -> str:
+    """Solute plus the waters scored when no active region is set."""
     from kinship.contacts.options import water_shell_clause
+    from kinship.contacts.selections import solute_selection
 
     waters = " ".join(str(name) for name in water_names)
-    return f"(protein or (resname {waters}{water_shell_clause(water_shell_radius)}))"
+    shell = water_shell_clause(water_shell_radius, ligand_selection)
+    return f"({solute_selection(ligand_selection)} or (resname {waters}{shell}))"
 
 
 def determine_hbond_pairs(universe, stride: int = 1, n_jobs: int = 1, **paths) -> HbondMap:

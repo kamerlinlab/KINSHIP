@@ -671,29 +671,28 @@ class TestContactAnalyzer:
         """Detailed detectors must omit water pairs unless waters were requested."""
         analyzer = ContactAnalyzer()
         universe = universe_with_water
-        resids = [int(resid) for resid in universe.residues.resids]
 
-        without_waters = analyzer._get_candidate_pairs(
-            universe, resids, ca_only=True, water_names=DEFAULT_WATER_NAMES, include_waters=False
-        )
+        def candidates(include_waters):
+            atoms = analyzer._candidate_atoms(
+                universe, 1, 10, DEFAULT_WATER_NAMES, include_waters=include_waters,
+                water_shell_radius=8.0,
+            )
+            pairs = analyzer._get_candidate_pairs(
+                universe, atoms, water_names=DEFAULT_WATER_NAMES, include_waters=include_waters
+            )
+            return atoms, pairs
+
+        excluded, without_waters = candidates(False)
         assert without_waters
         assert all(label != "WAT" for *_, label in without_waters)
 
-        with_waters = analyzer._get_candidate_pairs(
-            universe, resids, ca_only=True, water_names=DEFAULT_WATER_NAMES, include_waters=True
-        )
+        included, with_waters = candidates(True)
         assert any(label == "WAT" for *_, label in with_waters)
 
-        excluded = analyzer._filter_available_residues(
-            universe, resids, include_waters=False, water_names=DEFAULT_WATER_NAMES
-        )
-        included = analyzer._filter_available_residues(
-            universe, resids, include_waters=True, water_names=DEFAULT_WATER_NAMES
-        )
         water_resids = set(universe.select_atoms("resname HOH").residues.resids)
         assert water_resids
-        assert water_resids.isdisjoint(excluded)
-        assert water_resids.issubset(included)
+        assert water_resids.isdisjoint(excluded.resids)
+        assert water_resids.issubset(included.resids)
 
     def test_water_contacts_only_keeps_water_solute_pairs(self, tmp_path):
         from MDAnalysis import Universe
@@ -708,13 +707,18 @@ class TestContactAnalyzer:
             "HETATM    6  O   HOH A  10      2.000   2.000   0.000  1.00  0.00           O\n"
             "END\n"
         )
+        from kinship.contacts.selections import LigandSpec
+
         universe = Universe(str(pdb))
         analyzer = ContactAnalyzer()
-        resids = [int(resid) for resid in universe.residues.resids]
+        ligand = LigandSpec.parse(["LIG"]).clause
+        candidates = analyzer._candidate_atoms(
+            universe, 1, 10, DEFAULT_WATER_NAMES,
+            ligand_selection=ligand, include_waters=True,
+        )
         pairs = analyzer._get_candidate_pairs(
             universe,
-            resids,
-            ca_only=True,
+            candidates,
             water_names=DEFAULT_WATER_NAMES,
             include_waters=True,
             water_contacts_only=True,
@@ -726,15 +730,20 @@ class TestContactAnalyzer:
         assert all(label == "WAT" for *_, label in pairs)
         assert not any(label == "PROT" for *_, label in pairs)
 
-        found = analyzer._detect_all_water_contacts(
-            universe, DEFAULT_WATER_NAMES, water_shell_radius=None
-        )
-        partners = {
-            interaction.endpoint1.number if not interaction.endpoint1.is_water
-            else interaction.endpoint2.number
-            for interaction in found
-        }
-        assert 1 in partners and 2 in partners and 3 in partners
+        def partners(ligand_selection):
+            found = analyzer._detect_all_water_contacts(
+                universe, DEFAULT_WATER_NAMES, water_shell_radius=None,
+                ligand_selection=ligand_selection,
+            )
+            return {
+                interaction.endpoint1.number if not interaction.endpoint1.is_water
+                else interaction.endpoint2.number
+                for interaction in found
+            }
+
+        assert partners(ligand) == {1, 2, 3}
+        # An unnamed ligand is not a water partner.
+        assert partners(None) == {1, 2}
 
     def test_detailed_trajectory_excludes_water_endpoints(self, universe_with_water):
         """Multi-frame detailed analysis must honor include_waters=False."""
@@ -763,30 +772,26 @@ class TestContactAnalyzer:
         )
 
     def test_detailed_trajectory_detects_waters_when_requested(self, universe_with_water):
-        """include_waters=True must still send water pairs to the water detector."""
+        """include_waters=True finds water contacts even when waters have no hydrogens."""
         from MDAnalysis.coordinates.memory import MemoryReader
 
         universe = universe_with_water
+        assert len(universe.select_atoms("resname HOH WAT and name H*")) == 0
         universe.load_new(
             np.stack([universe.atoms.positions, universe.atoms.positions]),
             format=MemoryReader,
         )
         analyzer = ContactAnalyzer(interaction_types=[InteractionType.HBOND])
-        calls = []
-        original = analyzer._detect_water_interactions
-
-        def track_calls(res1, res2, univ, chain1="", chain2=""):
-            calls.append((res1, res2))
-            return original(res1, res2, univ, chain1, chain2)
-
-        analyzer._detect_water_interactions = track_calls
-        analyzer._analyze_universe(
+        result = analyzer._analyze_universe(
             universe,
             "mini_with_water.pdb",
             fast=False,
             include_waters=True,
         )
-        assert calls
+        assert any(
+            interaction.endpoint1.is_water or interaction.endpoint2.is_water
+            for interaction in result.interactions
+        )
 
     def test_detailed_trajectory_n_jobs_matches_sequential(self, universe_with_water):
         """n_jobs>1 must keep default sequential results for in-memory trajectories."""
@@ -1149,10 +1154,10 @@ class TestNucleicAcidChainAwarePairs:
 
     def test_candidate_pairs_include_opposite_strand_same_resid(self):
         analyzer = ContactAnalyzer()
+        universe = _dna_universe()
         pairs = analyzer._get_candidate_pairs(
-            _dna_universe(),
-            [1, 2],
-            ca_only=True,
+            universe,
+            analyzer._candidate_atoms(universe, 1, 2, DEFAULT_WATER_NAMES),
             water_names=DEFAULT_WATER_NAMES,
             include_waters=False,
         )

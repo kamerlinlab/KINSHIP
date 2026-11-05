@@ -9,7 +9,7 @@ import numpy as np
 from MDAnalysis import Universe
 
 from kinship.chemistry.registry import PROTEIN_RESIDUE_NAMES
-from kinship.core.endpoints import Endpoint, MoleculeKind
+from kinship.core.endpoints import DEFAULT_WATER_NAMES, Endpoint, MoleculeKind
 from kinship.preparation.prep_topology import chain_id_of_atom, is_missing_chain_id
 from kinship.protein_path.constants import (
     CYS_NAMES,
@@ -137,6 +137,26 @@ def protein_nodes_from_universe(universe: Universe) -> Dict[str, Dict[str, Any]]
             "kind": MoleculeKind.PROTEIN.value,
         }
     return nodes
+
+
+def named_ligand_residues(universe: Universe, ligands):
+    """Residues named by ``ligands`` (as for :meth:`ContactAnalyzer.analyze`), or none."""
+    from kinship.contacts.selections import LigandSpec, ligand_residues
+
+    return ligand_residues(universe, LigandSpec.parse(ligands), DEFAULT_WATER_NAMES)
+
+
+def ligand_nodes_from_universe(universe: Universe, ligands) -> Dict[str, Dict[str, Any]]:
+    """Map node ids to residue attributes for every named ligand residue."""
+    return {
+        residue_node_id(residue): {
+            "name": str(residue.resname),
+            "number": int(residue.resid),
+            "chain": residue_chain(residue),
+            "kind": MoleculeKind.LIGAND.value,
+        }
+        for residue in named_ligand_residues(universe, ligands)
+    }
 
 
 def covalent_neighbors_from_universe(

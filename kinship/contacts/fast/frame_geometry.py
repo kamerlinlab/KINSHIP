@@ -8,14 +8,24 @@ from kinship.contacts.fast.hits import KIND_CATPI, KIND_PIPI
 from kinship.contacts.fast.pairs import score_residue_pairs
 
 
-def build_residue_context(universe, first_res, last_res, min_sequence_separation, water_names=()):
+def build_residue_context(
+    universe,
+    first_res,
+    last_res,
+    min_sequence_separation,
+    water_names=(),
+    ligand_chemistry=None,
+):
     """Residue names and geometry-detector candidate pairs.
 
     Waters are stored under unique contact IDs so a wrapped GRO resid cannot
-    overwrite a solute name.
+    overwrite a solute name. ``ligand_chemistry`` maps ligand residue numbers
+    to their atom roles; a ligand with rings or positive atoms is a candidate
+    wherever it is numbered, and sequence separation does not apply to it.
     """
     from kinship.contacts.constants import WATER_CONTACT_ID_BASE
 
+    ligands = dict(ligand_chemistry or {})
     water_set = set(water_names)
     residue_names = {}
     aromatic = set()
@@ -27,6 +37,13 @@ def build_residue_context(universe, first_res, last_res, min_sequence_separation
             continue
         residue_id = int(residue.resid)
         residue_names[residue_id] = name
+        chemistry = ligands.get(residue_id)
+        if chemistry is not None:
+            if chemistry.aromatic_rings:
+                aromatic.add(residue_id)
+            if chemistry.positive_atoms:
+                cationic.add(residue_id)
+            continue
         if not (first_res <= residue_id <= last_res):
             continue
         upper = name.upper()
@@ -34,18 +51,25 @@ def build_residue_context(universe, first_res, last_res, min_sequence_separation
             aromatic.add(residue_id)
         if upper in CATIONIC_RESIDUES:
             cationic.add(residue_id)
+
+    def separated(first, second):
+        return (
+            first in ligands
+            or second in ligands
+            or abs(second - first) >= min_sequence_separation
+        )
+
     pipi_pairs = {
         (first, second)
         for first in aromatic
         for second in aromatic
-        if second > first
-        and abs(second - first) >= min_sequence_separation
+        if second > first and separated(first, second)
     }
     catpi_pairs = {
         tuple(sorted((cation, aromatic_residue)))
         for cation in cationic
         for aromatic_residue in aromatic
-        if abs(aromatic_residue - cation) >= min_sequence_separation
+        if cation != aromatic_residue and separated(cation, aromatic_residue)
     }
     return (
         residue_names,

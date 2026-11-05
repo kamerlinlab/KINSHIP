@@ -52,6 +52,63 @@ def residue_atoms(universe, res_num: int, chain: str = "", names: Optional[str] 
     return atoms
 
 
+_WATER_NAMES_CACHE = "_kinship_water_names"
+
+
+def install_water_names(universe, names) -> None:
+    """Residue names the detectors treat as water for analyses on ``universe``."""
+    universe.__dict__[_WATER_NAMES_CACHE] = frozenset(names)
+
+
+def analysis_water_names(universe) -> frozenset:
+    """Water residue names of the current analysis, or the defaults."""
+    from kinship.core.endpoints import DEFAULT_WATER_NAMES
+
+    return universe.__dict__.get(_WATER_NAMES_CACHE, DEFAULT_WATER_NAMES)
+
+
+def residue_chemistry(universe, res_num: int, chain: str, res_name: str):
+    """Atom roles of a named ligand or nucleic-acid residue; None for protein and water.
+
+    Protein atom roles stay in each detector's tables.
+    """
+    from kinship.chemistry import DEFAULT_CHEMISTRY
+    from kinship.chemistry.ligand import ligand_chemistry
+    from kinship.core.endpoints import MoleculeKind
+
+    ligand = ligand_chemistry(universe, res_num, chain)
+    if ligand is not None:
+        return ligand
+    entry = DEFAULT_CHEMISTRY.get(res_name)
+    if entry is not None and entry.kind == MoleculeKind.NUCLEIC_ACID:
+        return entry
+    return None
+
+
+def is_nucleic(chemistry) -> bool:
+    from kinship.core.endpoints import MoleculeKind
+
+    return chemistry is not None and chemistry.kind == MoleculeKind.NUCLEIC_ACID
+
+
+def is_ligand(chemistry) -> bool:
+    from kinship.core.endpoints import MoleculeKind
+
+    return chemistry is not None and chemistry.kind == MoleculeKind.LIGAND
+
+
+def chemistry_part(chemistry, atom_name: str) -> str:
+    """Part label of an atom in a ligand (``whole``) or nucleotide (backbone ``mc``, base ``sc``)."""
+    if is_ligand(chemistry):
+        return "whole"
+    return "mc" if atom_name in chemistry.backbone_atoms else "sc"
+
+
+def names_clause(names) -> str:
+    """``name A B C`` for a collection of atom names."""
+    return "name " + " ".join(sorted(names))
+
+
 def chain_of_atoms(atoms) -> str:
     """Chain/segment id used to disambiguate overlapping residue numbers."""
     if atoms is None or len(atoms) == 0:
@@ -107,6 +164,10 @@ class InteractionDetector(ABC):
     def _select_residue(self, universe: Universe, res_num: int, chain: str = ""):
         """Select atoms for one residue, disambiguating by chain when given."""
         return residue_atoms(universe, res_num, chain)
+
+    def _chemistry(self, universe: Universe, res_num: int, chain: str, res_name: str):
+        """Atom roles of a named ligand or nucleic-acid residue; None for protein."""
+        return residue_chemistry(universe, res_num, chain, res_name)
 
     def _get_residue_name(self, res_num: int, universe: Universe, chain: str = "") -> str:
         """Get residue name by residue number.

@@ -6,7 +6,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atoms
+from kinship.contacts.detectors.base import InteractionDetector, Interaction, is_ligand, residue_atoms
 from kinship.core.endpoints import Endpoint
 
 
@@ -56,44 +56,23 @@ class VanDerWaalsDetector(InteractionDetector):
         if all_dists.min() > self.cutoff:
             return None
         
-        # Select mainchain atoms
-        res1_mc = residue_atoms(universe, res1_num, chain1, "name N CA C O OXT")
-        res2_mc = residue_atoms(universe, res2_num, chain2, "name N CA C O OXT")
-        
-        # Select sidechain atoms (if not GLY)
-        res1_sc = None
-        res2_sc = None
-        if res1_name != "GLY":
-            res1_sc = residue_atoms(universe, res1_num, chain1, "not name H* N CA C O")
-        if res2_name != "GLY":
-            res2_sc = residue_atoms(universe, res2_num, chain2, "not name H* N CA C O")
-        
-        # Calculate minimum distances for each part combination
-        min_dists = {}
-        
-        if len(res1_mc) > 0 and len(res2_mc) > 0:
-            min_dists["mc-mc"] = distance_array(res1_mc.positions, res2_mc.positions).min()
-        
-        if res1_sc is not None and len(res1_sc) > 0 and len(res2_mc) > 0:
-            min_dists["sc-mc"] = distance_array(res1_sc.positions, res2_mc.positions).min()
-        
-        if len(res1_mc) > 0 and res2_sc is not None and len(res2_sc) > 0:
-            min_dists["mc-sc"] = distance_array(res1_mc.positions, res2_sc.positions).min()
-        
-        if res1_sc is not None and len(res1_sc) > 0 and res2_sc is not None and len(res2_sc) > 0:
-            min_dists["sc-sc"] = distance_array(res1_sc.positions, res2_sc.positions).min()
-        
+        res1_groups = self._part_groups(universe, res1_num, chain1, res1_name)
+        res2_groups = self._part_groups(universe, res2_num, chain2, res2_name)
+
         # Determine which parts are interacting
         res1_parts: Set[str] = set()
         res2_parts: Set[str] = set()
         overall_min_dist = float('inf')
-        
-        for parts, dist in min_dists.items():
-            if dist <= self.cutoff:
-                part1, part2 = parts.split("-")
-                res1_parts.add(part1)
-                res2_parts.add(part2)
-                overall_min_dist = min(overall_min_dist, dist)
+
+        for part1, atoms1 in res1_groups.items():
+            for part2, atoms2 in res2_groups.items():
+                if len(atoms1) == 0 or len(atoms2) == 0:
+                    continue
+                dist = distance_array(atoms1.positions, atoms2.positions).min()
+                if dist <= self.cutoff:
+                    res1_parts.add(part1)
+                    res2_parts.add(part2)
+                    overall_min_dist = min(overall_min_dist, dist)
         
         if not res1_parts or not res2_parts:
             return None
@@ -108,3 +87,24 @@ class VanDerWaalsDetector(InteractionDetector):
             InteractionType.VDW,
             distance=overall_min_dist,
         )]
+
+    def _part_groups(self, universe, res_num, chain, res_name) -> dict:
+        """Heavy atoms of each part of one residue.
+
+        Protein: main chain ``mc`` and side chain ``sc`` (none for GLY).
+        Nucleotide: sugar-phosphate backbone ``mc`` and base ``sc``. A named
+        ligand is one ``whole`` group.
+        """
+        chemistry = self._chemistry(universe, res_num, chain, res_name)
+        if is_ligand(chemistry):
+            return {"whole": residue_atoms(universe, res_num, chain, "not name H*")}
+        if chemistry is not None:
+            backbone = " ".join(sorted(chemistry.backbone_atoms))
+            return {
+                "mc": residue_atoms(universe, res_num, chain, f"name {backbone} and not name H*"),
+                "sc": residue_atoms(universe, res_num, chain, f"not name H* and not name {backbone}"),
+            }
+        groups = {"mc": residue_atoms(universe, res_num, chain, "name N CA C O OXT")}
+        if res_name != "GLY":
+            groups["sc"] = residue_atoms(universe, res_num, chain, "not name H* N CA C O")
+        return groups

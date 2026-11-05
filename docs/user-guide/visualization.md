@@ -39,6 +39,12 @@ load protein.pdb
 @network.pml
 ```
 
+Contacts are grouped so each set can be toggled on its own:
+`Solute_Interactions` (protein, nucleic-acid, and ligand contacts with each
+other) and `Water_Interactions` (every contact with a water or water site,
+plus the site spheres), both inside `All_Interactions`. In PyMOL,
+`disable Water_Interactions` hides the waters and leaves the rest.
+
 ### Weighted Networks
 
 For trajectory results, weight edges by occupancy:
@@ -205,13 +211,12 @@ Protein contacts keep their type colors.
 
 ```python
 from kinship.contacts import ContactAnalyzer
+from kinship.ligand import LigandInteractionAnalyzer
 from kinship.visualization import write_dual_pymol
 
-complex_result = ContactAnalyzer().analyze_complex(
-    "complex.pdb",
-    ligand_resname="LIG",
-    ligand_resnum=301,        # the ligand's residue number in complex.pdb
-)
+geometric = ContactAnalyzer().analyze("complex.pdb", ligands=["LIG"])
+energies = LigandInteractionAnalyzer().analyze_pdb("complex.pdb", ligand_resname="LIG")
+complex_result = geometric.merge(energies.to_contact_result())
 write_dual_pymol(
     "results/complex.pml",
     interactions=complex_result.interactions,
@@ -222,9 +227,8 @@ write_dual_pymol(
 # kif.visualize("results/kif.pml", ligand_color_by="elst")
 ```
 
-`analyze_complex()` labels the ligand residue 9999 unless `ligand_resnum` is
-given, and PyMOL selects ligand atoms by that number, so set it to the number
-in the structure you load.
+AP-Net contacts use the ligand's own residue number and chain, and each dash
+runs between the ligand and protein atoms that formed the contact.
 
 ## PyMOL Styling Tips
 

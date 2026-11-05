@@ -9,6 +9,8 @@ This guide matches the current KINSHIP API. Contact detection produces a `Contac
 | `KIFNetwork` | Protein, sigmoid, no waters | Determine interactions important to a particular structure change. |
 | `WatConNetwork` | Waters included | Describe the water networks, includes KIN and KIF-style scoring. |
 
+Every class analyzes protein and nucleic acid. A ligand is included only when it is named with `ligands=` (see [Ligands](#ligands)).
+
 Water analysis belongs on `WatConNetwork`. `KINNetwork` and `KIFNetwork` default to `include_waters=False`. Passing `include_waters=True` to `add_structure` or `add_trajectory` overrides that, but their conservation and importance methods are built for protein contacts.
 
 ## Table of Contents
@@ -90,6 +92,40 @@ analyzer = ContactAnalyzer(scoring="sigmoid", interaction_types=no_vdw)
 result = analyzer.analyze("top.pdb", "traj.xtc", fast=False)
 ```
 
+Fix periodic boundaries before analysis: every molecule must be whole on every analyzed frame (`gmx trjconv -pbc mol -center`, cpptraj `autoimage`, or MDAnalysis `transformations.unwrap`). Distances ignore periodic images and split molecules are not detected, so a broken trajectory gives wrong or missing contacts without an error.
+
+### Ligands
+
+Name each ligand to include it. Anything that is not protein, nucleic acid, water, or a named ligand (ions, cofactors, additives) is left out, with a warning that lists it.
+
+```python
+result = analyzer.analyze("complex.pdb", ligands=["ATP"])                  # residue names
+result = analyzer.analyze("complex.pdb", ligands="resname ATP and resid 401")  # one copy
+result = analyzer.analyze("complex.pdb", ligands={"ATP": "LIG", "ANP": "LIG"})  # one label for KIN
+
+protein_only = result.without_ligands()   # same contacts, ligand contacts dropped
+```
+
+A bare string is a selection, so name one residue as a list. The networks accept `ligands=` in `add_structure`, `add_trajectory`, and `from_structures`, and have `without_ligands()` too.
+
+Ligand atom roles (donors, acceptors, charged groups, rings, hydrophobic carbons and halogens) are read from the ligand's bonds and hydrogens, so every detector types ligand contacts on both the detailed and fast paths. Ligand endpoints have kind `ligand` and part `whole`. Metal coordination is not detected: a named metal ion has only vdW contacts, and a warning says so.
+
+`ProteinPathNetwork.from_structure(..., ligands=["GTP"])` adds each named ligand as a node that paths can pass through and that can be a sink (`sinks=["GTP"]`). Only protein residues are ranked; ligands have no rows in `rank_nodes()` or `communication_profile()` and no spheres in PyMOL.
+
+PyMOL scripts select ligands by number, name, and chain, so copies in different chains are drawn apart. When KINSHIP assigned missing chains, load the `_prepped.pdb` or `_prepped.pqr` file named in `result.metadata["prepped_pdb"]`.
+
+AP-Net SAPT0 energies are separate and run only when you call `LigandInteractionAnalyzer`. Merge its contacts into a geometric result; they replace the geometric ligand–protein contacts:
+
+```python
+from kinship.ligand import LigandInteractionAnalyzer
+
+energies = LigandInteractionAnalyzer().analyze_pdb("complex.pdb", ligand_resname="ATP")
+merged = result.merge(energies.to_contact_result())
+merged.get_score_channel("sapt_energy")   # kcal/mol; NaN for non-AP-Net contacts
+```
+
+See `docs/user-guide/ligand-integration.md` for the details.
+
 Attach an existing result to a network without re-detecting:
 
 ```python
@@ -104,9 +140,9 @@ wat = to_watcon_network(result, name="from_contacts")  # only if the result incl
 
 `KINNetwork` compares **protein** contacts across structures (crystal forms, mutants, homologs). Without alignment, conservation is identity-based: the same endpoints (residue name, number, chain, main chain or side chain) and interaction type must appear in enough structures. After `align()` (or `KINNetwork.from_structures(...)`), contacts are matched by the MSA columns of their two residues, whatever the interaction type.
 
-Waters are left out by default (`include_waters=False`). Aligned shared contacts never include them.
+Waters are left out by default (`include_waters=False`). Aligned shared contacts never include them. A named ligand is not in the alignment: it is matched by its label (or residue name), so `msa_pos` is `("ligand", label)` on that side and the contact is conserved whatever the ligand's residue number.
 
-Aligning needs MUSCLE on `PATH`, or passed as `muscle_exe=`. That applies to `KINNetwork.from_structures(...)` with the default `align=True`, to `kin.align()`, and to loading a FASTA alignment with `MSAAligner().load(...)`, because `MSAAligner()` checks for MUSCLE when it is created. Identity-based comparison (no `align()`) does not need MUSCLE.
+Aligning uses MUSCLE when it is found: `muscle_exe=` as given, then `PATH`, then the running Python's folder (a conda environment's `bin`, even when not activated). Without it, two structures fall back to a global pairwise alignment with a warning, and more than two raise an error. `kin.metadata["alignment_method"]` says which ran. Loading a FASTA alignment with `MSAAligner().load(...)` still needs MUSCLE, because `MSAAligner()` checks for it when it is created. Identity-based comparison (no `align()`) does not need MUSCLE. Sequences are read with MDAnalysis, so prmtop, psf, and tpr topologies work.
 
 ### Example 1: Two-structure comparison
 
@@ -190,7 +226,14 @@ for struct_id, result in kin.results.items():
 df = kin.to_dataframe(min_structures=2)
 # columns: msa_pos1, msa_pos2, n_structures, conservation_score, dominant_type, structures
 df.to_csv("kin_shared.csv", index=False)
+
+# Aligned networks only: every contact side by side across structures
+table = kin.compare()
+# columns: present_in, ligand, msa_pos1, msa_pos2, then per structure <id>, <id>_type,
+#          <id>_occupancy, and type_changed
 ```
+
+`kin.align(selections={...})` aligns chosen residues in place of `chain`, in the order given; see the README. `kin.subtract(a, b)` works on MD topologies too: it reads coordinates from the prepped PDB/PQR written next to a topology without coordinates, and superposes structures on CA atoms matched by MSA column.
 
 KIN does not compute JS distance or mutual information. Those live on `KIFNetwork` (two conformational classes) or `ClassificationAnalyzer` / `RegressionAnalyzer` given `ContactResult` objects.
 
@@ -302,19 +345,17 @@ Use `WatConNetwork` for water–water and water–macromolecule contacts. It set
 
 `active_region` and `tag_selection` are different jobs.
 
-`active_region` limits which atoms are scored. Pass an MDAnalysis selection, usually the ligand (`"resname ATP"` or `"resname atp"`). With `active_region_only=True` (the default), the run keeps:
+`active_region` limits which waters are analyzed. Pass an MDAnalysis selection, usually the ligand (`"resname ATP"` or `"resname atp"`). With `active_region_only=True` (the default), only waters within `active_region_radius` (default 8 Å) of it are analyzed, in place of the water shell. Protein, nucleic-acid, and named-ligand contacts with each other are not limited: they cover the whole system. Name the ligand in `ligands=` as well; otherwise it only sets the sphere, its own contacts are left out, and a warning says so.
 
-- the reference itself, even when it is not protein
-- protein heavy atoms inside `active_region_radius` (default 8 Å)
-- waters inside that same sphere
+`WatConNetwork.add_structure` and `add_trajectory` keep every contact by default. Pass `water_contacts_only=True` to keep only contacts that involve a water or water site. In the PyMOL scripts, water contacts are in their own `Water_Interactions` group, so they can be toggled separately from `Solute_Interactions`.
 
 `active_region_com=True` centers that sphere on the reference center of mass from frame 0, fixed for the whole run. Leave it false to follow the reference atoms with `sphzone`.
 
-Without an active region, `water_shell_radius` (default 8.0 Å) keeps waters in a shell around protein atoms. Pass `None` for every water.
+Without an active region, `water_shell_radius` (default 8.0 Å) keeps waters within that distance of any protein, nucleic-acid, or named-ligand atom, re-evaluated on every frame. Pass `None` for every water.
 
 `tag_selection` does not change what is calculated. After contacts exist, it tags ones whose macromolecule residue falls in that selection so `summarize_water_network("active_region")` can filter them.
 
-In clustered mode the ligand is solute, not water. Water–ligand and water–water pairs are scored with the same sigmoid as protein contacts, then moved onto the `WCL` sites those waters were assigned to. A water–water pair becomes one `WCL`–`WCL` contact when the two waters sit at different sites. Protein–ligand geometry from this loop is not kept; add those with `LigandInteractionAnalyzer` and merge. Contact score is occupancy (fraction of frames). `calculate_water_importance_scores` ranks those same contact columns against a target when you have one.
+In clustered mode the ligand is solute, not water. Water–ligand and water–water pairs are scored with the same sigmoid as protein contacts, then moved onto the `WCL` sites those waters were assigned to. A water–water pair becomes one `WCL`–`WCL` contact when the two waters sit at different sites. Protein–ligand and protein–protein contacts are kept as in individual mode (unless `water_contacts_only=True`). Contact score is occupancy (fraction of frames). `calculate_water_importance_scores` ranks those same contact columns against a target when you have one.
 
 There is no maximum site count. Fewer peaks survive a higher `site_density_threshold` (default 1.0, bulk water on the DX scale). `site_grid_spacing` (default 0.5 Å) sets the grid spacing. Both are arguments of `analyze` and `add_trajectory`.
 
@@ -542,7 +583,7 @@ print(f"Conserved protein residues that also have water contacts: {len(overlap)}
 
 ### Example 2: Static ensemble plus trajectory importance
 
-Match keys with `interaction.key.to_token()` (KIF importance dict) or `interaction.to_string()`.
+KIF importance is keyed by `interaction.key.to_token()`.
 
 ```python
 kin = KINNetwork("PTP_Ensemble")
@@ -565,7 +606,7 @@ trajectory_important = kif.calculate_importance_scores()
 print("Conserved snapshot interactions ranked by trajectory importance:")
 for interaction in snapshot_conserved:
     token = interaction.key.to_token()
-    score = trajectory_important.get(token, trajectory_important.get(interaction.to_string(), 0.0))
+    score = trajectory_important.get(token, 0.0)
     print(f"  {token}: {score:.4f}")
 ```
 
@@ -746,7 +787,7 @@ only_in_prot1 = kin.subtract("prot1", "prot2", tolerance=0.5)
 
 ### Custom residue names
 
-KINSHIP has no registration call for a nonstandard amino acid or nucleotide. Add the name in the source. A water name is the exception: pass `water_names` to `analyze()` (with `include_waters=True`) and leave these tables alone.
+KINSHIP has no registration call for a nonstandard amino acid or nucleotide. Add the name in the source. Two exceptions need no edits: a water name (pass `water_names` to `analyze()` with `include_waters=True`), and a ligand (name it in `ligands=`; its atom roles are read from the structure). Common GROMACS protonation-state names (`LYSH`, `LYSN`, `CYSH`, `CYS2`, `ASPH`, `GLUH`, `HISA`/`HISB`/`HISD`/`HISE`/`HISH`) are already registered.
 
 In `kinship/chemistry/registry.py`:
 
@@ -768,7 +809,7 @@ Single structures and `fast=False` use the detailed detectors. Add the atom name
 | π–π | `kinship/contacts/detectors/pi_pi.py` | `PI_PI_RES_ATOMS` (three atoms that define the ring) |
 | Cation–π | `kinship/contacts/detectors/cation_pi.py` | `CAT_PI_RES_ATOMS_CATION` and `CAT_PI_RES_ATOMS_PI` |
 
-For a nucleotide, register a `ResidueChemistry` on `DEFAULT_CHEMISTRY` in `registry.py` (donors, acceptors, and ring atoms). Base pairing and base stacking read that registry.
+For a nucleotide, register a `ResidueChemistry` on `DEFAULT_CHEMISTRY` in `registry.py`; `_nucleotide()` there builds one from the base donors (with their hydrogen names), base acceptors, and ring atoms, and adds the sugar-phosphate backbone roles. Every detector reads it: base pairing and base stacking for nucleotide pairs, and hydrogen bonds, phosphate salt bridges, π stacking, and hydrophobic contacts for protein–nucleic acid pairs.
 
 `ChemistryRegistry.register()` updates `DEFAULT_CHEMISTRY` only. It does not change `PROTEIN_RESIDUE_NAMES`, the role sets, or the detector atom tables.
 
@@ -910,6 +951,21 @@ kif.to_dataframe().to_csv("results/kif_results.csv", index=False)
 **No interactions found**  
 Check topology format, residue numbering (`first_res` / `last_res`), and that `fast=False` is used if you need detailed chemistry. VDW-only results often mean leftover close pairs on the fast path.
 
+**A ligand is missing from the contacts**  
+Ligands are analyzed only when named: `ligands=["LIG"]`. The "Left out of contact analysis" warning lists every residue that was skipped.
+
+**Contacts are missing or look wrong on some frames of a trajectory**  
+Check that molecules are whole on every frame. KINSHIP measures distances without periodic images and does not detect split molecules. Fix the trajectory first (`gmx trjconv -pbc mol -center`, cpptraj `autoimage`, or MDAnalysis `transformations.unwrap`).
+
+**"share a number with a protein or nucleic-acid residue"** or **"share a number with each other"**  
+The fast trajectory path identifies residues by number, so a named ligand cannot share one with the macromolecule or with another named ligand (one ATP 401 in each chain). Renumber the ligands or use `fast=False`.
+
+**Ligand dashes in PyMOL go nowhere**  
+Ligands are selected with their chain. If KINSHIP assigned chains, load the prepped file it wrote, not the original.
+
+**`ca_only` raises `TypeError`**  
+It was removed. Candidate pairs always use CA/C4'/P for the macromolecule; include ligands with `ligands=`.
+
 **`ContactAnalyzer` rejects `distance_cutoff`**  
 Pass `scoring`, `interaction_types`, `min_sequence_separation`, and `max_ca_distance` only.
 
@@ -932,7 +988,7 @@ Increase `stride`, keep `fast=True` for protein KIF, and use clustered water sit
 Load the PDB first. Residue numbers and chain IDs must match the analyzed structure.
 
 **`MUSCLE not found`**  
-Aligning a `KINNetwork` (`from_structures`, `align()`, or `MSAAligner().load(...)`) needs MUSCLE. Install it with `conda install bioconda::muscle`, activate that environment, or pass `muscle_exe="/path/to/muscle"`.
+Aligning more than two structures, or loading a FASTA with `MSAAligner().load(...)`, needs MUSCLE. Install it with `conda install bioconda::muscle` in the environment you run Python from (KINSHIP also looks next to the running Python), or pass `muscle_exe="/path/to/muscle"`. Two structures fall back to a pairwise alignment with a warning.
 
 **Subtraction lists contacts that look identical in both structures**  
 Check `b_distance`. A value just past the cutoff is a borderline contact; use `tolerance=`. A short polar distance with `type == "vdw"` usually means the other structure has a hydrogen bond there, and the two structures were protonated differently.

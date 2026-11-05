@@ -6,7 +6,13 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
 from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction, residue_atoms
+from kinship.contacts.detectors.base import (
+    InteractionDetector,
+    Interaction,
+    is_ligand,
+    is_nucleic,
+    residue_atoms,
+)
 from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector_from_3_atoms
 
@@ -19,6 +25,11 @@ PI_PI_RES_ATOMS = {
     "PTR": ("CG CE1 CE2",),
     "TRP": ("CG CD2 NE1", "CD2 CZ2 CE3"),
     "HIE": ("CG CD2 CE1",),
+    "HISA": ("CG CD2 CE1",),
+    "HISB": ("CG CD2 CE1",),
+    "HISD": ("CG CD2 CE1",),
+    "HISE": ("CG CD2 CE1",),
+    "HISH": ("CG CD2 CE1",),
     "HID": ("CG CD2 CE1",),
     "HIP": ("CG CD2 CE1",),
     "HIS": ("CG CD2 CE1",),
@@ -71,13 +82,13 @@ class PiPiDetector(InteractionDetector):
         """Detect pi-pi stacking between two residues."""
         res1_name = self._get_residue_name(res1_num, universe, chain1)
         res2_name = self._get_residue_name(res2_num, universe, chain2)
-        
-        # Check if both residues have aromatic rings
-        if res1_name not in PI_PI_RES_ATOMS or res2_name not in PI_PI_RES_ATOMS:
+        chemistry1 = self._chemistry(universe, res1_num, chain1, res1_name)
+        chemistry2 = self._chemistry(universe, res2_num, chain2, res2_name)
+        if not aromatic_pair_allowed(chemistry1, chemistry2):
             return None
-        
-        res1_rings = self._ring_groups(res1_name, res1_num, chain1, universe)
-        res2_rings = self._ring_groups(res2_name, res2_num, chain2, universe)
+
+        res1_rings = self._ring_groups(res1_name, res1_num, chain1, universe, chemistry1)
+        res2_rings = self._ring_groups(res2_name, res2_num, chain2, universe, chemistry2)
         if not res1_rings or not res2_rings:
             return None
 
@@ -94,17 +105,25 @@ class PiPiDetector(InteractionDetector):
         com_dist, metadata = best
 
         return [Interaction(
-            Endpoint.from_residue(res1_name, res1_num, chain=chain1, part="sc"),
-            Endpoint.from_residue(res2_name, res2_num, chain=chain2, part="sc"),
+            Endpoint.from_residue(res1_name, res1_num, chain=chain1, part=ring_part(chemistry1)),
+            Endpoint.from_residue(res2_name, res2_num, chain=chain2, part=ring_part(chemistry2)),
             InteractionType.PI_PI,
             distance=com_dist,
             metadata=metadata,
         )]
 
-    def _ring_groups(self, res_name, res_num, chain, universe):
-        """Atom groups that define each aromatic ring of one residue."""
+    def _ring_groups(self, res_name, res_num, chain, universe, chemistry=None):
+        """Atom groups that define each aromatic ring of one residue.
+
+        Protein rings use three atoms of the ring; ligand and nucleobase rings
+        use every ring atom. Either gives the ring center and plane.
+        """
+        if chemistry is not None:
+            ring_names = [" ".join(ring) for ring in chemistry.aromatic_rings]
+        else:
+            ring_names = PI_PI_RES_ATOMS.get(res_name, ())
         rings = []
-        for atom_names in PI_PI_RES_ATOMS[res_name]:
+        for atom_names in ring_names:
             atoms = residue_atoms(universe, res_num, chain, f"name {atom_names}")
             if len(atoms) >= 3:
                 rings.append(atoms)
@@ -142,3 +161,22 @@ class PiPiDetector(InteractionDetector):
             else:
                 metadata["subtype"] = "intermediate"
         return com_dist, metadata
+
+
+def aromatic_pair_allowed(chemistry1, chemistry2) -> bool:
+    """Whether the protein-style aromatic detectors score this pair.
+
+    Two nucleotides are left to the base-stacking detector. Ligand–nucleobase
+    stacking is not detected yet.
+    """
+    if is_nucleic(chemistry1) and is_nucleic(chemistry2):
+        return False
+    if (is_ligand(chemistry1) and is_nucleic(chemistry2)) or (
+        is_nucleic(chemistry1) and is_ligand(chemistry2)
+    ):
+        return False
+    return True
+
+
+def ring_part(chemistry) -> str:
+    return "whole" if is_ligand(chemistry) else "sc"

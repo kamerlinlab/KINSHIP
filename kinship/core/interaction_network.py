@@ -88,6 +88,28 @@ class InteractionNetwork:
         self._interaction_df = None
         return result
 
+    def without_ligands(self) -> "InteractionNetwork":
+        """Copy of this network without contacts that involve a named ligand.
+
+        Each result is filtered with ``ContactResult.without_ligands``. The
+        rest of the network (alignment, target values, water coordinates) is
+        shared with this one; values computed from the old results are
+        cleared.
+        """
+        import copy
+
+        network = copy.copy(self)
+        network.metadata = dict(self.metadata)
+        network._results = {
+            source_id: result.without_ligands() for source_id, result in self._results.items()
+        }
+        network._interaction_df = None
+        network._clear_derived()
+        return network
+
+    def _clear_derived(self) -> None:
+        """Drop values computed from the results; subclasses with caches extend this."""
+
     def prepare(self, inputs, mapping_strategy=None):
         """Prepare raw input sources for subsequent contact analysis."""
         from kinship.preparation import InputCollection, PreparationPipeline, PreparedDataset

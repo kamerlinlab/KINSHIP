@@ -44,10 +44,12 @@ MODES = {
         },
         False,
     ),
+    # Recorded after the water shell changed from a sphere around the protein
+    # center to every water near a protein atom. 3.5 Å keeps the file small.
     "fast_individual_shell": (
         "sigmoid",
         "adk",
-        {"include_waters": True, "water_mode": "individual"},
+        {"include_waters": True, "water_mode": "individual", "water_shell_radius": 3.5},
         False,
     ),
     "fast_protein_sigmoid_parallel": ("sigmoid", "adk", {"n_jobs": 2}, True),
@@ -65,10 +67,12 @@ MODES = {
         True,
     ),
     "detailed_protein": ("binary", "adk", {"fast": False, "stride": 5}, False),
+    # Re-recorded with the new water shell, like fast_individual_shell. 3.5 Å
+    # keeps the detailed H-bond search short.
     "detailed_waters": (
         "binary",
         "adk",
-        {"fast": False, "stride": 5, "include_waters": True},
+        {"fast": False, "stride": 5, "include_waters": True, "water_shell_radius": 3.5},
         False,
     ),
     "detailed_protein_parallel": (
@@ -77,7 +81,8 @@ MODES = {
         {"fast": False, "stride": 5, "n_jobs": 2},
         True,
     ),
-    "single_frame": ("binary", "pdb", {}, False),
+    # GTP was analyzed by default when this was recorded; it must now be named.
+    "single_frame": ("binary", "pdb", {"ligands": ["GTP"]}, False),
 }
 
 # A parallel run must reproduce the single-process run. The parallel fast path
@@ -105,16 +110,29 @@ def structure_files(structure: str, workdir: Path) -> tuple[str, str | None]:
         from MDAnalysisTests.datafiles import TPR, XTC
 
         topology = workdir / Path(TPR).name
-        trajectory = workdir / Path(XTC).name
-        for source, target in ((TPR, topology), (XTC, trajectory)):
-            if not target.exists():
-                shutil.copy(source, target)
+        trajectory = workdir / "adk_whole.xtc"
+        if not topology.exists():
+            shutil.copy(TPR, topology)
+        if not trajectory.exists():
+            _write_whole_trajectory(TPR, XTC, trajectory)
         return str(topology), str(trajectory)
     source = TESTS_DIR / "1XTS_with_H.pdb"
     target = workdir / source.name
     if not target.exists():
         shutil.copy(source, target)
     return str(target), None
+
+
+def _write_whole_trajectory(topology, trajectory, target: Path) -> None:
+    """The adk test trajectory splits molecules across the box; analysis needs them whole."""
+    from MDAnalysis import Universe, Writer
+    from MDAnalysis.transformations import unwrap
+
+    universe = Universe(topology, trajectory)
+    universe.trajectory.add_transformations(unwrap(universe.atoms))
+    with Writer(str(target), universe.atoms.n_atoms) as writer:
+        for _ in universe.trajectory:
+            writer.write(universe.atoms)
 
 
 def run_mode(name: str, workdir: Path):

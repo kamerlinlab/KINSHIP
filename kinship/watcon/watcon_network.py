@@ -59,6 +59,24 @@ class WatConNetwork(KINSHIPNetwork):
         self.commonality_result: Optional[WaterCommonalityResult] = None
         self.geometry_result: Optional[pd.DataFrame] = None
 
+    def _clear_derived(self) -> None:
+        self.water_importance_scores = {}
+        self.analysis_result = None
+        self.commonality_result = None
+        trajectory = self.trajectory_result
+        if (
+            self.regression_analyzer is not None
+            and trajectory is not None
+            and trajectory.scores is not None
+        ):
+            self.regression_analyzer = RegressionAnalyzer(
+                contact_result=trajectory,
+                target_values=self.trajectory_target_values,
+                scale_features=True,
+            )
+        else:
+            self.regression_analyzer = None
+
     def _contact_analysis_defaults(self) -> Dict[str, Any]:
         return {
             "include_waters": True,
@@ -92,9 +110,17 @@ class WatConNetwork(KINSHIPNetwork):
         water_mode: str = "individual",
         contact_result: Optional[ContactResult] = None,
         tag_selection: Optional[str] = None,
+        water_contacts_only: bool = False,
         **analyze_kwargs,
     ) -> None:
-        """Add contacts and store water oxygens. Does not cluster sites."""
+        """Add contacts and store water oxygens. Does not cluster sites.
+
+        With ``topology``, contacts are computed with waters included. By
+        default every contact is kept: protein, nucleic-acid, and ligand
+        contacts with each other and with waters. ``water_contacts_only=True``
+        keeps only contacts that involve a water or water site. An
+        ``active_region`` limits the waters only, never the other contacts.
+        """
         if water_mode not in {"individual", "clustered"}:
             raise ValueError("water_mode must be 'individual' or 'clustered'")
 
@@ -103,8 +129,7 @@ class WatConNetwork(KINSHIPNetwork):
                 "fast": True,
                 "include_waters": True,
                 "water_mode": water_mode,
-                "ca_only": True,
-                "water_contacts_only": trajectory is None,
+                "water_contacts_only": water_contacts_only,
                 **analyze_kwargs,
             }
             contact_result = self.contact_analyzer.analyze(topology, trajectory, **options)
@@ -126,19 +151,29 @@ class WatConNetwork(KINSHIPNetwork):
             from MDAnalysis import Universe
             from kinship.watcon.coordinates import extract_water_coordinates
 
+            from kinship.contacts.constants import DEFAULT_WATER_NAMES
+            from kinship.contacts.options import water_shell_clause
+            from kinship.contacts.selections import LigandSpec
+
             universe = Universe(topology, trajectory) if trajectory else Universe(topology)
-            water_limit = None
+            ligand_selection = LigandSpec.parse(analyze_kwargs.get("ligands")).clause
+            water_names = tuple(analyze_kwargs.get("water_names") or DEFAULT_WATER_NAMES)
+            # Water heavy atoms in the shell, the same waters the analysis scored.
+            water_limit = (
+                f"resname {' '.join(water_names)} and not name H*"
+                + water_shell_clause(analyze_kwargs.get("water_shell_radius", 8.0), ligand_selection)
+            )
             reference = analyze_kwargs.get("active_region")
             if reference and analyze_kwargs.get("active_region_only", True):
-                from kinship.contacts.constants import DEFAULT_WATER_NAMES
                 from kinship.contacts.fast.active_region import active_region_selections
 
-                _, water_limit, _ = active_region_selections(
+                water_limit, _ = active_region_selections(
                     universe,
                     reference,
                     float(analyze_kwargs.get("active_region_radius", 8.0)),
                     use_com=bool(analyze_kwargs.get("active_region_com", False)),
-                    water_names=analyze_kwargs.get("water_names") or DEFAULT_WATER_NAMES,
+                    water_names=water_names,
+                    ligand_selection=ligand_selection,
                 )
             contacts = assign_ligand_trajectory_atoms(
                 contacts,
@@ -154,7 +189,9 @@ class WatConNetwork(KINSHIPNetwork):
                 metadata=contact_result.metadata,
                 score_channels=contact_result.score_channels,
             )
-            coordinates, _, _ = extract_water_coordinates(universe, selection=water_limit)
+            coordinates, _, _ = extract_water_coordinates(
+                universe, selection=water_limit, water_names=water_names
+            )
             self.water_coordinates[structure_id] = coordinates
             self.structure_topologies[structure_id] = topology
             if tag_selection:
@@ -194,7 +231,11 @@ class WatConNetwork(KINSHIPNetwork):
         water_mode: str = "individual",
         **analyze_kwargs,
     ) -> None:
-        """Analyze a trajectory and prepare KIF-style water importance scoring."""
+        """Analyze a trajectory and prepare KIF-style water importance scoring.
+
+        Takes the same options as :meth:`add_structure`, including
+        ``water_contacts_only``.
+        """
         if target_type not in {"continuous", "categorical"}:
             raise ValueError("target_type must be 'continuous' or 'categorical'")
         options = {
@@ -216,6 +257,7 @@ class WatConNetwork(KINSHIPNetwork):
             trajectory=trajectory,
             contact_result=result,
             water_mode=water_mode,
+            **analyze_kwargs,
         )
         self.regression_analyzer = RegressionAnalyzer(
             contact_result=result,

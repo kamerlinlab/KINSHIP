@@ -1,4 +1,8 @@
-"""Protein–protein contact filtering for path graphs."""
+"""Contact filtering for path graphs.
+
+Path graphs hold protein–protein contacts, plus contacts with named ligand
+nodes when the network was built with ``ligands=``.
+"""
 
 from __future__ import annotations
 
@@ -14,7 +18,9 @@ from kinship.protein_path.topology import endpoint_graph_id
 __all__ = [
     "endpoint_graph_id",
     "filter_protein_contacts",
+    "is_path_contact",
     "is_protein_protein",
+    "score_contacts",
     "occupancies_for_result",
     "as_interactions",
 ]
@@ -26,6 +32,32 @@ def is_protein_protein(interaction: Interaction) -> bool:
         and interaction.endpoint2.kind == MoleculeKind.PROTEIN
         and not interaction.endpoint1.is_water
         and not interaction.endpoint2.is_water
+    )
+
+
+def ligand_node_id(endpoint, ligand_nodes: Optional[Mapping[str, Mapping[str, Any]]]) -> Optional[str]:
+    """Node id of a ligand endpoint that is one of ``ligand_nodes``, else None."""
+    if endpoint.kind != MoleculeKind.LIGAND or not ligand_nodes:
+        return None
+    node_id = endpoint_graph_id(endpoint, ligand_nodes)
+    return node_id if node_id in ligand_nodes else None
+
+
+def is_path_contact(
+    interaction: Interaction,
+    ligand_nodes: Optional[Mapping[str, Mapping[str, Any]]] = None,
+) -> bool:
+    """Protein–protein, or between protein residues and ligand nodes (at least one ligand)."""
+    if is_protein_protein(interaction):
+        return True
+    ends = (interaction.endpoint1, interaction.endpoint2)
+    ligands = [ligand_node_id(endpoint, ligand_nodes) for endpoint in ends]
+    if not any(ligands):
+        return False
+    return all(
+        ligand is not None
+        or (endpoint.kind == MoleculeKind.PROTEIN and not endpoint.is_water)
+        for endpoint, ligand in zip(ends, ligands)
     )
 
 
@@ -60,13 +92,29 @@ def filter_protein_contacts(
     min_score: float = 0.0,
     occupancies: Optional[Mapping[str, float]] = None,
     exclude_types: Optional[Iterable[Any]] = None,
+    ligand_nodes: Optional[Mapping[str, Mapping[str, Any]]] = None,
 ) -> List[Interaction]:
-    """Keep protein–protein contacts at or above ``min_score`` occupancy/conservation."""
+    """Keep path-graph contacts at or above ``min_score`` occupancy/conservation.
+
+    These are protein–protein contacts, plus contacts with ``ligand_nodes``.
+    """
+    return [
+        interaction
+        for interaction in score_contacts(interactions, min_score, occupancies, exclude_types)
+        if is_path_contact(interaction, ligand_nodes)
+    ]
+
+
+def score_contacts(
+    interactions: Iterable[Interaction],
+    min_score: float = 0.0,
+    occupancies: Optional[Mapping[str, float]] = None,
+    exclude_types: Optional[Iterable[Any]] = None,
+) -> List[Interaction]:
+    """Contacts of any kind at or above ``min_score``, with that score as occupancy."""
     skipped = _excluded_type_names(exclude_types)
     kept: List[Interaction] = []
     for interaction in interactions:
-        if not is_protein_protein(interaction):
-            continue
         type_name = interaction.interaction_type.to_string().lower()
         if type_name in skipped or (type_name == "other" and "vdw" in skipped):
             continue

@@ -163,7 +163,7 @@ def test_from_structure_computes_contacts_and_reuses_trajectory(tmp_path, monkey
     network = ProteinPathNetwork.from_structure(trajectory, trajectory=trajectory, stride=5)
     matrix = network.add_motion_correlation()
 
-    assert calls == [("BinaryScorer", trajectory, trajectory, {"stride": 5})]
+    assert calls == [("BinaryScorer", trajectory, trajectory, {"ligands": None, "stride": 5})]
     assert network.to_networkx().has_edge("ALA-1-A", "ALA-3-A")
     assert list(matrix.index) == NODES
 

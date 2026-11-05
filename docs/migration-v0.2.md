@@ -53,3 +53,63 @@ WatCon spatial workflows are represented by `SequenceConservation` and
 
 Call `network.visualize(path)`. An aligned `KINNetwork` also needs `structure=`.
 Every network now uses the same molecule-aware projection.
+
+## Ligands, waters, and score columns
+
+- `ContactAnalyzer.analyze(ca_only=...)` was removed and raises `TypeError`.
+  Ligands are analyzed only when named: `analyze(..., ligands=["ATP"])`.
+  Residues that are not protein, nucleic acid, water, or a named ligand are
+  left out with a warning.
+- `ContactAnalyzer.analyze_complex()` and
+  `LigandInteractionResult.to_interaction_network()` were removed. Run
+  `LigandInteractionAnalyzer` yourself and merge
+  `result.to_contact_result()` into a geometric result.
+- `to_contact_result(ligand_resnum=..., ligand_chain=...)` is now
+  `to_contact_result(min_energy=-0.5, ligand_residue=None)`. The ligand
+  endpoint is the analyzed residue; contact atoms are in `metadata`; energies
+  are the `"sapt_energy"` score channel.
+- Named ligand endpoints have kind `ligand` and part `whole`.
+- The water shell is every water within `water_shell_radius` of a protein,
+  nucleic-acid, or named-ligand atom (it was a sphere around the protein
+  center). Custom `water_names` are used by every detector and by WatCon.
+- Fix periodic boundaries before analysis: molecules must be whole on every
+  frame. Split molecules are not detected and give wrong contacts.
+- Score columns are named by interaction token in every path.
+  `filter_by_occupancy` and `filter_by_type` match columns by position.
+- `KIFNetwork.calculate_residue_importance()` keys residues by
+  `NAME-NUM-CHAIN`.
+- `WatConNetwork` edge counts gain a `"water-ligand"` category.
+- Fast trajectory analysis raises `ValueError` when two named ligands share a
+  residue number (for example one ATP 401 in each chain).
+- PyMOL ligand centers are named `lig_NAME_NUM_CHAIN` and select the chain, so
+  load the prepped file when KINSHIP assigned chains.
+- In an aligned KIN, a ligand copy outside the structure's main chain has
+  position `("ligand", label, chain)`; `SharedContact` gains `pdb_chains`.
+- Prepped PQR files keep 4-letter residue names (they were cut to 3).
+- Fast clustered water mode now keeps protein, nucleic-acid, and ligand
+  contacts with each other, as individual mode does; it used to keep only
+  water-site contacts plus π contacts. `water_contacts_only=True` drops
+  them in both fast modes (it was ignored there). π and cation–π contacts
+  are kept only between analyzed solute residues.
+- `active_region` now limits the waters only. Protein, nucleic-acid, and
+  ligand contacts with each other cover the whole system (they were limited
+  to atoms inside the region). `active_region_selections()` returns
+  `(water, hbond)` selections and `solute_heavy_selection()` no longer takes
+  a region.
+- `WatConNetwork.add_structure` takes `water_contacts_only` (default False,
+  every contact). A single structure used to keep only water contacts.
+- Single-frame and detailed analysis find water contacts by heavy-atom
+  distance when the waters have no hydrogens, alongside the other contacts.
+- `KINNetwork.align()` reads sequences with MDAnalysis (any topology), tries
+  MUSCLE first (also next to the running Python), and falls back to a
+  pairwise alignment for two structures. It takes `selections=`.
+  `KINNetwork.compare()` lists contacts side by side; `SharedContact` gains
+  `pdb_names` and `occupancies`, and its type is the most frequent
+  interaction on those positions. `subtract()` reads coordinates from the
+  prepped file when a topology has none and superposes by MSA column.
+- PyMOL interaction scripts put water contacts (named `water_interaction*`)
+  and water-site spheres in a `Water_Interactions` group and the rest in
+  `Solute_Interactions`, both inside `All_Interactions`.
+- `ProteinPathNetwork.from_structure`/`from_network`/`from_kin` take
+  `ligands=` to add ligand nodes, which are never ranked. Without it, contacts
+  with ligands are left out with a warning.

@@ -57,6 +57,11 @@ class KIFNetwork(KINSHIPNetwork):
         self.regression_analyzer: Optional['RegressionAnalyzer'] = None
         self.classification_analyzer: Optional['ClassificationAnalyzer'] = None
 
+    def _clear_derived(self) -> None:
+        self.importance_scores = None
+        self.regression_analyzer = None
+        self.classification_analyzer = None
+
     def _contact_analysis_defaults(self) -> Dict[str, Any]:
         return {"include_waters": False, "fast": True}
 
@@ -301,16 +306,16 @@ class KIFNetwork(KINSHIPNetwork):
             self.calculate_importance_scores()
         
         residue_scores: Dict[str, float] = {}
-        
+        # Importance is keyed by interaction token; each endpoint is NAME-NUM-CHAIN.
+        interactions = self.contact_result.interaction_index if self.contact_result else {}
         for int_id, score in self.importance_scores.items():
-            parts = int_id.split('-')
-            if len(parts) >= 6:
-                res1 = '-'.join(parts[:3])
-                res2 = '-'.join(parts[3:6])
-                
-                residue_scores[res1] = residue_scores.get(res1, 0.0) + score
-                residue_scores[res2] = residue_scores.get(res2, 0.0) + score
-        
+            interaction = interactions.get(int_id)
+            if interaction is None:
+                continue
+            for endpoint in (interaction.endpoint1, interaction.endpoint2):
+                residue = endpoint.node_id()
+                residue_scores[residue] = residue_scores.get(residue, 0.0) + score
+
         return residue_scores
     
     def get_n_frames(self) -> int:

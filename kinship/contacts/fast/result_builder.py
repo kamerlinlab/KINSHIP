@@ -16,13 +16,6 @@ from kinship.core.endpoints import Endpoint
 from kinship.core.progress import progress
 
 
-def _contact_label(name1, res1, name2, res2, int_type, part1="sc", part2="sc") -> str:
-    return (
-        f"{str(name1).upper()}{res1} {str(name2).upper()}{res2} "
-        f"{int_type.to_string()} {part1}-{part2}"
-    )
-
-
 def _residue_table(universe, residue_names, cluster_centers_dict) -> dict:
     """Internal contact id -> (name, chain, coordinate, is_water, topology_resid).
 
@@ -110,20 +103,42 @@ def build_fast_result(
     catpi_detections,
     n_jobs=1,
     verbose=True,
+    ligand_chemistry=None,
+    water_contacts_only=False,
 ):
-    # Use clustered scores for result building if in clustered mode,
-    # otherwise use the raw individual scores
+    """Contacts and score columns from the per-frame traces.
+
+    Solute–solute contacts (between residues in ``protein_resids``, the
+    analyzed protein, nucleic acid, and named ligands) are kept in both water
+    modes unless ``water_contacts_only``. In clustered mode, water contacts
+    are those with water sites; in individual mode, with each water.
+    Aromatic contacts are kept only between analyzed solute residues, so an
+    active region limits them too.
+    """
+    solute_ids = {int(resid) for resid in np.asarray(protein_resids).ravel()}
+
+    def solute_pair(pair):
+        return pair[0] in solute_ids and pair[1] in solute_ids
+
     if include_waters and water_mode == "clustered":
-        scores_for_result = clustered_contact_scores
+        # Solute–solute traces are on the residue table; water traces are on sites.
+        scores_for_result = {
+            **{pair: trace for pair, trace in all_contact_scores.items() if solute_pair(pair)},
+            **clustered_contact_scores,
+        }
         for site_id in cluster_centers_dict.keys():
             residue_names[site_id] = "WCL"
     else:
         scores_for_result = all_contact_scores
+    if water_contacts_only:
+        scores_for_result = {
+            pair: trace for pair, trace in scores_for_result.items() if not solute_pair(pair)
+        }
 
     progress("Determining interaction types...", verbose=verbose)
-    contact_labels_scores = {}
+    # One score column per interaction, in the same order.
+    score_columns = []
     interactions = []
-    solute_ids = {int(resid) for resid in np.asarray(protein_resids).ravel()}
     records = _residue_table(universe, residue_names, cluster_centers_dict)
     pipi_pairs = set(pipi_detections.keys())
     catpi_pairs = set(catpi_detections.keys())
@@ -185,7 +200,9 @@ def build_fast_result(
                 else InteractionType.VDW
             )
         else:
-            int_type = classify_fast_pair(res1, res2, res1_name, res2_name, hbond_map)
+            int_type = classify_fast_pair(
+                res1, res2, res1_name, res2_name, hbond_map, ligand_chemistry
+            )
 
         if int_type == InteractionType.HBOND:
             if is_water_cluster1 or is_water_cluster2:
@@ -206,9 +223,7 @@ def build_fast_result(
             res1_part, res2_part = "sc", "sc"
 
         pair = (res1, res2)
-        contact_labels_scores[
-            _contact_label(res1_name, number1, res2_name, number2, int_type, res1_part, res2_part)
-        ] = contact_scores.densify(trajectory_length)
+        score_columns.append(contact_scores.densify(trajectory_length))
         interactions.append(
             Interaction(
                 Endpoint.from_residue(
@@ -230,19 +245,32 @@ def build_fast_result(
             )
         )
 
+    def strong(trace):
+        return trace is not None and trace.mean(trajectory_length) >= MIN_MEAN_CONTACT_SCORE
+
     def add_geometry_only(detections, int_type):
+        """Add aromatic contacts the loop above did not.
+
+        That loop already added every aromatic pair with a strong contact
+        score. A pair detected by ring geometry alone is added here, when both
+        residues are analyzed solute residues.
+        """
         for (res1, res2), detection_scores in detections.items():
-            score_trace = all_contact_scores.get((res1, res2))
-            if score_trace is not None and score_trace.mean(trajectory_length) >= MIN_MEAN_CONTACT_SCORE:
+            pair = (res1, res2)
+            if water_contacts_only or not solute_pair(pair):
                 continue
-            if detection_scores.mean(trajectory_length) < MIN_MEAN_CONTACT_SCORE:
+            if strong(scores_for_result.get(pair)):
+                continue
+            score_trace = all_contact_scores.get(pair)
+            if strong(score_trace):
+                pair_scores = score_trace
+            elif strong(detection_scores):
+                pair_scores = detection_scores
+            else:
                 continue
             res1_name, chain1, coord1, is_water1, number1 = lookup(res1)
             res2_name, chain2, coord2, is_water2, number2 = lookup(res2)
-            pair = (res1, res2)
-            contact_labels_scores[_contact_label(res1_name, number1, res2_name, number2, int_type)] = (
-                detection_scores.densify(trajectory_length)
-            )
+            score_columns.append(pair_scores.densify(trajectory_length))
             interactions.append(
                 Interaction(
                     Endpoint.from_residue(
@@ -265,7 +293,10 @@ def build_fast_result(
     add_geometry_only(pipi_detections, InteractionType.PI_PI)
     add_geometry_only(catpi_detections, InteractionType.CATION_PI)
 
-    scores_df = pd.DataFrame(contact_labels_scores)
+    scores_df = pd.DataFrame(
+        {interaction.key.to_token(): column for interaction, column in zip(interactions, score_columns)},
+        columns=[interaction.key.to_token() for interaction in interactions],
+    )
     n_pipi = sum(item.interaction_type == InteractionType.PI_PI for item in interactions)
     n_catpi = sum(item.interaction_type == InteractionType.CATION_PI for item in interactions)
     progress(

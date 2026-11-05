@@ -14,6 +14,7 @@ from kinship.chemistry.registry import (
     SALT_NEGATIVE_RESIDUES,
     SALT_POSITIVE_RESIDUES,
 )
+from kinship.chemistry.ligand import perceive_ligand
 
 __all__ = [
     "AROMATIC_RESIDUES",
@@ -28,4 +29,5 @@ __all__ = [
     "ResidueChemistry",
     "SALT_NEGATIVE_RESIDUES",
     "SALT_POSITIVE_RESIDUES",
+    "perceive_ligand",
 ]

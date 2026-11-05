@@ -26,9 +26,9 @@ class FastConfig:
     catpi_detector: object
     cluster_centers: dict
     hbond_pairs: frozenset
-    protein_selection: Optional[str]
     water_selection: Optional[str]
-    reference_resids: tuple
+    ligand_selection: Optional[str]
+    ligand_chemistry: dict
     scratch_dir: str
     site_cutoff: float = SITE_CUTOFF
     water_id_base: int = WATER_CONTACT_ID_BASE

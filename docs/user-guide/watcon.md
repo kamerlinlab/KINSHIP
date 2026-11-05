@@ -36,18 +36,46 @@ print(summary.graph_density)
 hydration = summary.to_dataframe()
 ```
 
-The summary includes water–water and water–macromolecule edge counts,
+The summary includes water–water, water–macromolecule, and water–ligand
+(waters bonded to a ligand named in `ligands=`) edge counts,
 per-residue contact occupancy and simultaneous-water statistics, connected
 component sizes, graph density, characteristic path length, degree entropy,
 and clustering coefficients.
 
-An active region can be tagged when a structure is added:
+## What is analyzed
+
+`add_structure` and `add_trajectory` keep every contact by default: protein,
+nucleic-acid, and named-ligand contacts with each other and with waters.
+`water_contacts_only=True` keeps only contacts that involve a water or water
+site.
+
+`active_region` (an MDAnalysis selection, often the ligand) limits the waters
+only: just waters within `active_region_radius` of it are analyzed. It never
+limits the other contacts.
+
+```python
+network.add_structure(
+    "site",
+    topology="complex.prmtop",
+    trajectory="complex.xtc",
+    water_mode="clustered",
+    ligands=["LIG"],
+    active_region="resname LIG",
+    active_region_radius=6.0,
+    water_contacts_only=False,   # True for water contacts only
+)
+network.visualize("site.pml")    # Water_Interactions and Solute_Interactions groups
+```
+
+## Tagging an active region
+
+A selection can be tagged after contacts are computed, without changing them:
 
 ```python
 network.add_structure(
     "active-site",
     topology="system.pdb",
-    active_region_selection="protein and around 8 (resid 42)",
+    tag_selection="protein and around 8 (resid 42)",
 )
 active_summary = network.summarize_water_network("active_region")
 ```
