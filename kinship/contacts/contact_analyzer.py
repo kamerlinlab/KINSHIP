@@ -51,7 +51,6 @@ from kinship.contacts.selections import (
     solute_selection,
     warn_ligands_with_nucleic_acid,
     warn_left_out_residues,
-    whole_molecule_check,
 )
 from kinship.core.progress import progress
 from kinship.contacts.constants import *
@@ -266,8 +265,6 @@ class ContactAnalyzer:
         Raises:
             ValueError: The structure has no hydrogen atoms. Add hydrogens
                 before analysis.
-            ValueError: A molecule is split across the periodic box on an
-                analyzed frame. Make molecules whole first.
         """
         # Load structure/trajectory
         if trajectory:
@@ -516,9 +513,6 @@ class ContactAnalyzer:
         water_contacts_only: bool = False,
     ) -> ContactResult:
         """Analyze a single frame/structure."""
-        whole_molecule_check(
-            universe, ligand_selection, include_waters, water_names or DEFAULT_WATER_NAMES
-        )()
         all_interactions = self._contacts_on_current_frame(
             universe,
             first_res,
@@ -779,16 +773,9 @@ class ContactAnalyzer:
         if chemistry is not None:
             # Parallel workers open their own Universe without the ligand roles.
             install_ligand_chemistry(universe, chemistry)
-        check_whole = whole_molecule_check(
-            universe,
-            frame_kwargs.get("ligand_selection"),
-            frame_kwargs.get("include_waters", False),
-            frame_kwargs.get("water_names") or DEFAULT_WATER_NAMES,
-        )
         results = []
         for frame in frame_indices:
             universe.trajectory[frame]
-            check_whole(frame)
             results.append(self._contacts_on_current_frame(universe, **frame_kwargs))
         return results
 

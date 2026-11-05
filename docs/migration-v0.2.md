@@ -72,8 +72,8 @@ Every network now uses the same molecule-aware projection.
 - The water shell is every water within `water_shell_radius` of a protein,
   nucleic-acid, or named-ligand atom (it was a sphere around the protein
   center). Custom `water_names` are used by every detector and by WatCon.
-- Molecules must be whole across periodic boundaries; a split residue or
-  chain raises `ValueError` with the frame number.
+- Fix periodic boundaries before analysis: molecules must be whole on every
+  frame. Split molecules are not detected and give wrong contacts.
 - Score columns are named by interaction token in every path.
   `filter_by_occupancy` and `filter_by_type` match columns by position.
 - `KIFNetwork.calculate_residue_importance()` keys residues by

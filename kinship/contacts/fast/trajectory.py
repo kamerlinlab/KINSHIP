@@ -18,7 +18,7 @@ from kinship.contacts.constants import SITE_CUTOFF
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.options import water_shell_clause
 from kinship.chemistry.ligand import install_ligand_chemistry
-from kinship.contacts.selections import solute_selection, whole_molecule_check
+from kinship.contacts.selections import solute_selection
 from kinship.core.progress import progress
 from kinship.contacts.fast.active_region import (
     abort_if_too_many_waters,
@@ -88,10 +88,6 @@ def analyze_trajectory_fast(
     # Fast analysis keys residues by number; ligand numbers are unique there.
     ligand_chemistry = dict(ligand_chemistry or {})
     ligands_by_resid = {resid: chemistry for (resid, _), chemistry in ligand_chemistry.items()}
-
-    # Fail before the H-bond and density passes; every scored frame is checked again.
-    universe.trajectory[frame_indices[0]]
-    whole_molecule_check(universe, ligand_selection, include_waters, water_names)(frame_indices[0])
 
     biggest_protein_res = max(universe.select_atoms("protein and name CA").resids)
     biggest_res = min(last_res, biggest_protein_res)
@@ -434,13 +430,9 @@ def _score_frame_chunk(
     solute_ids = {int(resid) for resid in np.asarray(solute_resids).ravel()}
     frame_scores = {}
     frame_minima = {}
-    check_whole = whole_molecule_check(
-        universe, config.ligand_selection, config.include_waters, config.water_names
-    )
 
     for local_index, trajectory_index in enumerate(frame_indices):
         universe.trajectory[trajectory_index]
-        check_whole(trajectory_index)
         if config.include_waters:
             water_positions = water_heavy.positions
             abort_if_too_many_waters(water_molecule_count(water_heavy))

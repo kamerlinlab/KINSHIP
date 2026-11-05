@@ -92,7 +92,7 @@ analyzer = ContactAnalyzer(scoring="sigmoid", interaction_types=no_vdw)
 result = analyzer.analyze("top.pdb", "traj.xtc", fast=False)
 ```
 
-Molecules must be whole on every analyzed frame. A residue or chain split across the periodic box raises `ValueError` with the frame number; fix the trajectory first (`gmx trjconv -pbc mol -center`, cpptraj `autoimage`, or MDAnalysis `transformations.unwrap`).
+Fix periodic boundaries before analysis: every molecule must be whole on every analyzed frame (`gmx trjconv -pbc mol -center`, cpptraj `autoimage`, or MDAnalysis `transformations.unwrap`). Distances ignore periodic images and split molecules are not detected, so a broken trajectory gives wrong or missing contacts without an error.
 
 ### Ligands
 
@@ -945,8 +945,8 @@ Check topology format, residue numbering (`first_res` / `last_res`), and that `f
 **A ligand is missing from the contacts**  
 Ligands are analyzed only when named: `ligands=["LIG"]`. The "Left out of contact analysis" warning lists every residue that was skipped.
 
-**"split across the periodic box"**  
-Make molecules whole before analysis (`gmx trjconv -pbc mol -center`, cpptraj `autoimage`, or MDAnalysis `transformations.unwrap`).
+**Contacts are missing or look wrong on some frames of a trajectory**  
+Check that molecules are whole on every frame. KINSHIP measures distances without periodic images and does not detect split molecules. Fix the trajectory first (`gmx trjconv -pbc mol -center`, cpptraj `autoimage`, or MDAnalysis `transformations.unwrap`).
 
 **"share a number with a protein or nucleic-acid residue"**  
 The fast trajectory path identifies residues by number. Renumber the ligand or use `fast=False`.

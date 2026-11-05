@@ -54,27 +54,6 @@ def solute_selection(ligand_selection: Optional[str] = None) -> str:
     return f"({macromolecule} or {ligand_selection})"
 
 
-def analyzed_selection(
-    ligand_selection: Optional[str],
-    include_waters: bool,
-    water_names: Collection[str],
-) -> str:
-    """Every residue an analysis may score: solute, plus all waters when included."""
-    selection = solute_selection(ligand_selection)
-    if include_waters:
-        selection = f"({selection} or {_water_clause(water_names)})"
-    return selection
-
-
-def whole_molecule_check(universe, ligand_selection, include_waters, water_names):
-    """Callable that raises when an analyzed molecule is split across the box."""
-    from kinship.contacts.pbc import WholeMoleculeCheck
-
-    return WholeMoleculeCheck(
-        universe.select_atoms(analyzed_selection(ligand_selection, include_waters, water_names))
-    )
-
-
 def water_shell_selection(
     radius: Optional[float],
     ligand_selection: Optional[str] = None,

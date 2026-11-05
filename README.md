@@ -27,7 +27,7 @@ A trajectory defaults to the fast path (`fast=True`). That path scores salt brid
 
 Every analyzed structure must contain hydrogen atoms. Hydrogen bonds use the donor–hydrogen–acceptor angle, so a structure without hydrogens is rejected.
 
-Molecules must be whole on every analyzed frame. Distances are measured without periodic images, so a residue or chain split across the box is rejected with the frame number. Fix the trajectory first, for example with `gmx trjconv -pbc mol -center`, cpptraj `autoimage`, or MDAnalysis `transformations.unwrap`.
+Fix periodic boundaries before analysis: every molecule must be whole on every analyzed frame. Distances are measured without periodic images, and KINSHIP does not check for split molecules, so a residue or chain split across the box gives wrong or missing contacts without an error. Use, for example, `gmx trjconv -pbc mol -center`, cpptraj `autoimage`, or MDAnalysis `transformations.unwrap`.
 
 ### Water contacts
 
