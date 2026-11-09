@@ -108,6 +108,23 @@ Every network now uses the same molecule-aware projection.
   `pdb_names` and `occupancies`, and its type is the most frequent
   interaction on those positions. `subtract()` reads coordinates from the
   prepped file when a topology has none and superposes by MSA column.
+- Aligned residues are identified by chain and number. Residue maps from
+  `sequence_from_topology` are `(name, number, chain)`; maps without the
+  chain still work when no number repeats. `ResidueMapper.column`,
+  `map_residue` and `residue_name` take `chain=`, and a number in more
+  than one aligned chain needs it. KIN leaves out contacts with residues in
+  chains that were not aligned (they used to borrow the aligned chain's
+  columns), projects each residue onto its own chain, and superposes
+  `subtract()` on the aligned chain. `MSAAligner.align` runs MUSCLE's
+  `-align` (its `super3` argument is now `super5=False`).
+  `SequenceMapping` reads residue maps from each topology and takes
+  `chain=` and `aligner=`.
+- WatCon conserved residue–water edges match protein residues through the
+  superposition pairing (`residue_correspondence`), so homologs and point
+  mutants share edges; keys are in the reference structure's numbering.
+  Unpaired residues are `("unaligned", structure, name, number, chain)`.
+  `analyze_spatial_conservation(match_residues=False)` restores matching by
+  name, number and chain.
 - Superposition (`superposition_transform`, `StructuralAligner`, WatCon)
   pairs CA atoms by residue number only when the residue type agrees at 90%
   of the shared numbers, as for the same protein with point mutations or

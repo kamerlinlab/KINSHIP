@@ -241,8 +241,12 @@ class KINNetwork(KINSHIPNetwork):
                 A required MUSCLE that is missing or fails raises an error.
                 Ignored when ``msa`` is given.
             msa: A precomputed alignment whose sequence names are the structure IDs.
-            residue_maps: Sequence index to (resname, PDB residue number) per
-                structure. Read from each structure file by default.
+            residue_maps: Sequence index to (resname, PDB residue number,
+                chain) per structure. Read from each structure file by
+                default. The chain may be left out when no residue number
+                repeats. Contacts are matched to columns by chain and
+                number, so residues in chains that were not aligned have no
+                column.
             reference: Reference structure ID. Defaults to the first structure.
             selections: Per structure ID, the residues to align in place of
                 ``chain``: an MDAnalysis selection, or a list of selections
@@ -355,8 +359,8 @@ class KINNetwork(KINSHIPNetwork):
             yield (first, second), interaction, float(occupancy)
 
     def _positions(self, structure_id: str) -> StructurePositions:
-        def column_of(number):
-            return self.alignment.column(structure_id, number)
+        def column_of(number, chain):
+            return self.alignment.column(structure_id, number, chain=chain)
 
         return StructurePositions(self.results[structure_id].interactions, column_of)
 
@@ -511,15 +515,20 @@ class KINNetwork(KINSHIPNetwork):
                     return None
                 endpoints.append(ligand)
                 continue
-            column = self.alignment.column(source, endpoint.number)
+            column = self.alignment.column(source, endpoint.number, chain=endpoint.chain)
+            if column is None:
+                return None
             number = self.alignment.residue_at(target, column)
             if number is None:
                 return None
+            target_chain = self.alignment.chain_at(target, column)
+            if target_chain is None:
+                target_chain = chain if chain is not None else endpoint.chain
             endpoints.append(replace(
                 endpoint,
-                name=self.alignment.residue_name(target, number),
+                name=self.alignment.residue_name(target, number, chain=target_chain),
                 number=number,
-                chain=chain if chain is not None else endpoint.chain,
+                chain=target_chain,
                 atom=None,
                 sequence_position=None,
                 coordinate=None,

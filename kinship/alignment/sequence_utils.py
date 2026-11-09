@@ -90,8 +90,14 @@ def extract_sequence_from_pdb(
         try:
             chain = model[chain_id]
         except KeyError:
-            # Chain not found, use first chain
+            import warnings
+
             chain = chains[0]
+            warnings.warn(
+                f"{pdb_file} has no chain {chain_id!r}; reading chain {chain.id!r}",
+                UserWarning,
+                stacklevel=2,
+            )
             chain_id = chain.id
     else:
         chain = chains[0]
@@ -187,26 +193,35 @@ def sequence_from_topology(
     path: str,
     chain: Optional[str] = None,
     selection=None,
-) -> Tuple[str, Dict[int, Tuple[str, int]]]:
+) -> Tuple[str, Dict[int, Tuple[str, int, str]]]:
     """One-letter sequence and residue map from any file MDAnalysis reads.
 
     Works for PDB, PQR, GRO, prmtop, psf, tpr, and other topologies. The
-    residue map is sequence index (1-based) → (residue name, residue number),
-    as :class:`ResidueMapper` expects.
+    residue map is sequence index (1-based) → (residue name, residue number,
+    chain), as :class:`ResidueMapper` expects.
+
+    A file without chain IDs gets them the way contact analysis assigns
+    them (the first residue with each number is chain A, the next B, ...),
+    so the residue map matches the chains on its contacts.
 
     Args:
         path: Structure or topology file.
-        chain: Chain ID to read. When the file has chain IDs but not this one,
-            the first chain is used; without chain IDs, every protein residue.
+        chain: Chain ID to read. When the file has no such chain, the first
+            chain is used, with a warning.
         selection: Residues to read instead of ``chain``: an MDAnalysis
             selection, or a list of selections joined in that order (for
             example to put one subunit first). Only protein residues are kept.
     """
+    import warnings
+
     from MDAnalysis import Universe
 
     from kinship.contacts.selections import macromolecule_selection
+    from kinship.preparation.prep_topology import assign_chain_ids, needs_chain_assignment
 
     universe = Universe(str(path))
+    if needs_chain_assignment(universe):
+        assign_chain_ids(universe)
     protein = universe.select_atoms(
         f"{macromolecule_selection()} and not nucleic"
     )
@@ -222,13 +237,26 @@ def sequence_from_topology(
             raise ValueError(f"Selection {selection!r} matched no protein residues in {path}")
     else:
         residues = list(protein.residues)
-        chains = [str(getattr(residue.atoms[0], "chainID", "") or "").strip() for residue in residues]
+        chains = [_residue_chain(residue) for residue in residues]
         if any(chains):
-            wanted = chain if chain in chains else next(c for c in chains if c)
+            if chain in chains:
+                wanted = chain
+            else:
+                wanted = next(c for c in chains if c)
+                if chain is not None:
+                    warnings.warn(
+                        f"{path} has no protein chain {chain!r}; reading chain {wanted!r}",
+                        UserWarning,
+                        stacklevel=2,
+                    )
             residues = [residue for residue, value in zip(residues, chains) if value == wanted]
     sequence = three_to_one_letter([str(residue.resname) for residue in residues])
     residue_map = {
-        index: (str(residue.resname), int(residue.resid))
+        index: (str(residue.resname), int(residue.resid), _residue_chain(residue))
         for index, residue in enumerate(residues, start=1)
     }
     return sequence, residue_map
+
+
+def _residue_chain(residue) -> str:
+    return str(getattr(residue.atoms[0], "chainID", "") or "").strip()

@@ -213,14 +213,16 @@ class MSAAligner:
     def align(
         self,
         sequences: Dict[str, str],
-        super3: bool = True,
+        super5: bool = False,
     ) -> MultipleSequenceAlignment:
         """
         Align sequences using MUSCLE.
-        
+
         Args:
             sequences: Dict mapping names to sequences.
-            super3: Use MUSCLE's super3 algorithm (faster for many sequences).
+            super5: Use MUSCLE's Super5 algorithm instead of its standard
+                ``-align``. MUSCLE recommends Super5 only when ``-align`` is
+                too slow, typically above a few hundred sequences.
         
         Returns:
             MultipleSequenceAlignment object.
@@ -239,7 +241,7 @@ class MSAAligner:
             # Build MUSCLE command
             cmd = [self.muscle_path]
             
-            if super3:
+            if super5:
                 cmd.extend(["-super5", input_file, "-output", output_file])
             else:
                 cmd.extend(["-align", input_file, "-output", output_file])

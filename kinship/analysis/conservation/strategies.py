@@ -51,8 +51,12 @@ class SequenceConservation:
         reference = self.reference or getattr(self.mapper, "reference", None)
 
         def mapped_key(source_id, interaction):
-            first = self.mapper.map_residue(source_id, reference, int(interaction.endpoint1.number))
-            second = self.mapper.map_residue(source_id, reference, int(interaction.endpoint2.number))
+            first = self.mapper.map_residue(
+                source_id, reference, int(interaction.endpoint1.number), chain=interaction.endpoint1.chain
+            )
+            second = self.mapper.map_residue(
+                source_id, reference, int(interaction.endpoint2.number), chain=interaction.endpoint2.chain
+            )
             if first is None or second is None:
                 return None
             endpoints = tuple(sorted((

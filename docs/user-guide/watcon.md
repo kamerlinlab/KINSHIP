@@ -86,7 +86,17 @@ active_summary = network.summarize_water_network("active_region")
 structure (protein CA) before clustering. CA atoms are matched by residue
 number when the structures share numbering (the same residue type at 90% of
 the shared numbers, as for one protein with point mutations), and otherwise by
-sequence alignment, as for homologs numbered differently. Pass `transforms=` to override that, or pre-align the files.
+sequence alignment, as for homologs numbered differently.
+
+Conserved residue–water edges use the same pairing: a protein residue in an
+edge is named by the reference residue it pairs with, so a homolog's residue
+on the same aligned position, or a point mutant's residue, shares the edge.
+Edge keys stay `("residue", name, number, chain)`, in the reference
+structure's numbering. A residue with no partner in the reference is
+`("unaligned", structure, name, number, chain)` and never matches another
+structure. Ligands and nucleic acids are compared by name, number and chain.
+`analyze_spatial_conservation(match_residues=False)` compares protein
+residues that way too; so does a network without topologies. Pass `transforms=` to override that, or pre-align the files.
 
 ```python
 result = network.analyze_spatial_conservation(

@@ -91,6 +91,22 @@ def _match_ca_atoms(reference, mobile):
     return reference.atoms[ref_ix], mobile.atoms[mobile_ix]
 
 
+def _labelled_universe(path):
+    """Universe with chain IDs, assigned as contact analysis assigns them when missing."""
+    from MDAnalysis import Universe
+
+    from kinship.preparation.prep_topology import assign_chain_ids, needs_chain_assignment
+
+    universe = Universe(str(path))
+    if needs_chain_assignment(universe):
+        assign_chain_ids(universe)
+    return universe
+
+
+def _atom_chain(atom) -> str:
+    return str(getattr(atom, "chainID", "") or "").strip()
+
+
 def superposition_transform(
     reference_topology: str,
     mobile_topology: str,
@@ -99,12 +115,30 @@ def superposition_transform(
 
     Apply with ``coords @ rotation + translation``.
     """
-    from MDAnalysis import Universe
-
-    reference = Universe(reference_topology)
-    mobile = Universe(mobile_topology)
-    ref_ca, mobile_ca = _match_ca_atoms(reference, mobile)
+    ref_ca, mobile_ca = _match_ca_atoms(
+        _labelled_universe(reference_topology), _labelled_universe(mobile_topology)
+    )
     return _fit(ref_ca.positions, mobile_ca.positions)
+
+
+def residue_correspondence(
+    reference_topology: str,
+    mobile_topology: str,
+) -> Dict[Tuple[str, int], Tuple[str, int, str]]:
+    """Mobile protein residue (chain, number) → reference residue (name, number, chain).
+
+    Residues are paired as :func:`superposition_transform` pairs them: by
+    number when the structures share numbering, otherwise by sequence
+    alignment. Chains are labelled as contact analysis labels them, so the
+    keys match contact endpoints. Residues without a partner are left out.
+    """
+    ref_ca, mobile_ca = _match_ca_atoms(
+        _labelled_universe(reference_topology), _labelled_universe(mobile_topology)
+    )
+    return {
+        (_atom_chain(mobile), int(mobile.resid)): (str(ref.resname), int(ref.resid), _atom_chain(ref))
+        for ref, mobile in zip(ref_ca, mobile_ca)
+    }
 
 
 def superposition_transform_for_pairs(
@@ -114,28 +148,36 @@ def superposition_transform_for_pairs(
 ) -> tuple[np.ndarray, np.ndarray]:
     """(rotation, translation) fitting the CA atoms of matched residues.
 
-    ``residue_pairs`` are (reference residue number, mobile residue number),
-    for example residues on the same MSA column of two different proteins.
-    Pairs without a CA in either structure are skipped.
+    ``residue_pairs`` are (reference residue, mobile residue), for example
+    residues on the same MSA column of two different proteins. A residue is
+    a (chain, residue number) tuple, or a residue number alone, which picks
+    the first chain with that number. A file without chain IDs is labelled
+    the way contact analysis labels it. Pairs without a CA in either
+    structure are skipped.
     """
-    from MDAnalysis import Universe
-
-    reference = Universe(reference_topology)
-    mobile = Universe(mobile_topology)
-
     from kinship.contacts.selections import protein_selection
 
-    def ca_by_resid(universe):
+    def ca_by_residue(path):
+        universe = _labelled_universe(path)
         found = {}
         for atom in universe.select_atoms(f"{protein_selection()} and name CA"):
-            found.setdefault(int(atom.resid), atom.index)
-        return found
+            chain = _atom_chain(atom)
+            found.setdefault((chain, int(atom.resid)), atom.index)
+            found.setdefault((None, int(atom.resid)), atom.index)
+        return universe, found
 
-    ref_ca, mobile_ca = ca_by_resid(reference), ca_by_resid(mobile)
+    def key(residue):
+        if isinstance(residue, tuple):
+            chain, number = residue
+            return (chain or None, int(number))
+        return (None, int(residue))
+
+    reference, ref_ca = ca_by_residue(reference_topology)
+    mobile, mobile_ca = ca_by_residue(mobile_topology)
     pairs = [
-        (ref_ca[int(first)], mobile_ca[int(second)])
+        (ref_ca[key(first)], mobile_ca[key(second)])
         for first, second in residue_pairs
-        if int(first) in ref_ca and int(second) in mobile_ca
+        if key(first) in ref_ca and key(second) in mobile_ca
     ]
     if len(pairs) < 3:
         raise ValueError("Could not match at least 3 CA atoms between structures")

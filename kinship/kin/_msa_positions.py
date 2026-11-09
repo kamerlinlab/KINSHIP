@@ -41,7 +41,8 @@ def main_chain(interactions) -> str:
 class StructurePositions:
     """Endpoint → position for the contacts of one structure."""
 
-    def __init__(self, interactions, column_of: Callable[[int], Optional[int]]):
+    def __init__(self, interactions, column_of: Callable[[int, str], Optional[int]]):
+        """``column_of(number, chain)`` gives a residue's MSA column, or None."""
         interactions = list(interactions)
         self.column_of = column_of
         self.main_chain = main_chain(interactions)
@@ -64,7 +65,7 @@ class StructurePositions:
         if endpoint.kind == MoleculeKind.LIGAND:
             return self.ligand_position(endpoint)
         try:
-            return self.column_of(int(endpoint.number))
+            return self.column_of(int(endpoint.number), endpoint.chain)
         except (TypeError, ValueError):
             return None
 

@@ -338,8 +338,18 @@ class WatConNetwork(KINSHIPNetwork):
         local_density_radius: Optional[float] = 6.0,
         transforms: Optional[Mapping[str, tuple[np.ndarray, np.ndarray]]] = None,
         min_samples: int = 10,
+        match_residues: bool = True,
     ) -> WaterCommonalityResult:
-        """Calculate shared water sites, commonality, and conserved edges."""
+        """Calculate shared water sites, commonality, and conserved edges.
+
+        Structures with topologies are superposed onto the first one unless
+        ``transforms`` is given. With ``match_residues``, a protein residue in
+        a residue-water edge is named by the reference residue it pairs with
+        in that superposition (by number when the structures share
+        numbering, otherwise by sequence alignment), so homologs and point
+        mutants share edges. ``match_residues=False`` compares residues by
+        name, number and chain.
+        """
         threshold = self.conserved_threshold if min_conservation is None else min_conservation
         coordinates = dict(coordinates_by_structure or self.water_coordinates)
         if not coordinates:
@@ -365,6 +375,7 @@ class WatConNetwork(KINSHIPNetwork):
             local_density_radius=local_density_radius,
             transforms=transforms,
             min_samples=min_samples,
+            residue_maps=self._residue_maps(coordinates) if match_residues else None,
         )
         self.shared_sites = dict(self.commonality_result.sites)
         self.water_conservation_scores = {
@@ -374,16 +385,20 @@ class WatConNetwork(KINSHIPNetwork):
         self.water_conserved_interactions = self.commonality_result.conserved_edges
         return self.commonality_result
 
+    def _topology_ids(self, coordinates: Mapping[str, np.ndarray]) -> List[str]:
+        """Structures with a topology; the first is the superposition reference."""
+        return [
+            source_id
+            for source_id in coordinates
+            if source_id in self.structure_topologies
+        ]
+
     def _superposition_transforms(
         self,
         coordinates: Mapping[str, np.ndarray],
     ) -> Optional[Dict[str, tuple[np.ndarray, np.ndarray]]]:
         """Superpose each static structure onto the first one that has a topology."""
-        topology_ids = [
-            source_id
-            for source_id in coordinates
-            if source_id in self.structure_topologies
-        ]
+        topology_ids = self._topology_ids(coordinates)
         if len(topology_ids) < 2:
             return None
         from kinship.alignment.structural import superposition_transform
@@ -397,6 +412,19 @@ class WatConNetwork(KINSHIPNetwork):
                 self.structure_topologies[source_id],
             )
         return transforms
+
+    def _residue_maps(self, coordinates: Mapping[str, np.ndarray]) -> Optional[Dict[str, Dict]]:
+        """Per structure, protein residue → the reference residue it pairs with."""
+        topology_ids = self._topology_ids(coordinates)
+        if len(topology_ids) < 2:
+            return None
+        from kinship.alignment.structural import residue_correspondence
+
+        reference_topology = self.structure_topologies[topology_ids[0]]
+        return {
+            source_id: residue_correspondence(reference_topology, self.structure_topologies[source_id])
+            for source_id in topology_ids[1:]
+        }
 
     def _coordinates_from_interactions(self) -> Dict[str, np.ndarray]:
         result: Dict[str, np.ndarray] = {}

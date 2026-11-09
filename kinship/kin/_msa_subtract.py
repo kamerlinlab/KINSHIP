@@ -85,6 +85,11 @@ def _require_structures(results, mapper: ResidueMapper, names: List[str]) -> Non
         raise ValueError(f"Unknown structure(s) {missing}. This network has: {known}")
 
 
+def _column_of(mapper: ResidueMapper, structure: str):
+    """``column_of(number, chain)`` for :class:`StructurePositions`."""
+    return lambda number, chain: mapper.column(structure, number, chain=chain)
+
+
 def _msa_contacts(
     results: Mapping[str, ContactResult],
     mapper: ResidueMapper,
@@ -95,7 +100,7 @@ def _msa_contacts(
     records = {}
     for structure in structures:
         position = StructurePositions(
-            results[structure].interactions, mapper.column_map(structure).get
+            results[structure].interactions, _column_of(mapper, structure)
         )
         for interaction in results[structure].interactions:
             first = position(interaction.endpoint1)
@@ -153,10 +158,12 @@ def _aligned_frame_transform(results, mapper: ResidueMapper, reference, structur
     path = _topology_path(results[structure].source_file)
     if path is None or structure == reference_name:
         return None, None
-    reference_columns = {column: resid for resid, column in mapper.column_map(reference_name).items()}
+    reference_columns = {
+        column: residue for residue, column in mapper.columns_by_residue(reference_name).items()
+    }
     pairs = [
-        (reference_columns[column], resid)
-        for resid, column in mapper.column_map(structure).items()
+        (reference_columns[column], residue)
+        for residue, column in mapper.columns_by_residue(structure).items()
         if column in reference_columns
     ]
     return superposition_transform_for_pairs(reference_path, path, pairs)
@@ -317,7 +324,7 @@ def _water_entries(results, mapper: ResidueMapper, names: List[str], match_type:
         if not waters:
             continue
         positions = StructurePositions(
-            results[structure].interactions, mapper.column_map(structure).get
+            results[structure].interactions, _column_of(mapper, structure)
         )
         rotation, translation = _aligned_frame_transform(results, mapper, reference, structure)
         for interaction in waters:

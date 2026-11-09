@@ -112,6 +112,8 @@ Sequences are read with MDAnalysis from any topology (PDB, prmtop, psf, tpr). `a
 
 The pairwise alignment has free end gaps, so a shorter protein aligned to a longer homolog leaves the extra residues as one overhang. MUSCLE penalises end gaps and can scatter the shorter protein's ends across the longer one's extra residues. MUSCLE is looked up as `muscle_exe` as given, then `PATH`, then the running Python's folder; when it is needed and missing or fails, `align()` raises an error. `kin.metadata["alignment_method"]` records the method. `selections={"id": "resid 1:250"}`, or a list of selections joined in order, aligns chosen residues in place of `chain`.
 
+Residues are matched to alignment columns by chain and number. A contact with a residue in a chain that was not aligned is left out of the comparison, so in a dimer aligned on chain A, chain B's contacts are not counted as chain A's. To compare both chains, align both: `selections={"id": ["chainID A", "chainID B"]}` for each structure. A topology without chain IDs is labelled the way contact analysis labels it: the first residue with each number is chain A, the next B.
+
 ### Comparing two structures side by side
 
 `kin.compare()` returns one row per aligned contact: `present_in` (`"both"`, `"<id> only"`, or the structures that have it), whether a ligand is involved, the MSA positions, and for each structure the residues (`ASN261-DHA499`, or the residues at those columns when the contact is absent), the interaction type, and the occupancy. `type_changed` marks contacts present in every structure with different types. `SharedContact` carries the same per-structure `occupancies` and `pdb_names`.

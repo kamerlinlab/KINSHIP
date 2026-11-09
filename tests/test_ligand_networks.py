@@ -1436,7 +1436,8 @@ def test_sequence_from_topology_follows_selection_order(tmp_path):
     assert sequence == "AKGW"
     sequence, residue_map = sequence_from_topology(pdb, selection=["resid 3:4", "resid 1:2"])
     assert sequence == "GWAK"
-    assert residue_map == {1: ("GLY", 3), 2: ("TRP", 4), 3: ("ALA", 1), 4: ("LYS", 2)}
+    # No chain IDs in the file: chain A, as contact analysis labels it.
+    assert residue_map == {1: ("GLY", 3, "A"), 2: ("TRP", 4, "A"), 3: ("ALA", 1, "A"), 4: ("LYS", 2, "A")}
 
 
 def _two_structure_kin(tmp_path):

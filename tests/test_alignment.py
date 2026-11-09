@@ -233,3 +233,374 @@ def test_pairwise_msa_keeps_original_letters():
     msa = pairwise_msa({"a": MARA[:50] + "J" + MARA[50:], "b": MARA})
     assert "J" in msa.get_sequence("a")
     assert msa.method == "pairwise"
+
+
+# --- Chains: a residue is identified by its chain and number ------------------
+
+DIMER_SEQ = ROB[:60]
+
+
+def _chains_pdb(path, chains, chain_ids=True):
+    """CA-only PDB. ``chains`` is [(chain, sequence, first_number, coords or None)]."""
+    from kinship.alignment.sequence_utils import ONE_TO_THREE
+
+    lines = []
+    for chain, sequence, first, coords in chains:
+        if coords is None:
+            start = len(lines)
+            coords = [(3.8 * (start + k + 1), 0.0, 0.0) for k in range(len(sequence))]
+        for k, (letter, (x, y, z)) in enumerate(zip(sequence, coords)):
+            label = chain if chain_ids else " "
+            lines.append(
+                f"ATOM  {len(lines) + 1:5d}  CA  {ONE_TO_THREE[letter]} {label}{first + k:4d}    "
+                f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           C"
+            )
+    path.write_text("\n".join(lines) + "\nEND\n")
+    return str(path)
+
+
+def _contact(chain1, number1, chain2, number2):
+    from kinship import Endpoint, Interaction, InteractionType
+    from kinship.alignment.sequence_utils import ONE_TO_THREE
+
+    return Interaction(
+        Endpoint.from_residue(ONE_TO_THREE[DIMER_SEQ[number1 - 1]], number1, chain=chain1),
+        Endpoint.from_residue(ONE_TO_THREE[DIMER_SEQ[number2 - 1]], number2, chain=chain2),
+        InteractionType.HBOND,
+    )
+
+
+def _dimer_kin(tmp_path, contacts, chain_ids=True):
+    """Each structure: chains A and B, both Rob 1-60 numbered 1-60."""
+    from kinship.kin.kin_network import KINNetwork
+
+    kin = KINNetwork()
+    for name, interactions in contacts.items():
+        pdb = _chains_pdb(
+            tmp_path / f"{name}.pdb",
+            [("A", DIMER_SEQ, 1, None), ("B", DIMER_SEQ, 1, None)],
+            chain_ids=chain_ids,
+        )
+        kin.add_structure(name, interactions, topology=pdb)
+    return kin
+
+
+def test_kin_does_not_match_a_contact_in_another_chain(tmp_path):
+    kin = _dimer_kin(tmp_path, {
+        "x": [_contact("B", 10, "B", 30)],
+        "y": [_contact("A", 10, "A", 30)],
+    }).align(chain="A")
+    assert kin.shared_contacts(min_structures=2) == []
+    assert kin.alignment.column("x", 10, chain="B") is None
+
+    same_chain = _dimer_kin(tmp_path, {
+        "x": [_contact("A", 10, "A", 30)],
+        "y": [_contact("A", 10, "A", 30)],
+    }).align(chain="A")
+    assert len(same_chain.shared_contacts(min_structures=2)) == 1
+
+
+def test_kin_aligns_two_chains_joined_by_selections(tmp_path):
+    both = ["chainID A", "chainID B"]
+    kin = _dimer_kin(tmp_path, {
+        "x": [_contact("A", 10, "B", 30)],
+        "y": [_contact("B", 10, "A", 30)],
+    }).align(selections={"x": both, "y": both})
+    assert kin.alignment.column("x", 10, chain="A") != kin.alignment.column("x", 10, chain="B")
+    assert kin.shared_contacts(min_structures=2) == []
+
+    same = _dimer_kin(tmp_path, {
+        "x": [_contact("A", 10, "B", 30)],
+        "y": [_contact("A", 10, "B", 30)],
+    }).align(selections={"x": both, "y": both})
+    assert len(same.shared_contacts(min_structures=2)) == 1
+
+
+def test_project_keeps_the_chain_of_the_target_residue(tmp_path):
+    both = ["chainID A", "chainID B"]
+    kin = _dimer_kin(tmp_path, {
+        "x": [_contact("A", 10, "B", 30)],
+        "y": [_contact("A", 5, "A", 20), _contact("A", 6, "A", 21)],
+    }).align(selections={"x": both, "y": both})
+    projected = kin._project(_contact("A", 10, "B", 30), "x", "y")
+    assert (projected.endpoint1.chain, projected.endpoint1.number) == ("A", 10)
+    assert (projected.endpoint2.chain, projected.endpoint2.number) == ("B", 30)
+
+
+@pytest.mark.parametrize("contact_chain", ["A", ""], ids=["labelled-A", "unlabelled"])
+def test_kin_aligns_a_chainless_topology(tmp_path, contact_chain):
+    from kinship.kin.kin_network import KINNetwork
+
+    kin = KINNetwork()
+    for name in ("x", "y"):
+        pdb = _chains_pdb(tmp_path / f"{name}.pdb", [("A", DIMER_SEQ, 1, None)], chain_ids=False)
+        kin.add_structure(name, [_contact(contact_chain, 10, contact_chain, 30)], topology=pdb)
+    kin.align()
+    assert len(kin.shared_contacts(min_structures=2)) == 1
+
+
+def test_kin_chainless_repeated_numbering_aligns_the_first_copy(tmp_path):
+    # Contact analysis labels the first copy of each number A, the next B.
+    kin = _dimer_kin(tmp_path, {
+        "x": [_contact("B", 10, "B", 30)],
+        "y": [_contact("A", 10, "A", 30)],
+    }, chain_ids=False).align()
+    assert kin.shared_contacts(min_structures=2) == []
+    assert kin.alignment.column("x", 10, chain="A") is not None
+    assert kin.alignment.column("x", 10, chain="B") is None
+
+
+def test_residue_mapper_needs_a_chain_for_a_number_in_two_chains():
+    from kinship.alignment.msa import MultipleSequenceAlignment
+    from kinship.alignment.residue_mapping import ResidueMapper
+
+    msa = MultipleSequenceAlignment(sequences={"x": "AKGAKG", "y": "AKGAKG"})
+    names = ("ALA", "LYS", "GLY")
+    two_chains = {
+        k + 1: (names[k % 3], k % 3 + 1, "A" if k < 3 else "B") for k in range(6)
+    }
+    mapper = ResidueMapper(msa, pdb_residue_mappings={"x": two_chains, "y": two_chains})
+    assert mapper.column("x", 1, chain="B") == 4
+    assert mapper.map_residue("x", "y", 2, chain="B") == 2
+    with pytest.raises(ValueError, match="chain"):
+        mapper.column("x", 1)
+
+    # Without chains, a repeated number cannot be told apart.
+    no_chains = {k + 1: (names[k % 3], k % 3 + 1) for k in range(6)}
+    with pytest.raises(ValueError, match="more than once"):
+        ResidueMapper(msa, pdb_residue_mappings={"x": no_chains})
+
+    # A map without chains matches the number in any chain.
+    single = {k + 1: (names[k], k + 1) for k in range(3)}
+    msa3 = MultipleSequenceAlignment(sequences={"x": "AKG", "y": "AKG"})
+    mapper3 = ResidueMapper(msa3, pdb_residue_mappings={"x": single, "y": single})
+    assert mapper3.column("x", 2, chain="Q") == 2
+
+
+def test_msa_subtract_superposes_on_the_aligned_chain(tmp_path):
+    from kinship.kin._msa_subtract import _aligned_frame_transform, _reference_structure
+
+    chain_a, chain_b = _random_walk(60, seed=6), 40.0 + _random_walk(60, seed=7)
+    rotation, shift = _rotation(seed=8), np.array([5.0, 25.0, -10.0])
+    moved_b = chain_b @ rotation + shift
+    elsewhere_a = chain_a + np.array([-60.0, 0.0, 30.0])
+
+    from kinship.kin.kin_network import KINNetwork
+
+    kin = KINNetwork()
+    kin.add_structure("x", [_contact("B", 10, "B", 30)], topology=_chains_pdb(
+        tmp_path / "x.pdb", [("A", DIMER_SEQ, 1, chain_a), ("B", DIMER_SEQ, 1, chain_b)]))
+    kin.add_structure("y", [_contact("B", 10, "B", 30)], topology=_chains_pdb(
+        tmp_path / "y.pdb", [("A", DIMER_SEQ, 1, elsewhere_a), ("B", DIMER_SEQ, 1, moved_b)]))
+    kin.align(chain="B")
+    fit_rotation, fit_translation = _aligned_frame_transform(
+        kin.results, kin.alignment, _reference_structure(kin.results, ["x", "y"]), "y"
+    )
+    np.testing.assert_allclose(moved_b @ fit_rotation + fit_translation, chain_b, atol=1e-3)
+
+
+# --- Mappers built from structure files use PDB residue numbers ---------------
+
+
+def test_sequence_mapping_uses_pdb_residue_numbers(tmp_path):
+    from MDAnalysis import Universe
+
+    from kinship.preparation.mapping import SequenceMapping
+    from kinship.preparation.models import InputSource, PreparedDataset, PreparedSource
+
+    paths = {
+        "first": _chains_pdb(tmp_path / "a.pdb", [("A", DIMER_SEQ, 101, None)]),
+        "second": _chains_pdb(tmp_path / "b.pdb", [("A", DIMER_SEQ, 1, None)]),
+    }
+    dataset = PreparedDataset({
+        source_id: PreparedSource(InputSource(source_id, path), Universe(path), (), {})
+        for source_id, path in paths.items()
+    })
+    SequenceMapping(reference_id="second").prepare(dataset)
+    assert dataset.mappings["sequence"].map_residue("first", "second", 110) == 10
+
+
+# --- MUSCLE mode --------------------------------------------------------------
+
+
+def test_muscle_runs_its_standard_align_mode(tmp_path, monkeypatch):
+    import subprocess
+    from pathlib import Path
+
+    from kinship.alignment import msa as msa_module
+
+    calls = []
+
+    def fake_run(command, **kwargs):
+        calls.append(command)
+        if "-output" in command:
+            Path(command[command.index("-output") + 1]).write_text(">a\nAKG\n>b\nAKG\n")
+        return subprocess.CompletedProcess(command, 0, "", "")
+
+    monkeypatch.setattr(msa_module.subprocess, "run", fake_run)
+    monkeypatch.chdir(tmp_path)
+    msa_module.MSAAligner("muscle").align({"a": "AKG", "b": "AKG"})
+    assert calls[-1][1] == "-align"
+
+
+# --- A requested chain that is missing ----------------------------------------
+
+
+def test_sequence_from_topology_warns_when_the_chain_is_missing(tmp_path):
+    from kinship.alignment.sequence_utils import sequence_from_topology
+
+    pdb = _chains_pdb(tmp_path / "b.pdb", [("B", DIMER_SEQ, 1, None)])
+    with pytest.warns(UserWarning, match="chain 'A'"):
+        sequence, _ = sequence_from_topology(pdb, chain="A")
+    assert sequence == DIMER_SEQ
+
+
+def test_extract_sequence_from_pdb_warns_when_the_chain_is_missing(tmp_path):
+    from kinship.alignment.sequence_utils import extract_sequence_from_pdb
+
+    pdb = _chains_pdb(tmp_path / "b.pdb", [("B", DIMER_SEQ, 1, None)])
+    with pytest.warns(UserWarning, match="chain 'A'"):
+        result = extract_sequence_from_pdb(pdb, chain_id="A")
+    assert result["chain"] == "B"
+
+
+# --- WatCon: residue-water edges matched through the superposition pairing ----
+
+
+def _protein_water_pdb(path, sequence, first_number, ca_xyz, water_xyz):
+    from kinship.alignment.sequence_utils import ONE_TO_THREE
+
+    lines = [
+        f"ATOM  {k + 1:5d}  CA  {ONE_TO_THREE[letter]} A{first_number + k:4d}    "
+        f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           C"
+        for k, (letter, (x, y, z)) in enumerate(zip(sequence, ca_xyz))
+    ]
+    for k, (x, y, z) in enumerate(water_xyz, start=1):
+        lines.append(
+            f"HETATM{len(lines) + 1:5d}  O   HOH W{k:4d}    "
+            f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           O"
+        )
+    path.write_text("\n".join(lines) + "\nEND\n")
+    return str(path)
+
+
+def _water_edge(residue_name, number, water_xyz, water_id=1):
+    from kinship import Endpoint, Interaction, InteractionType
+
+    return Interaction(
+        Endpoint.from_residue(residue_name, number, chain="A"),
+        Endpoint.from_residue(
+            "HOH", 900 + water_id, chain="W",
+            water_info={"water_id": water_id, "coordinate": [float(v) for v in water_xyz]},
+        ),
+        InteractionType.HBOND,
+    )
+
+
+def _watcon(tmp_path, structures):
+    """structures: {id: (sequence, first_number, ca_xyz, water_xyz, contacts)}."""
+    from kinship.contacts.contact_result import ContactResult
+    from kinship.watcon.watcon_network import WatConNetwork
+
+    watcon = WatConNetwork("edges")
+    for structure_id, (sequence, first, ca_xyz, water_xyz, contacts) in structures.items():
+        pdb = _protein_water_pdb(tmp_path / f"{structure_id}.pdb", sequence, first, ca_xyz, water_xyz)
+        watcon.add_structure(
+            structure_id,
+            topology=pdb,
+            contact_result=ContactResult(interactions=contacts, source_file=pdb),
+        )
+    return watcon
+
+
+def _waters_near(point, seed):
+    """Three waters at ``point`` and three 8 Å away.
+
+    HDBSCAN labels everything noise when the waters form a single cluster,
+    so each structure has a second, distant group.
+    """
+    rng = np.random.default_rng(seed)
+    return np.vstack([
+        point + rng.normal(scale=0.15, size=(3, 3)),
+        point + np.array([8.0, 0.0, 0.0]) + rng.normal(scale=0.15, size=(3, 3)),
+    ])
+
+
+def test_watcon_matches_water_edges_of_homologs_by_aligned_residue(tmp_path):
+    from kinship.alignment.sequence_utils import ONE_TO_THREE
+
+    core_xyz = _random_walk(len(CORE), seed=11)
+    rotation, shift = _rotation(seed=12), np.array([20.0, -5.0, 9.0])
+    rob_xyz = np.vstack([core_xyz @ rotation + shift,
+                         300.0 + _random_walk(ROB_LENGTH - len(CORE), seed=13)])
+    # A water beside MarA residue 45 (core index 40), the position of Rob residue 41.
+    site = core_xyz[40] + np.array([0.0, 0.0, 3.0])
+    mara_waters, rob_waters = _waters_near(site, 14), _waters_near(site, 15) @ rotation + shift
+    mara_45, rob_41 = ONE_TO_THREE[CORE[40]], ONE_TO_THREE[ROB[40]]
+
+    watcon = _watcon(tmp_path, {
+        "mara": (CORE, CORE_FIRST_NUMBER, core_xyz, mara_waters,
+                 [_water_edge(mara_45, 45, mara_waters[0])]),
+        "rob": (ROB[:ROB_LENGTH], 1, rob_xyz, rob_waters,
+                [_water_edge(rob_41, 41, rob_waters[0])]),
+    })
+    result = watcon.analyze_spatial_conservation(min_samples=2, min_conservation=1.0)
+
+    residue_edges = {
+        endpoint: score
+        for edge, score in result.edge_conservation.items()
+        for endpoint in edge[:-1]
+        if endpoint[0] == "residue"
+    }
+    assert residue_edges == {("residue", mara_45, 45, "A"): 1.0}
+    assert len(result.conserved_edges) == 1
+
+
+def test_watcon_keeps_unaligned_residues_apart(tmp_path):
+    from kinship.alignment.sequence_utils import ONE_TO_THREE
+
+    core_xyz = _random_walk(len(CORE), seed=21)
+    rotation, shift = _rotation(seed=22), np.array([-7.0, 3.0, 12.0])
+    rob_xyz = np.vstack([core_xyz @ rotation + shift,
+                         300.0 + _random_walk(ROB_LENGTH - len(CORE), seed=23)])
+    site = core_xyz[40] + np.array([0.0, 0.0, 3.0])
+    mara_waters, rob_waters = _waters_near(site, 24), _waters_near(site, 25) @ rotation + shift
+    # Rob residue 200 has no MarA counterpart; MarA residue 45 shares its number with Rob 45.
+    watcon = _watcon(tmp_path, {
+        "mara": (CORE, CORE_FIRST_NUMBER, core_xyz, mara_waters,
+                 [_water_edge(ONE_TO_THREE[CORE[40]], 45, mara_waters[0])]),
+        "rob": (ROB[:ROB_LENGTH], 1, rob_xyz, rob_waters,
+                [_water_edge(ONE_TO_THREE[ROB[199]], 200, rob_waters[0]),
+                 _water_edge(ONE_TO_THREE[ROB[44]], 45, rob_waters[1])]),
+    })
+    result = watcon.analyze_spatial_conservation(min_samples=2, min_conservation=1.0)
+    endpoints = {endpoint for edge in result.edge_conservation for endpoint in edge[:-1]}
+    assert ("unaligned", "rob", ONE_TO_THREE[ROB[199]], 200, "A") in endpoints
+    # Rob 45 sits on MarA 49's column, so it is not MarA 45.
+    assert ("residue", ONE_TO_THREE[CORE[44]], 49, "A") in endpoints
+    assert result.conserved_edges == ()
+
+
+def test_watcon_matches_a_point_mutant_by_number(tmp_path):
+    from kinship.alignment.sequence_utils import ONE_TO_THREE
+
+    xyz = _random_walk(96, seed=31)
+    site = xyz[40] + np.array([0.0, 0.0, 3.0])
+    mutant = ROB[:40] + ("A" if ROB[40] != "A" else "G") + ROB[41:96]
+    first_waters, second_waters = _waters_near(site, 32), _waters_near(site, 33)
+    structures = {
+        "wild_type": (ROB[:96], 1, xyz, first_waters,
+                      [_water_edge(ONE_TO_THREE[ROB[40]], 41, first_waters[0])]),
+        "mutant": (mutant, 1, xyz, second_waters,
+                   [_water_edge(ONE_TO_THREE[mutant[40]], 41, second_waters[0])]),
+    }
+    result = _watcon(tmp_path, structures).analyze_spatial_conservation(
+        min_samples=2, min_conservation=1.0
+    )
+    assert list(result.edge_conservation.values()) == [1.0]
+
+    # Opting out compares residues by name, number and chain, as before.
+    identity = _watcon(tmp_path, structures).analyze_spatial_conservation(
+        min_samples=2, min_conservation=1.0, match_residues=False
+    )
+    assert sorted(identity.edge_conservation.values()) == [0.5, 0.5]
