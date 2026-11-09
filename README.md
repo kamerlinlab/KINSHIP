@@ -53,7 +53,7 @@ Ligand atom roles come from the ligand's bonds (from the topology, or guessed fr
 
 ### Shared networks
 
-KIN-style comparison aligns the selected chain with MUSCLE and matches protein contacts by alignment column, so different residue numbering schemes still correspond. Waters match by position after superposition.
+KIN-style comparison aligns the selected chain (a pairwise alignment for two structures, MUSCLE for more) and matches protein contacts by alignment column, so different residue numbering schemes still correspond. Waters match by position after superposition.
 
 ### Statistical analysis
 
@@ -86,7 +86,7 @@ cd KINSHIP
 pip install -e .
 ```
 
-`KINNetwork.from_structures` and `KINNetwork.align()` use MUSCLE when it is found: `muscle_exe=` as given, then `PATH`, then the folder of the running Python (a conda environment's `bin`, even when the environment is not activated). Without MUSCLE, two structures fall back to a global pairwise alignment with a warning; more than two need MUSCLE. `kin.metadata["alignment_method"]` records which was used. That includes reusing a FASTA alignment with `MSAAligner().load(...)`, because `MSAAligner()` checks for MUSCLE when it is created. A `KINNetwork` that is never aligned does not need MUSCLE. HDF5 output needs `h5py`. Ligand energies need TensorFlow and AP-Net, which are loaded only when that analysis runs.
+`KINNetwork.from_structures` and `KINNetwork.align()` align two structures with a pairwise BLOSUM62 alignment and three or more with MUSCLE. The pairwise alignment has free end gaps, so a shorter protein aligned to a longer homolog leaves the extra residues as one overhang; MUSCLE penalises end gaps and can scatter the shorter protein's ends across them. Pass `aligner="muscle"` to align two structures with MUSCLE anyway. MUSCLE is looked up as `muscle_exe=` as given, then `PATH`, then the folder of the running Python (a conda environment's `bin`, even when the environment is not activated); when it is needed and missing, aligning raises an error. `kin.metadata["alignment_method"]` records which was used. That includes reusing a FASTA alignment with `MSAAligner().load(...)`, because `MSAAligner()` checks for MUSCLE when it is created. A `KINNetwork` that is never aligned does not need MUSCLE. HDF5 output needs `h5py`. Ligand energies need TensorFlow and AP-Net, which are loaded only when that analysis runs.
 
 ## Quick start
 
@@ -195,7 +195,8 @@ from kinship.alignment.msa import MSAAligner
 kin = KINNetwork("homologs")
 kin.add_structure("protein1", topology="protein1.pdb")
 kin.add_structure("protein2", topology="protein2.pdb")
-kin.align(chain="A")                                    # runs MUSCLE
+kin.align(chain="A")                                    # two structures: pairwise alignment
+# kin.align(chain="A", aligner="muscle")               # or MUSCLE
 # kin.align(chain="A", msa=MSAAligner().load("family.fasta"))  # or a precomputed MSA (MUSCLE must still be installed)
 ```
 

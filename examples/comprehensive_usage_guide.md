@@ -142,7 +142,7 @@ wat = to_watcon_network(result, name="from_contacts")  # only if the result incl
 
 Waters are left out by default (`include_waters=False`). Aligned shared contacts never include them. A named ligand is not in the alignment: it is matched by its label (or residue name), so `msa_pos` is `("ligand", label)` on that side and the contact is conserved whatever the ligand's residue number.
 
-Aligning uses MUSCLE when it is found: `muscle_exe=` as given, then `PATH`, then the running Python's folder (a conda environment's `bin`, even when not activated). Without it, two structures fall back to a global pairwise alignment with a warning, and more than two raise an error. `kin.metadata["alignment_method"]` says which ran. Loading a FASTA alignment with `MSAAligner().load(...)` still needs MUSCLE, because `MSAAligner()` checks for it when it is created. Identity-based comparison (no `align()`) does not need MUSCLE. Sequences are read with MDAnalysis, so prmtop, psf, and tpr topologies work.
+Two structures are aligned with a pairwise BLOSUM62 alignment whose end gaps are free, so a shorter protein aligned to a longer homolog leaves the extra residues as one overhang. Three or more are aligned with MUSCLE. `aligner="muscle"` uses MUSCLE for two structures too. MUSCLE is looked up as `muscle_exe=` as given, then `PATH`, then the running Python's folder (a conda environment's `bin`, even when not activated); when it is needed and missing, aligning raises an error. `kin.metadata["alignment_method"]` says which ran. Loading a FASTA alignment with `MSAAligner().load(...)` still needs MUSCLE, because `MSAAligner()` checks for it when it is created. Identity-based comparison (no `align()`) does not need MUSCLE. Sequences are read with MDAnalysis, so prmtop, psf, and tpr topologies work.
 
 ### Example 1: Two-structure comparison
 
@@ -199,7 +199,7 @@ identity = kin.analyze_conservation("identity")
 For homologs with different numbering, align the network so contacts are matched by MSA column. `KINNetwork.from_structures([...], chain="A")` analyzes and aligns in one step.
 
 ```python
-kin.align(chain="A")  # runs MUSCLE
+kin.align(chain="A")  # two structures: pairwise; aligner="muscle" for MUSCLE
 # or reuse an alignment (MUSCLE must still be installed):
 # from kinship.alignment.msa import MSAAligner
 # kin.align(chain="A", msa=MSAAligner().load("family.fasta"))
@@ -994,7 +994,7 @@ Increase `stride`, keep `fast=True` for protein KIF, and use clustered water sit
 Load the PDB first. Residue numbers and chain IDs must match the analyzed structure.
 
 **`MUSCLE not found`**  
-Aligning more than two structures, or loading a FASTA with `MSAAligner().load(...)`, needs MUSCLE. Install it with `conda install bioconda::muscle` in the environment you run Python from (KINSHIP also looks next to the running Python), or pass `muscle_exe="/path/to/muscle"`. Two structures fall back to a pairwise alignment with a warning.
+Aligning more than two structures, aligning with `aligner="muscle"`, or loading a FASTA with `MSAAligner().load(...)`, needs MUSCLE. Install it with `conda install bioconda::muscle` in the environment you run Python from (KINSHIP also looks next to the running Python), or pass `muscle_exe="/path/to/muscle"`. Two structures need no MUSCLE with the default `aligner="auto"`.
 
 **Subtraction lists contacts that look identical in both structures**  
 Check `b_distance`. A value just past the cutoff is a borderline contact; use `tolerance=`. A short polar distance with `type == "vdw"` usually means the other structure has a hydrogen bond there, and the two structures were protonated differently.

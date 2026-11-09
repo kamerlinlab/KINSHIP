@@ -100,9 +100,13 @@ Every network now uses the same molecule-aware projection.
   every contact). A single structure used to keep only water contacts.
 - Single-frame and detailed analysis find water contacts by heavy-atom
   distance when the waters have no hydrogens, alongside the other contacts.
-- `KINNetwork.align()` reads sequences with MDAnalysis (any topology), tries
-  MUSCLE first (also next to the running Python), and falls back to a
-  pairwise alignment for two structures. It takes `selections=`.
+- `KINNetwork.align()` reads sequences with MDAnalysis (any topology). Two
+  structures get a pairwise BLOSUM62 alignment with free end gaps; three or
+  more use MUSCLE (also found next to the running Python). `aligner="muscle"`
+  uses MUSCLE for two structures. It takes `selections=`.
+- Sequence-based residue pairing for superposition (`superposition_transform`,
+  `StructuralAligner`) uses the same BLOSUM62 alignment. It used Biopython's
+  default scoring, where every gap is free.
   `KINNetwork.compare()` lists contacts side by side; `SharedContact` gains
   `pdb_names` and `occupancies`, and its type is the most frequent
   interaction on those positions. `subtract()` reads coordinates from the

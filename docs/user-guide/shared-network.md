@@ -73,6 +73,7 @@ kin = KINNetwork.from_structures(
     chain="A",               # Chain whose sequence is aligned
     align=True,              # Run the MSA after contact analysis
     muscle_exe="muscle",     # Path to MUSCLE executable
+    aligner="auto",          # "auto", "pairwise" or "muscle"
     verbose=True,            # Print progress
     contact_analyzer_config={
         "scoring": "binary",        # "binary" or "sigmoid"
@@ -101,7 +102,15 @@ kin.align(chain="A", msa=MSAAligner().load("family.fasta"))
 
 `align()` also accepts `residue_maps=` (sequence index to `(resname, PDB number)` per structure) when the residue numbering should not be read from the structure files.
 
-Sequences are read with MDAnalysis from any topology (PDB, prmtop, psf, tpr). MUSCLE is tried first: `muscle_exe` as given, then `PATH`, then the running Python's folder. Without it, two structures fall back to a pairwise BLOSUM62 alignment with a warning. End gaps in that alignment are free, so a shorter protein aligned to a longer homolog leaves the extra residues as one overhang; `kin.metadata["alignment_method"]` records the method. `selections={"id": "resid 1:250"}`, or a list of selections joined in order, aligns chosen residues in place of `chain`.
+Sequences are read with MDAnalysis from any topology (PDB, prmtop, psf, tpr). `aligner` picks the alignment:
+
+| `aligner` | Two structures | Three or more |
+|---|---|---|
+| `"auto"` (default) | pairwise BLOSUM62 | MUSCLE |
+| `"pairwise"` | pairwise BLOSUM62 | error |
+| `"muscle"` | MUSCLE | MUSCLE |
+
+The pairwise alignment has free end gaps, so a shorter protein aligned to a longer homolog leaves the extra residues as one overhang. MUSCLE penalises end gaps and can scatter the shorter protein's ends across the longer one's extra residues. MUSCLE is looked up as `muscle_exe` as given, then `PATH`, then the running Python's folder; when it is needed and missing or fails, `align()` raises an error. `kin.metadata["alignment_method"]` records the method. `selections={"id": "resid 1:250"}`, or a list of selections joined in order, aligns chosen residues in place of `chain`.
 
 ### Comparing two structures side by side
 
@@ -341,7 +350,7 @@ export_full_network_to_pymol(
 ### How It Works
 
 1. **Sequence Extraction**: Extract sequences from PDB files
-2. **MUSCLE Alignment**: Align sequences using MUSCLE
+2. **Sequence Alignment**: Pairwise for two structures, MUSCLE for more
 3. **Position Mapping**: Map PDB residue numbers to MSA positions
 4. **Contact Mapping**: Compare contacts in MSA space
 

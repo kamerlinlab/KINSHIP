@@ -431,26 +431,54 @@ def pairwise_msa(sequences: Dict[str, str]) -> MultipleSequenceAlignment:
     )
 
 
-def align_sequences(sequences: Dict[str, str], muscle_exe: str = "muscle") -> MultipleSequenceAlignment:
-    """Align with MUSCLE when it is available and works.
+ALIGNERS = ("auto", "pairwise", "muscle")
 
-    Otherwise two sequences fall back to a global pairwise alignment, with a
-    warning that says why. More than two sequences need MUSCLE.
+
+def align_sequences(
+    sequences: Dict[str, str],
+    muscle_exe: str = "muscle",
+    aligner: str = "auto",
+) -> MultipleSequenceAlignment:
+    """Align sequences with the pairwise aligner or MUSCLE.
+
+    ``aligner``:
+
+    - ``"auto"``: two sequences use :func:`pairwise_msa`; three or more use MUSCLE.
+    - ``"pairwise"``: :func:`pairwise_msa`. Exactly two sequences.
+    - ``"muscle"``: MUSCLE, for any number of sequences.
+
+    Two sequences default to the pairwise alignment because its end gaps are
+    free, so a shorter protein aligned to a longer homolog leaves the extra
+    residues as one overhang. MUSCLE 5 penalises end gaps and can scatter the
+    shorter protein's ends across the longer one's extra residues.
+
+    MUSCLE is looked up with :func:`find_muscle`. When it is needed and is
+    missing or fails, this raises; there is no fallback.
     """
     import sys
-    import warnings
+
+    if aligner not in ALIGNERS:
+        raise ValueError(f"aligner must be one of {ALIGNERS}, not {aligner!r}")
+    if aligner == "auto":
+        aligner = "pairwise" if len(sequences) == 2 else "muscle"
+    if aligner == "pairwise":
+        if len(sequences) != 2:
+            raise ValueError(
+                f"aligner='pairwise' aligns exactly two sequences, not {len(sequences)}; "
+                "use aligner='muscle'"
+            )
+        return pairwise_msa(sequences)
 
     muscle = find_muscle(muscle_exe)
-    reason = f"MUSCLE ('{muscle_exe}') was not found on PATH or next to {Path(sys.executable).parent}"
-    if muscle:
+    if muscle is None:
+        reason = f"MUSCLE ('{muscle_exe}') was not found on PATH or next to {Path(sys.executable).parent}"
+    else:
         try:
             return MSAAligner(muscle_path=muscle).align(sequences)
         except RuntimeError as exc:
             reason = f"MUSCLE at {muscle} failed: {exc}"
-    if len(sequences) != 2:
-        raise RuntimeError(
-            f"{reason}. Aligning {len(sequences)} sequences needs MUSCLE: "
-            "conda install bioconda::muscle, or pass muscle_exe= or msa=."
-        )
-    warnings.warn(f"{reason}; using a global pairwise alignment instead.", UserWarning, stacklevel=2)
-    return pairwise_msa(sequences)
+    raise RuntimeError(
+        f"{reason}. Aligning {len(sequences)} sequences with MUSCLE needs MUSCLE: "
+        "conda install bioconda::muscle, or pass muscle_exe= or msa="
+        + (", or aligner='pairwise'." if len(sequences) == 2 else ".")
+    )
