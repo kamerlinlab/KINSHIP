@@ -9,6 +9,7 @@ from typing import Any, Mapping, Optional, Sequence
 import numpy as np
 
 from kinship.contacts.detectors.base import Interaction
+from kinship.core.endpoints import MoleculeKind
 from kinship.watcon.analysis import is_water_name
 from kinship.watcon.models import WaterCommonalityResult, WaterSite
 
@@ -139,8 +140,38 @@ def _endpoint_site(
     return site_ids[nearest] if distances[nearest] <= site_cutoff else None
 
 
-def _macro_key(interaction: Interaction, endpoint: int) -> tuple:
+def _matched_residue(residues: Mapping, chain: str, number) -> Optional[tuple]:
+    """Reference residue for (chain, number); an unlabelled chain needs a unique number."""
+    try:
+        number = int(number)
+    except (TypeError, ValueError):
+        return None
+    if chain:
+        return residues.get((chain, number))
+    found = [reference for (_chain, value), reference in residues.items() if value == number]
+    return found[0] if len(found) == 1 else None
+
+
+def _macro_key(
+    interaction: Interaction,
+    endpoint: int,
+    residues: Optional[Mapping] = None,
+    structure: Optional[str] = None,
+) -> tuple:
+    """Edge endpoint for a non-water residue.
+
+    With ``residues`` (this structure's protein residue → reference residue),
+    a protein residue is named by its reference residue. One without a
+    reference partner is ``("unaligned", structure, name, number, chain)``,
+    so it never matches another structure's residue.
+    """
     value = interaction.endpoint1 if endpoint == 1 else interaction.endpoint2
+    if residues is not None and value.kind == MoleculeKind.PROTEIN:
+        matched = _matched_residue(residues, value.chain, value.number)
+        if matched is None:
+            return ("unaligned", structure, value.name, value.number, value.chain)
+        name, number, chain = matched
+        return ("residue", name, number, chain)
     return ("residue", value.name, value.number, value.chain)
 
 
@@ -149,11 +180,22 @@ def conserved_edge_scores(
     sites: Mapping[int, WaterSite],
     site_cutoff: float = 1.5,
     transforms: Optional[Mapping[str, tuple[np.ndarray, np.ndarray]]] = None,
+    residue_maps: Optional[Mapping[str, Mapping]] = None,
 ) -> dict[tuple, float]:
-    """Score residue-site and site-site edges across structures."""
+    """Score residue-site and site-site edges across structures.
+
+    ``residue_maps`` gives, per structure, protein residue (chain, number) →
+    reference residue (name, number, chain), for example from
+    :func:`~kinship.alignment.structural.residue_correspondence`. Those
+    residues are then compared by their reference residue, so homologs and
+    point mutants share edges. A structure without a map (the reference)
+    keeps its own residues. Without ``residue_maps``, residues are compared
+    by name, number and chain.
+    """
     counts: Counter = Counter()
     for structure, interactions in interactions_by_structure.items():
         transform = transforms.get(structure) if transforms else None
+        residues = residue_maps.get(structure) if residue_maps else None
         observed = set()
         for interaction in interactions:
             first_water = interaction.endpoint1.is_water
@@ -163,12 +205,12 @@ def conserved_edge_scores(
             first = (
                 ("site", _endpoint_site(interaction, 1, sites, site_cutoff, transform))
                 if first_water
-                else _macro_key(interaction, 1)
+                else _macro_key(interaction, 1, residues, structure)
             )
             second = (
                 ("site", _endpoint_site(interaction, 2, sites, site_cutoff, transform))
                 if second_water
-                else _macro_key(interaction, 2)
+                else _macro_key(interaction, 2, residues, structure)
             )
             if first[-1] is None or second[-1] is None:
                 continue
@@ -187,8 +229,12 @@ def analyze_conservation(
     local_density_radius: Optional[float] = 6.0,
     transforms: Optional[Mapping[str, tuple[np.ndarray, np.ndarray]]] = None,
     min_samples: int = 10,
+    residue_maps: Optional[Mapping[str, Mapping]] = None,
 ) -> WaterCommonalityResult:
-    """Run shared-site, commonality, and conserved-edge analysis."""
+    """Run shared-site, commonality, and conserved-edge analysis.
+
+    ``residue_maps`` is passed to :func:`conserved_edge_scores`.
+    """
     if not 0 <= min_conservation <= 1:
         raise ValueError("min_conservation must be between zero and one")
     sites, assignments = build_shared_sites(
@@ -201,7 +247,7 @@ def analyze_conservation(
     commonality = calculate_commonality(transformed, sites, site_cutoff, local_density_radius)
     site_conservation = {site_id: site.occupancy for site_id, site in sites.items()}
     edge_conservation = conserved_edge_scores(
-        interactions_by_structure or {}, sites, site_cutoff, transforms
+        interactions_by_structure or {}, sites, site_cutoff, transforms, residue_maps
     )
     conserved_edges = tuple(
         edge for edge, score in edge_conservation.items() if score >= min_conservation
@@ -216,6 +262,7 @@ def analyze_conservation(
             "site_cutoff": site_cutoff,
             "min_conservation": min_conservation,
             "local_density_radius": local_density_radius,
+            "residue_matching": "reference" if residue_maps else "identity",
             "assignments": {name: values.tolist() for name, values in assignments.items()},
         },
     )

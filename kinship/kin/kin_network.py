@@ -113,6 +113,7 @@ class KINNetwork(KINSHIPNetwork):
         chain: str = "A",
         align: bool = True,
         muscle_exe: str = "muscle",
+        aligner: str = "auto",
         name: str = "KINNetwork",
         contact_analyzer_config: Optional[Dict] = None,
         verbose: bool = False,
@@ -127,6 +128,7 @@ class KINNetwork(KINSHIPNetwork):
             chain: Chain to align.
             align: Run the MSA after contact analysis.
             muscle_exe: Path to the MUSCLE executable.
+            aligner: ``"auto"``, ``"pairwise"`` or ``"muscle"``; see :meth:`align`.
             name: Name of the network.
             contact_analyzer_config: Keyword arguments for ContactAnalyzer.
             verbose: Print progress.
@@ -148,7 +150,7 @@ class KINNetwork(KINSHIPNetwork):
                 n_contacts = kin.results[structure_id].n_interactions
                 print(f"  - {structure_id}: {n_contacts} contacts ({topology})")
         if align:
-            kin.align(chain=chain, muscle_exe=muscle_exe)
+            kin.align(chain=chain, muscle_exe=muscle_exe, aligner=aligner)
             if verbose:
                 print(f"Alignment length: {kin.alignment.msa.alignment_length}")
         return kin
@@ -214,6 +216,7 @@ class KINNetwork(KINSHIPNetwork):
         *,
         chain: str = "A",
         muscle_exe: str = "muscle",
+        aligner: str = "auto",
         msa: Optional[MultipleSequenceAlignment] = None,
         residue_maps: Optional[Dict[str, Dict[int, Tuple[str, int]]]] = None,
         reference: Optional[str] = None,
@@ -223,19 +226,27 @@ class KINNetwork(KINSHIPNetwork):
         Align the structures so contacts are matched by MSA column.
 
         Sequences are read with MDAnalysis from each structure's file (PDB,
-        prmtop, psf, tpr, ...). They are aligned with MUSCLE when it is
-        found (``muscle_exe``, then ``PATH``, then the running Python's
-        ``bin``); otherwise two structures fall back to a global pairwise
-        alignment with a warning. ``metadata["alignment_method"]`` records
-        which was used.
+        prmtop, psf, tpr, ...). By default two structures get a pairwise
+        BLOSUM62 alignment with free end gaps, and three or more are aligned
+        with MUSCLE (``muscle_exe``, then ``PATH``, then the running Python's
+        ``bin``). ``metadata["alignment_method"]`` records which was used.
 
         Args:
             chain: Chain to read sequences and residue numbers from. Files
                 without chain IDs use every protein residue.
-            muscle_exe: MUSCLE executable name or path. Used when ``msa`` is None.
+            muscle_exe: MUSCLE executable name or path.
+            aligner: ``"auto"`` (pairwise for two structures, MUSCLE for more),
+                ``"pairwise"`` (two structures only) or ``"muscle"`` (any
+                number). Pass ``"muscle"`` to align two structures with MUSCLE.
+                A required MUSCLE that is missing or fails raises an error.
+                Ignored when ``msa`` is given.
             msa: A precomputed alignment whose sequence names are the structure IDs.
-            residue_maps: Sequence index to (resname, PDB residue number) per
-                structure. Read from each structure file by default.
+            residue_maps: Sequence index to (resname, PDB residue number,
+                chain) per structure. Read from each structure file by
+                default. The chain may be left out when no residue number
+                repeats. Contacts are matched to columns by chain and
+                number, so residues in chains that were not aligned have no
+                column.
             reference: Reference structure ID. Defaults to the first structure.
             selections: Per structure ID, the residues to align in place of
                 ``chain``: an MDAnalysis selection, or a list of selections
@@ -266,8 +277,9 @@ class KINNetwork(KINSHIPNetwork):
             msa = align_sequences(
                 {structure_id: sequence for structure_id, (sequence, _) in read.items()},
                 muscle_exe=muscle_exe,
+                aligner=aligner,
             )
-        missing = [structure_id for structure_id in self.results if structure_id not in msa.names]
+        missing =[structure_id for structure_id in self.results if structure_id not in msa.names]
         if missing:
             raise ValueError(f"Structures {missing} are not in the alignment ({msa.names})")
         if residue_maps is None:
@@ -347,8 +359,8 @@ class KINNetwork(KINSHIPNetwork):
             yield (first, second), interaction, float(occupancy)
 
     def _positions(self, structure_id: str) -> StructurePositions:
-        def column_of(number):
-            return self.alignment.column(structure_id, number)
+        def column_of(number, chain):
+            return self.alignment.column(structure_id, number, chain=chain)
 
         return StructurePositions(self.results[structure_id].interactions, column_of)
 
@@ -503,15 +515,20 @@ class KINNetwork(KINSHIPNetwork):
                     return None
                 endpoints.append(ligand)
                 continue
-            column = self.alignment.column(source, endpoint.number)
+            column = self.alignment.column(source, endpoint.number, chain=endpoint.chain)
+            if column is None:
+                return None
             number = self.alignment.residue_at(target, column)
             if number is None:
                 return None
+            target_chain = self.alignment.chain_at(target, column)
+            if target_chain is None:
+                target_chain = chain if chain is not None else endpoint.chain
             endpoints.append(replace(
                 endpoint,
-                name=self.alignment.residue_name(target, number),
+                name=self.alignment.residue_name(target, number, chain=target_chain),
                 number=number,
-                chain=chain if chain is not None else endpoint.chain,
+                chain=target_chain,
                 atom=None,
                 sequence_position=None,
                 coordinate=None,

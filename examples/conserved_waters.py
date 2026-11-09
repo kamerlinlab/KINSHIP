@@ -10,7 +10,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from kinship.alignment.msa import MSAAligner
+from kinship.alignment.msa import align_sequences
+from kinship.alignment.residue_mapping import ResidueMapper
+from kinship.alignment.sequence_utils import sequence_from_topology
 from kinship.watcon.conservation import _endpoint_site
 from kinship.watcon.coordinates import export_sites_to_pdb
 from kinship.watcon.watcon_network import WatConNetwork
@@ -54,11 +56,17 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
 
     print(f"MSA on {len(pdbs)} structures (chain {args.chain})...")
-    msa = MSAAligner(muscle_path=args.muscle).align_pdb_files(
-        pdb_files=[str(path) for path in pdbs],
-        chain_ids={path.stem: args.chain for path in pdbs},
+    read = {path.stem: sequence_from_topology(str(path), chain=args.chain) for path in pdbs}
+    msa = align_sequences(
+        {name: sequence for name, (sequence, _) in read.items()},
+        muscle_exe=args.muscle,
     )
-    pdb_to_msa = msa.get_pdb_to_msa_mapping(reference)
+    # Residue maps let the mapper look residues up by PDB chain and number.
+    mapper = ResidueMapper(
+        msa,
+        reference=reference,
+        pdb_residue_mappings={name: residues for name, (_, residues) in read.items()},
+    )
     print(f"  alignment length {msa.alignment_length}")
 
     print("Detecting waters...")
@@ -85,8 +93,8 @@ def main():
         for endpoint in edge[:-1]:
             if endpoint[0] != "residue":
                 continue
-            _kind, _resname, resid, _chain = endpoint
-            column = pdb_to_msa.get(int(resid))
+            _kind, _resname, resid, chain = endpoint
+            column = mapper.column(reference, int(resid), chain=chain)
             if column is None:
                 continue
             hydrated[column] = max(hydrated.get(column, 0.0), score)

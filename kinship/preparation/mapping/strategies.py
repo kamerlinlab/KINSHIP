@@ -5,8 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from kinship.alignment.msa import MSAAligner
+from kinship.alignment.msa import align_sequences
 from kinship.alignment.residue_mapping import ResidueMapper
+from kinship.alignment.sequence_utils import sequence_from_topology
 from kinship.alignment.structural import StructuralAligner
 from kinship.preparation.models import PreparedDataset
 
@@ -31,22 +32,39 @@ class IdentityMapping:
 
 @dataclass
 class SequenceMapping:
-    """Create or attach an MSA-backed residue mapper."""
+    """Create or attach an MSA-backed residue mapper.
+
+    Sequences and residue maps are read from each source's topology, so the
+    mapper looks residues up by their PDB chain and number. ``aligner`` and
+    ``muscle_path`` are passed to :func:`align_sequences`.
+    """
 
     mapper: object = None
     muscle_path: str = "muscle"
     reference_id: str | None = None
     name: str = "sequence"
+    chain: str = "A"
+    aligner: str = "auto"
 
     def prepare(self, dataset: PreparedDataset) -> None:
         mapper = self.mapper
         if mapper is None:
             if len(dataset.sources) < 2:
                 raise ValueError("Sequence mapping requires at least two sources")
-            msa = MSAAligner(muscle_path=self.muscle_path).align_pdb_files(
-                [source.source.topology for source in dataset.sources.values()]
+            read = {
+                source_id: sequence_from_topology(prepared.source.topology, chain=self.chain)
+                for source_id, prepared in dataset.sources.items()
+            }
+            msa = align_sequences(
+                {source_id: sequence for source_id, (sequence, _) in read.items()},
+                muscle_exe=self.muscle_path,
+                aligner=self.aligner,
             )
-            mapper = ResidueMapper(msa, reference=self.reference_id)
+            mapper = ResidueMapper(
+                msa,
+                reference=self.reference_id,
+                pdb_residue_mappings={source_id: residues for source_id, (_, residues) in read.items()},
+            )
         dataset.mappings[self.name] = mapper
 
 

@@ -17,20 +17,48 @@ from kinship.alignment.sequence_utils import THREE_TO_ONE, extract_sequence_from
 
 
 def _pair_indices_by_sequence(reference_sequence: str, mobile_sequence: str) -> list[tuple[int, int]]:
-    """Return aligned residue-index pairs from a global pairwise alignment."""
-    from Bio.Align import PairwiseAligner
+    """Return aligned residue-index pairs from a BLOSUM62 pairwise alignment."""
+    from kinship.alignment.msa import pairwise_index_pairs
 
-    aligner = PairwiseAligner()
-    aligner.mode = "global"
-    alignment = next(iter(aligner.align(reference_sequence, mobile_sequence)))
-    pairs = []
-    for (ref_start, ref_end), (mobile_start, mobile_end) in zip(*alignment.aligned):
-        pairs.extend(zip(range(ref_start, ref_end), range(mobile_start, mobile_end)))
+    return pairwise_index_pairs(reference_sequence, mobile_sequence)
+
+
+# Residue numbers are trusted to name the same residue in two structures when
+# the residue type agrees at this fraction of the shared numbers: the same
+# protein, allowing point mutations and missing residues. Homologs share
+# numbers without sharing residues, so they are paired by sequence alignment.
+SAME_NUMBERING_IDENTITY = 0.9
+
+
+def _pairs_by_number(ref_keys, ref_sequence, mobile_keys, mobile_sequence):
+    """Index pairs of residues with the same key, or None if numbering is not shared.
+
+    Shared numbering needs at least 3 common keys and the same one-letter
+    residue type at ``SAME_NUMBERING_IDENTITY`` of them.
+    """
+    mobile_index = {}
+    for index, key in enumerate(mobile_keys):
+        mobile_index.setdefault(key, index)
+    pairs, seen = [], set()
+    for index, key in enumerate(ref_keys):
+        if key in mobile_index and key not in seen:
+            seen.add(key)
+            pairs.append((index, mobile_index[key]))
+    if len(pairs) < 3:
+        return None
+    same = sum(ref_sequence[i] == mobile_sequence[j] for i, j in pairs)
+    if same < SAME_NUMBERING_IDENTITY * len(pairs):
+        return None
     return pairs
 
 
 def _match_ca_atoms(reference, mobile):
-    """Return equal-length CA AtomGroups matched by resid, then by sequence."""
+    """Equal-length CA AtomGroups of corresponding residues.
+
+    Residues are matched by chain and number, then by number alone, when the
+    two structures share numbering (see ``SAME_NUMBERING_IDENTITY``).
+    Otherwise they are matched by sequence alignment.
+    """
     from kinship.contacts.selections import protein_selection
 
     ref_ca = reference.select_atoms(f"{protein_selection()} and name CA")
@@ -38,31 +66,45 @@ def _match_ca_atoms(reference, mobile):
     if len(ref_ca) == 0 or len(mobile_ca) == 0:
         raise ValueError("Both structures need protein CA atoms for superposition")
 
-    def keys(atoms, with_chain: bool):
-        mapping = {}
-        for atom in atoms:
-            chain = str(getattr(atom, "chainID", "") or atom.segid or "").strip()
-            key = (chain, int(atom.resid)) if with_chain else int(atom.resid)
-            mapping.setdefault(key, atom)
-        return mapping
-
-    for with_chain in (True, False):
-        ref_map = keys(ref_ca, with_chain)
-        mobile_map = keys(mobile_ca, with_chain)
-        shared = [key for key in ref_map if key in mobile_map]
-        if len(shared) >= 3:
-            ref_ix = [atom.index for atom in (ref_map[key] for key in shared)]
-            mobile_ix = [atom.index for atom in (mobile_map[key] for key in shared)]
-            return reference.atoms[ref_ix], mobile.atoms[mobile_ix]
-
     ref_seq = "".join(THREE_TO_ONE.get(atom.resname.upper(), "X") for atom in ref_ca)
     mobile_seq = "".join(THREE_TO_ONE.get(atom.resname.upper(), "X") for atom in mobile_ca)
-    pairs = _pair_indices_by_sequence(ref_seq, mobile_seq)
+
+    def keys(atoms, with_chain: bool):
+        return [
+            (str(getattr(atom, "chainID", "") or atom.segid or "").strip(), int(atom.resid))
+            if with_chain else int(atom.resid)
+            for atom in atoms
+        ]
+
+    for with_chain in (True, False):
+        pairs = _pairs_by_number(
+            keys(ref_ca, with_chain), ref_seq, keys(mobile_ca, with_chain), mobile_seq
+        )
+        if pairs:
+            break
+    else:
+        pairs = _pair_indices_by_sequence(ref_seq, mobile_seq)
     if len(pairs) < 3:
         raise ValueError("Could not match at least 3 CA atoms between structures")
     ref_ix = [ref_ca[i].index for i, _ in pairs]
     mobile_ix = [mobile_ca[j].index for _, j in pairs]
     return reference.atoms[ref_ix], mobile.atoms[mobile_ix]
+
+
+def _labelled_universe(path):
+    """Universe with chain IDs, assigned as contact analysis assigns them when missing."""
+    from MDAnalysis import Universe
+
+    from kinship.preparation.prep_topology import assign_chain_ids, needs_chain_assignment
+
+    universe = Universe(str(path))
+    if needs_chain_assignment(universe):
+        assign_chain_ids(universe)
+    return universe
+
+
+def _atom_chain(atom) -> str:
+    return str(getattr(atom, "chainID", "") or "").strip()
 
 
 def superposition_transform(
@@ -73,12 +115,30 @@ def superposition_transform(
 
     Apply with ``coords @ rotation + translation``.
     """
-    from MDAnalysis import Universe
-
-    reference = Universe(reference_topology)
-    mobile = Universe(mobile_topology)
-    ref_ca, mobile_ca = _match_ca_atoms(reference, mobile)
+    ref_ca, mobile_ca = _match_ca_atoms(
+        _labelled_universe(reference_topology), _labelled_universe(mobile_topology)
+    )
     return _fit(ref_ca.positions, mobile_ca.positions)
+
+
+def residue_correspondence(
+    reference_topology: str,
+    mobile_topology: str,
+) -> Dict[Tuple[str, int], Tuple[str, int, str]]:
+    """Mobile protein residue (chain, number) → reference residue (name, number, chain).
+
+    Residues are paired as :func:`superposition_transform` pairs them: by
+    number when the structures share numbering, otherwise by sequence
+    alignment. Chains are labelled as contact analysis labels them, so the
+    keys match contact endpoints. Residues without a partner are left out.
+    """
+    ref_ca, mobile_ca = _match_ca_atoms(
+        _labelled_universe(reference_topology), _labelled_universe(mobile_topology)
+    )
+    return {
+        (_atom_chain(mobile), int(mobile.resid)): (str(ref.resname), int(ref.resid), _atom_chain(ref))
+        for ref, mobile in zip(ref_ca, mobile_ca)
+    }
 
 
 def superposition_transform_for_pairs(
@@ -88,28 +148,36 @@ def superposition_transform_for_pairs(
 ) -> tuple[np.ndarray, np.ndarray]:
     """(rotation, translation) fitting the CA atoms of matched residues.
 
-    ``residue_pairs`` are (reference residue number, mobile residue number),
-    for example residues on the same MSA column of two different proteins.
-    Pairs without a CA in either structure are skipped.
+    ``residue_pairs`` are (reference residue, mobile residue), for example
+    residues on the same MSA column of two different proteins. A residue is
+    a (chain, residue number) tuple, or a residue number alone, which picks
+    the first chain with that number. A file without chain IDs is labelled
+    the way contact analysis labels it. Pairs without a CA in either
+    structure are skipped.
     """
-    from MDAnalysis import Universe
-
-    reference = Universe(reference_topology)
-    mobile = Universe(mobile_topology)
-
     from kinship.contacts.selections import protein_selection
 
-    def ca_by_resid(universe):
+    def ca_by_residue(path):
+        universe = _labelled_universe(path)
         found = {}
         for atom in universe.select_atoms(f"{protein_selection()} and name CA"):
-            found.setdefault(int(atom.resid), atom.index)
-        return found
+            chain = _atom_chain(atom)
+            found.setdefault((chain, int(atom.resid)), atom.index)
+            found.setdefault((None, int(atom.resid)), atom.index)
+        return universe, found
 
-    ref_ca, mobile_ca = ca_by_resid(reference), ca_by_resid(mobile)
+    def key(residue):
+        if isinstance(residue, tuple):
+            chain, number = residue
+            return (chain or None, int(number))
+        return (None, int(residue))
+
+    reference, ref_ca = ca_by_residue(reference_topology)
+    mobile, mobile_ca = ca_by_residue(mobile_topology)
     pairs = [
-        (ref_ca[int(first)], mobile_ca[int(second)])
+        (ref_ca[key(first)], mobile_ca[key(second)])
         for first, second in residue_pairs
-        if int(first) in ref_ca and int(second) in mobile_ca
+        if key(first) in ref_ca and key(second) in mobile_ca
     ]
     if len(pairs) < 3:
         raise ValueError("Could not match at least 3 CA atoms between structures")
@@ -221,33 +289,21 @@ class StructuralAligner:
             target_chain_obj, atom_type
         )
         
-        aligned_ref_atoms = []
-        aligned_target_atoms = []
-        aligned_pairs = []
-
-        ref_by_resid = {resid: atom for atom, resid in zip(ref_atoms, ref_resids)}
-        target_by_resid = {resid: atom for atom, resid in zip(target_atoms, target_resids)}
-        common_resids = sorted(set(ref_by_resid) & set(target_by_resid))
-        if len(common_resids) >= 3:
-            for resid in common_resids:
-                aligned_ref_atoms.append(ref_by_resid[resid])
-                aligned_target_atoms.append(target_by_resid[resid])
-                aligned_pairs.append((resid, resid))
-        else:
-            ref_seq = "".join(
-                THREE_TO_ONE.get(atom.get_parent().get_resname().upper(), "X")
-                for atom in ref_atoms
-            )
-            target_seq = "".join(
-                THREE_TO_ONE.get(atom.get_parent().get_resname().upper(), "X")
-                for atom in target_atoms
-            )
-            for ref_index, target_index in _pair_indices_by_sequence(ref_seq, target_seq):
-                if ref_index >= len(ref_atoms) or target_index >= len(target_atoms):
-                    continue
-                aligned_ref_atoms.append(ref_atoms[ref_index])
-                aligned_target_atoms.append(target_atoms[target_index])
-                aligned_pairs.append((ref_resids[ref_index], target_resids[target_index]))
+        ref_seq = "".join(
+            THREE_TO_ONE.get(atom.get_parent().get_resname().upper(), "X")
+            for atom in ref_atoms
+        )
+        target_seq = "".join(
+            THREE_TO_ONE.get(atom.get_parent().get_resname().upper(), "X")
+            for atom in target_atoms
+        )
+        # Same numbering (see SAME_NUMBERING_IDENTITY), else sequence alignment.
+        index_pairs = _pairs_by_number(ref_resids, ref_seq, target_resids, target_seq)
+        if index_pairs is None:
+            index_pairs = _pair_indices_by_sequence(ref_seq, target_seq)
+        aligned_ref_atoms = [ref_atoms[i] for i, _ in index_pairs]
+        aligned_target_atoms = [target_atoms[j] for _, j in index_pairs]
+        aligned_pairs = [(ref_resids[i], target_resids[j]) for i, j in index_pairs]
         
         if len(aligned_ref_atoms) < 3:
             raise ValueError(

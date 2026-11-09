@@ -213,14 +213,16 @@ class MSAAligner:
     def align(
         self,
         sequences: Dict[str, str],
-        super3: bool = True,
+        super5: bool = False,
     ) -> MultipleSequenceAlignment:
         """
         Align sequences using MUSCLE.
-        
+
         Args:
             sequences: Dict mapping names to sequences.
-            super3: Use MUSCLE's super3 algorithm (faster for many sequences).
+            super5: Use MUSCLE's Super5 algorithm instead of its standard
+                ``-align``. MUSCLE recommends Super5 only when ``-align`` is
+                too slow, typically above a few hundred sequences.
         
         Returns:
             MultipleSequenceAlignment object.
@@ -239,7 +241,7 @@ class MSAAligner:
             # Build MUSCLE command
             cmd = [self.muscle_path]
             
-            if super3:
+            if super5:
                 cmd.extend(["-super5", input_file, "-output", output_file])
             else:
                 cmd.extend(["-align", input_file, "-output", output_file])
@@ -369,46 +371,116 @@ def find_muscle(muscle_exe: str = "muscle") -> Optional[str]:
     return None
 
 
-def pairwise_msa(sequences: Dict[str, str]) -> MultipleSequenceAlignment:
-    """Global BLOSUM62 alignment of exactly two sequences, as a two-row MSA."""
+def pairwise_index_pairs(first: str, second: str) -> List[Tuple[int, int]]:
+    """0-based (first, second) index of every residue pair in a BLOSUM62 alignment.
+
+    Global alignment with free end gaps: unmatched residues at either end of
+    either sequence cost nothing. A short sequence aligned to a longer one
+    then leaves the extra residues as one overhang. If end gaps cost as much
+    as internal ones, the extra residues are as expensive at the end as
+    anywhere else, and the short sequence's ends get scattered across them.
+
+    Letters outside BLOSUM62 are aligned as X.
+    """
     from Bio.Align import PairwiseAligner, substitution_matrices
 
+    aligner = PairwiseAligner()
+    aligner.mode = "global"
+    aligner.substitution_matrix = substitution_matrices.load("BLOSUM62")
+    aligner.open_gap_score = -10
+    aligner.extend_gap_score = -0.5
+    aligner.end_gap_score = 0
+    alphabet = set(aligner.substitution_matrix.alphabet)
+
+    def known(sequence: str) -> str:
+        return "".join(c if c in alphabet else "X" for c in sequence.upper())
+
+    alignment = next(iter(aligner.align(known(first), known(second))))
+    return [
+        pair
+        for (first_start, first_end), (second_start, second_end) in zip(*alignment.aligned)
+        for pair in zip(range(first_start, first_end), range(second_start, second_end))
+    ]
+
+
+def _gapped_rows(first: str, second: str, pairs: List[Tuple[int, int]]) -> Tuple[str, str]:
+    """Two gapped alignment rows that pair exactly ``pairs``."""
+    rows = [[], []]
+    i = j = 0
+    for a, b in pairs + [(len(first), len(second))]:
+        rows[0].append(first[i:a] + "-" * (b - j))
+        rows[1].append("-" * (a - i) + second[j:b])
+        rows[0].append(first[a:a + 1])
+        rows[1].append(second[b:b + 1])
+        i, j = a + 1, b + 1
+    return "".join(rows[0]), "".join(rows[1])
+
+
+def pairwise_msa(sequences: Dict[str, str]) -> MultipleSequenceAlignment:
+    """BLOSUM62 alignment of exactly two sequences, as a two-row MSA.
+
+    See :func:`pairwise_index_pairs` for the scoring.
+    """
     if len(sequences) != 2:
         raise ValueError("A pairwise alignment needs exactly two sequences")
-    aligner = PairwiseAligner(
-        mode="global",
-        substitution_matrix=substitution_matrices.load("BLOSUM62"),
-        open_gap_score=-10,
-        extend_gap_score=-0.5,
-    )
     (first, first_seq), (second, second_seq) = sequences.items()
-    alignment = aligner.align(first_seq, second_seq)[0]
+    first_row, second_row = _gapped_rows(
+        first_seq, second_seq, pairwise_index_pairs(first_seq, second_seq)
+    )
     return MultipleSequenceAlignment(
-        sequences={first: str(alignment[0]), second: str(alignment[1])},
+        sequences={first: first_row, second: second_row},
         method="pairwise",
     )
 
 
-def align_sequences(sequences: Dict[str, str], muscle_exe: str = "muscle") -> MultipleSequenceAlignment:
-    """Align with MUSCLE when it is available and works.
+ALIGNERS = ("auto", "pairwise", "muscle")
 
-    Otherwise two sequences fall back to a global pairwise alignment, with a
-    warning that says why. More than two sequences need MUSCLE.
+
+def align_sequences(
+    sequences: Dict[str, str],
+    muscle_exe: str = "muscle",
+    aligner: str = "auto",
+) -> MultipleSequenceAlignment:
+    """Align sequences with the pairwise aligner or MUSCLE.
+
+    ``aligner``:
+
+    - ``"auto"``: two sequences use :func:`pairwise_msa`; three or more use MUSCLE.
+    - ``"pairwise"``: :func:`pairwise_msa`. Exactly two sequences.
+    - ``"muscle"``: MUSCLE, for any number of sequences.
+
+    Two sequences default to the pairwise alignment because its end gaps are
+    free, so a shorter protein aligned to a longer homolog leaves the extra
+    residues as one overhang. MUSCLE 5 penalises end gaps and can scatter the
+    shorter protein's ends across the longer one's extra residues.
+
+    MUSCLE is looked up with :func:`find_muscle`. When it is needed and is
+    missing or fails, this raises; there is no fallback.
     """
     import sys
-    import warnings
+
+    if aligner not in ALIGNERS:
+        raise ValueError(f"aligner must be one of {ALIGNERS}, not {aligner!r}")
+    if aligner == "auto":
+        aligner = "pairwise" if len(sequences) == 2 else "muscle"
+    if aligner == "pairwise":
+        if len(sequences) != 2:
+            raise ValueError(
+                f"aligner='pairwise' aligns exactly two sequences, not {len(sequences)}; "
+                "use aligner='muscle'"
+            )
+        return pairwise_msa(sequences)
 
     muscle = find_muscle(muscle_exe)
-    reason = f"MUSCLE ('{muscle_exe}') was not found on PATH or next to {Path(sys.executable).parent}"
-    if muscle:
+    if muscle is None:
+        reason = f"MUSCLE ('{muscle_exe}') was not found on PATH or next to {Path(sys.executable).parent}"
+    else:
         try:
             return MSAAligner(muscle_path=muscle).align(sequences)
         except RuntimeError as exc:
             reason = f"MUSCLE at {muscle} failed: {exc}"
-    if len(sequences) != 2:
-        raise RuntimeError(
-            f"{reason}. Aligning {len(sequences)} sequences needs MUSCLE: "
-            "conda install bioconda::muscle, or pass muscle_exe= or msa=."
-        )
-    warnings.warn(f"{reason}; using a global pairwise alignment instead.", UserWarning, stacklevel=2)
-    return pairwise_msa(sequences)
+    raise RuntimeError(
+        f"{reason}. Aligning {len(sequences)} sequences with MUSCLE needs MUSCLE: "
+        "conda install bioconda::muscle, or pass muscle_exe= or msa="
+        + (", or aligner='pairwise'." if len(sequences) == 2 else ".")
+    )

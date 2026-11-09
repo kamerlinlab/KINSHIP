@@ -1436,32 +1436,82 @@ def test_sequence_from_topology_follows_selection_order(tmp_path):
     assert sequence == "AKGW"
     sequence, residue_map = sequence_from_topology(pdb, selection=["resid 3:4", "resid 1:2"])
     assert sequence == "GWAK"
-    assert residue_map == {1: ("GLY", 3), 2: ("TRP", 4), 3: ("ALA", 1), 4: ("LYS", 2)}
+    # No chain IDs in the file: chain A, as contact analysis labels it.
+    assert residue_map == {1: ("GLY", 3, "A"), 2: ("TRP", 4, "A"), 3: ("ALA", 1, "A"), 4: ("LYS", 2, "A")}
 
 
-def test_align_tries_muscle_first_then_falls_back_for_two_structures(tmp_path, monkeypatch):
-    from kinship.alignment import msa as msa_module
+def _two_structure_kin(tmp_path):
     from kinship.kin.kin_network import KINNetwork
 
-    def network():
-        kin = KINNetwork()
-        for name, residues in (("a", [("ALA", 1), ("LYS", 2), ("GLY", 3)]),
-                               ("b", [("ALA", 5), ("LYS", 6), ("GLY", 7)])):
-            pdb = _residue_pdb(tmp_path / f"{name}.pdb", residues)
-            kin.add_structure(name, [], topology=str(pdb))
-        return kin
+    kin = KINNetwork()
+    for name, residues in (("a", [("ALA", 1), ("LYS", 2), ("GLY", 3)]),
+                           ("b", [("ALA", 5), ("LYS", 6), ("GLY", 7)])):
+        pdb = _residue_pdb(tmp_path / f"{name}.pdb", residues)
+        kin.add_structure(name, [], topology=str(pdb))
+    return kin
 
-    if msa_module.find_muscle():
-        assert network().align().metadata["alignment_method"] == "muscle"
 
-    monkeypatch.setattr(msa_module, "find_muscle", lambda muscle_exe="muscle": None)
-    with pytest.warns(UserWarning, match="pairwise"):
-        kin = network().align()
+def test_align_two_structures_pairwise_by_default_without_muscle(tmp_path, monkeypatch):
+    import warnings
+
+    from kinship.alignment import msa as msa_module
+
+    def no_muscle(muscle_exe="muscle"):
+        raise AssertionError("the default two-structure alignment must not look for MUSCLE")
+
+    monkeypatch.setattr(msa_module, "find_muscle", no_muscle)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        kin = _two_structure_kin(tmp_path).align()
     assert kin.metadata["alignment_method"] == "pairwise"
     assert kin.alignment.column("b", 6) == kin.alignment.column("a", 2)
 
+
+def test_align_two_structures_with_muscle_when_asked(tmp_path, monkeypatch):
+    from kinship.alignment import msa as msa_module
+
+    if msa_module.find_muscle():
+        kin = _two_structure_kin(tmp_path).align(aligner="muscle")
+        assert kin.metadata["alignment_method"] == "muscle"
+        assert kin.alignment.column("b", 6) == kin.alignment.column("a", 2)
+
+    # Asked-for MUSCLE that is missing raises; it does not fall back.
+    monkeypatch.setattr(msa_module, "find_muscle", lambda muscle_exe="muscle": None)
+    with pytest.raises(RuntimeError, match="needs MUSCLE.*aligner='pairwise'"):
+        _two_structure_kin(tmp_path).align(aligner="muscle")
+
+
+def test_from_structures_passes_the_aligner_to_align(tmp_path, monkeypatch):
+    from kinship.alignment import msa as msa_module
+    from kinship.kin.kin_network import KINNetwork
+
+    paths = []
+    for name, residues in (("a", [("ALA", 1), ("LYS", 2), ("GLY", 3)]),
+                           ("b", [("ALA", 5), ("LYS", 6), ("GLY", 7)])):
+        paths.append(str(_residue_pdb(tmp_path / f"{name}.pdb", residues)))
+    add_structure = KINNetwork.add_structure
+    monkeypatch.setattr(
+        KINNetwork, "add_structure",
+        lambda self, structure_id, topology, **kwargs: add_structure(self, structure_id, [], topology=topology),
+    )
+    assert KINNetwork.from_structures(paths).metadata["alignment_method"] == "pairwise"
+    monkeypatch.setattr(msa_module, "find_muscle", lambda muscle_exe="muscle": None)
     with pytest.raises(RuntimeError, match="needs MUSCLE"):
-        msa_module.align_sequences({"a": "AKG", "b": "AKG", "c": "AKG"})
+        KINNetwork.from_structures(paths, aligner="muscle")
+
+
+def test_align_sequences_chooses_and_checks_the_aligner(monkeypatch):
+    from kinship.alignment import msa as msa_module
+
+    monkeypatch.setattr(msa_module, "find_muscle", lambda muscle_exe="muscle": None)
+    three = {"a": "AKG", "b": "AKG", "c": "AKG"}
+    with pytest.raises(RuntimeError, match="needs MUSCLE"):
+        msa_module.align_sequences(three)
+    with pytest.raises(ValueError, match="exactly two"):
+        msa_module.align_sequences(three, aligner="pairwise")
+    with pytest.raises(ValueError, match="aligner must be one of"):
+        msa_module.align_sequences({"a": "AKG", "b": "AKG"}, aligner="clustal")
+    assert msa_module.align_sequences({"a": "AKG", "b": "AKG"}, aligner="pairwise").method == "pairwise"
 
 
 def test_kin_compare_lists_each_structure_side_by_side():
