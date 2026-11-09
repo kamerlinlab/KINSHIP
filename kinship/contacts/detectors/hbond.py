@@ -8,6 +8,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 from scipy.spatial import cKDTree
 
+from kinship.chemistry.registry import add_custom_atoms
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.detectors.base import (
     InteractionDetector,
@@ -91,6 +92,12 @@ SC_HBOND_RES_ATOMS_DONOR = {
     "GLH": [{"OE2": ["HE2"]}],
     "GLUH": [{"OE2": ["HE2"]}],
 }
+add_custom_atoms(SC_HBOND_RES_ATOMS_ACCEPTOR, "hbond_acceptors", list)
+add_custom_atoms(
+    SC_HBOND_RES_ATOMS_DONOR,
+    "hbond_donors",
+    lambda donors: [{donor: list(hydrogens)} for donor, hydrogens in donors],
+)
 
 # A water (any name in the analysis's ``water_names``) donates and accepts
 # through its oxygen. Hydrogen names differ by water model (H1/H2, HW1/HW2);

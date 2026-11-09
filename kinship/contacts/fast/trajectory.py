@@ -18,7 +18,7 @@ from kinship.contacts.constants import SITE_CUTOFF
 from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.options import water_shell_clause
 from kinship.chemistry.ligand import install_ligand_chemistry
-from kinship.contacts.selections import solute_selection
+from kinship.contacts.selections import protein_selection, solute_selection
 from kinship.core.progress import progress
 from kinship.contacts.fast.active_region import (
     abort_if_too_many_waters,
@@ -90,7 +90,7 @@ def analyze_trajectory_fast(
     ligand_chemistry = dict(ligand_chemistry or {})
     ligands_by_resid = {resid: chemistry for (resid, _), chemistry in ligand_chemistry.items()}
 
-    biggest_protein_res = max(universe.select_atoms("protein and name CA").resids)
+    biggest_protein_res = max(universe.select_atoms(f"{protein_selection()} and name CA").resids)
     biggest_res = min(last_res, biggest_protein_res)
 
     water_selection = None
@@ -423,7 +423,7 @@ def _score_frame_chunk(
     contributing_waters = {}
     clustered_hbond_pairs = set()
     solute_resids = protein_heavy.resids
-    sequence_resids = universe.select_atoms("protein").resids
+    sequence_resids = universe.select_atoms(protein_selection()).resids
     # Waters have contact IDs above WATER_CONTACT_ID_BASE, so they are never solute IDs.
     solute_ids = {int(resid) for resid in np.asarray(solute_resids).ravel()}
     frame_scores = {}

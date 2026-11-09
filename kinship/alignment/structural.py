@@ -31,8 +31,10 @@ def _pair_indices_by_sequence(reference_sequence: str, mobile_sequence: str) -> 
 
 def _match_ca_atoms(reference, mobile):
     """Return equal-length CA AtomGroups matched by resid, then by sequence."""
-    ref_ca = reference.select_atoms("protein and name CA")
-    mobile_ca = mobile.select_atoms("protein and name CA")
+    from kinship.contacts.selections import protein_selection
+
+    ref_ca = reference.select_atoms(f"{protein_selection()} and name CA")
+    mobile_ca = mobile.select_atoms(f"{protein_selection()} and name CA")
     if len(ref_ca) == 0 or len(mobile_ca) == 0:
         raise ValueError("Both structures need protein CA atoms for superposition")
 
@@ -95,9 +97,11 @@ def superposition_transform_for_pairs(
     reference = Universe(reference_topology)
     mobile = Universe(mobile_topology)
 
+    from kinship.contacts.selections import protein_selection
+
     def ca_by_resid(universe):
         found = {}
-        for atom in universe.select_atoms("protein and name CA"):
+        for atom in universe.select_atoms(f"{protein_selection()} and name CA"):
             found.setdefault(int(atom.resid), atom.index)
         return found
 

@@ -133,7 +133,7 @@ Import classes and functions from the subpackage that holds them, for example `f
 | `kinship.alignment` | `MSAAligner`, `ResidueMapper`, `StructuralAligner` | MUSCLE alignment, residue mapping, superposition |
 | `kinship.visualization` | `subtract_networks`, `intersect_networks`, `add_networks`, `symmetric_difference`, `write_dual_pymol`, `export_sapt_to_pymol` | Set operations on networks and PyMOL script writers |
 | `kinship.preparation` | `PreparationPipeline`, `InputCollection` | Input loading, molecule classification, chain IDs, and prepped PDB/PQR files |
-| `kinship.chemistry` | `PROTEIN_RESIDUE_NAMES`, `DEFAULT_CHEMISTRY` | Residue names and chemistry used by the detectors |
+| `kinship.chemistry` | `PROTEIN_RESIDUE_NAMES`, `DEFAULT_CHEMISTRY`, `CustomResidue` | Residue names and chemistry used by the detectors; custom residues are listed in `custom_residues.py` |
 | `kinship.scoring` | `KIN_PRESET`, `KIF_PRESET`, `WATCON_PRESET` | Scoring presets shared by the networks |
 | `kinship.core` | `InteractionNetwork`, `KINSHIPNetwork`, `Interaction`, `Endpoint` | Network base classes, and a contact with its two endpoints |
 

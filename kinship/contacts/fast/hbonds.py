@@ -161,7 +161,9 @@ def water_region_selection(
 
 def determine_hbond_pairs(universe, stride: int = 1, n_jobs: int = 1, **paths) -> HbondMap:
     """Index protein H-bond residue pairs over the selected frames."""
-    return map_hbonds(universe, "protein", stride, n_jobs, **paths)
+    from kinship.contacts.selections import protein_selection
+
+    return map_hbonds(universe, protein_selection(), stride, n_jobs, **paths)
 
 
 def determine_water_region_hbond_pairs(

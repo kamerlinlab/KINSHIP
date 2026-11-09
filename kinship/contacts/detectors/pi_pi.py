@@ -5,6 +5,7 @@ import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
+from kinship.chemistry.registry import add_custom_atoms
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.detectors.base import (
     InteractionDetector,
@@ -37,6 +38,7 @@ PI_PI_RES_ATOMS = {
     "HSD": ("CG CD2 CE1",),
     "HSP": ("CG CD2 CE1",),
 }
+add_custom_atoms(PI_PI_RES_ATOMS, "aromatic_rings", lambda rings: tuple(" ".join(ring) for ring in rings))
 
 
 class PiPiDetector(InteractionDetector):
