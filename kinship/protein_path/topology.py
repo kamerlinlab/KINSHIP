@@ -8,7 +8,6 @@ from typing import Any, Dict, List, Mapping, Optional, Tuple
 import numpy as np
 from MDAnalysis import Universe
 
-from kinship.chemistry.registry import PROTEIN_RESIDUE_NAMES
 from kinship.core.endpoints import DEFAULT_WATER_NAMES, Endpoint, MoleculeKind
 from kinship.preparation.prep_topology import chain_id_of_atom, is_missing_chain_id
 from kinship.protein_path.constants import (
@@ -75,12 +74,10 @@ def endpoint_graph_id(
 
 
 def protein_residues(universe: Universe):
-    """Protein residues in ``universe`` (amino-acid fallback if needed)."""
-    protein = universe.select_atoms("protein")
-    if len(protein) == 0:
-        names = " ".join(sorted(PROTEIN_RESIDUE_NAMES))
-        protein = universe.select_atoms(f"resname {names}")
-    return protein.residues
+    """Protein residues in ``universe``, including registered and custom names."""
+    from kinship.contacts.selections import protein_selection
+
+    return universe.select_atoms(protein_selection()).residues
 
 
 def _atom_named(residue, name: str):

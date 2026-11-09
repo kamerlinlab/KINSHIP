@@ -50,6 +50,7 @@ from kinship.contacts.selections import (
     residue_label,
     solute_selection,
     warn_ligands_with_nucleic_acid,
+    warn_custom_residue_atoms,
     warn_left_out_residues,
 )
 from kinship.core.progress import progress
@@ -394,6 +395,7 @@ class ContactAnalyzer:
         named_ligands = ligand_residues(universe, ligand_spec, water_names)
         ligand_selection = ligand_spec.clause
         warn_left_out_residues(universe, named_ligands, water_names)
+        warn_custom_residue_atoms(universe)
         warn_ligands_with_nucleic_acid(universe, named_ligands)
         ligand_chemistry = perceive_ligands(named_ligands)
         install_ligand_chemistry(universe, ligand_chemistry)

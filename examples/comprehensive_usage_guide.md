@@ -787,35 +787,41 @@ only_in_prot1 = kin.subtract("prot1", "prot2", tolerance=0.5)
 
 ### Custom residue names
 
-KINSHIP has no registration call for a nonstandard amino acid or nucleotide. Add the name in the source. Two exceptions need no edits: a water name (pass `water_names` to `analyze()` with `include_waters=True`), and a ligand (name it in `ligands=`; its atom roles are read from the structure). Common GROMACS protonation-state names (`LYSH`, `LYSN`, `CYSH`, `CYS2`, `ASPH`, `GLUH`, `HISA`/`HISB`/`HISD`/`HISE`/`HISH`) are already registered.
+To add a nonstandard amino acid, edit one file: `kinship/chemistry/custom_residues.py`. Add one `CustomResidue(...)` per residue name to `CUSTOM_RESIDUES`. Its docstring lists every field and gives examples. Nothing else needs to be edited. Two cases need no edits at all: a water name (pass `water_names` to `analyze()` with `include_waters=True`), and a ligand (name it in `ligands=`; its atom roles are read from the structure). Protonation-state names from AMBER, CHARMM, and GROMACS (`HID`/`HIE`/`HIP`, `HSD`/`HSE`/`HSP`, `LYSH`, `LYSN`, `CYSH`, `CYS2`, `ASPH`, `GLUH`, `HISA`/`HISB`/`HISD`/`HISE`/`HISH`, and others), phosphoresidues (`SEP`, `TPO`, `PTR`, `CSP`), and `MSE` are already registered.
 
-In `kinship/chemistry/registry.py`:
+```python
+CUSTOM_RESIDUES = [
+    # Same atom names and chemistry as a built-in residue: copy it.
+    CustomResidue("NLE", one_letter="L", like="LEU"),
 
-- Add the name to `PROTEIN_RESIDUE_NAMES` so endpoints record it as protein. The extra set next to `LYN` and `ASH` is the usual place. `protein_path/topology.py` reads that same set.
-- Add it to the role set for the label you want:
-  - `SALT_POSITIVE_RESIDUES` or `SALT_NEGATIVE_RESIDUES`
-  - `HYDROPHOBIC_RESIDUES` (the hydrophobic detector reads this set directly)
-  - `AROMATIC_RESIDUES` for π–π
-  - `CATIONIC_RESIDUES` for cation–π
+    # New chemistry: list the atoms for each role.
+    CustomResidue(
+        "ALY",                           # N6-acetyllysine
+        one_letter="K",
+        hbond_donors={"NZ": ["HZ"]},     # donor -> its hydrogens
+        hbond_acceptors="OH",
+        hydrophobic=True,
+    ),
+]
+```
 
-The fast trajectory path uses those role sets. Its hydrogen bonds come from MDAnalysis geometry, so a new name can be labeled `hbond` there without an atom table. Salt bridge, hydrophobic, π–π, and cation–π on that path occur only for names in the sets above.
+Each listed name is then protein everywhere: endpoints record it as protein; contact analysis, ProteinPath, alignment, and sequence separation include it; sequences and MSAs use its `one_letter`; and the detectors type its contacts from the listed atoms. A field left unset is copied from `like=`, and an empty value (`""`, `[]`, `{}`, `False`) removes that role. To change a built-in residue, for example to treat every `HIS` as `HIP`, add `replace=True`.
 
-Single structures and `fast=False` use the detailed detectors. Add the atom names there too:
+| Field | Interaction |
+|-------|-------------|
+| `salt_bridge_positive`, `salt_bridge_negative` | Salt bridge |
+| `hbond_donors`, `hbond_acceptors` | Hydrogen bond (backbone N–H and O are already included) |
+| `aromatic_rings` (three atoms per ring) | π–π, and the ring side of cation–π |
+| `cation_atom` | Cation side of cation–π |
+| `hydrophobic` | Hydrophobic (side-chain carbons) |
 
-| Interaction | File | Table |
-|-------------|------|--------|
-| Salt bridge | `kinship/contacts/detectors/salt_bridge.py` | `SB_RES_ATOMS_POSITIVE` or `SB_RES_ATOMS_NEGATIVE` |
-| Hydrogen bond | `kinship/contacts/detectors/hbond.py` | `SC_HBOND_RES_ATOMS_ACCEPTOR` and `SC_HBOND_RES_ATOMS_DONOR` |
-| π–π | `kinship/contacts/detectors/pi_pi.py` | `PI_PI_RES_ATOMS` (three atoms that define the ring) |
-| Cation–π | `kinship/contacts/detectors/cation_pi.py` | `CAT_PI_RES_ATOMS_CATION` and `CAT_PI_RES_ATOMS_PI` |
+Mistakes fail when KINSHIP is imported: a name listed twice, a name KINSHIP already defines (without `replace=True`), an unknown `like=`, or a malformed field. When the analysis runs, KINSHIP warns about a custom residue that lacks a backbone atom (`N`, `CA`, `C`, `O`) or a heavy atom named in its entry.
+
+Single structures and `fast=False` trajectories use every field. Fast trajectories label salt bridges, hydrophobic contacts, π–π, and cation–π from the same entries, but take hydrogen bonds from MDAnalysis geometry instead of `hbond_donors` and `hbond_acceptors`.
 
 For a nucleotide, register a `ResidueChemistry` on `DEFAULT_CHEMISTRY` in `registry.py`; `_nucleotide()` there builds one from the base donors (with their hydrogen names), base acceptors, and ring atoms, and adds the sugar-phosphate backbone roles. Every detector reads it: base pairing and base stacking for nucleotide pairs, and hydrogen bonds, phosphate salt bridges, π stacking, and hydrophobic contacts for protein–nucleic acid pairs.
 
-`ChemistryRegistry.register()` updates `DEFAULT_CHEMISTRY` only. It does not change `PROTEIN_RESIDUE_NAMES`, the role sets, or the detector atom tables.
-
-Fast-path sequence separation uses MDAnalysis's `protein` selection. A name MDAnalysis does not already treat as protein is still scored when the two residues are close in sequence. On the detailed path, sequence separation uses `DEFAULT_CHEMISTRY`.
-
-These edits are local. A later KINSHIP update can overwrite them. Run trajectories that need the detector atom tables with `fast=False`.
+`custom_residues.py` is part of the package source, so a later KINSHIP update can conflict with your entries. Keep a copy of your list.
 
 ---
 

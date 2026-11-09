@@ -105,7 +105,9 @@ def _residue_group(universe, endpoint):
     names = " ".join(dict.fromkeys((name, name.upper(), name.lower())))
     selection = universe.select_atoms(f"resname {names} and resid {endpoint.number}")
     if len(selection) == 0:
-        selection = universe.select_atoms(f"resid {endpoint.number} and not protein")
+        from kinship.contacts.selections import protein_selection
+
+        selection = universe.select_atoms(f"resid {endpoint.number} and not {protein_selection()}")
     return selection
 
 
@@ -171,7 +173,9 @@ def _align_to_first_frame(universe) -> None:
     """Put the current frame into the frame-0 protein frame, matching density sites."""
     from MDAnalysis.analysis.align import rotation_matrix
 
-    mobile = universe.select_atoms("protein and name CA")
+    from kinship.contacts.selections import protein_selection
+
+    mobile = universe.select_atoms(f"{protein_selection()} and name CA")
     if len(mobile) < 3 or not hasattr(universe, "_kinship_align_reference"):
         return
     reference = universe._kinship_align_reference
@@ -229,7 +233,9 @@ def assign_ligand_trajectory_atoms(
     frame_indices = list(range(0, len(universe.trajectory), max(1, int(stride))))
     if len(frame_indices) > 1:
         universe.trajectory[0]
-        reference = universe.select_atoms("protein and name CA")
+        from kinship.contacts.selections import protein_selection
+
+        reference = universe.select_atoms(f"{protein_selection()} and name CA")
         if len(reference) >= 3:
             universe._kinship_align_reference = reference.positions.copy()
         from kinship.core.progress import progress

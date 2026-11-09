@@ -4,6 +4,7 @@ from typing import Dict, List, Tuple, Optional
 import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
+from kinship.chemistry.registry import add_custom_atoms
 from kinship.contacts.detectors.base import residue_atoms
 
 # The below atom mappings are used to do a preliminary guess at the hydrogen atoms.
@@ -57,6 +58,11 @@ SIDECHAIN_H_DONORS = {
     "GLH": {"OE2": ["HE2"]},
     "GLUH": {"OE2": ["HE2"]},
 }
+add_custom_atoms(
+    SIDECHAIN_H_DONORS,
+    "hbond_donors",
+    lambda donors: {donor: list(hydrogens) for donor, hydrogens in donors},
+)
 
 
 def require_hydrogens(universe: Universe, source: str = "structure") -> None:

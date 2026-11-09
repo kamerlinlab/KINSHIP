@@ -32,7 +32,9 @@ def needs_chain_assignment(universe: Universe) -> bool:
     topology = getattr(universe, "_topology", None)
     if topology is None or not hasattr(topology, "chainIDs"):
         return True
-    protein = universe.select_atoms("protein")
+    from kinship.contacts.selections import protein_selection
+
+    protein = universe.select_atoms(protein_selection())
     atoms = protein.atoms if len(protein) else universe.atoms
     return all(not chain_id_of_atom(atom) for atom in atoms)
 

@@ -21,8 +21,6 @@ ONE_TO_THREE = {
 
 THREE_TO_ONE = {
     **PROTEIN_ONE_LETTER,
-    'MSE': 'M',
-    'CSS': 'C',
     'UNK': 'X', 'ACE': 'X', 'NME': 'X',
 }
 

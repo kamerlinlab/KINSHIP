@@ -1,17 +1,21 @@
 """Central chemistry definitions for polymer-aware contact detection.
 
-To add a custom protein residue, edit ``PROTEIN_RESIDUE_NAMES`` and the role
-sets in this file. Atom names for the detailed salt-bridge, hydrogen-bond,
-pi-pi, and cation-pi detectors live in ``kinship/contacts/detectors/``.
-The step-by-step list is "Custom residue names" in
-``examples/comprehensive_usage_guide.md``.
+To add a custom protein residue, list it in ``custom_residues.py`` next to
+this file; do not edit this one. Its entries are merged into the name sets
+below and into the detector atom tables in ``kinship/contacts/detectors/``.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterable, Mapping
+from typing import Callable, Iterable, Mapping, MutableMapping
 
+from kinship.chemistry.custom_residues import CUSTOM_RESIDUES as _LISTED_CUSTOM_RESIDUES
+from kinship.chemistry.residue_spec import (
+    check_custom_residues,
+    merge_custom_atoms,
+    resolve_role_sets,
+)
 from kinship.core.endpoints import MoleculeKind
 
 PROTEIN_BACKBONE_ATOMS = frozenset({"N", "CA", "C", "O", "OXT"})
@@ -31,8 +35,9 @@ HISTIDINE_RESIDUES = frozenset({
 CYSTEINE_RESIDUES = frozenset({"CYS", "CYX", "CYM", "CYSH", "CYS2"})
 DISULFIDE_CYSTEINES = frozenset({"CYX", "CYS2"})
 PHOSPHO_RESIDUES = frozenset({"SEP", "TPO", "PTR", "CSP"})
+# MSE is selenomethionine; CSS is S-mercaptocysteine.
 PROTEIN_RESIDUE_NAMES = CANONICAL_PROTEIN_RESIDUES | HISTIDINE_RESIDUES | CYSTEINE_RESIDUES | PHOSPHO_RESIDUES | frozenset({
-    "LYN", "ARN", "ASH", "GLH", "AS4", "GL4", "LYSH", "LYSN", "ASPH", "GLUH",
+    "LYN", "ARN", "ASH", "GLH", "AS4", "GL4", "LYSH", "LYSN", "ASPH", "GLUH", "MSE", "CSS",
 })
 
 SALT_POSITIVE_RESIDUES = frozenset({"LYS", "ARG", "HIP", "HSP", "LYSH", "HISH"})
@@ -42,7 +47,7 @@ SALT_NEGATIVE_RESIDUES = frozenset({
 CATIONIC_RESIDUES = frozenset({"LYS", "ARG", "HIP", "HSP", "LYSH", "HISH"})
 AROMATIC_RESIDUES = frozenset({"TYR", "PHE", "TRP", "PTR"}) | HISTIDINE_RESIDUES
 HYDROPHOBIC_RESIDUES = frozenset({
-    "ALA", "VAL", "LEU", "ILE", "PRO", "PHE", "CYS", "CYX", "MET", "TRP", "CYSH", "CYS2",
+    "ALA", "VAL", "LEU", "ILE", "PRO", "PHE", "CYS", "CYX", "MET", "MSE", "TRP", "CYSH", "CYS2",
 })
 POLAR_RESIDUES = frozenset({
     "SER", "THR", "ASN", "GLN", "CYS", "TYR", "ASH", "GLH", "CYSH", "ASPH", "GLUH",
@@ -61,6 +66,7 @@ PROTEIN_ONE_LETTER = {
     "ASPH": "D", "GLUH": "E",
     "ASH": "D", "AS4": "D", "GLH": "E", "GL4": "E",
     "SEP": "S", "TPO": "T", "PTR": "Y",
+    "MSE": "M", "CSS": "C",
 }
 
 
@@ -166,6 +172,47 @@ def _build_default_registry() -> ChemistryRegistry:
         ResidueChemistry(kind=MoleculeKind.WATER, donors=frozenset({"O", "OW"}), acceptors=frozenset({"O", "OW"})),
     )
     return registry
+
+
+# Custom residues from custom_residues.py, checked and applied in order. They
+# may not take a nucleotide or water name.
+CUSTOM_RESIDUES = check_custom_residues(
+    _LISTED_CUSTOM_RESIDUES,
+    builtin_protein=PROTEIN_RESIDUE_NAMES,
+    reserved={
+        name
+        for name, chemistry in _build_default_registry().entries.items()
+        if chemistry.kind != MoleculeKind.PROTEIN
+    },
+)
+PROTEIN_RESIDUE_NAMES = PROTEIN_RESIDUE_NAMES | {residue.name for residue in CUSTOM_RESIDUES}
+_custom_roles = resolve_role_sets(
+    CUSTOM_RESIDUES,
+    {
+        "salt_positive": SALT_POSITIVE_RESIDUES,
+        "salt_negative": SALT_NEGATIVE_RESIDUES,
+        "cationic": CATIONIC_RESIDUES,
+        "aromatic": AROMATIC_RESIDUES,
+        "hydrophobic": HYDROPHOBIC_RESIDUES,
+        "polar": POLAR_RESIDUES,
+    },
+)
+SALT_POSITIVE_RESIDUES = _custom_roles["salt_positive"]
+SALT_NEGATIVE_RESIDUES = _custom_roles["salt_negative"]
+CATIONIC_RESIDUES = _custom_roles["cationic"]
+AROMATIC_RESIDUES = _custom_roles["aromatic"]
+HYDROPHOBIC_RESIDUES = _custom_roles["hydrophobic"]
+POLAR_RESIDUES = _custom_roles["polar"]
+PROTEIN_ONE_LETTER.update({residue.name: residue.one_letter for residue in CUSTOM_RESIDUES})
+
+
+def add_custom_atoms(
+    table: MutableMapping,
+    field: str,
+    convert: Callable[[object], object],
+) -> None:
+    """Merge the custom residues' ``field`` atoms into one detector table, in place."""
+    merge_custom_atoms(table, field, convert, CUSTOM_RESIDUES)
 
 
 DEFAULT_CHEMISTRY = _build_default_registry()

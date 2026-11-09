@@ -38,6 +38,20 @@ def macromolecule_selection() -> str:
     return f"(protein or nucleic or resname {' '.join(names)})"
 
 
+def protein_selection() -> str:
+    """Protein residues, by MDAnalysis keyword or registry name.
+
+    MDAnalysis's ``protein`` keyword misses registered names such as SEP,
+    TPO, and PTR, and every custom residue.
+    """
+    names = sorted(
+        name
+        for name, chemistry in DEFAULT_CHEMISTRY.entries.items()
+        if chemistry.kind == MoleculeKind.PROTEIN
+    )
+    return f"(protein or resname {' '.join(names)})"
+
+
 def nucleic_selection() -> str:
     names = sorted(
         name
@@ -244,6 +258,30 @@ def warn_left_out_residues(universe, ligands, water_names: Collection[str]) -> N
             UserWarning,
             stacklevel=3,
         )
+
+
+def warn_custom_residue_atoms(universe) -> None:
+    """Warn when a custom residue lacks a backbone atom or a heavy atom its entry names."""
+    from kinship.chemistry.registry import CUSTOM_RESIDUES
+
+    for custom in CUSTOM_RESIDUES:
+        residues = universe.select_atoms(f"resname {custom.name}").residues
+        expected = {"N", "CA", "C", "O"} | custom.heavy_atom_names()
+        missing = set()
+        lacking = []
+        for residue in residues:
+            absent = expected - set(residue.atoms.names)
+            if absent:
+                missing |= absent
+                lacking.append(residue)
+        if lacking:
+            warnings.warn(
+                f"Custom residue {custom.name} lacks atoms {', '.join(sorted(missing))} "
+                f"in {_listed(lacking)}. Check its atom names in "
+                "kinship/chemistry/custom_residues.py and the protein backbone (N, CA, C, O).",
+                UserWarning,
+                stacklevel=3,
+            )
 
 
 def warn_ligands_with_nucleic_acid(universe, ligands) -> None:

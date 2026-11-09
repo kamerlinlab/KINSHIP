@@ -5,6 +5,7 @@ import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
+from kinship.chemistry.registry import add_custom_atoms
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.detectors.base import InteractionDetector, Interaction, names_clause, residue_atoms
 from kinship.contacts.detectors.pi_pi import aromatic_pair_allowed, ring_part
@@ -24,8 +25,11 @@ CAT_PI_RES_ATOMS_CATION = {
 
 # For ARG, we also need the guanidinium plane atoms
 CAT_PI_RES_ATOMS_CATION_COM = "NH1 NH2 NE"  # Only for ARG
+# Cations whose plane must be stacked on or T-shaped to the ring.
+CAT_PI_RES_ATOMS_CATION_PLANE = {"ARG": CAT_PI_RES_ATOMS_CATION_COM}
 
-# Aromatic ring atoms (same as pi-pi)
+# Aromatic ring atoms (same as pi-pi). A custom residue's entry is a tuple
+# holding each of its rings.
 CAT_PI_RES_ATOMS_PI = {
     "TRP": "CE2 CE3 CH2",  # 6-membered ring
     "TYR": "CG CE1 CE2",
@@ -44,6 +48,10 @@ CAT_PI_RES_ATOMS_PI = {
     "HSD": "CG CD2 CE1",
     "HSP": "CG CD2 CE1",
 }
+add_custom_atoms(CAT_PI_RES_ATOMS_CATION, "cation_atom", str)
+# A cation atom set by hand has no plane; like="ARG" keeps arginine's.
+add_custom_atoms(CAT_PI_RES_ATOMS_CATION_PLANE, "cation_atom", lambda _atom: None)
+add_custom_atoms(CAT_PI_RES_ATOMS_PI, "aromatic_rings", lambda rings: tuple(" ".join(ring) for ring in rings))
 
 
 class CationPiDetector(InteractionDetector):
@@ -131,8 +139,10 @@ class CationPiDetector(InteractionDetector):
         if len(atom) == 0:
             return []
         arg_plane = None
-        if res_name == "ARG":
-            arg_plane = residue_atoms(universe, res_num, chain, f"name {CAT_PI_RES_ATOMS_CATION_COM}")
+        if res_name in CAT_PI_RES_ATOMS_CATION_PLANE:
+            arg_plane = residue_atoms(
+                universe, res_num, chain, f"name {CAT_PI_RES_ATOMS_CATION_PLANE[res_name]}"
+            )
             if len(arg_plane) < 3:
                 return []
         return [(atom.positions[0], arg_plane)]
@@ -143,7 +153,8 @@ class CationPiDetector(InteractionDetector):
         if chemistry is not None:
             names = [" ".join(ring) for ring in chemistry.aromatic_rings]
         elif res_name in CAT_PI_RES_ATOMS_PI:
-            names = [CAT_PI_RES_ATOMS_PI[res_name]]
+            entry = CAT_PI_RES_ATOMS_PI[res_name]
+            names = [entry] if isinstance(entry, str) else list(entry)
         else:
             names = []
         rings = [residue_atoms(universe, res_num, chain, f"name {ring}") for ring in names]

@@ -5,6 +5,7 @@ import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
+from kinship.chemistry.registry import add_custom_atoms
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.detectors.base import (
     _RESIDUE_CACHE,
@@ -39,6 +40,8 @@ SB_RES_ATOMS_NEGATIVE = {
     "PTR": f"OH OG {_PHOSPHATE_OXYGENS}",
     "CSP": f"SG {_PHOSPHATE_OXYGENS}",
 }
+add_custom_atoms(SB_RES_ATOMS_POSITIVE, "salt_bridge_positive", " ".join)
+add_custom_atoms(SB_RES_ATOMS_NEGATIVE, "salt_bridge_negative", " ".join)
 
 
 def _c_terminal_resids(universe) -> set:
