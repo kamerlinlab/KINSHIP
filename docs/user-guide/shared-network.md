@@ -101,7 +101,7 @@ kin.align(chain="A", msa=MSAAligner().load("family.fasta"))
 
 `align()` also accepts `residue_maps=` (sequence index to `(resname, PDB number)` per structure) when the residue numbering should not be read from the structure files.
 
-Sequences are read with MDAnalysis from any topology (PDB, prmtop, psf, tpr). MUSCLE is tried first: `muscle_exe` as given, then `PATH`, then the running Python's folder. Without it, two structures fall back to a global pairwise alignment with a warning; `kin.metadata["alignment_method"]` records the method. `selections={"id": "resid 1:250"}`, or a list of selections joined in order, aligns chosen residues in place of `chain`.
+Sequences are read with MDAnalysis from any topology (PDB, prmtop, psf, tpr). MUSCLE is tried first: `muscle_exe` as given, then `PATH`, then the running Python's folder. Without it, two structures fall back to a pairwise BLOSUM62 alignment with a warning. End gaps in that alignment are free, so a shorter protein aligned to a longer homolog leaves the extra residues as one overhang; `kin.metadata["alignment_method"]` records the method. `selections={"id": "resid 1:250"}`, or a list of selections joined in order, aligns chosen residues in place of `chain`.
 
 ### Comparing two structures side by side
 

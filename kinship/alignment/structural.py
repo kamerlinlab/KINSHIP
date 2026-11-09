@@ -17,16 +17,10 @@ from kinship.alignment.sequence_utils import THREE_TO_ONE, extract_sequence_from
 
 
 def _pair_indices_by_sequence(reference_sequence: str, mobile_sequence: str) -> list[tuple[int, int]]:
-    """Return aligned residue-index pairs from a global pairwise alignment."""
-    from Bio.Align import PairwiseAligner
+    """Return aligned residue-index pairs from a BLOSUM62 pairwise alignment."""
+    from kinship.alignment.msa import pairwise_index_pairs
 
-    aligner = PairwiseAligner()
-    aligner.mode = "global"
-    alignment = next(iter(aligner.align(reference_sequence, mobile_sequence)))
-    pairs = []
-    for (ref_start, ref_end), (mobile_start, mobile_end) in zip(*alignment.aligned):
-        pairs.extend(zip(range(ref_start, ref_end), range(mobile_start, mobile_end)))
-    return pairs
+    return pairwise_index_pairs(reference_sequence, mobile_sequence)
 
 
 def _match_ca_atoms(reference, mobile):

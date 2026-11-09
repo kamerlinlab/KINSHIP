@@ -369,22 +369,64 @@ def find_muscle(muscle_exe: str = "muscle") -> Optional[str]:
     return None
 
 
-def pairwise_msa(sequences: Dict[str, str]) -> MultipleSequenceAlignment:
-    """Global BLOSUM62 alignment of exactly two sequences, as a two-row MSA."""
+def pairwise_index_pairs(first: str, second: str) -> List[Tuple[int, int]]:
+    """0-based (first, second) index of every residue pair in a BLOSUM62 alignment.
+
+    Global alignment with free end gaps: unmatched residues at either end of
+    either sequence cost nothing. A short sequence aligned to a longer one
+    then leaves the extra residues as one overhang. If end gaps cost as much
+    as internal ones, the extra residues are as expensive at the end as
+    anywhere else, and the short sequence's ends get scattered across them.
+
+    Letters outside BLOSUM62 are aligned as X.
+    """
     from Bio.Align import PairwiseAligner, substitution_matrices
 
+    aligner = PairwiseAligner()
+    aligner.mode = "global"
+    aligner.substitution_matrix = substitution_matrices.load("BLOSUM62")
+    aligner.open_gap_score = -10
+    aligner.extend_gap_score = -0.5
+    aligner.end_gap_score = 0
+    alphabet = set(aligner.substitution_matrix.alphabet)
+
+    def known(sequence: str) -> str:
+        return "".join(c if c in alphabet else "X" for c in sequence.upper())
+
+    alignment = next(iter(aligner.align(known(first), known(second))))
+    return [
+        pair
+        for (first_start, first_end), (second_start, second_end) in zip(*alignment.aligned)
+        for pair in zip(range(first_start, first_end), range(second_start, second_end))
+    ]
+
+
+def _gapped_rows(first: str, second: str, pairs: List[Tuple[int, int]]) -> Tuple[str, str]:
+    """Two gapped alignment rows that pair exactly ``pairs``."""
+    rows = [[], []]
+    i = j = 0
+    for a, b in pairs + [(len(first), len(second))]:
+        rows[0].append(first[i:a] + "-" * (b - j))
+        rows[1].append("-" * (a - i) + second[j:b])
+        rows[0].append(first[a:a + 1])
+        rows[1].append(second[b:b + 1])
+        i, j = a + 1, b + 1
+    return "".join(rows[0]), "".join(rows[1])
+
+
+def pairwise_msa(sequences: Dict[str, str]) -> MultipleSequenceAlignment:
+    """BLOSUM62 alignment of exactly two sequences, as a two-row MSA.
+
+    See :func:`pairwise_index_pairs` for the scoring.
+    """
     if len(sequences) != 2:
         raise ValueError("A pairwise alignment needs exactly two sequences")
-    aligner = PairwiseAligner(
-        mode="global",
-        substitution_matrix=substitution_matrices.load("BLOSUM62"),
-        open_gap_score=-10,
-        extend_gap_score=-0.5,
-    )
     (first, first_seq), (second, second_seq) = sequences.items()
-    alignment = aligner.align(first_seq, second_seq)[0]
+    first_row, second_row = _gapped_rows(
+        first_seq, second_seq, pairwise_index_pairs(first_seq, second_seq)
+    )
     return MultipleSequenceAlignment(
-        sequences={first: str(alignment[0]), second: str(alignment[1])},
+        sequences={first: first_row, second: second_row},
         method="pairwise",
     )
 
