@@ -1,5 +1,6 @@
 """Pairwise sequence alignment, including a short protein against a longer homolog."""
 
+import numpy as np
 import pytest
 
 from kinship.alignment.msa import pairwise_msa
@@ -131,6 +132,101 @@ def test_kin_uses_muscle_for_two_structures_when_asked(tmp_path):
         pytest.skip("MUSCLE is not installed")
     kin = _kin(tmp_path).align(aligner="muscle")
     assert kin.metadata["alignment_method"] == "muscle"
+
+
+# --- Superposition: residue pairing by number versus by sequence -------------
+
+
+def _ca_coords_pdb(path, sequence, first_number, coords):
+    """One CA per residue, numbered from ``first_number``, at ``coords``."""
+    from kinship.alignment.sequence_utils import ONE_TO_THREE
+
+    lines = [
+        f"ATOM  {k + 1:5d}  CA  {ONE_TO_THREE[letter]} A{first_number + k:4d}    "
+        f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           C"
+        for k, (letter, (x, y, z)) in enumerate(zip(sequence, coords))
+    ]
+    path.write_text("\n".join(lines) + "\nEND\n")
+    return str(path)
+
+
+def _random_walk(n, seed):
+    rng = np.random.default_rng(seed)
+    steps = rng.normal(size=(n, 3))
+    steps *= 3.8 / np.linalg.norm(steps, axis=1, keepdims=True)
+    return np.cumsum(steps, axis=0)
+
+
+def _rotation(seed):
+    q, _ = np.linalg.qr(np.random.default_rng(seed).normal(size=(3, 3)))
+    return q * np.sign(np.linalg.det(q))
+
+
+# The MarA core (MarA residues 5-100) and Rob residues 1-96 correspond one to
+# one. Both files share residue numbers 5-100, which name different residues.
+CORE = MARA[4:100]
+CORE_FIRST_NUMBER = 5
+ROB_LENGTH = 250
+
+
+def _offset_homolog_pdbs(tmp_path):
+    """Reference MarA core and a moved Rob whose first 96 CAs sit on it."""
+    core_xyz = _random_walk(len(CORE), seed=1)
+    rotation, shift = _rotation(seed=2), np.array([30.0, -12.0, 7.0])
+    rob_xyz = np.vstack([
+        core_xyz @ rotation + shift,
+        500.0 + _random_walk(ROB_LENGTH - len(CORE), seed=3),
+    ])
+    reference = _ca_coords_pdb(tmp_path / "mara_core.pdb", CORE, CORE_FIRST_NUMBER, core_xyz)
+    mobile = _ca_coords_pdb(tmp_path / "rob.pdb", ROB[:ROB_LENGTH], 1, rob_xyz)
+    return reference, mobile, core_xyz, rob_xyz
+
+
+def test_superposition_aligns_homologs_whose_numbers_overlap(tmp_path):
+    from kinship.alignment.structural import superposition_transform
+
+    reference, mobile, core_xyz, rob_xyz = _offset_homolog_pdbs(tmp_path)
+    rotation, translation = superposition_transform(reference, mobile)
+    placed = rob_xyz[: len(CORE)] @ rotation + translation
+    np.testing.assert_allclose(placed, core_xyz, atol=1e-3)
+
+
+def test_structural_aligner_pairs_homologs_by_sequence(tmp_path):
+    from kinship.alignment.structural import StructuralAligner
+
+    reference, mobile, _, _ = _offset_homolog_pdbs(tmp_path)
+    result = StructuralAligner().align(reference, mobile)
+    assert result.aligned_pairs == [(CORE_FIRST_NUMBER + k, 1 + k) for k in range(len(CORE))]
+    assert result.rmsd < 1e-3
+
+
+def _same_protein_pdbs(tmp_path):
+    """Rob 1-96 twice, moved; the copy has a point mutation and lacks residue 40."""
+    xyz = _random_walk(96, seed=4)
+    rotation, shift = _rotation(seed=5), np.array([-8.0, 4.0, 15.0])
+    mutant = ROB[:20] + ("A" if ROB[20] != "A" else "G") + ROB[21:96]
+    keep = [k for k in range(96) if k != 39]
+    reference = _ca_coords_pdb(tmp_path / "rob.pdb", ROB[:96], 1, xyz)
+    mobile_path = tmp_path / "rob_mutant.pdb"
+    from kinship.alignment.sequence_utils import ONE_TO_THREE
+
+    moved = xyz @ rotation + shift
+    mobile_path.write_text("\n".join(
+        f"ATOM  {n + 1:5d}  CA  {ONE_TO_THREE[mutant[k]]} A{k + 1:4d}    "
+        f"{moved[k][0]:8.3f}{moved[k][1]:8.3f}{moved[k][2]:8.3f}  1.00  0.00           C"
+        for n, k in enumerate(keep)
+    ) + "\nEND\n")
+    return reference, str(mobile_path), xyz, moved, keep
+
+
+def test_superposition_pairs_the_same_protein_by_number(tmp_path):
+    from kinship.alignment.structural import StructuralAligner, superposition_transform
+
+    reference, mobile, xyz, moved, keep = _same_protein_pdbs(tmp_path)
+    rotation, translation = superposition_transform(reference, mobile)
+    np.testing.assert_allclose(moved @ rotation + translation, xyz, atol=1e-3)
+    result = StructuralAligner().align(reference, mobile)
+    assert result.aligned_pairs == [(k + 1, k + 1) for k in keep]
 
 
 def test_pairwise_msa_keeps_original_letters():

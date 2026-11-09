@@ -83,8 +83,10 @@ active_summary = network.summarize_water_network("active_region")
 ## Spatial conservation and commonality
 
 `analyze_spatial_conservation()` superposes each added PDB onto the first
-structure (protein CA, matched by residue number or sequence) before
-clustering. Pass `transforms=` to override that, or pre-align the files.
+structure (protein CA) before clustering. CA atoms are matched by residue
+number when the structures share numbering (the same residue type at 90% of
+the shared numbers, as for one protein with point mutations), and otherwise by
+sequence alignment, as for homologs numbered differently. Pass `transforms=` to override that, or pre-align the files.
 
 ```python
 result = network.analyze_spatial_conservation(

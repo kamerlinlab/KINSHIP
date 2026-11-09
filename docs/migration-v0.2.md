@@ -104,13 +104,17 @@ Every network now uses the same molecule-aware projection.
   structures get a pairwise BLOSUM62 alignment with free end gaps; three or
   more use MUSCLE (also found next to the running Python). `aligner="muscle"`
   uses MUSCLE for two structures. It takes `selections=`.
-- Sequence-based residue pairing for superposition (`superposition_transform`,
-  `StructuralAligner`) uses the same BLOSUM62 alignment. It used Biopython's
-  default scoring, where every gap is free.
   `KINNetwork.compare()` lists contacts side by side; `SharedContact` gains
   `pdb_names` and `occupancies`, and its type is the most frequent
   interaction on those positions. `subtract()` reads coordinates from the
   prepped file when a topology has none and superposes by MSA column.
+- Superposition (`superposition_transform`, `StructuralAligner`, WatCon)
+  pairs CA atoms by residue number only when the residue type agrees at 90%
+  of the shared numbers, as for the same protein with point mutations or
+  missing residues. Otherwise, as for homologs whose numbers overlap, it
+  pairs them by the same BLOSUM62 alignment. It used to pair by number
+  whenever 3 numbers were shared, and its sequence fallback used
+  Biopython's default scoring, where every gap is free.
 - PyMOL interaction scripts put water contacts (named `water_interaction*`)
   and water-site spheres in a `Water_Interactions` group and the rest in
   `Solute_Interactions`, both inside `All_Interactions`.

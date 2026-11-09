@@ -23,8 +23,42 @@ def _pair_indices_by_sequence(reference_sequence: str, mobile_sequence: str) -> 
     return pairwise_index_pairs(reference_sequence, mobile_sequence)
 
 
+# Residue numbers are trusted to name the same residue in two structures when
+# the residue type agrees at this fraction of the shared numbers: the same
+# protein, allowing point mutations and missing residues. Homologs share
+# numbers without sharing residues, so they are paired by sequence alignment.
+SAME_NUMBERING_IDENTITY = 0.9
+
+
+def _pairs_by_number(ref_keys, ref_sequence, mobile_keys, mobile_sequence):
+    """Index pairs of residues with the same key, or None if numbering is not shared.
+
+    Shared numbering needs at least 3 common keys and the same one-letter
+    residue type at ``SAME_NUMBERING_IDENTITY`` of them.
+    """
+    mobile_index = {}
+    for index, key in enumerate(mobile_keys):
+        mobile_index.setdefault(key, index)
+    pairs, seen = [], set()
+    for index, key in enumerate(ref_keys):
+        if key in mobile_index and key not in seen:
+            seen.add(key)
+            pairs.append((index, mobile_index[key]))
+    if len(pairs) < 3:
+        return None
+    same = sum(ref_sequence[i] == mobile_sequence[j] for i, j in pairs)
+    if same < SAME_NUMBERING_IDENTITY * len(pairs):
+        return None
+    return pairs
+
+
 def _match_ca_atoms(reference, mobile):
-    """Return equal-length CA AtomGroups matched by resid, then by sequence."""
+    """Equal-length CA AtomGroups of corresponding residues.
+
+    Residues are matched by chain and number, then by number alone, when the
+    two structures share numbering (see ``SAME_NUMBERING_IDENTITY``).
+    Otherwise they are matched by sequence alignment.
+    """
     from kinship.contacts.selections import protein_selection
 
     ref_ca = reference.select_atoms(f"{protein_selection()} and name CA")
@@ -32,26 +66,24 @@ def _match_ca_atoms(reference, mobile):
     if len(ref_ca) == 0 or len(mobile_ca) == 0:
         raise ValueError("Both structures need protein CA atoms for superposition")
 
-    def keys(atoms, with_chain: bool):
-        mapping = {}
-        for atom in atoms:
-            chain = str(getattr(atom, "chainID", "") or atom.segid or "").strip()
-            key = (chain, int(atom.resid)) if with_chain else int(atom.resid)
-            mapping.setdefault(key, atom)
-        return mapping
-
-    for with_chain in (True, False):
-        ref_map = keys(ref_ca, with_chain)
-        mobile_map = keys(mobile_ca, with_chain)
-        shared = [key for key in ref_map if key in mobile_map]
-        if len(shared) >= 3:
-            ref_ix = [atom.index for atom in (ref_map[key] for key in shared)]
-            mobile_ix = [atom.index for atom in (mobile_map[key] for key in shared)]
-            return reference.atoms[ref_ix], mobile.atoms[mobile_ix]
-
     ref_seq = "".join(THREE_TO_ONE.get(atom.resname.upper(), "X") for atom in ref_ca)
     mobile_seq = "".join(THREE_TO_ONE.get(atom.resname.upper(), "X") for atom in mobile_ca)
-    pairs = _pair_indices_by_sequence(ref_seq, mobile_seq)
+
+    def keys(atoms, with_chain: bool):
+        return [
+            (str(getattr(atom, "chainID", "") or atom.segid or "").strip(), int(atom.resid))
+            if with_chain else int(atom.resid)
+            for atom in atoms
+        ]
+
+    for with_chain in (True, False):
+        pairs = _pairs_by_number(
+            keys(ref_ca, with_chain), ref_seq, keys(mobile_ca, with_chain), mobile_seq
+        )
+        if pairs:
+            break
+    else:
+        pairs = _pair_indices_by_sequence(ref_seq, mobile_seq)
     if len(pairs) < 3:
         raise ValueError("Could not match at least 3 CA atoms between structures")
     ref_ix = [ref_ca[i].index for i, _ in pairs]
@@ -215,33 +247,21 @@ class StructuralAligner:
             target_chain_obj, atom_type
         )
         
-        aligned_ref_atoms = []
-        aligned_target_atoms = []
-        aligned_pairs = []
-
-        ref_by_resid = {resid: atom for atom, resid in zip(ref_atoms, ref_resids)}
-        target_by_resid = {resid: atom for atom, resid in zip(target_atoms, target_resids)}
-        common_resids = sorted(set(ref_by_resid) & set(target_by_resid))
-        if len(common_resids) >= 3:
-            for resid in common_resids:
-                aligned_ref_atoms.append(ref_by_resid[resid])
-                aligned_target_atoms.append(target_by_resid[resid])
-                aligned_pairs.append((resid, resid))
-        else:
-            ref_seq = "".join(
-                THREE_TO_ONE.get(atom.get_parent().get_resname().upper(), "X")
-                for atom in ref_atoms
-            )
-            target_seq = "".join(
-                THREE_TO_ONE.get(atom.get_parent().get_resname().upper(), "X")
-                for atom in target_atoms
-            )
-            for ref_index, target_index in _pair_indices_by_sequence(ref_seq, target_seq):
-                if ref_index >= len(ref_atoms) or target_index >= len(target_atoms):
-                    continue
-                aligned_ref_atoms.append(ref_atoms[ref_index])
-                aligned_target_atoms.append(target_atoms[target_index])
-                aligned_pairs.append((ref_resids[ref_index], target_resids[target_index]))
+        ref_seq = "".join(
+            THREE_TO_ONE.get(atom.get_parent().get_resname().upper(), "X")
+            for atom in ref_atoms
+        )
+        target_seq = "".join(
+            THREE_TO_ONE.get(atom.get_parent().get_resname().upper(), "X")
+            for atom in target_atoms
+        )
+        # Same numbering (see SAME_NUMBERING_IDENTITY), else sequence alignment.
+        index_pairs = _pairs_by_number(ref_resids, ref_seq, target_resids, target_seq)
+        if index_pairs is None:
+            index_pairs = _pair_indices_by_sequence(ref_seq, target_seq)
+        aligned_ref_atoms = [ref_atoms[i] for i, _ in index_pairs]
+        aligned_target_atoms = [target_atoms[j] for _, j in index_pairs]
+        aligned_pairs = [(ref_resids[i], target_resids[j]) for i, j in index_pairs]
         
         if len(aligned_ref_atoms) < 3:
             raise ValueError(
