@@ -140,7 +140,7 @@ def save_interactions_to_csv(interactions: List[Interaction],
         })
     
     df = pd.DataFrame(data)
-    df.to_csv(output_path, index=False)
+    df.to_csv(output_path, index=False, float_format="%.2f")
 
 
 def calculate_distance_matrix(interactions: List[Interaction]) -> pd.DataFrame:

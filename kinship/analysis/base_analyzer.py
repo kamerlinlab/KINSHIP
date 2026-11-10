@@ -329,7 +329,7 @@ class BaseScoringAnalyzer(ABC):
             filepath: Path to output CSV file.
         """
         df = self.to_dataframe()
-        df.to_csv(filepath, index=False)
+        df.to_csv(filepath, index=False, float_format="%.2f")
         print(f"Results saved to: {filepath}")
     
     @staticmethod
@@ -344,4 +344,7 @@ class BaseScoringAnalyzer(ABC):
         with open(filepath, 'w', newline='', encoding='utf-8') as f:
             writer = csv.writer(f)
             writer.writerow(['Feature', 'Score'])
-            writer.writerows(scores.items())
+            writer.writerows(
+                (feature, f"{score:.2f}" if isinstance(score, (float, np.floating)) else score)
+                for feature, score in scores.items()
+            )

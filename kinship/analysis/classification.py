@@ -268,14 +268,10 @@ class ClassificationAnalyzer(BaseScoringAnalyzer):
                 kdes[feature] = np.ones(len(x_values)) / len(x_values)
                 continue
             
+            # A feature constant within this class (e.g. a contact that never
+            # forms in it) still gets a KDE: a spike at that value, as in KIF.
             feature_values = input_features[feature].to_numpy().reshape(-1, 1)
-            
-            # Handle constant features
-            if np.std(feature_values) == 0:
-                # All same value - create delta-like distribution
-                kdes[feature] = np.ones(len(x_values)) / len(x_values)
-                continue
-            
+
             model = KernelDensity(bandwidth=kde_bandwidth, kernel="gaussian")
             model.fit(feature_values)
             
