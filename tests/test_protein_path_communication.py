@@ -231,11 +231,12 @@ def test_visualize_colors_spheres_by_role(tmp_path):
     viz = tmp_path / "visualization"
     for name in ("roles_betweenness_st_residues.pml", "roles_contact_degree_residues.pml"):
         spheres = (viz / name).read_text()
-        assert "# Sphere colors: hub_bottleneck = orange, bottleneck = red" in spheres
-        assert "set sphere_color, green, resi 3 and chain A and resn ALA and name CA" in spheres
-        assert "set sphere_color, red, resi 2 and chain A and resn ALA and name CA" in spheres
-        assert "set sphere_color, orange, resi 1 and chain A and resn ALA and name CA" in spheres
-        assert "set sphere_color, gray70, resi 10 and chain A" in spheres
+        assert "# Sphere colors: hub_bottleneck = #e76f51, bottleneck = #6a3d9a" in spheres
+        assert "set_color hub_bottleneck_color, [0.906, 0.435, 0.318]" in spheres
+        assert "set sphere_color, sink_color, resi 3 and chain A and resn ALA and name CA" in spheres
+        assert "set sphere_color, bottleneck_color, resi 2 and chain A and resn ALA and name CA" in spheres
+        assert "set sphere_color, hub_bottleneck_color, resi 1 and chain A and resn ALA and name CA" in spheres
+        assert "set sphere_color, other_color, resi 10 and chain A" in spheres
         assert "sele sink_residues, (resi 3 and chain A" in spheres
         assert "sele bottleneck_residues" in spheres
 
