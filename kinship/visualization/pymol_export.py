@@ -249,8 +249,15 @@ def _iter_endpoints(items):
             yield item
 
 
+WATER_SITE_COLOR = "white"
+
+
 def _water_site_pseudoatoms(items) -> str:
-    """One sphere per clustered water site, at its center."""
+    """One white sphere per clustered water site, at its center.
+
+    The color is set on each ``wcl_`` object, so it wins over a script-wide
+    ``set sphere_color`` and over the red of its O element.
+    """
     from kinship.core.endpoints import MoleculeKind
 
     seen = set()
@@ -268,6 +275,8 @@ def _water_site_pseudoatoms(items) -> str:
         )
         lines.append(f"show spheres, wcl_{endpoint.number}\n")
         lines.append(f"hide nonbonded, wcl_{endpoint.number}\n")
+        lines.append(f"color {WATER_SITE_COLOR}, wcl_{endpoint.number}\n")
+        lines.append(f"set sphere_color, {WATER_SITE_COLOR}, wcl_{endpoint.number}\n")
     return "".join(lines)
 
 
@@ -526,6 +535,20 @@ def _is_node_id(key) -> bool:
     return isinstance(key, str) and len(parts) == 3 and parts[1].isdigit()
 
 
+def _pymol_category_colors(category_colors: Dict[str, str]) -> Tuple[Dict[str, str], str]:
+    """Replace ``#rrggbb`` colors with ``<label>_color`` names and their ``set_color`` lines."""
+    names, script = {}, ""
+    for label, color in category_colors.items():
+        value = str(color)
+        if value.startswith("#") and len(value) == 7:
+            r, g, b = (int(value[i:i + 2], 16) / 255 for i in (1, 3, 5))
+            names[label] = f"{label}_color"
+            script += f"set_color {label}_color, [{r:.3f}, {g:.3f}, {b:.3f}]\n"
+        else:
+            names[label] = value
+    return names, script
+
+
 def export_residue_spheres_to_pymol(
     residue_scores: Dict,
     output_path: str,
@@ -545,8 +568,10 @@ def export_residue_spheres_to_pymol(
 
     ``categories`` maps keys to a label; each labeled sphere takes its color
     from ``category_colors`` and joins a ``<label>_residues`` selection.
-    Unlabeled spheres stay red. Labels in ``category_scales`` get that fixed
-    sphere size and are left out of the rescaling of the other scores.
+    Colors are PyMOL color names or ``#rrggbb`` hex, which is defined as a
+    ``<label>_color`` PyMOL color. Unlabeled spheres stay red. Labels in
+    ``category_scales`` get that fixed sphere size and are left out of the
+    rescaling of the other scores.
     """
     categories = categories or {}
     category_colors = category_colors or {}
@@ -557,6 +582,8 @@ def export_residue_spheres_to_pymol(
         script += "# Sphere colors: " + ", ".join(
             f"{label} = {color}" for label, color in category_colors.items()
         ) + "\n"
+    category_colors, color_defs = _pymol_category_colors(category_colors)
+    script += color_defs
     script += "set sphere_color, red\n\n"
     script += _water_site_pseudoatoms(residue_scores)
     if not residue_scores:

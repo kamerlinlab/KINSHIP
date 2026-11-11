@@ -500,8 +500,8 @@ class ProteinPathNetwork(KINSHIPNetwork):
         With ``sinks=[...]`` the spheres show distance-weighted source→sink
         betweenness and contact degree, and the dashes show paths from the
         most distal residues to the sinks (see :meth:`communication_profile`).
-        Spheres are colored by role: hub_bottleneck orange, bottleneck red,
-        hub blue, sink green, other gray. Sinks always get a fixed, visible
+        Spheres are colored by role: hub_bottleneck coral, bottleneck purple,
+        hub teal, sink black, other gray (``ROLE_COLORS``). Sinks always get a fixed, visible
         sphere size and are left out of the size scale. Pass ``profile=`` (a result of
         :meth:`communication_profile`) so roles use its p-values; otherwise
         ``n_null`` defaults to 0 and bottlenecks are the top 20% of scores.

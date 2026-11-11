@@ -34,11 +34,11 @@ from kinship.protein_path.shortest_paths import resolve_residue_nodes
 
 VALID_NULLS = {"random", "compact"}
 ROLE_COLORS = {
-    "hub_bottleneck": "orange",
-    "bottleneck": "red",
-    "hub": "blue",
-    "sink": "green",
-    "other": "gray70",
+    "hub_bottleneck": "#e76f51",
+    "bottleneck": "#6a3d9a",
+    "hub": "#2a9d8f",
+    "sink": "#000000",
+    "other": "#b0b0b0",
 }
 # Sinks are drawn at this fixed sphere size so they are always visible and do
 # not set the scale for the other residues.

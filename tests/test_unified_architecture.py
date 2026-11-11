@@ -116,6 +116,7 @@ def test_pymol_ligand_selection_keeps_chain_and_places_sites(tmp_path):
     assert "pseudoatom wcl_1001, pos=[1.000,2.000,3.500]" in script
     assert "distance water_interaction1, lig_ATP_59_A, wcl_1001" in script
     assert "show spheres, wcl_1001" in script
+    assert "set sphere_color, white, wcl_1001" in script
 
 
 def test_pymol_ligand_dash_uses_the_contact_heavy_atom(tmp_path):
@@ -358,6 +359,9 @@ def test_pymol_residue_file_draws_water_sites_as_spheres(tmp_path):
     spheres = residues_path.read_text()
     assert "pseudoatom wcl_1001, pos=[1.000,2.000,3.500]" in spheres
     assert "show spheres, wcl_1001" in spheres
+    assert "set sphere_color, white, wcl_1001" in spheres
+    # Placed after the script-wide red default, so the site stays white
+    assert spheres.index("set sphere_color, white, wcl_1001") > spheres.index("set sphere_color, red\n")
 
 
 def _dash_radius(script: str, name: str) -> float:
