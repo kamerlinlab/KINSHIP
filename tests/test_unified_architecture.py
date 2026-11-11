@@ -1,3 +1,4 @@
+import pytest
 import numpy as np
 import pandas as pd
 
@@ -362,6 +363,38 @@ def test_pymol_residue_file_draws_water_sites_as_spheres(tmp_path):
     assert "set sphere_color, white, wcl_1001" in spheres
     # Placed after the script-wide red default, so the site stays white
     assert spheres.index("set sphere_color, white, wcl_1001") > spheres.index("set sphere_color, red\n")
+
+
+def test_same_score_draws_the_same_radius_on_residues_waters_and_sites(tmp_path):
+    """PyMOL radius is vdw × sphere_scale: 1.7 Å on a CA, 1.52 on a water O, 1.0 on a site."""
+    from kinship.visualization.pymol_export import (
+        SPHERE_REFERENCE_VDW,
+        WATER_SITE_VDW,
+        export_residue_spheres_to_pymol,
+    )
+
+    residue = Endpoint.from_residue("ALA", 1, chain="A")
+    water = Endpoint.from_residue("HOH", 10, chain="A", water_info={"water_id": 10})
+    site = Endpoint(MoleculeKind.WATER_SITE, "WCL", 1001, coordinate=(3.0, 0.0, 0.0))
+    low = Endpoint.from_residue("ALA", 2, chain="A")
+    output = tmp_path / "spheres.pml"
+    export_residue_spheres_to_pymol({residue: 0.8, water: 0.8, site: 0.8, low: 0.2}, str(output))
+    script = output.read_text()
+
+    scales = {
+        line.rsplit(", ", 1)[1]: float(line.split(", ")[1])
+        for line in script.splitlines()
+        if line.startswith("set sphere_scale, ")
+    }
+    radii = {
+        "residue": scales["resi 1 and chain A and resn ALA and name CA"] * SPHERE_REFERENCE_VDW,
+        "water": scales["resi 10 and chain A and resn HOH and name O*"] * 1.52,
+        "site": scales["wcl_1001"] * WATER_SITE_VDW,
+    }
+    assert radii["residue"] == pytest.approx(SPHERE_REFERENCE_VDW, abs=1e-3)
+    assert radii["water"] == pytest.approx(radii["residue"], abs=1e-3)
+    assert radii["site"] == pytest.approx(radii["residue"], abs=1e-3)
+    assert f"name=O, vdw={WATER_SITE_VDW}" in script
 
 
 def _dash_radius(script: str, name: str) -> float:

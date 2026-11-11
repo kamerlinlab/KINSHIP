@@ -24,7 +24,7 @@ from kinship.contacts.detectors import (
     VanDerWaalsDetector,
 )
 from kinship.contacts.detectors.base import Interaction
-from kinship.core.endpoints import Endpoint
+from kinship.core.endpoints import Endpoint, MoleculeKind
 
 # Test data path
 TEST_DATA_DIR = Path(__file__).parent
@@ -902,6 +902,35 @@ class TestContactAnalyzer:
         assert universe_has_charges(reloaded)
         assert result.metadata.get("method") == "fast"
 
+    def test_chain_prep_keeps_a_list_of_trajectories(self, tmp_path):
+        """A topology without chains (e.g. .gro) with several trajectory files reads them all."""
+        from MDAnalysis import Universe, Writer
+
+        pdb_path = tmp_path / "blank_chain.pdb"
+        pdb_path.write_text(MINI_PDB_WITH_WATER.replace(" ALA A", " ALA ").replace(" HOH A", " HOH "))
+        universe = Universe(str(pdb_path))
+        runs = []
+        for run in range(2):
+            dcd_path = tmp_path / f"run_{run}.dcd"
+            with Writer(str(dcd_path), n_atoms=universe.atoms.n_atoms) as writer:
+                for _ in range(3):
+                    writer.write(universe.atoms)
+            runs.append(str(dcd_path))
+
+        loaded = Universe(str(pdb_path), runs)
+        loaded.add_TopologyAttr("charges", np.ones(loaded.atoms.n_atoms))
+        result = ContactAnalyzer(scoring="binary")._analyze_universe(
+            loaded,
+            str(pdb_path),
+            fast=True,
+            include_waters=False,
+            n_jobs=1,
+            trajectory=runs,
+        )
+
+        assert "prepped_pdb" in result.metadata
+        assert result.metadata["n_frames"] == 6
+
     def test_result_to_dataframe(self, universe):
         """Test converting results to DataFrame."""
         analyzer = ContactAnalyzer()
@@ -1388,6 +1417,142 @@ def test_merge_attaches_water_sites_to_the_ligand_node():
         for interaction in ligand_edges
         for endpoint in (interaction.endpoint1, interaction.endpoint2)
     )
+
+
+def _two_run_water_system(tmp_path):
+    """MINI_PDB_WITH_WATER plus a water by ALA 5, outside 8 Å of ALA 1; two 3-frame runs.
+
+    HOH 10 sits 3.1 Å from ALA 1 O on every frame. HOH 12 sits 2.6 Å from
+    ALA 5 O and 8.3 Å from ALA 1.
+    """
+    from MDAnalysis import Universe, Writer
+
+    extra = "HETATM   13  O   HOH A  12       9.500   5.000   0.000  1.00  0.00           O\n"
+    pdb_path = tmp_path / "two_runs.pdb"
+    pdb_path.write_text(MINI_PDB_WITH_WATER.replace("END\n", extra + "END\n"))
+    universe = Universe(str(pdb_path))
+    runs = []
+    for run in range(2):
+        dcd_path = tmp_path / f"run_{run}.dcd"
+        with Writer(str(dcd_path), n_atoms=universe.atoms.n_atoms) as writer:
+            for _ in range(3):
+                writer.write(universe.atoms)
+        runs.append(str(dcd_path))
+    return str(pdb_path), runs
+
+
+def _endpoint_names(result):
+    return {
+        endpoint.name
+        for interaction in result.interactions
+        for endpoint in (interaction.endpoint1, interaction.endpoint2)
+    }
+
+
+def test_detailed_active_region_limits_waters(tmp_path):
+    """Detailed analysis honors active_region and reads every run with n_jobs>1."""
+    pdb_path, runs = _two_run_water_system(tmp_path)
+    analyzer = ContactAnalyzer(scoring="binary")
+    kwargs = dict(fast=False, n_jobs=2, include_waters=True, water_contacts_only=True)
+
+    everywhere = analyzer.analyze(pdb_path, runs, **kwargs)
+    region = analyzer.analyze(pdb_path, runs, active_region="resid 1", **kwargs)
+
+    def water_partners(result):
+        return {
+            (interaction.endpoint1.number, interaction.endpoint2.number)
+            for interaction in result.interactions
+        }
+
+    assert {(1, 10), (5, 12)} <= {tuple(sorted(pair)) for pair in water_partners(everywhere)}
+    assert {tuple(sorted(pair)) for pair in water_partners(region)} == {(1, 10)}
+    assert region.metadata["frames_analyzed"] == 6
+    assert len(region.scores) == 6
+
+
+def test_detailed_clustered_waters_become_density_sites(tmp_path):
+    """Detailed clustered mode maps waters onto density sites, as fast mode does."""
+    pdb_path, runs = _two_run_water_system(tmp_path)
+    result = ContactAnalyzer(scoring="binary").analyze(
+        pdb_path,
+        runs,
+        fast=False,
+        n_jobs=2,
+        include_waters=True,
+        water_contacts_only=True,
+        water_mode="clustered",
+        active_region="resid 1",
+        site_output=None,
+        scratch_dir=str(tmp_path),
+    )
+
+    assert _endpoint_names(result) == {"ALA", "WCL"}
+    (contact,) = result.interactions
+    site = contact.endpoint1 if contact.endpoint1.name == "WCL" else contact.endpoint2
+    assert site.kind == MoleculeKind.WATER_SITE
+    assert np.allclose(site.coordinate, (4.0, 0.5, 0.0), atol=0.5)
+    assert result.metadata["water_mode"] == "clustered"
+    assert list(result.metadata["water_sites"]) == [str(site.number)]
+    assert result.scores.to_numpy().tolist() == [[1.0]] * 6
+    # The aligned trajectory lived in a scratch folder that is removed afterwards.
+    assert not list(tmp_path.glob("kinship-*"))
+
+
+def test_waters_sharing_a_number_map_to_their_own_sites(tmp_path):
+    """Two waters numbered 10 (chains A and B, as after a .gro wraps) go to their own sites."""
+    from MDAnalysis import Universe
+
+    from kinship.contacts.contact_analyzer import _waters_to_sites
+
+    pdb_path = tmp_path / "wrapped.pdb"
+    pdb_path.write_text(
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        "ATOM      2  CA  ALA A   5      20.000   0.000   0.000  1.00  0.00           C\n"
+        "HETATM    3  O   HOH A  10       3.000   0.000   0.000  1.00  0.00           O\n"
+        "HETATM    4  O   HOH B  10      23.000   0.000   0.000  1.00  0.00           O\n"
+        "END\n"
+    )
+    universe = Universe(str(pdb_path))
+
+    def contact(resid, water_chain):
+        return Interaction(
+            Endpoint.from_residue("ALA", resid, chain="A"),
+            Endpoint.from_residue("HOH", 10, chain=water_chain),
+            InteractionType.HBOND,
+        )
+
+    sites = {1001: np.array([3.0, 0.0, 0.0]), 1002: np.array([23.0, 0.0, 0.0])}
+    mapped = _waters_to_sites([contact(1, "A"), contact(5, "B")], universe, None, sites, 1.5)
+
+    site_by_residue = {
+        interaction.endpoint1.number if interaction.endpoint1.name == "ALA" else interaction.endpoint2.number:
+        interaction.endpoint2.number if interaction.endpoint2.name == "WCL" else interaction.endpoint1.number
+        for interaction in mapped
+    }
+    assert site_by_residue == {1: 1001, 5: 1002}
+
+
+def test_multi_file_universe_reports_every_file(tmp_path):
+    """Parallel workers reopen every run, not just the first, when given only the Universe."""
+    from MDAnalysis import Universe
+
+    from kinship.contacts.fast.trajectory import _trajectory_filename
+
+    pdb_path, runs = _two_run_water_system(tmp_path)
+    universe = Universe(pdb_path, runs)
+    assert _trajectory_filename(universe, None) == tuple(runs)
+    assert _trajectory_filename(universe, runs) == tuple(runs)
+
+
+def test_detailed_scores_are_labeled_binary(tmp_path):
+    """Detailed analysis records presence, so a sigmoid scorer still gives binary scores."""
+    pdb_path, runs = _two_run_water_system(tmp_path)
+    with pytest.warns(UserWarning, match="sigmoid scoring needs fast=True"):
+        result = ContactAnalyzer(scoring="sigmoid").analyze(
+            pdb_path, runs, fast=False, include_waters=True, water_contacts_only=True
+        )
+    assert result.scoring_type == "binary"
+    assert set(np.unique(result.scores.to_numpy())) <= {0.0, 1.0}
 
 
 if __name__ == "__main__":

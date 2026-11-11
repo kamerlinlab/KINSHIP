@@ -250,6 +250,22 @@ def _iter_endpoints(items):
 
 
 WATER_SITE_COLOR = "white"
+# Radius PyMOL gives each water-site pseudoatom; set explicitly so sphere sizes
+# do not depend on the PyMOL version's pseudoatom default.
+WATER_SITE_VDW = 1.0
+# PyMOL van der Waals radii (Å) by element of the atom a sphere is drawn on.
+# A sphere's radius is its sphere_scale times this, so scales are divided by
+# it to make the same score the same size on a CA, a water O, or a site.
+_ANCHOR_VDW = {"C": 1.7, "N": 1.55, "O": 1.52, "P": 1.8, "S": 1.8}
+SPHERE_REFERENCE_VDW = _ANCHOR_VDW["C"]
+
+
+def _anchor_scale(atom_name: Optional[str], water_site: bool = False) -> float:
+    """Factor on sphere_scale that makes the drawn radius ``scale × SPHERE_REFERENCE_VDW``."""
+    if water_site:
+        return SPHERE_REFERENCE_VDW / WATER_SITE_VDW
+    element = str(atom_name or "C").lstrip("0123456789")[:1].upper()
+    return SPHERE_REFERENCE_VDW / _ANCHOR_VDW.get(element, SPHERE_REFERENCE_VDW)
 
 
 def _water_site_pseudoatoms(items) -> str:
@@ -271,7 +287,7 @@ def _water_site_pseudoatoms(items) -> str:
         x, y, z = endpoint.coordinate
         lines.append(
             f"pseudoatom wcl_{endpoint.number}, pos=[{x:.3f},{y:.3f},{z:.3f}], "
-            "resn=WCL, name=O\n"
+            f"resn=WCL, name=O, vdw={WATER_SITE_VDW}\n"
         )
         lines.append(f"show spheres, wcl_{endpoint.number}\n")
         lines.append(f"hide nonbonded, wcl_{endpoint.number}\n")
@@ -571,13 +587,21 @@ def export_residue_spheres_to_pymol(
     Colors are PyMOL color names or ``#rrggbb`` hex, which is defined as a
     ``<label>_color`` PyMOL color. Unlabeled spheres stay red. Labels in
     ``category_scales`` get that fixed sphere size and are left out of the
-    rescaling of the other scores.
+    rescaling of the other scores. A sphere's radius is its scale times
+    ``SPHERE_REFERENCE_VDW`` (a CA's radius) on every anchor, so the same
+    score is the same size on a residue, a water, or a water site.
     """
+    from kinship.core.endpoints import MoleculeKind
+
     categories = categories or {}
     category_colors = category_colors or {}
     category_scales = category_scales or {}
     script = _generate_pymol_header(score_name)
     script += "# Residue spheres scaled by ranking or interaction score\n"
+    script += (
+        f"# Sphere radius = scale x {SPHERE_REFERENCE_VDW} A on every anchor "
+        "(residue CA, water O, water site)\n"
+    )
     if category_colors:
         script += "# Sphere colors: " + ", ".join(
             f"{label} = {color}" for label, color in category_colors.items()
@@ -607,12 +631,18 @@ def export_residue_spheres_to_pymol(
                 continue
             if hasattr(key, "kind") and hasattr(key, "number"):
                 selection = _endpoint_selection(key)
+                anchor = _anchor_scale(
+                    _sphere_anchor(key)[1], water_site=key.kind == MoleculeKind.WATER_SITE
+                )
             elif _is_node_id(key):
                 selection = _node_ca_selection(key)
+                anchor = _anchor_scale("CA")
             else:
                 number, atom = _sphere_anchor(key)
                 selection = f"resi {number} and name {atom}"
-            size = float(scales[key])
+                anchor = _anchor_scale(atom)
+            # Same score, same drawn radius, whatever atom the sphere sits on.
+            size = float(scales[key]) * anchor
             script += f"show spheres, {selection}\n"
             script += f"set sphere_scale, {size:.4f}, {selection}\n"
             label = categories.get(key)

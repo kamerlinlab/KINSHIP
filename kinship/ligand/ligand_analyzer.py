@@ -10,7 +10,7 @@ import warnings
 import numpy as np
 import pandas as pd
 from dataclasses import dataclass, field
-from typing import Collection, Dict, List, Optional, Tuple, Union, Any
+from typing import Collection, Dict, List, Optional, Sequence, Tuple, Union, Any
 from pathlib import Path
 from collections import defaultdict
 
@@ -1016,7 +1016,7 @@ class LigandInteractionAnalyzer:
     def analyze_trajectory(
         self,
         topology: Union[str, Path],
-        trajectory: Union[str, Path],
+        trajectory: Union[str, Path, Sequence[Union[str, Path]]],
         ligand_resname: str,
         ligand_resid: Optional[int] = None,
         stride: int = 1,
@@ -1044,7 +1044,8 @@ class LigandInteractionAnalyzer:
 
         Args:
             topology: Topology file MDAnalysis can read (prmtop, gro, pdb, ...).
-            trajectory: Trajectory file.
+            trajectory: Trajectory file, or a list of files read back to back
+                (replicate runs); frame numbers then run across all of them.
             ligand_resname: Residue name of the ligand.
             ligand_resid: Which copy of the ligand, if there is more than one.
             stride: Analyze every Nth frame.
@@ -1066,7 +1067,9 @@ class LigandInteractionAnalyzer:
         from MDAnalysis import Universe
         from kinship.core.progress import progress
 
-        universe = Universe(str(topology), str(trajectory))
+        multiple = isinstance(trajectory, (list, tuple))
+        trajectory = [str(path) for path in trajectory] if multiple else str(trajectory)
+        universe = Universe(str(topology), trajectory)
         # Same chain IDs as ContactAnalyzer and WatCon; snapshots inherit them.
         prepped_pdb = _assign_chains(universe, topology)
         if ligand_resid is None:
@@ -1108,10 +1111,10 @@ class LigandInteractionAnalyzer:
         _warn_once_each(caught, skip=APNetIgnoredAtomsWarning)
 
         result = _average_frames(frames, results, self.energy_threshold)
-        result.protein_name = Path(trajectory).stem
+        result.protein_name = Path(trajectory[0] if multiple else trajectory).stem
         result.metadata.update({
             "topology": str(topology),
-            "trajectory": str(trajectory),
+            "trajectory": trajectory,
             "stride": stride,
             "snapshot_dir": str(snapshot_dir) if snapshot_dir else None,
             "prepped_pdb": prepped_pdb,
