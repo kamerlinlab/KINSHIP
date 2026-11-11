@@ -67,6 +67,14 @@ network.add_structure(
 network.visualize("site.pml")    # Water_Interactions and Solute_Interactions groups
 ```
 
+Fast trajectory analysis needs per-atom charges (prmtop, tpr, psf, pqr…). For
+a topology without them, such as a GROMACS `.gro`, pass `fast=False`: the
+detailed path honors `active_region`, `water_mode="clustered"` and the site
+options in the same way, finding sites on the aligned trajectory and replacing
+each water with the site it sits in. It is slower and scores contacts as
+present or absent. A list of trajectory files (several replicate runs) is
+read back to back in either mode, including with `n_jobs > 1`.
+
 ## Tagging an active region
 
 A selection can be tagged after contacts are computed, without changing them:

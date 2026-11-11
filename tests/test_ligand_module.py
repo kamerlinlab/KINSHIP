@@ -532,6 +532,18 @@ class TestLigandTrajectory:
         assert len(unit_cell) == 1  # MDAnalysis writes it for every frame
         assert unit_cell[0].filename.endswith("PDB.py")
 
+    def test_several_trajectory_files_are_read_back_to_back(self, tmp_path):
+        first = _multiframe_pdb(tmp_path / "run_1.pdb", 2)
+        second = _multiframe_pdb(tmp_path / "run_2.pdb", 2)
+        energies = {frame: {"ARG-221-A": self._terms(-2.0)} for frame in range(4)}
+        with pytest.warns(Warning):
+            result = self._analyzer(energies).analyze_trajectory(
+                first, [first, second], "LIG", ligand_resid=301, verbose=False
+            )
+        assert result.metadata["frames"] == [0, 1, 2, 3]
+        assert result.metadata["trajectory"] == [str(first), str(second)]
+        assert result.protein_name == "run_1"
+
     def test_several_ligand_copies_need_a_resid(self, tmp_path):
         pdb = _multiframe_pdb(tmp_path / "traj.pdb", 1)
         with pytest.raises(ValueError, match=r"Pass ligand_resid: LIG residues found: \[301, 302\]"):

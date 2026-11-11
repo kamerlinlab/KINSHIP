@@ -18,18 +18,23 @@ from typing import Callable, Optional, Sequence
 WORKER_IDLE_SECONDS = 10
 
 
-def worker_universe(topology: str, trajectory: Optional[str] = None):
+def worker_universe(topology: str, trajectory=None):
     """This process's Universe for ``topology``/``trajectory``, opened once.
 
-    A file rewritten under the same name opens a new Universe.
+    ``trajectory`` is one file or a list of files read back to back. A file
+    rewritten under the same name opens a new Universe.
     """
-    stamps = tuple(_file_stamp(path) for path in (topology, trajectory))
+    if isinstance(trajectory, (list, tuple)):
+        trajectory = tuple(str(path) for path in trajectory)
+    stamps = (_file_stamp(topology), _file_stamp(trajectory))
     return _open_universe(topology, trajectory, stamps)
 
 
-def _file_stamp(path: Optional[str]):
+def _file_stamp(path):
     if not path:
         return None
+    if isinstance(path, tuple):
+        return tuple(_file_stamp(item) for item in path)
     try:
         stat = os.stat(path)
     except OSError:
@@ -38,9 +43,11 @@ def _file_stamp(path: Optional[str]):
 
 
 @lru_cache(maxsize=1)
-def _open_universe(topology: str, trajectory: Optional[str], _stamps):
+def _open_universe(topology: str, trajectory, _stamps):
     from MDAnalysis import Universe
 
+    if isinstance(trajectory, tuple):
+        return Universe(topology, list(trajectory))
     return Universe(topology, trajectory) if trajectory else Universe(topology)
 
 

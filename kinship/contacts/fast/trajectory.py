@@ -342,10 +342,17 @@ def _water_atomgroup(
     )
 
 
-def _trajectory_filename(universe: Universe, trajectory: Optional[str]) -> Optional[str]:
-    path = trajectory or getattr(universe.trajectory, "filename", None)
+def _trajectory_filename(universe: Universe, trajectory):
+    """The trajectory file, or a tuple of files read back to back, for worker processes."""
+    path = trajectory
+    if path is None:
+        reader = universe.trajectory
+        # A multi-file Universe has a ChainReader: ``filenames`` (an array)
+        # lists every file, while its ``filename`` is only the first.
+        filenames = getattr(reader, "filenames", None)
+        path = list(filenames) if filenames is not None else getattr(reader, "filename", None)
     if isinstance(path, (list, tuple)):
-        path = path[0] if path else None
+        return tuple(str(item) for item in path) or None
     if isinstance(path, bytes):
         path = path.decode()
     return path

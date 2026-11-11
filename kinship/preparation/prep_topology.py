@@ -146,10 +146,15 @@ def write_prepped_pqr(universe: Universe, path: str | Path) -> str:
     return str(output)
 
 
-def load_prepped_universe(path: str | Path, trajectory: str | Path | None = None) -> Universe:
-    """Load a prepped PDB or PQR, restoring chainIDs that the PQR parser stores as segids."""
+def load_prepped_universe(path: str | Path, trajectory=None) -> Universe:
+    """Load a prepped PDB or PQR, restoring chainIDs that the PQR parser stores as segids.
+
+    ``trajectory`` is one file or a list of files, which are read back to back.
+    """
     args = [str(path)]
-    if trajectory is not None:
+    if isinstance(trajectory, (list, tuple)):
+        args.append([str(item) for item in trajectory])
+    elif trajectory is not None:
         args.append(str(trajectory))
     universe = Universe(*args)
     if str(path).lower().endswith(".pqr"):

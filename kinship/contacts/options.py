@@ -107,10 +107,9 @@ def _unused_names(mode: str, values: Mapping[str, object]) -> set[str]:
     active_region = values.get("active_region")
     if mode == "single-frame":
         names.update({"fast", "stride", "n_jobs", "scratch_dir", *_SITE_OPTIONS, *_REGION_OPTIONS})
-    elif mode == "detailed":
-        names.update({"scratch_dir", *_SITE_OPTIONS, *_REGION_OPTIONS})
-        if water_mode != "individual":
-            names.add("water_mode")
+    elif mode == "detailed" and water_mode != "clustered":
+        # Detailed scratch files hold only the clustered-mode aligned trajectory.
+        names.update({"scratch_dir", *_SITE_OPTIONS})
     elif water_mode != "clustered":
         names.update(_SITE_OPTIONS)
     if not include_waters:
