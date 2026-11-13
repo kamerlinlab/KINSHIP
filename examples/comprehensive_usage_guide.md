@@ -995,7 +995,7 @@ Aligning more than two structures, aligning with `aligner="muscle"`, or loading 
 Check `b_distance`. A value just past the cutoff is a borderline contact; use `tolerance=`. A short polar distance with `type == "vdw"` usually means the other structure has a hydrogen bond there, and the two structures were protonated differently.
 
 **Low conservation**  
-Identity conservation requires matching residue numbers/names. Homologs need sequence or structural mapping (`analyze_conservation("sequence")` or an aligned `KINNetwork`). Align coordinates before WatCon spatial conservation.
+Identity conservation requires matching residue numbers/names. Homologs need an aligned `KINNetwork`: `kin.align()` by sequence, or `kin.align(aligner="structure")` when the sequences are too divergent. Align coordinates before WatCon spatial conservation.
 
 ---
 

@@ -593,3 +593,86 @@ def test_watcon_matches_a_point_mutant_by_number(tmp_path):
         min_samples=2, min_conservation=1.0, match_residues=False
     )
     assert sorted(identity.edge_conservation.values()) == [0.5, 0.5]
+
+
+# --- Structure-based alignment (CE) --------------------------------------------
+
+LETTERS = "ACDEFGHIKLMNPQRSTVWY"
+
+
+def _same_fold_unrelated_sequences(tmp_path):
+    """An 80-residue fold, and a moved copy with a 6-residue insertion after index 39.
+
+    The sequences are unrelated random letters, so only structure can pair them.
+    Reference index i pairs with mobile index i (i < 40) or i + 6.
+    """
+    rng = np.random.default_rng(11)
+    core = _random_walk(80, seed=21)
+    insertion = core[39] + np.array([0.0, 0.0, 6.0]) + _random_walk(6, seed=22)
+    mobile = np.vstack([core[:40], insertion, core[40:]]) + rng.normal(scale=0.3, size=(86, 3))
+    mobile = mobile @ _rotation(seed=23) + np.array([20.0, -5.0, 9.0])
+    reference_seq = "".join(rng.choice(list(LETTERS), 80))
+    mobile_seq = "".join(rng.choice(list(LETTERS), 86))
+    paths = {
+        "reference": _ca_coords_pdb(tmp_path / "reference.pdb", reference_seq, 1, core),
+        "mobile": _ca_coords_pdb(tmp_path / "mobile.pdb", mobile_seq, 101, mobile),
+    }
+    expected = {i: (i if i < 40 else i + 6) for i in range(80)}
+    return core, mobile, paths, (reference_seq, mobile_seq), expected
+
+
+def test_structure_pairs_follow_the_fold_not_the_sequence(tmp_path):
+    from kinship.alignment.structure_alignment import structure_pairs
+
+    core, mobile, _, sequences, expected = _same_fold_unrelated_sequences(tmp_path)
+    pairs = structure_pairs(core, mobile)
+    assert len(pairs) >= 76
+    assert all(expected[i] == j for i, j in pairs)
+    # A sequence alignment of the same pair finds almost none of them.
+    by_sequence = pairwise_index_pairs(*sequences)
+    assert sum(expected.get(i) == j for i, j in by_sequence) < 10
+
+
+def test_structure_msa_gives_unpaired_residues_their_own_columns():
+    from kinship.alignment.structure_alignment import _merge_onto_reference
+
+    msa = _merge_onto_reference(
+        {"ref": "ABCD", "one": "XABYD", "two": "ZCD"},
+        {"one": [(0, 1), (1, 2), (3, 4)], "two": [(2, 1), (3, 2)]},
+        "ref",
+    )
+    assert msa.sequences == {"ref": "-AB-C-D", "one": "XAB--YD", "two": "---ZC-D"}
+    assert msa.method == "structure"
+
+
+def test_kin_structure_alignment_conserves_contacts_across_unrelated_sequences(tmp_path):
+    from kinship.core.contact_result import ContactResult
+    from kinship.kin import KINNetwork
+
+    _, _, paths, (reference_seq, mobile_seq), expected = _same_fold_unrelated_sequences(tmp_path)
+
+    def contact(sequence, first_number, i, j):
+        from kinship.alignment.sequence_utils import ONE_TO_THREE
+        from kinship.core import Endpoint, Interaction, InteractionType
+
+        return Interaction(
+            Endpoint.from_residue(ONE_TO_THREE[sequence[i]], first_number + i, chain="A"),
+            Endpoint.from_residue(ONE_TO_THREE[sequence[j]], first_number + j, chain="A"),
+            InteractionType.HBOND,
+        )
+
+    kin = KINNetwork("fold")
+    # Residues on either side of the insertion: numbers 10/60 in the reference, 110/166 in the copy.
+    kin.add_result("reference", ContactResult(
+        interactions=[contact(reference_seq, 1, 9, 59)], source_file=paths["reference"]
+    ))
+    kin.add_result("mobile", ContactResult(
+        interactions=[contact(mobile_seq, 101, expected[9], expected[59])], source_file=paths["mobile"]
+    ))
+    kin.align(aligner="structure")
+
+    assert kin.metadata["alignment_method"] == "structure"
+    (conserved,) = kin.find_conserved_interactions(min_conservation=1.0)
+    assert conserved.metadata["structures"] == ["mobile", "reference"]
+    projected = kin.find_conserved_interactions(min_conservation=1.0, structure="mobile")
+    assert {projected[0].endpoint1.number, projected[0].endpoint2.number} == {110, 166}

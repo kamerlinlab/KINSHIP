@@ -47,10 +47,10 @@ infrastructure. `InteractionNetwork` is the base of `KINNetwork`,
 
 ## Conservation
 
-Replace ambiguous “shared network” selection with an explicit strategy:
-identity, sequence/MSA, structural, or spatial site. Existing KIN MSA and
-WatCon spatial workflows are represented by `SequenceConservation` and
-`SpatialSiteConservation`.
+Conservation is by identity (`analyze_conservation("identity")`), by
+alignment column on an aligned `KINNetwork` (sequence alignment, or
+`align(aligner="structure")` for a CE structural alignment), or by spatial
+water site (`analyze_conservation("spatial")`).
 
 ## Visualization
 
@@ -65,6 +65,9 @@ keyword-only, and unknown ones raise `TypeError`. For a `ContactResult`, use
 
 | Removed | Use instead |
 |---------|-------------|
+| `SequenceConservation`, `analyze_conservation("sequence")` | `kin.align()`, then `kin.find_conserved_interactions()` |
+| `StructuralConservation`, `analyze_conservation("structural")` | `kin.align(aligner="structure")`, then `kin.find_conserved_interactions()` |
+| `analyze_conservation("spatial_site")` | `analyze_conservation("spatial")` |
 | `PreparationPipeline`, `InputSource`, `InputCollection`, `PreparedSource`, `PreparedDataset` | `add_structure()` / `add_trajectory()`, or `ContactAnalyzer.analyze()` |
 | `kinship.preparation.mapping` (`SequenceMapping`, `StructuralMapping`, `IdentityMapping`, `SpatialMapping`, `CompositeMapping`) | `KINNetwork.align()`, `kinship.alignment.superpose()`, or a conservation strategy |
 | `InteractionNetwork.prepare()`, `analyze_contacts()`, `ContactAnalyzer.analyze_collection()`, `ContactResultCollection` | One `analyze()` call per source; a network holds the results |

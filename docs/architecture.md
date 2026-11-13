@@ -143,8 +143,9 @@ Conservation methods share a result contract but remain scientifically
 distinct:
 
 - `IdentityConservation` compares complete endpoint identities.
-- `SequenceConservation` compares MSA-mapped polymer positions.
-- `StructuralConservation` compares structurally mapped positions.
+- An aligned `KINNetwork` compares homologs by alignment column; the
+  alignment is by sequence or, with `align(aligner="structure")`, by
+  structure (CE).
 - `SpatialSiteConservation` superposes the structures and clusters their
   water coordinates into shared sites.
 

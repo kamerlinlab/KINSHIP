@@ -1,4 +1,4 @@
-"""Identity, sequence, structural, and spatial conservation strategies."""
+"""Identity conservation of contacts, and spatial conservation of water sites."""
 
 from __future__ import annotations
 
@@ -43,60 +43,6 @@ class IdentityConservation:
 
 
 @dataclass
-class SequenceConservation:
-    mapper: Any
-    reference: str | None = None
-    name: str = "sequence"
-
-    def analyze(self, results: Mapping[str, ContactResult]) -> ConservationResult:
-        reference = self.reference or getattr(self.mapper, "reference", None)
-
-        def mapped_key(source_id, interaction):
-            first = self.mapper.map_residue(
-                source_id, reference, int(interaction.endpoint1.number), chain=interaction.endpoint1.chain
-            )
-            second = self.mapper.map_residue(
-                source_id, reference, int(interaction.endpoint2.number), chain=interaction.endpoint2.chain
-            )
-            if first is None or second is None:
-                return None
-            endpoints = tuple(sorted((
-                (interaction.endpoint1.kind.value, first, interaction.endpoint1.part),
-                (interaction.endpoint2.kind.value, second, interaction.endpoint2.part),
-            ), key=repr))
-            return endpoints + (interaction.interaction_type.value,)
-
-        return _collect(results, mapped_key, self.name, {"reference": reference})
-
-
-@dataclass
-class StructuralConservation:
-    """Map endpoint numbers using per-source target-to-reference mappings."""
-
-    mappings: Mapping[str, Mapping[int, int]]
-    reference: str
-    name: str = "structural"
-
-    def analyze(self, results: Mapping[str, ContactResult]) -> ConservationResult:
-        def mapped_key(source_id, interaction):
-            mapping = self.mappings.get(source_id, {})
-            first = int(interaction.endpoint1.number)
-            second = int(interaction.endpoint2.number)
-            if source_id != self.reference:
-                first = mapping.get(first)
-                second = mapping.get(second)
-            if first is None or second is None:
-                return None
-            endpoints = tuple(sorted((
-                (interaction.endpoint1.kind.value, first, interaction.endpoint1.part),
-                (interaction.endpoint2.kind.value, second, interaction.endpoint2.part),
-            ), key=repr))
-            return endpoints + (interaction.interaction_type.value,)
-
-        return _collect(results, mapped_key, self.name, {"reference": self.reference})
-
-
-@dataclass
 class SpatialSiteConservation:
     """Conserved water sites and water edges across superposed structures.
 
@@ -114,7 +60,7 @@ class SpatialSiteConservation:
     transforms: Mapping[str, Any] | None = None
     match_residues: bool = True
     min_samples: int = 10
-    name: str = "spatial_site"
+    name: str = "spatial"
 
     def analyze(self, results: Mapping[str, ContactResult]) -> ConservationResult:
         from kinship.watcon.conservation import spatial_conservation

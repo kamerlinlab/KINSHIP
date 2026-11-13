@@ -13,16 +13,12 @@ from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.core.contact_result import ContactResult
 from kinship.alignment.msa import MultipleSequenceAlignment, align_sequences
+from kinship.alignment.structure_alignment import align_structures
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.core.endpoints import MoleculeKind
 from kinship.kin._msa_positions import StructurePositions, is_ligand_position, position_order
 from kinship.alignment.sequence_utils import sequence_from_topology
-from kinship.analysis.conservation import (
-    IdentityConservation,
-    SequenceConservation,
-    SpatialSiteConservation,
-    StructuralConservation,
-)
+from kinship.analysis.conservation import IdentityConservation, SpatialSiteConservation
 from kinship.kin._msa_subtract import subtract_aligned
 
 
@@ -134,7 +130,7 @@ class KINNetwork(InteractionNetwork):
             chain: Chain to align.
             align: Run the MSA after contact analysis.
             muscle_exe: Path to the MUSCLE executable.
-            aligner: ``"auto"``, ``"pairwise"`` or ``"muscle"``; see :meth:`align`.
+            aligner: ``"auto"``, ``"pairwise"``, ``"muscle"`` or ``"structure"``; see :meth:`align`.
             name: Name of the network.
             contact_analyzer_config: Keyword arguments for ContactAnalyzer.
             verbose: Print progress.
@@ -232,17 +228,22 @@ class KINNetwork(InteractionNetwork):
         prmtop, psf, tpr, ...). By default two structures get a pairwise
         BLOSUM62 alignment with free end gaps, and three or more are aligned
         with MUSCLE (``muscle_exe``, then ``PATH``, then the running Python's
-        ``bin``). ``metadata["alignment_method"]`` records which was used.
+        ``bin``). ``aligner="structure"`` aligns them by structure instead
+        (CE on CA atoms; see :func:`~kinship.alignment.structure_alignment.align_structures`),
+        for homologs whose sequences align unreliably.
+        ``metadata["alignment_method"]`` records which was used.
 
         Args:
             chain: Chain to read sequences and residue numbers from. Files
                 without chain IDs use every protein residue.
             muscle_exe: MUSCLE executable name or path.
             aligner: ``"auto"`` (pairwise for two structures, MUSCLE for more),
-                ``"pairwise"`` (two structures only) or ``"muscle"`` (any
-                number). Pass ``"muscle"`` to align two structures with MUSCLE.
-                A required MUSCLE that is missing or fails raises an error.
-                Ignored when ``msa`` is given.
+                ``"pairwise"`` (two structures only), ``"muscle"`` (any
+                number), or ``"structure"``: each structure is aligned to
+                ``reference`` by CE, and residues superposed onto the same
+                reference residue share a column. Pass ``"muscle"`` to align
+                two structures with MUSCLE. A required MUSCLE that is missing
+                or fails raises an error. Ignored when ``msa`` is given.
             msa: A precomputed alignment whose sequence names are the structure IDs.
             residue_maps: Sequence index to (resname, PDB residue number,
                 chain) per structure. Read from each structure file by
@@ -265,15 +266,19 @@ class KINNetwork(InteractionNetwork):
         unknown = set(selections) - set(self.results)
         if unknown:
             raise ValueError(f"selections name unknown structures: {sorted(unknown)}")
-        read = {}
+        reference = reference or next(iter(self.results))
+        read, paths = {}, {}
         if msa is None or residue_maps is None:
             for structure_id in self.results:
                 path = self._structure_file(structure_id, required=msa is None)
                 if path:
+                    paths[structure_id] = path
                     read[structure_id] = sequence_from_topology(
                         path, chain=chain, selection=selections.get(structure_id)
                     )
-        if msa is None:
+        if msa is None and aligner == "structure":
+            msa = align_structures(read, paths, reference=reference)
+        elif msa is None:
             msa = align_sequences(
                 {structure_id: sequence for structure_id, (sequence, _) in read.items()},
                 muscle_exe=muscle_exe,
@@ -286,7 +291,7 @@ class KINNetwork(InteractionNetwork):
             residue_maps = {structure_id: mapping for structure_id, (_, mapping) in read.items()}
         self.alignment = ResidueMapper(
             msa,
-            reference=reference or next(iter(self.results)),
+            reference=reference,
             pdb_residue_mappings=residue_maps,
         )
         self.metadata["alignment_method"] = msa.method
@@ -560,19 +565,20 @@ class KINNetwork(InteractionNetwork):
         return chains.most_common(1)[0][0] if chains else None
 
     def analyze_conservation(self, strategy="identity", **options):
-        """Run an explicit conservation method over this network's results."""
+        """Run a conservation method over this network's results.
+
+        ``"identity"`` compares complete endpoint identities (replicas of one
+        system); ``"spatial"`` scores shared water sites after superposition.
+        Homologs are compared by MSA column or by structure after
+        :meth:`align`, with :meth:`shared_contacts` and
+        :meth:`find_conserved_interactions`.
+        """
         if hasattr(strategy, "analyze"):
             engine = strategy
         else:
-            engines = {
-                "identity": IdentityConservation,
-                "sequence": SequenceConservation,
-                "structural": StructuralConservation,
-                "spatial": SpatialSiteConservation,
-                "spatial_site": SpatialSiteConservation,
-            }
+            engines = {"identity": IdentityConservation, "spatial": SpatialSiteConservation}
             if strategy not in engines:
-                raise ValueError(f"Unknown conservation strategy: {strategy}")
+                raise ValueError(f"Unknown conservation strategy {strategy!r}; use one of {sorted(engines)}")
             engine = engines[strategy](**options)
         return engine.analyze(self.results)
 

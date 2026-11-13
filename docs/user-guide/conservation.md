@@ -1,7 +1,7 @@
 # Choosing a conservation method
 
-KINSHIP keeps several conservation methods because they answer different
-questions. Select the mapping that makes endpoint identity comparable before
+KINSHIP has three ways to decide that a contact is the same in different
+structures. Pick the one that makes residue identity comparable before
 interpreting a conservation score.
 
 ## Identity conservation
@@ -11,33 +11,27 @@ numbering, such as replicas of one prepared system. It compares complete
 endpoint identities and interaction type. It should not be used directly for
 homologues with different numbering.
 
-## Sequence conservation
+## Homologs: MSA columns or structure
 
-Use `SequenceConservation` for homologous polymers when evolutionary position
-is the desired identity. It maps endpoint positions through a multiple
-sequence alignment. The result answers whether an interaction occurs between
-corresponding sequence positions, even when PDB numbering differs.
-
-## Structural conservation
-
-Use `StructuralConservation` when sequence correspondence is insufficient but
-structures can be superposed reliably. It compares endpoints after mapping
-each source's residue numbers onto the reference (`mappings`). The pairing
-from a superposition is one such map:
+Homologs with different numbering are compared on an aligned `KINNetwork`:
+a contact is the pair of alignment columns of its two residues, so it
+matches across structures whatever their residue numbers. Named ligands are
+matched by label, and each structure keeps its own residue numbers for
+`visualize(structure=...)`, `subtract()`, and `compare()`.
 
 ```python
-from kinship.alignment import superpose
-from kinship.analysis.conservation import StructuralConservation
-
-placed = superpose("reference.pdb", "mobile.pdb")
-mapping = {number: ref_number for (_chain, number), (_name, ref_number, _ref_chain)
-           in placed.residues.items()}
-result = kin.analyze_conservation(
-    StructuralConservation(mappings={"mobile": mapping}, reference="reference")
-)
+kin.align()                       # by sequence (pairwise or MUSCLE)
+kin.align(aligner="structure")    # by structure (CE on CA atoms)
+conserved = kin.find_conserved_interactions(min_conservation=0.5)
 ```
 
-Inspect alignment coverage before interpreting the result.
+Align by structure when the sequences are too divergent to align
+reliably. Each structure is aligned to the reference (the first, or
+`reference=`) with CE (Combinatorial Extension), and residues that
+superpose onto the same reference residue share a column. A residue that
+pairs with no reference residue gets a column of its own, so it is never
+counted as conserved. See [Shared networks](shared-network.md) for the
+alignment options.
 
 ## Spatial-site conservation
 
@@ -71,8 +65,8 @@ site's weight among nearby waters when scoring commonality.
 
 ## Network defaults
 
-`KINNetwork` defaults to identity conservation and exposes sequence,
-structural, and spatial strategies through `analyze_conservation()`.
+`KINNetwork.analyze_conservation()` runs `"identity"` (the default) or
+`"spatial"`; an aligned `KINNetwork` compares homologs by column.
 `WatConNetwork` defaults to spatial water-site conservation. A compatible
-strategy can be supplied directly when a workflow requires a different
-definition.
+strategy object can be supplied directly when a workflow requires a
+different definition.

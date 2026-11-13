@@ -2,7 +2,6 @@ import pytest
 import numpy as np
 import pandas as pd
 
-from kinship.analysis.conservation import IdentityConservation, StructuralConservation
 from kinship.core import ContactResult, InteractionType
 from kinship.contacts.detectors.base_pair import BasePairDetector
 from kinship.core import MoleculeKind, Endpoint, Interaction
@@ -68,17 +67,6 @@ def test_network_facades_retain_contact_results_and_delegate_analysis():
     kif.target_type = "continuous"
     scores = kif.calculate_importance_scores("correlation")
     assert interaction().key.to_token() in scores
-
-
-def test_structural_conservation_maps_numbering():
-    reference = ContactResult(interactions=[interaction(10, 20)])
-    target = ContactResult(interactions=[interaction(110, 120)])
-    strategy = StructuralConservation(
-        mappings={"target": {110: 10, 120: 20}},
-        reference="reference",
-    )
-    result = strategy.analyze({"reference": reference, "target": target})
-    assert result.records[0].score == 1.0
 
 
 def test_shared_pymol_projection_is_entity_aware(tmp_path):
