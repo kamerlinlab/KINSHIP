@@ -10,6 +10,7 @@ import pandas as pd
 
 from kinship.core.interaction import Interaction
 from kinship.core.interaction_types import InteractionType
+from kinship.core.endpoints import MoleculeKind
 
 
 # Score channel holding SAPT0 total energies (kcal/mol) of AP-Net contacts.
@@ -320,8 +321,6 @@ class ContactResult:
         Score columns and score channels follow their contacts, so one
         analysis can be compared with and without its ligands.
         """
-        from kinship.core.endpoints import MoleculeKind
-
         return self._subset(
             index
             for index, interaction in enumerate(self.interactions)
@@ -506,7 +505,8 @@ class ContactResult:
             >>> result = analyzer.analyze("protein.pdb", "traj.dcd")
             >>> result.save("contacts.h5")  # Save for later
         """
-        from kinship.core import serialization
+        from kinship.core import serialization  # serialization imports ContactResult
+
         serialization.save(self, filepath, format)
     
     @classmethod
@@ -525,7 +525,8 @@ class ContactResult:
             >>> result = ContactResult.load("contacts.h5")
             >>> print(result.n_interactions)
         """
-        from kinship.core import serialization
+        from kinship.core import serialization  # serialization imports ContactResult
+
         return serialization.load(filepath, format)
 
 

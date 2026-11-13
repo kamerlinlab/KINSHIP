@@ -10,6 +10,7 @@ from MDAnalysis.analysis.distances import distance_array
 
 from kinship.core.constants import DEFAULT_WATER_NAMES
 from kinship.water.models import WaterSite
+from kinship.water.limits import abort_if_too_many_waters, water_molecule_count
 
 
 def as_xyz(values: np.ndarray) -> np.ndarray:
@@ -35,8 +36,6 @@ def extract_water_coordinates(
         water_selection = f"({water_selection}) and ({selection})"
     waters = universe.select_atoms(water_selection, updating=bool(selection))
 
-    from kinship.water.limits import abort_if_too_many_waters, water_molecule_count
-
     requested = None if frames is None else set(frames)
     coordinates, frame_indices, water_ids = [], [], []
     for frame_index, _ in enumerate(universe.trajectory):
@@ -60,7 +59,7 @@ def assign_waters_to_sites(
     cutoff: float,
 ) -> Tuple[np.ndarray, Dict[int, np.ndarray], Dict[int, Dict[str, Any]]]:
     """Assign every coordinate to its nearest site within ``cutoff``."""
-    from kinship.water.clustering import get_cluster_metadata
+    from kinship.water.clustering import get_cluster_metadata  # clustering imports as_xyz from here
 
     positions = as_xyz(water_positions)
     centers = {int(key): np.asarray(value, dtype=float) for key, value in site_centroids.items()}

@@ -166,9 +166,9 @@ def test_water_endpoint_uses_topology_resid_not_internal_id(tmp_path):
     assert "1000001" not in _endpoint_selection(water_endpoint)
 
 
-def test_presence_matrix_marks_each_frame():
+def test_contact_presence_marks_each_frame_across_blocks():
     from kinship.core.interaction import Interaction
-    from kinship.contacts.fast.result_builder import presence_matrix, unique_interactions
+    from kinship.contacts.fast.result_builder import ContactPresence
     from kinship.core.interaction_types import InteractionType
     from kinship.core.endpoints import Endpoint
 
@@ -182,14 +182,19 @@ def test_presence_matrix_marks_each_frame():
         Endpoint.from_residue("LEU", 20),
         InteractionType.HBOND,
     )
-    frames = [[first], [first, second], []]
-    interactions = unique_interactions(frames)
-    matrix = presence_matrix(frames, interactions)
+    early, late = ContactPresence(), ContactPresence()
+    early.add(0, [first])
+    early.add(1, [first, second, first])   # a contact found twice on a frame counts once
+    late.add(2, [])
+    late.add(3, [second])
+    early.update(late)
 
+    interactions = early.interactions()
+    matrix = early.scores(4)
     assert len(interactions) == 2
-    assert matrix.shape == (3, 2)
-    assert matrix.to_numpy().sum() == 3.0
-    assert matrix.iloc[2].to_numpy().sum() == 0.0
+    assert matrix.shape == (4, 2)
+    assert matrix[first.key.to_token()].tolist() == [1.0, 1.0, 0.0, 0.0]
+    assert matrix[second.key.to_token()].tolist() == [0.0, 1.0, 0.0, 1.0]
 
 
 def test_density_alignment_leaves_the_caller_universe(tmp_path):
@@ -518,8 +523,6 @@ def test_site_seen_twice_in_a_frame_keeps_its_best_hit():
     hits.add(KIND_CLUSTERED, (5, 1000), 0.9, 2.8)
     hits.add(KIND_CLUSTERED, (5, 1000), 0.2, 1.0)
     assert hits.by_kind[KIND_CLUSTERED][(5, 1000)] == [0.9, 2.8]
-
-
 
 
 def test_active_region_limits_waters_but_not_the_solute(tmp_path):

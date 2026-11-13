@@ -5,6 +5,9 @@ from typing import Dict, List, Mapping, Optional, Set, Tuple, Union
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.core.contact_result import ContactResult
 from kinship.kin._msa_positions import StructurePositions, is_ligand_position, position_order
+from kinship.alignment.superposition import superpose
+from kinship.contacts.detectors.base import residue_atoms
+from kinship.preparation.prep_topology import coordinate_file
 
 
 def subtract_aligned(
@@ -136,8 +139,6 @@ def _msa_contacts(
 
 def _reference_structure(results: Mapping[str, ContactResult], names: List[str]):
     """(structure ID, coordinate file) of the first structure with coordinates, or None."""
-    from kinship.preparation.prep_topology import coordinate_file
-
     for name in names:
         path = coordinate_file(results[name].source_file)
         if path:
@@ -150,9 +151,6 @@ def _aligned_frame_transform(results, mapper: ResidueMapper, reference, structur
 
     Residue numbers differ between homologs, so they are matched by column.
     """
-    from kinship.alignment.superposition import superpose
-    from kinship.preparation.prep_topology import coordinate_file
-
     if reference is None:
         return None, None
     reference_name, reference_path = reference
@@ -233,8 +231,6 @@ class _PartnerGeometry:
 
     def _universe(self, structure: str):
         if structure not in self._universes:
-            from kinship.preparation.prep_topology import coordinate_file
-
             path = coordinate_file(self.results[structure].source_file)
             universe = None
             if path:
@@ -248,8 +244,6 @@ class _PartnerGeometry:
         return self._universes[structure]
 
     def _residue(self, universe, structure: str, resid: int, clause: str):
-        from kinship.contacts.detectors.base import residue_atoms
-
         chain = _protein_chain(self.results[structure])
         atoms = residue_atoms(universe, resid, chain, clause)
         if len(atoms) == 0 and chain:

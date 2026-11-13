@@ -15,6 +15,7 @@ from kinship.protein_path.constants import (
     DISULFIDE_SG_CUTOFF,
     PEPTIDE_CN_CUTOFF,
 )
+from kinship.contacts.selections import LigandSpec, ligand_residues, protein_selection
 
 
 def residue_chain(residue) -> str:
@@ -75,8 +76,6 @@ def endpoint_graph_id(
 
 def protein_residues(universe: Universe):
     """Protein residues in ``universe``, including registered and custom names."""
-    from kinship.contacts.selections import protein_selection
-
     return universe.select_atoms(protein_selection()).residues
 
 
@@ -138,8 +137,6 @@ def protein_nodes_from_universe(universe: Universe) -> Dict[str, Dict[str, Any]]
 
 def named_ligand_residues(universe: Universe, ligands):
     """Residues named by ``ligands`` (as for :meth:`ContactAnalyzer.analyze`), or none."""
-    from kinship.contacts.selections import LigandSpec, ligand_residues
-
     return ligand_residues(universe, LigandSpec.parse(ligands), DEFAULT_WATER_NAMES)
 
 

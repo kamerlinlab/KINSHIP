@@ -9,6 +9,8 @@ from kinship.core.interaction_network import InteractionNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.core.contact_result import ContactResult
+from kinship.analysis.classification import ClassificationAnalyzer
+from kinship.analysis.regression import RegressionAnalyzer
 
 if TYPE_CHECKING:
     from kinship.analysis.classification import ClassificationAnalyzer
@@ -239,8 +241,6 @@ class KIFNetwork(InteractionNetwork):
     def _regression_importance(
         self, result: ContactResult, method: str
     ) -> Dict[str, float]:
-        from kinship.analysis.regression import RegressionAnalyzer
-
         analyzer = RegressionAnalyzer(
             contact_result=result,
             target_values=np.asarray(self.target_values),
@@ -258,8 +258,6 @@ class KIFNetwork(InteractionNetwork):
     def _classification_importance(
         self, result: ContactResult, method: str
     ) -> Dict[str, float]:
-        from kinship.analysis.classification import ClassificationAnalyzer
-
         labels = np.asarray(self.target_values)
         classes = list(dict.fromkeys(labels.tolist()))
         if len(classes) != 2:

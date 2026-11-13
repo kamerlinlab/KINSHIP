@@ -8,6 +8,8 @@ converting between amino acid naming conventions.
 from typing import Dict, List, Tuple, Optional
 
 from kinship.chemistry.registry import PROTEIN_ONE_LETTER
+from kinship.contacts.selections import macromolecule_selection
+from kinship.preparation.prep_topology import labelled_universe
 
 # Amino acid conversion dictionaries
 ONE_TO_THREE = {
@@ -61,9 +63,6 @@ def sequence_from_topology(
             example to put one subunit first). Only protein residues are kept.
     """
     import warnings
-
-    from kinship.contacts.selections import macromolecule_selection
-    from kinship.preparation.prep_topology import labelled_universe
 
     universe = labelled_universe(path)
     protein = universe.select_atoms(

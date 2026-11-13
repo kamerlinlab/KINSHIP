@@ -4,6 +4,7 @@ import numpy as np
 
 from kinship.core.constants import WATER_CONTACT_ID_BASE
 from kinship.water.coordinates import assign_waters_to_sites
+from kinship.contacts.fast.hits import KIND_CLUSTERED
 
 
 def water_atom_contact_ids(atomgroup) -> np.ndarray:
@@ -25,8 +26,6 @@ def remap_frame_contacts_to_sites(
     clustered_hbond_pairs,
 ):
     """Merge this frame's water contacts into density-site contacts."""
-    from kinship.contacts.fast.hits import KIND_CLUSTERED
-
     assignments, _, _ = assign_waters_to_sites(
         water_positions, site_centers, cutoff
     )

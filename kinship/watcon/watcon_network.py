@@ -28,6 +28,9 @@ from kinship.watcon.geometry import (
 )
 from kinship.watcon.models import WaterAnalysisSummary, WaterCommonalityResult
 from kinship.water.models import WaterSite
+from kinship.contacts.options import AnalysisOptions
+from kinship.contacts.selections import LigandSpec
+from kinship.water.coordinates import extract_water_coordinates
 
 logger = logging.getLogger(__name__)
 
@@ -145,10 +148,6 @@ class WatConNetwork(InteractionNetwork):
 
         if topology is not None:
             from MDAnalysis import Universe
-            from kinship.water.coordinates import extract_water_coordinates
-
-            from kinship.contacts.options import AnalysisOptions
-            from kinship.contacts.selections import LigandSpec
 
             universe = Universe(topology, trajectory) if trajectory else Universe(topology)
             analysis = AnalysisOptions(**options)

@@ -8,6 +8,7 @@ aligned protein structures.
 from typing import Dict, Optional, Tuple
 
 from kinship.alignment.msa import MultipleSequenceAlignment
+from kinship.alignment.sequence_utils import ONE_TO_THREE
 
 
 def _entry_chain(entry) -> Optional[str]:
@@ -213,7 +214,6 @@ class ResidueMapper:
         seq = self.msa.get_sequence(structure, with_gaps=False)
         if sequence_index is not None and 1 <= sequence_index <= len(seq):
             one_letter = seq[sequence_index - 1]
-            from kinship.alignment.sequence_utils import ONE_TO_THREE
             return ONE_TO_THREE.get(one_letter, "UNK")
         
         return "UNK"

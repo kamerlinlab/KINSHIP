@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import warnings
 
-from kinship.contacts.selections import macromolecule_selection, solute_selection
+from kinship.contacts.selections import macromolecule_selection, residue_label, solute_selection
 
 
 def active_region_selections(
@@ -50,7 +50,6 @@ def _warn_unnamed_reference(reference_atoms, solute_atoms: str, waters: str) -> 
     ).residues
     if len(outside) == 0:
         return
-    from kinship.contacts.selections import residue_label
 
     labels = ", ".join(residue_label(residue) for residue in outside)
     warnings.warn(

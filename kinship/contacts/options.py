@@ -9,6 +9,8 @@ from dataclasses import dataclass
 from typing import Any, Optional, Tuple
 
 from kinship.core.constants import DEFAULT_WATER_NAMES, SITE_CUTOFF
+from kinship.contacts.fast.active_region import active_region_selections
+from kinship.contacts.selections import water_shell_selection
 
 
 @dataclass(frozen=True)
@@ -68,7 +70,6 @@ class AnalysisOptions:
         """(water heavy atoms, H-bond atoms) of the active region, or (None, None) without one."""
         if not self.limits_waters_to_region:
             return None, None
-        from kinship.contacts.fast.active_region import active_region_selections
 
         return active_region_selections(
             universe,
@@ -134,8 +135,6 @@ def water_shell_clause(radius: Optional[float], ligand_selection: Optional[str] 
 
     Empty for every water when ``radius`` is None.
     """
-    from kinship.contacts.selections import water_shell_selection
-
     shell = water_shell_selection(radius, ligand_selection)
     return f" and {shell}" if shell else ""
 

@@ -13,6 +13,7 @@ into endpoints), so one selection and scoring code path serves all networks:
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from kinship.core.endpoints import Endpoint, MoleculeKind
 
 
 # Interaction type color mapping
@@ -156,8 +157,6 @@ def _pymol_atom(name: str) -> str:
 
 def _endpoint_selection(endpoint) -> str:
     """Choose a PyMOL anchor appropriate for an entity kind."""
-    from kinship.core.endpoints import MoleculeKind
-
     if endpoint.kind == MoleculeKind.WATER_SITE:
         return f"wcl_{endpoint.number}"
     selection = f"resi {endpoint.number}"
@@ -199,8 +198,6 @@ def _ligand_pseudoatom(obj: str, name: str, number, chain: str = "") -> str:
 
 
 def _uses_ligand_centroid(endpoint) -> bool:
-    from kinship.core.endpoints import MoleculeKind
-
     return endpoint.kind in {MoleculeKind.LIGAND, MoleculeKind.OTHER} and not endpoint.atom
 
 
@@ -260,8 +257,6 @@ def _water_site_pseudoatoms(items) -> str:
     The color is set on each ``wcl_`` object, so it wins over a script-wide
     ``set sphere_color`` and over the red of its O element.
     """
-    from kinship.core.endpoints import MoleculeKind
-
     seen = set()
     lines = []
     for endpoint in _iter_endpoints(items):
@@ -284,8 +279,6 @@ def _water_site_pseudoatoms(items) -> str:
 
 def _node_endpoint(node_id: str, data: Optional[dict] = None):
     """Endpoint of a ``NAME-NUM-CHAIN`` graph node; node attributes win over the id."""
-    from kinship.core.endpoints import Endpoint, MoleculeKind
-
     data = data or {}
     parts = str(node_id).split("-")
     name = data.get("name") or (parts[0] if len(parts) >= 3 else "")
@@ -458,8 +451,6 @@ def residue_scores_from_interactions(interactions, scores: Optional[Dict] = None
 
 def _sphere_anchor(endpoint) -> str:
     """Name of the atom a sphere sits on: CA, C4' for nucleic acids, O for waters."""
-    from kinship.core.endpoints import MoleculeKind
-
     if endpoint.atom:
         return str(endpoint.atom)
     if endpoint.kind == MoleculeKind.NUCLEIC_ACID:
@@ -509,8 +500,6 @@ def export_residue_spheres_to_pymol(
     ``SPHERE_REFERENCE_VDW`` (a CA's radius) on every anchor, so the same
     score is the same size on a residue, a water, or a water site.
     """
-    from kinship.core.endpoints import MoleculeKind
-
     categories = categories or {}
     category_colors = category_colors or {}
     category_scales = category_scales or {}

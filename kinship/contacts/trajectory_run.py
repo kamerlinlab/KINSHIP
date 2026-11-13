@@ -3,6 +3,8 @@
 - ``run_directory``: the temporary folder of one analysis.
 - ``find_density_sites``: clustered-mode water sites on the aligned, strided frames.
 - ``worker_files``: whether frames can be scored in worker processes.
+- ``split_frames`` and ``run_frame_blocks``: score blocks of frames in this
+  process or in workers, and return the block results in frame order.
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ import tempfile
 import warnings
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Dict, Optional
+from typing import Callable, Dict, List, Optional, Sequence
 
 import numpy as np
 from MDAnalysis import Universe
@@ -22,6 +24,7 @@ from MDAnalysis.coordinates.memory import MemoryReader
 
 from kinship.contacts.options import AnalysisOptions
 from kinship.water.density import compute_density_sites
+from kinship.contacts.fast.parallel import run_parallel, worker_universe
 
 logger = logging.getLogger(__name__)
 
@@ -122,3 +125,46 @@ def worker_files(universe: Universe, topology, trajectory, n_jobs: int, n_frames
         )
         return None
     return topology, trajectory
+
+
+def split_frames(frames: Sequence[int], n_blocks: int) -> List[List[int]]:
+    """``n_blocks`` contiguous blocks of frames, sizes differing by at most one."""
+    n_blocks = max(1, min(int(n_blocks), len(frames)))
+    return [[int(frame) for frame in block] for block in np.array_split(list(frames), n_blocks) if len(block)]
+
+
+def run_frame_blocks(
+    universe: Universe,
+    files,
+    blocks: Sequence[Sequence[int]],
+    n_jobs: int,
+    score_block: Callable,
+    *args,
+    status_dir: Optional[str] = None,
+    verbose: bool = True,
+) -> list:
+    """``score_block(universe, frames, first_position, *args)`` for every block, in frame order.
+
+    ``first_position`` is the index of a block's first frame among all
+    analyzed frames. With ``files`` (from ``worker_files``) and more than one
+    block, blocks run in worker processes that each open their own Universe;
+    otherwise they run here on ``universe``. ``score_block`` and ``args``
+    must be picklable.
+    """
+    starts = np.cumsum([0] + [len(block) for block in blocks[:-1]]).tolist()
+    if files is None or len(blocks) <= 1:
+        return [score_block(universe, block, start, *args) for block, start in zip(blocks, starts)]
+
+    return run_parallel(
+        [
+            (_score_block_in_worker, (files, score_block, block, start, args))
+            for block, start in zip(blocks, starts)
+        ],
+        n_jobs,
+        status_dir=status_dir,
+        verbose=verbose,
+    )
+
+
+def _score_block_in_worker(files, score_block, frames, first_position, args):
+    return score_block(worker_universe(*files), frames, first_position, *args)

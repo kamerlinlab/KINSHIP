@@ -8,6 +8,7 @@ from typing import Any, Mapping
 
 from kinship.analysis.conservation.base import ConservationRecord, ConservationResult
 from kinship.core.contact_result import ContactResult
+from kinship.preparation.prep_topology import coordinate_file
 
 
 def _collect(results, key_function, method: str, metadata=None) -> ConservationResult:
@@ -116,7 +117,6 @@ class SpatialSiteConservation:
     name: str = "spatial_site"
 
     def analyze(self, results: Mapping[str, ContactResult]) -> ConservationResult:
-        from kinship.preparation.prep_topology import coordinate_file
         from kinship.watcon.conservation import spatial_conservation
 
         topologies = self.topologies or {

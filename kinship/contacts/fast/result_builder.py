@@ -47,24 +47,47 @@ def _residue_table(universe, residue_names, cluster_centers_dict) -> dict:
     return table
 
 
-def unique_interactions(frames: Iterable[Iterable[Interaction]]) -> list[Interaction]:
-    by_key = {}
-    for interactions in frames:
+class ContactPresence:
+    """The frames on which each detected contact is present.
+
+    Keeps one representative ``Interaction`` per contact (the first one
+    seen) and its frame positions, not every frame's contacts. Blocks of
+    frames are recorded separately and combined in frame order.
+    """
+
+    def __init__(self) -> None:
+        self._first: dict = {}
+        self._frames: dict = {}
+
+    def add(self, position: int, interactions: Iterable[Interaction]) -> None:
+        """Record the contacts found on analyzed frame ``position``."""
         for interaction in interactions:
-            by_key.setdefault(interaction.key, interaction)
-    return sorted(by_key.values(), key=lambda value: value.key.to_token())
+            key = interaction.key
+            frames = self._frames.get(key)
+            if frames is None:
+                self._first[key] = interaction
+                frames = self._frames[key] = []
+            if not frames or frames[-1] != position:
+                frames.append(int(position))
 
+    def update(self, later: "ContactPresence") -> None:
+        """Add a block of frames that comes after the ones already recorded."""
+        for key, frames in later._frames.items():
+            if key not in self._frames:
+                self._first[key] = later._first[key]
+                self._frames[key] = []
+            self._frames[key].extend(frames)
 
-def presence_matrix(
-    frames: Sequence[Sequence[Interaction]],
-    interactions: Sequence[Interaction],
-) -> pd.DataFrame:
-    keys = [interaction.key for interaction in interactions]
-    rows = []
-    for frame in frames:
-        observed = {interaction.key for interaction in frame}
-        rows.append([1.0 if key in observed else 0.0 for key in keys])
-    return pd.DataFrame(rows, columns=[interaction.key.to_token() for interaction in interactions])
+    def interactions(self) -> list[Interaction]:
+        return sorted(self._first.values(), key=lambda value: value.key.to_token())
+
+    def scores(self, n_frames: int) -> pd.DataFrame:
+        """1.0 on each frame where the contact is present, 0.0 elsewhere; one column per contact."""
+        interactions = self.interactions()
+        matrix = np.zeros((int(n_frames), len(interactions)))
+        for column, interaction in enumerate(interactions):
+            matrix[self._frames[interaction.key], column] = 1.0
+        return pd.DataFrame(matrix, columns=[interaction.key.to_token() for interaction in interactions])
 
 
 def build_fast_result(

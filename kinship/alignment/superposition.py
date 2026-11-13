@@ -12,6 +12,9 @@ from typing import Dict, Iterable, Optional, Tuple
 import numpy as np
 
 from kinship.alignment.sequence_utils import THREE_TO_ONE
+from kinship.alignment.msa import pairwise_index_pairs
+from kinship.contacts.selections import protein_selection
+from kinship.preparation.prep_topology import chain_id_of_atom, labelled_universe
 
 
 # Residue numbers are trusted to name the same residue in two structures when
@@ -89,20 +92,14 @@ def superpose(
 
 
 def _labelled_universe(path):
-    from kinship.preparation.prep_topology import labelled_universe
-
     return labelled_universe(path)
 
 
 def _chain(atom) -> str:
-    from kinship.preparation.prep_topology import chain_id_of_atom
-
     return chain_id_of_atom(atom)
 
 
 def _protein_ca(universe):
-    from kinship.contacts.selections import protein_selection
-
     return universe.select_atoms(f"{protein_selection()} and name CA")
 
 
@@ -130,8 +127,6 @@ def _pairs_by_number(ref_keys, ref_sequence, mobile_keys, mobile_sequence):
 
 def _match_ca_atoms(reference, mobile):
     """Equal-length CA AtomGroups of corresponding residues."""
-    from kinship.alignment.msa import pairwise_index_pairs
-
     ref_ca = _protein_ca(reference)
     mobile_ca = _protein_ca(mobile)
     if len(ref_ca) == 0 or len(mobile_ca) == 0:

@@ -19,6 +19,7 @@ from kinship.water.coordinates import (
 )
 from kinship.water.models import WaterSiteResult
 from kinship.water.clustering import get_cluster_metadata, sites_from_metadata
+from kinship.water.limits import inspect_water_trajectory
 
 
 def compute_density_sites(
@@ -54,8 +55,6 @@ def compute_density_sites(
     """
     from MDAnalysis.analysis import align, density
     from scipy.ndimage import maximum_filter
-
-    from kinship.water.limits import inspect_water_trajectory
 
     if site_density_threshold < 0 or site_grid_spacing <= 0:
         raise ValueError(

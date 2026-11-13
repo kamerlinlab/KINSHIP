@@ -12,6 +12,8 @@ from kinship.core.interaction import Interaction
 from kinship.core.endpoints import MoleculeKind
 from kinship.watcon.models import WaterCommonalityResult
 from kinship.water.models import WaterSite
+from kinship.alignment.superposition import superpose
+from kinship.water.clustering import cluster_sites
 
 
 def transform_coordinates(
@@ -38,8 +40,6 @@ def build_shared_sites(
 
     ``site_cutoff`` is unused here; callers use it to map waters onto sites.
     """
-    from kinship.water.clustering import cluster_sites
-
     names, blocks = [], []
     for structure, coordinates in coordinates_by_structure.items():
         values = np.asarray(coordinates, dtype=float).reshape(-1, 3)
@@ -310,8 +310,6 @@ def spatial_conservation(
     residue–water edge is named by the reference residue it pairs with in
     that superposition, so homologs and point mutants share edges.
     """
-    from kinship.alignment.superposition import superpose
-
     coordinates = dict(
         coordinates_by_structure
         if coordinates_by_structure is not None

@@ -12,10 +12,18 @@ from kinship.core.interaction_network import InteractionNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.core.contact_result import ContactResult
-from kinship.alignment.msa import MultipleSequenceAlignment
+from kinship.alignment.msa import MultipleSequenceAlignment, align_sequences
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.core.endpoints import MoleculeKind
 from kinship.kin._msa_positions import StructurePositions, is_ligand_position, position_order
+from kinship.alignment.sequence_utils import sequence_from_topology
+from kinship.analysis.conservation import (
+    IdentityConservation,
+    SequenceConservation,
+    SpatialSiteConservation,
+    StructuralConservation,
+)
+from kinship.kin._msa_subtract import subtract_aligned
 
 
 @dataclass
@@ -251,9 +259,6 @@ class KINNetwork(InteractionNetwork):
         Returns:
             This network.
         """
-        from kinship.alignment.msa import align_sequences
-        from kinship.alignment.sequence_utils import sequence_from_topology
-
         if len(self.results) < 2:
             raise ValueError("Add at least two structures before aligning")
         selections = dict(selections or {})
@@ -556,13 +561,6 @@ class KINNetwork(InteractionNetwork):
 
     def analyze_conservation(self, strategy="identity", **options):
         """Run an explicit conservation method over this network's results."""
-        from kinship.analysis.conservation import (
-            IdentityConservation,
-            SequenceConservation,
-            SpatialSiteConservation,
-            StructuralConservation,
-        )
-
         if hasattr(strategy, "analyze"):
             engine = strategy
         else:
@@ -723,8 +721,6 @@ class KINNetwork(InteractionNetwork):
             alignment columns. ``res1`` and ``res2`` are residue numbers in
             the structure from ``network_a`` that contributed the contact.
         """
-        from kinship.kin._msa_subtract import subtract_aligned
-
         mapper = self._require_alignment("subtract()")
         cutoffs = {
             int_type.to_string(): detector.cutoff

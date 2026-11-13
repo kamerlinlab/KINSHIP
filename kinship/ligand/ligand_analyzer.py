@@ -22,8 +22,8 @@ from kinship.preparation.prep_topology import (
     prepped_pdb_path,
     write_prepped_pdb,
 )
-from kinship.core.interaction_network import Interaction
-from kinship.core.endpoints import Endpoint
+from kinship.core.interaction import Interaction
+from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.core.interaction_types import InteractionType
 from kinship.ligand.apnet_predictor import (
     APNetIgnoredAtomsWarning,
@@ -35,6 +35,8 @@ from kinship.ligand.interaction_classifier import (
     InteractionClassifier, 
     SAPTComponents,
 )
+from kinship.core.contact_result import ContactResult, SAPT_ENERGY_CHANNEL
+from kinship.core.progress import progress
 
 
 _Z_TO_ELEMENT = {1: "H", 6: "C", 7: "N", 8: "O", 9: "F", 12: "Mg", 15: "P", 16: "S"}
@@ -463,10 +465,6 @@ class LigandInteractionResult:
             >>> contacts = lig_result.to_contact_result()
             >>> merged = ContactAnalyzer().analyze("complex.pdb", ligands=["LIG"]).merge(contacts)
         """
-        from kinship.core.contact_result import SAPT_ENERGY_CHANNEL, ContactResult
-        from kinship.core.interaction import Interaction
-        from kinship.core.endpoints import Endpoint, MoleculeKind
-
         ligand_name, ligand_number, ligand_chain = _parse_residue_id(
             ligand_residue or self._ligand_residue_id()
         )
@@ -1056,7 +1054,6 @@ class LigandInteractionAnalyzer:
             LigandInteractionResult of frame means, with ``frame_energies``.
         """
         from MDAnalysis import Universe
-        from kinship.core.progress import progress
 
         multiple = isinstance(trajectory, (list, tuple))
         trajectory = [str(path) for path in trajectory] if multiple else str(trajectory)

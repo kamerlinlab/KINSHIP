@@ -40,7 +40,14 @@ from kinship.contacts.fast.hits import (
 from kinship.contacts.fast.result_builder import build_fast_result
 from kinship.contacts.fast.water import remap_frame_contacts_to_sites, water_atom_contact_ids
 from kinship.core.interaction_types import InteractionType
-from kinship.contacts.trajectory_run import find_density_sites, run_directory, worker_files
+from kinship.contacts.options import cpu_count
+from kinship.contacts.trajectory_run import (
+    find_density_sites,
+    run_directory,
+    run_frame_blocks,
+    split_frames,
+    worker_files,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -70,10 +77,7 @@ def analyze_trajectory_fast(
     # An active region limits the waters; solute contacts are scored everywhere.
     region_waters, hbond_selection = options.region_selections(universe, ligand_selection)
     water_selection = options.water_heavy_selection(universe, ligand_selection)
-    solute_heavy = solute_heavy_selection(options.first_res, biggest_res, ligand_selection)
-    protein_heavy = universe.select_atoms(solute_heavy)
     water_heavy = _water_atomgroup(universe, water_selection)
-
     if water_heavy is not None and not options.clustered:
         inspect_water_trajectory(universe, water_heavy, step=options.stride)
 
@@ -114,15 +118,11 @@ def analyze_trajectory_fast(
         topology_path = topology or source_file
         trajectory_path = aligned_trajectory or _trajectory_filename(universe, trajectory)
         n_jobs = options.n_jobs
-        use_parallel = (
-            worker_files(universe, topology_path, trajectory_path, n_jobs, trajectory_length)
-            is not None
-        )
-        if aligned_trajectory and not use_parallel:
+        files = worker_files(universe, topology_path, trajectory_path, n_jobs, trajectory_length)
+        use_parallel = files is not None
+        if aligned_trajectory:
             score_universe = Universe(topology_path, aligned_trajectory)
             install_ligand_chemistry(score_universe, ligand_chemistry)
-            protein_heavy = score_universe.select_atoms(solute_heavy)
-            water_heavy = _water_atomgroup(score_universe, water_selection)
 
         logger.info("Running H-bond analysis on trajectory...")
         if not hbond_selection:
@@ -132,7 +132,7 @@ def analyze_trajectory_fast(
                 else solute_selection(ligand_selection)
             )
         hbond_map = map_hbonds(
-            score_universe if aligned_trajectory else universe,
+            score_universe,
             hbond_selection,
             1 if aligned_trajectory else options.stride,
             n_jobs if use_parallel else 1,
@@ -163,16 +163,17 @@ def analyze_trajectory_fast(
             + (f" with {n_jobs} processes..." if n_jobs != 1 else "..."),
             verbose=options.verbose,
         )
-        if use_parallel:
-            chunk_results = _score_frames_parallel(
-                topology_path, trajectory_path, frame_indices, n_jobs, config
-            )
-        else:
-            chunk_results = [
-                _score_frame_chunk(
-                    score_universe, protein_heavy, water_heavy, frame_indices, config
-                )
-            ]
+        # One block per worker: each block writes its own hit log.
+        chunk_results = run_frame_blocks(
+            score_universe,
+            files,
+            split_frames(frame_indices, cpu_count(n_jobs) if use_parallel else 1),
+            n_jobs,
+            _score_frame_block,
+            config,
+            status_dir=run_dir,
+            verbose=options.verbose,
+        )
 
         traces = merge_traces(chunk["traces"] for chunk in chunk_results)
         load_kept_scores([chunk["hit_log"] for chunk in chunk_results], traces, trajectory_length)
@@ -233,32 +234,12 @@ def _trajectory_filename(universe: Universe, trajectory):
     return path
 
 
-def _split_chunks(items: List[int], n_jobs: int) -> List[List[int]]:
-    """One contiguous chunk of frames per worker, sizes differing by at most one."""
-    from kinship.contacts.options import cpu_count
-
-    n_chunks = max(1, min(cpu_count(n_jobs), len(items)))
-    return [[int(item) for item in chunk] for chunk in np.array_split(items, n_chunks) if len(chunk)]
-
-
-def _score_frames_parallel(topology, trajectory, frame_indices, n_jobs, config: FastConfig):
-    from kinship.contacts.fast.parallel import run_parallel
-
-    tasks = []
-    first_position = 0
-    for chunk in _split_chunks(frame_indices, n_jobs):
-        tasks.append((_score_frames_worker, (topology, trajectory, chunk, first_position, config)))
-        first_position += len(chunk)
-    return run_parallel(tasks, n_jobs, status_dir=config.run_dir, verbose=config.options.verbose)
-
-
-def _score_frames_worker(topology, trajectory, frame_indices, first_position, config: FastConfig):
-    from kinship.contacts.fast.parallel import worker_universe
-
-    universe = worker_universe(topology, trajectory)
+def _score_frame_block(universe, frame_indices, first_position: int, config: FastConfig):
+    """Score one block of frames on ``universe`` (this process's, or a worker's)."""
+    options = config.options
     install_ligand_chemistry(universe, config.ligand_chemistry)
     protein_heavy = universe.select_atoms(
-        solute_heavy_selection(config.options.first_res, config.biggest_res, config.ligand_selection)
+        solute_heavy_selection(options.first_res, config.biggest_res, config.ligand_selection)
     )
     water_heavy = _water_atomgroup(universe, config.water_selection)
     return _score_frame_chunk(universe, protein_heavy, water_heavy, frame_indices, config, first_position)

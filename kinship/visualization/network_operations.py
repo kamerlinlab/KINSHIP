@@ -19,6 +19,8 @@ from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.core.interaction import Interaction
 from kinship.preparation.prep_topology import coordinate_file
+from kinship.alignment.superposition import superpose
+from kinship.visualization.pymol_export import export_interactions_to_pymol
 
 
 @dataclass
@@ -58,8 +60,6 @@ class NetworkOperationResult:
         use the residue numbers from the structure that was subtracted from.
         The script is written to ``output_path`` as given.
         """
-        from kinship.visualization.pymol_export import export_interactions_to_pymol
-
         export_interactions_to_pymol(
             [contact.get("interaction") or _interaction_from_contact(contact) for contact in self.contacts],
             output_path,
@@ -282,7 +282,6 @@ def _frame_transform(reference: Optional[str], mobile: Optional[str]):
     mobile = coordinate_file(mobile)
     if reference is None or mobile is None or reference == mobile:
         return None, None
-    from kinship.alignment.superposition import superpose
 
     placed = superpose(reference, mobile)
     return placed.rotation, placed.translation
