@@ -79,14 +79,21 @@ class AnalysisOptions:
             ligand_selection=ligand_selection,
         )
 
-    def water_heavy_selection(self, universe, ligand_selection: Optional[str] = None) -> Optional[str]:
+    def water_heavy_selection(
+        self,
+        universe,
+        ligand_selection: Optional[str] = None,
+        *,
+        use_region: bool = True,
+    ) -> Optional[str]:
         """Heavy atoms of the waters analyzed: the active region, or the water shell.
 
-        None when waters are not included.
+        None when waters are not included. Single structures pass
+        ``use_region=False``: the active region applies to trajectories only.
         """
         if not self.include_waters:
             return None
-        region, _ = self.region_selections(universe, ligand_selection)
+        region, _ = self.region_selections(universe, ligand_selection) if use_region else (None, None)
         if region:
             return region
         shell = water_shell_clause(self.water_shell_radius, ligand_selection)

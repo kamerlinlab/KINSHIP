@@ -11,7 +11,6 @@ from kinship.visualization.pymol_export import (
     export_residue_spheres_to_pymol,
     export_sapt_to_pymol,
     write_dual_pymol,
-    INTERACTION_COLORS,
 )
 
 from kinship.visualization.network_operations import (
@@ -29,7 +28,6 @@ __all__ = [
     "export_residue_spheres_to_pymol",
     "export_sapt_to_pymol",
     "write_dual_pymol",
-    "INTERACTION_COLORS",
     # Network operations
     "NetworkOperationResult",
     "subtract_networks",

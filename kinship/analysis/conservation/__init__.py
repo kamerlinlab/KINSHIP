@@ -1,7 +1,8 @@
+"""Conservation of contacts across structures: by identity, MSA position, structural mapping, or water site."""
+
 from kinship.analysis.conservation.base import (
     ConservationRecord,
     ConservationResult,
-    ConservationStrategy,
 )
 from kinship.analysis.conservation.strategies import (
     IdentityConservation,
@@ -11,7 +12,6 @@ from kinship.analysis.conservation.strategies import (
 )
 
 __all__ = [
-    "ConservationStrategy",
     "ConservationRecord",
     "ConservationResult",
     "IdentityConservation",

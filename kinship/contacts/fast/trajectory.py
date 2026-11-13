@@ -4,14 +4,10 @@ from __future__ import annotations
 
 import logging
 import os
-import shutil
-import tempfile
-import warnings
 from typing import Dict, List, Optional, Set, Tuple
 
 import numpy as np
 from MDAnalysis import Universe
-from MDAnalysis.coordinates.memory import MemoryReader
 
 from kinship.core.contact_result import ContactResult
 from kinship.contacts.options import AnalysisOptions
@@ -44,7 +40,7 @@ from kinship.contacts.fast.hits import (
 from kinship.contacts.fast.result_builder import build_fast_result
 from kinship.contacts.fast.water import remap_frame_contacts_to_sites, water_atom_contact_ids
 from kinship.core.interaction_types import InteractionType
-from kinship.water.density import compute_density_sites
+from kinship.contacts.trajectory_run import find_density_sites, run_directory, worker_files
 
 logger = logging.getLogger(__name__)
 
@@ -81,52 +77,19 @@ def analyze_trajectory_fast(
     if water_heavy is not None and not options.clustered:
         inspect_water_trajectory(universe, water_heavy, step=options.stride)
 
-    work_dir = options.scratch_dir or os.getcwd()
-    os.makedirs(work_dir, exist_ok=True)
-    run_dir = tempfile.mkdtemp(prefix="kinship-", dir=work_dir)
-    cluster_centers_dict = {}
-    aligned_trajectory = None
-    score_universe = universe
-    try:
+    with run_directory(options) as run_dir:
+        cluster_centers_dict = {}
+        aligned_trajectory = None
+        score_universe = universe
         if options.clustered:
-            logger.info("Computing water density sites...")
-            site_offset = int(universe.residues.resids.max()) + 1
-            density_result = compute_density_sites(
-                universe,
-                options.water_names,
-                water_selection=f"({region_waters}) and name O*" if region_waters else None,
-                site_density_threshold=options.site_density_threshold,
-                site_grid_spacing=options.site_grid_spacing,
-                site_output=options.site_output,
-                site_cutoff=options.site_cutoff,
-                site_id_offset=site_offset,
-                water_model=options.water_model,
-                retain_observations=False,
-                scratch_dir=run_dir,
-                topology=topology or source_file,
-                step=options.stride,
+            sites = find_density_sites(
+                universe, options, run_dir, topology or source_file, region_waters
             )
-            cluster_centers_dict = {
-                site_offset + index: center
-                for index, center in enumerate(density_result.centers.values())
-            }
-            aligned_trajectory = (density_result.metadata or {}).get("aligned_trajectory")
+            cluster_centers_dict = sites.centers
+            aligned_trajectory = sites.aligned_trajectory
             if aligned_trajectory:
                 # The aligned trajectory holds only the strided frames.
                 frame_indices = list(range(trajectory_length))
-            density_meta = density_result.metadata or {}
-            logger.info(
-                "Found %s water density sites (max %.3f bulk, threshold %.3f)",
-                len(cluster_centers_dict),
-                float(density_meta.get("max_count", 0.0)),
-                float(density_meta.get("site_density_threshold", options.site_density_threshold)),
-            )
-            if density_meta.get("density_dx"):
-                logger.info(
-                    "Wrote water density grid to %s and hotspots to %s",
-                    density_meta["density_dx"],
-                    density_meta["density_sites"],
-                )
 
         (
             residue_names,
@@ -152,15 +115,9 @@ def analyze_trajectory_fast(
         trajectory_path = aligned_trajectory or _trajectory_filename(universe, trajectory)
         n_jobs = options.n_jobs
         use_parallel = (
-            n_jobs != 1
-            and trajectory_length > 1
-            and _can_parallelize(universe, topology_path, trajectory_path)
+            worker_files(universe, topology_path, trajectory_path, n_jobs, trajectory_length)
+            is not None
         )
-        if n_jobs != 1 and trajectory_length > 1 and not use_parallel:
-            warnings.warn(
-                "n_jobs>1 needs on-disk topology/trajectory files; running sequentially.",
-                UserWarning,
-            )
         if aligned_trajectory and not use_parallel:
             score_universe = Universe(topology_path, aligned_trajectory)
             install_ligand_chemistry(score_universe, ligand_chemistry)
@@ -252,11 +209,6 @@ def analyze_trajectory_fast(
             ligand_chemistry=ligands_by_resid,
             water_contacts_only=options.water_contacts_only and options.include_waters,
         )
-    except BaseException:
-        print(f"Analysis failed; scratch files kept for inspection:\n  {run_dir}")
-        raise
-
-    shutil.rmtree(run_dir, ignore_errors=True)
     return result
 
 
@@ -281,29 +233,12 @@ def _trajectory_filename(universe: Universe, trajectory):
     return path
 
 
-def _can_parallelize(universe: Universe, topology: Optional[str], trajectory: Optional[str]) -> bool:
-    if not topology or not trajectory:
-        return False
-    if isinstance(universe.trajectory, MemoryReader):
-        return False
-    return True
-
-
 def _split_chunks(items: List[int], n_jobs: int) -> List[List[int]]:
+    """One contiguous chunk of frames per worker, sizes differing by at most one."""
     from kinship.contacts.options import cpu_count
 
-    n_items = len(items)
-    n_jobs = max(1, min(cpu_count(n_jobs), n_items))
-    sizes = [n_items // n_jobs] * n_jobs
-    for index in range(n_items % n_jobs):
-        sizes[index] += 1
-    chunks = []
-    start = 0
-    for size in sizes:
-        if size:
-            chunks.append(items[start:start + size])
-        start += size
-    return chunks
+    n_chunks = max(1, min(cpu_count(n_jobs), len(items)))
+    return [[int(item) for item in chunk] for chunk in np.array_split(items, n_chunks) if len(chunk)]
 
 
 def _score_frames_parallel(topology, trajectory, frame_indices, n_jobs, config: FastConfig):

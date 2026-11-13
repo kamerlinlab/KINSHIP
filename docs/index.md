@@ -124,7 +124,7 @@ The most used classes import from `kinship` itself: `ContactAnalyzer`, `ContactR
 | Subpackage | Main imports | Purpose |
 |---|---|---|
 | `kinship.contacts` | `ContactAnalyzer`, `BinaryScorer`, `SigmoidScorer`, `load_legacy`, `load_kin_pdb`, `load_kin_md`, `load_kif` | Detect contacts in structures and trajectories; read KIN/KIF files |
-| `kinship.analysis` | `RegressionAnalyzer`, `ClassificationAnalyzer`, `extract_rmsd`, `extract_distance`, `extract_dihedral` | Rank contacts against a collective variable or between two states |
+| `kinship.analysis` | `RegressionAnalyzer`, `ClassificationAnalyzer`; collective variables from `kinship.analysis.collective_variables` | Rank contacts against a collective variable or between two states |
 | `kinship.kin` | `KINNetwork`, `SharedContact` | Conserved contacts across structures, matched by MSA column |
 | `kinship.kif` | `KIFNetwork` | Importance of contacts along a trajectory |
 | `kinship.watcon` | `WatConNetwork`, `WaterAnalysisSummary`, `WaterCommonalityResult` | Water contacts, network metrics, and conserved sites |

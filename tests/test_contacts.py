@@ -13,6 +13,7 @@ from pathlib import Path
 from kinship.core.interaction_types import InteractionType
 from kinship.contacts.scorers import BinaryScorer, SigmoidScorer, get_scorer
 from kinship.contacts.contact_analyzer import ContactAnalyzer
+from kinship.contacts.options import AnalysisOptions
 from kinship.core.constants import DEFAULT_WATER_NAMES
 from kinship.core.contact_result import ContactResult
 from kinship.contacts.detectors import (
@@ -663,10 +664,8 @@ class TestContactAnalyzer:
         universe = universe_with_water
 
         def candidates(include_waters):
-            atoms = analyzer._candidate_atoms(
-                universe, 1, 10, DEFAULT_WATER_NAMES, include_waters=include_waters,
-                water_shell_radius=8.0,
-            )
+            waters = AnalysisOptions(include_waters=include_waters).water_heavy_selection(universe)
+            atoms = analyzer._candidate_atoms(universe, 1, 10, water_selection=waters)
             pairs = analyzer._get_candidate_pairs(
                 universe, atoms, water_names=DEFAULT_WATER_NAMES, include_waters=include_waters
             )
@@ -702,9 +701,9 @@ class TestContactAnalyzer:
         universe = Universe(str(pdb))
         analyzer = ContactAnalyzer()
         ligand = LigandSpec.parse(["LIG"]).clause
+        waters = AnalysisOptions(include_waters=True, water_shell_radius=None).water_heavy_selection(universe)
         candidates = analyzer._candidate_atoms(
-            universe, 1, 10, DEFAULT_WATER_NAMES,
-            ligand_selection=ligand, include_waters=True,
+            universe, 1, 10, ligand_selection=ligand, water_selection=waters,
         )
         pairs = analyzer._get_candidate_pairs(
             universe,
@@ -722,8 +721,7 @@ class TestContactAnalyzer:
 
         def partners(ligand_selection):
             found = analyzer._detect_all_water_contacts(
-                universe, DEFAULT_WATER_NAMES, water_shell_radius=None,
-                ligand_selection=ligand_selection,
+                universe, waters, ligand_selection=ligand_selection,
             )
             return {
                 interaction.endpoint1.number if not interaction.endpoint1.is_water
@@ -1176,7 +1174,7 @@ class TestNucleicAcidChainAwarePairs:
         universe = _dna_universe()
         pairs = analyzer._get_candidate_pairs(
             universe,
-            analyzer._candidate_atoms(universe, 1, 2, DEFAULT_WATER_NAMES),
+            analyzer._candidate_atoms(universe, 1, 2),
             water_names=DEFAULT_WATER_NAMES,
             include_waters=False,
         )
