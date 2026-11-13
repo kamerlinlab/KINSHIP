@@ -157,29 +157,3 @@ def water_region_selection(
     waters = " ".join(str(name) for name in water_names)
     shell = water_shell_clause(water_shell_radius, ligand_selection)
     return f"({solute_selection(ligand_selection)} or (resname {waters}{shell}))"
-
-
-def determine_hbond_pairs(universe, stride: int = 1, n_jobs: int = 1, **paths) -> HbondMap:
-    """Index protein H-bond residue pairs over the selected frames."""
-    from kinship.contacts.selections import protein_selection
-
-    return map_hbonds(universe, protein_selection(), stride, n_jobs, **paths)
-
-
-def determine_water_region_hbond_pairs(
-    universe,
-    water_names,
-    water_shell_radius: float | None = 8.0,
-    stride: int = 1,
-    n_jobs: int = 1,
-    **paths,
-) -> HbondMap:
-    """Index H-bonds in protein plus the configured water region."""
-    from kinship.contacts.fast.active_region import abort_if_water_group_too_large
-    from kinship.contacts.options import water_shell_clause
-
-    waters = " ".join(str(name) for name in water_names)
-    shell = f"resname {waters}{water_shell_clause(water_shell_radius)}"
-    abort_if_water_group_too_large(universe, universe.select_atoms(shell, updating=True))
-    selection = water_region_selection(water_names, water_shell_radius)
-    return map_hbonds(universe, selection, stride, n_jobs, water_names=water_names, **paths)

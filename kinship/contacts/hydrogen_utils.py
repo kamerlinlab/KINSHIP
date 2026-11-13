@@ -1,7 +1,6 @@
 """Utilities for handling hydrogen atoms in structures."""
 
-from typing import Dict, List, Tuple, Optional
-import numpy as np
+from typing import List
 from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 from kinship.chemistry.registry import add_custom_atoms
@@ -92,91 +91,6 @@ def _has_hydrogen_atoms(universe: Universe) -> bool:
     return False
 
 
-def has_standard_hydrogen_names(universe: Universe) -> bool:
-    """
-    Check if the structure has standard hydrogen naming.
-    
-    Args:
-        universe: MDAnalysis Universe object.
-        
-    Returns:
-        True if standard naming is detected, False otherwise.
-    """
-    # Check for common standard hydrogen names
-    standard_names = ["H", "HA", "HB", "HG", "HD", "HE", "HZ", "HH"]
-    
-    for name in standard_names:
-        atoms = universe.select_atoms(f"name {name}*")
-        if len(atoms) > 0:
-            return True
-    
-    # Check for numbered non-standard names like H01, H02
-    h_atoms = universe.select_atoms("name H*")
-    if len(h_atoms) > 0:
-        # Check if names match pattern H[0-9]+
-        for atom in h_atoms[:10]:  # Check first 10
-            name = atom.name
-            if len(name) >= 2 and name[0] == 'H' and name[1:].isdigit():
-                return False  # Non-standard naming detected
-    
-    return True
-
-
-def guess_hydrogen_for_donor(
-    donor_atom_name: str,
-    res_num: int,
-    res_name: str,
-    universe: Universe,
-) -> Optional[str]:
-    """
-    Guess which hydrogen atom is bonded to a donor atom.
-    
-    Uses distance-based heuristics when standard naming isn't available.
-    
-    Args:
-        donor_atom_name: Name of the donor atom (e.g., 'N', 'ND2').
-        res_num: Residue number.
-        res_name: Residue name.
-        universe: MDAnalysis Universe.
-        
-    Returns:
-        Name of the hydrogen atom, or None if not found.
-    """
-    # First try standard names
-    if donor_atom_name == "N":
-        candidates = BACKBONE_H_DONORS["N"]
-    elif res_name in SIDECHAIN_H_DONORS and donor_atom_name in SIDECHAIN_H_DONORS[res_name]:
-        candidates = SIDECHAIN_H_DONORS[res_name][donor_atom_name]
-    else:
-        candidates = []
-    
-    # Try standard names first
-    for h_name in candidates:
-        h_atoms = universe.select_atoms(f"name {h_name} and resid {res_num}")
-        if len(h_atoms) > 0:
-            return h_name
-    
-    # Fall back to distance-based search
-    donor = universe.select_atoms(f"name {donor_atom_name} and resid {res_num}")
-    if len(donor) == 0:
-        return None
-    
-    # Find all hydrogens in this residue
-    h_atoms = universe.select_atoms(f"name H* and resid {res_num}")
-    if len(h_atoms) == 0:
-        return None
-    
-    # Find closest hydrogen to donor (should be ~1.0 Å for N-H bond)
-    dists = distances.distance_array(donor.positions, h_atoms.positions)[0]
-    
-    # N-H bond length is typically ~1.01 Å, allow up to 1.2 Å
-    closest_idx = np.argmin(dists)
-    if dists[closest_idx] < 1.2:
-        return h_atoms[closest_idx].name
-    
-    return None
-
-
 def get_hydrogens_for_donor(
     donor_atom_name: str,
     res_num: int,
@@ -237,43 +151,3 @@ def get_hydrogens_for_donor(
             found_hydrogens.append(h_atoms[i].name)
     
     return found_hydrogens
-
-
-def create_hydrogen_mapping(
-    universe: Universe,
-    verbose: bool = False,
-) -> Dict[Tuple[int, str], List[str]]:
-    """
-    Create a mapping of donor atoms to their hydrogen atoms.
-    
-    This is useful for structures with non-standard hydrogen naming.
-    
-    Args:
-        universe: MDAnalysis Universe.
-        verbose: Whether to print mapping information.
-        
-    Returns:
-        Dictionary mapping (resid, donor_name) to list of hydrogen names.
-    """
-    mapping = {}
-    
-    # All potential donor atoms
-    donor_atoms = ["N"]  # Backbone
-    for res_donors in SIDECHAIN_H_DONORS.values():
-        donor_atoms.extend(res_donors.keys())
-    donor_atoms = list(set(donor_atoms))
-    
-    for residue in universe.residues:
-        res_num = residue.resid
-        res_name = residue.resname
-        
-        for donor_name in donor_atoms:
-            hydrogens = get_hydrogens_for_donor(
-                donor_name, res_num, res_name, universe
-            )
-            if hydrogens:
-                mapping[(res_num, donor_name)] = hydrogens
-                if verbose:
-                    print(f"  {res_name}{res_num} {donor_name}: {hydrogens}")
-    
-    return mapping

@@ -338,26 +338,3 @@ class APNetPredictor:
             results.append(pair_energy)
             
         return results
-    
-    def predict_total_energy(
-        self,
-        ligand: MoleculeData,
-        protein: MoleculeData,
-    ) -> Dict[str, float]:
-        """
-        Predict total interaction energy between ligand and protein.
-        
-        Returns:
-            Dictionary with Elst, Exch, Ind, Disp, and Total energies in kcal/mol
-        """
-        pair_energies = self.predict_pairwise_energies(ligand, protein)
-        
-        totals = {
-            'Elst': sum(p.elst for p in pair_energies),
-            'Exch': sum(p.exch for p in pair_energies),
-            'Ind': sum(p.ind for p in pair_energies),
-            'Disp': sum(p.disp for p in pair_energies),
-        }
-        totals['Total'] = sum(totals.values())
-        
-        return totals

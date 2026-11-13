@@ -33,7 +33,7 @@ Fix periodic boundaries before analysis: every molecule must be whole on every a
 
 `include_waters=True` adds water–solute and water–water hydrogen bonds. Waters within `water_shell_radius` (default 8 Å) of any protein, nucleic-acid, or named-ligand atom are kept, re-evaluated on every frame. `water_mode="individual"` keeps each water molecule. `water_mode="clustered"` groups waters into density sites and can write a density map and a hotspot PDB.
 
-`water_names=` sets which residue names are water (default HOH, WAT, SOL, H2O, TIP3, TIP4, TIP5, SPC, OW). Custom names, such as `water_names=["T3P"]`, are used by every detector and by `WatConNetwork`; the water oxygen may be named O, O1, or OW. Pass the same list to `LigandInteractionAnalyzer(water_names=...)` and `export_water_network_to_pymol(water_names=...)`. To change the defaults for every analysis, edit `DEFAULT_WATER_NAMES` in `kinship/core/endpoints.py`.
+`water_names=` sets which residue names are water (default HOH, WAT, SOL, H2O, TIP3, TIP4, TIP5, SPC, OW). Custom names, such as `water_names=["T3P"]`, are used by every detector and by `WatConNetwork`; the water oxygen may be named O, O1, or OW. Pass the same list to `LigandInteractionAnalyzer(water_names=...)`. To change the defaults for every analysis, edit `DEFAULT_WATER_NAMES` in `kinship/core/endpoints.py`.
 
 ### Ligands
 
@@ -158,11 +158,11 @@ conserved = kin.find_conserved_interactions(1.0, structure="protein1")
 # Contacts present in ≥80% of structures
 shared_80 = kin.find_conserved_interactions(0.8, structure="protein1")
 
-# Export conserved network to PyMOL
-kin.visualize("conserved.pml", structure="protein1", mode="conserved", min_conservation=0.8)
+# Export contacts in ≥80% of structures to PyMOL
+kin.visualize("conserved.pml", structure="protein1", min_conservation=0.8)
 
-# Export full network with conservation-weighted edges
-kin.visualize("full_network.pml", structure="protein1", mode="full")
+# Export every contact, sized by conservation
+kin.visualize("full_network.pml", structure="protein1", min_conservation=0.0)
 
 # Export subtracted network
 only_in_first = kin.subtract("protein1", "protein2")
@@ -172,7 +172,7 @@ only_in_first.visualize("only_in_protein1.pml")
 print(kin.summary(min_structures=2))
 ```
 
-`chain` selects the sequence that is aligned. Structure IDs are the file stems unless you pass `names=[...]`. Once aligned, a contact is the pair of MSA columns of its two residues, whatever its interaction type; each structure's type is kept in `SharedContact.interaction_types`. Water contacts are left out of shared contacts (use `WatConNetwork` for conserved water sites). `min_structures` is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, and `visualize()` (default 2).
+`chain` selects the sequence that is aligned. Structure IDs are the file stems unless you pass `names=[...]`. Once aligned, a contact is the pair of MSA columns of its two residues, whatever its interaction type; each structure's type is kept in `SharedContact.interaction_types`. Water contacts are left out of shared contacts (use `WatConNetwork` for conserved water sites). `min_structures` is an argument of `shared_contacts()`, `summary()`, and `to_dataframe()` (default 2). `visualize()` takes `min_conservation` (default `conserved_threshold`) and needs `structure=` once aligned; contacts that structure lacks are drawn on its residues at the same MSA columns.
 
 `kin.subtract` subtracts two structures from that same alignment. The residue numbers in the PyMOL script belong to the structure that was subtracted from.
 
@@ -641,14 +641,13 @@ Import classes and functions from the subpackage that holds them, for example `f
 | `kinship.watcon` | `WatConNetwork`, `WaterSite` | Water contacts, water sites, and conserved sites |
 | `kinship.protein_path` | `ProteinPathNetwork` | Residues that relay paths from distal residues to a functional site |
 | `kinship.ligand` | `LigandInteractionAnalyzer`, `LigandInteractionResult` | AP-Net SAPT0 protein–ligand energies |
-| `kinship.alignment` | `MSAAligner`, `ResidueMapper`, `StructuralAligner` | MUSCLE alignment, residue mapping, superposition |
+| `kinship.alignment` | `MSAAligner`, `ResidueMapper`, `superpose`, `fit` | MUSCLE alignment, residue mapping, superposition |
 | `kinship.visualization` | `subtract_networks`, `intersect_networks`, `add_networks`, `symmetric_difference`, `write_dual_pymol`, `export_sapt_to_pymol` | Set operations on networks and PyMOL script writers |
-| `kinship.preparation` | `PreparationPipeline`, `InputCollection` | Input loading, molecule classification, chain IDs, and prepped PDB/PQR files |
+| `kinship.preparation` | `prep_topology.labelled_universe`, `prep_topology.coordinate_file` | Chain IDs and prepped PDB/PQR files |
 | `kinship.chemistry` | `PROTEIN_RESIDUE_NAMES`, `DEFAULT_CHEMISTRY`, `CustomResidue`, `perceive_ligand` | Residue names and chemistry used by the detectors, and ligand atom roles. Custom residues are listed in `custom_residues.py` |
-| `kinship.scoring` | `KIN_PRESET`, `KIF_PRESET`, `WATCON_PRESET` | Scoring presets shared by the networks |
-| `kinship.core` | `InteractionNetwork`, `KINSHIPNetwork`, `Interaction`, `Endpoint` | Network base classes, and a contact with its two endpoints |
+| `kinship.core` | `InteractionNetwork`, `Interaction`, `Endpoint` | Network base class, and a contact with its two endpoints |
 
-`KINNetwork`, `KIFNetwork`, `WatConNetwork`, and `ProteinPathNetwork` extend `KINSHIPNetwork`. Each writes its PyMOL scripts with `visualize()`, as do `LigandInteractionResult` and the results of the network set operations.
+`KINNetwork`, `KIFNetwork`, `WatConNetwork`, and `ProteinPathNetwork` extend `InteractionNetwork`. Each writes its PyMOL scripts with `visualize()`, as do `LigandInteractionResult` and the results of the network set operations. Network `visualize()` methods return the paths they wrote.
 
 ## Comparison
 

@@ -8,10 +8,8 @@ Provides set-like operations on interaction networks:
 """
 
 from dataclasses import dataclass
-from functools import lru_cache
 from typing import Dict, List, Optional, Set, Tuple, Union
 
-from pathlib import Path
 
 import numpy as np
 
@@ -20,6 +18,7 @@ from kinship.contacts.contact_result import ContactResult
 from kinship.contacts.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.core.interaction import Interaction
+from kinship.preparation.prep_topology import coordinate_file
 
 
 @dataclass
@@ -29,6 +28,8 @@ class NetworkOperationResult:
     
     Attributes:
         contacts: List of contact dicts with res1, res2, type, source info.
+            A contact taken from an ``Interaction`` keeps it under
+            ``"interaction"``, so its water sites and atoms are drawn as found.
         operation: Description of the operation performed.
         source_networks: Names of input networks.
     """
@@ -43,7 +44,7 @@ class NetworkOperationResult:
     def to_dataframe(self):
         """Convert to pandas DataFrame."""
         import pandas as pd
-        return pd.DataFrame(self.contacts)
+        return pd.DataFrame(self.contacts).drop(columns="interaction", errors="ignore")
     
     def to_contact_list(self) -> List[Tuple[int, int, str]]:
         """Convert to simple (res1, res2, type) tuples."""
@@ -60,7 +61,7 @@ class NetworkOperationResult:
         from kinship.visualization.pymol_export import export_interactions_to_pymol
 
         export_interactions_to_pymol(
-            [_interaction_from_contact(contact) for contact in self.contacts],
+            [contact.get("interaction") or _interaction_from_contact(contact) for contact in self.contacts],
             output_path,
             color_by_type=color_by_type,
         )
@@ -188,6 +189,7 @@ def _record_from_interaction(interaction: Interaction, *, identity: bool) -> Dic
         "res1_chain": first.chain,
         "res2_chain": second.chain,
         "type": interaction.interaction_type.to_string(),
+        "interaction": interaction,
     }
 
 
@@ -274,43 +276,16 @@ def _placed_water(endpoint: Endpoint, rotation, translation) -> Optional[np.ndar
     return coordinate
 
 
-def _topology_path(source: Optional[str]) -> Optional[str]:
-    """A file with coordinates for ``source``.
-
-    That is ``source`` itself, or, for a topology without coordinates
-    (prmtop, psf, ...), the prepped PDB or PQR that contact analysis wrote
-    beside it when it assigned chains. None when neither exists.
-    """
-    if not source or not Path(source).is_file():
-        return None
-    from kinship.preparation.prep_topology import prepped_pdb_path, prepped_pqr_path
-
-    for path in (str(source), prepped_pdb_path(str(source)), prepped_pqr_path(str(source))):
-        if Path(path).is_file() and _has_coordinates(path, Path(path).stat().st_mtime):
-            return path
-    return None
-
-
-@lru_cache(maxsize=64)
-def _has_coordinates(path: str, _mtime: float) -> bool:
-    from MDAnalysis import Universe
-
-    try:
-        Universe(path).atoms.positions
-    except Exception:
-        return False
-    return True
-
-
 def _frame_transform(reference: Optional[str], mobile: Optional[str]):
     """Rotation and translation that place ``mobile`` coordinates in ``reference``."""
-    reference = _topology_path(reference)
-    mobile = _topology_path(mobile)
+    reference = coordinate_file(reference)
+    mobile = coordinate_file(mobile)
     if reference is None or mobile is None or reference == mobile:
         return None, None
-    from kinship.alignment.structural import superposition_transform
+    from kinship.alignment.superposition import superpose
 
-    return superposition_transform(reference, mobile)
+    placed = superpose(reference, mobile)
+    return placed.rotation, placed.translation
 
 
 def _framed_interactions(network):
@@ -343,7 +318,7 @@ def _networks_have_water(*networks) -> bool:
 def _reference_topology(*networks) -> Optional[str]:
     for network in networks:
         for _interactions, source in _framed_interactions(network):
-            path = _topology_path(source)
+            path = coordinate_file(source)
             if path:
                 return path
     return None
@@ -689,53 +664,3 @@ def _symmetric_with_waters(
         source=name_b,
     ))
     return contacts
-
-
-def filter_by_type(
-    network: Union[ContactResult, List[Dict], NetworkOperationResult],
-    interaction_types: List[str],
-    exclude: bool = False,
-) -> NetworkOperationResult:
-    """
-    Filter a network to include/exclude specific interaction types.
-    
-    Args:
-        network: Network to filter.
-        interaction_types: List of interaction types (e.g., ['hbond', 'salt_bridge']).
-        exclude: If True, exclude these types instead of including.
-    
-    Returns:
-        Filtered NetworkOperationResult.
-    """
-    # Normalize type names
-    types_set = {t.lower() for t in interaction_types}
-    
-    if isinstance(network, NetworkOperationResult):
-        contacts = network.contacts
-    elif _interactions_of(network) is not None:
-        _keys, records = _load(network, True, identity=True)
-        contacts = list(records.values())
-    else:
-        contacts = network
-    
-    # Filter
-    filtered = []
-    for c in contacts:
-        c_type = c.get('type', 'unknown').lower()
-        in_types = c_type in types_set
-        
-        if exclude:
-            if not in_types:
-                filtered.append(c)
-        else:
-            if in_types:
-                filtered.append(c)
-    
-    type_str = ', '.join(interaction_types)
-    op = f"exclude({type_str})" if exclude else f"filter({type_str})"
-    
-    return NetworkOperationResult(
-        contacts=filtered,
-        operation=op,
-        source_networks=[],
-    )

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, Iterable, Mapping, Optional
+from typing import Any, Dict, Mapping, Optional
 
 import numpy as np
 import pandas as pd
@@ -52,10 +52,6 @@ class WaterSite:
 
     def to_dict(self) -> Dict[str, Any]:
         return _serializable(asdict(self))
-
-    def to_residue_name(self) -> str:
-        return f"WCL{self.site_id}"
-
 
 @dataclass(frozen=True)
 class WaterSiteResult:
@@ -164,13 +160,3 @@ class WaterCommonalityResult:
                 for structure, score in self.commonality.items()
             ]
         )
-
-
-def sites_from_iterable(sites: Iterable[WaterSite]) -> Dict[int, WaterSite]:
-    """Index sites by ID while rejecting duplicate IDs."""
-    result: Dict[int, WaterSite] = {}
-    for site in sites:
-        if site.site_id in result:
-            raise ValueError(f"Duplicate water site ID: {site.site_id}")
-        result[site.site_id] = site
-    return result

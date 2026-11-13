@@ -10,7 +10,6 @@ import numpy as np
 
 from kinship.contacts.detectors.base import Interaction
 from kinship.core.endpoints import MoleculeKind
-from kinship.watcon.analysis import is_water_name
 from kinship.watcon.models import WaterCommonalityResult, WaterSite
 
 
@@ -186,7 +185,7 @@ def conserved_edge_scores(
 
     ``residue_maps`` gives, per structure, protein residue (chain, number) →
     reference residue (name, number, chain), for example from
-    :func:`~kinship.alignment.structural.residue_correspondence`. Those
+    ``Superposition.residues`` (:func:`~kinship.alignment.superposition.superpose`). Those
     residues are then compared by their reference residue, so homologs and
     point mutants share edges. A structure without a map (the reference)
     keeps its own residues. Without ``residue_maps``, residues are compared
@@ -265,4 +264,81 @@ def analyze_conservation(
             "residue_matching": "reference" if residue_maps else "identity",
             "assignments": {name: values.tolist() for name, values in assignments.items()},
         },
+    )
+
+
+def water_coordinates_from_interactions(
+    interactions_by_structure: Mapping[str, Sequence[Interaction]],
+) -> dict[str, np.ndarray]:
+    """Per structure, the unique coordinates of the waters in its contacts."""
+    result: dict[str, np.ndarray] = {}
+    for structure, interactions in interactions_by_structure.items():
+        values = []
+        for interaction in interactions:
+            for endpoint in (interaction.endpoint1, interaction.endpoint2):
+                if not endpoint.is_water:
+                    continue
+                info = endpoint.water_info
+                coordinate = info.get("coordinate", info.get("coordinates", info.get("center")))
+                if coordinate is not None:
+                    values.append(np.asarray(coordinate, dtype=float))
+        coordinates = np.asarray(values, dtype=float).reshape(-1, 3)
+        result[structure] = np.unique(coordinates, axis=0) if len(coordinates) else coordinates
+    return result
+
+
+def spatial_conservation(
+    interactions_by_structure: Mapping[str, Sequence[Interaction]],
+    topologies: Optional[Mapping[str, Optional[str]]] = None,
+    *,
+    coordinates_by_structure: Optional[Mapping[str, np.ndarray]] = None,
+    transforms: Optional[Mapping[str, tuple[np.ndarray, np.ndarray]]] = None,
+    match_residues: bool = True,
+    site_cutoff: float = 1.5,
+    min_conservation: float = 0.5,
+    local_density_radius: Optional[float] = 6.0,
+    min_samples: int = 10,
+) -> WaterCommonalityResult:
+    """Shared water sites and conserved water edges across structures.
+
+    Water coordinates are ``coordinates_by_structure``, or the waters in each
+    structure's contacts. Structures with a file in ``topologies`` are
+    superposed onto the first of them (:func:`~kinship.alignment.superposition.superpose`)
+    unless ``transforms`` is given; pass ``transforms={}`` for coordinates
+    already in one frame. With ``match_residues``, a protein residue in a
+    residue–water edge is named by the reference residue it pairs with in
+    that superposition, so homologs and point mutants share edges.
+    """
+    from kinship.alignment.superposition import superpose
+
+    coordinates = dict(
+        coordinates_by_structure
+        if coordinates_by_structure is not None
+        else water_coordinates_from_interactions(interactions_by_structure)
+    )
+    framed = [structure for structure in coordinates if (topologies or {}).get(structure)]
+    placements = {}
+    if len(framed) >= 2 and (transforms is None or match_residues):
+        reference = topologies[framed[0]]
+        placements = {structure: superpose(reference, topologies[structure]) for structure in framed[1:]}
+    if transforms is None:
+        transforms = {structure: (placed.rotation, placed.translation) for structure, placed in placements.items()}
+    residue_maps = (
+        {structure: placed.residues for structure, placed in placements.items()}
+        if match_residues and placements
+        else None
+    )
+    return analyze_conservation(
+        coordinates,
+        {
+            structure: interactions
+            for structure, interactions in interactions_by_structure.items()
+            if structure in coordinates
+        },
+        site_cutoff=site_cutoff,
+        min_conservation=min_conservation,
+        local_density_radius=local_density_radius,
+        transforms=transforms or None,
+        min_samples=min_samples,
+        residue_maps=residue_maps,
     )

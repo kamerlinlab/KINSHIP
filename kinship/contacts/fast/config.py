@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-from kinship.contacts.constants import SITE_CUTOFF, WATER_CONTACT_ID_BASE
+from kinship.contacts.constants import SITE_CUTOFF
 
 # Frozen in order to enforce that the same settings are used by all workers.
 @dataclass(frozen=True)
@@ -31,5 +31,4 @@ class FastConfig:
     ligand_chemistry: dict
     scratch_dir: str
     site_cutoff: float = SITE_CUTOFF
-    water_id_base: int = WATER_CONTACT_ID_BASE
     verbose: bool = True

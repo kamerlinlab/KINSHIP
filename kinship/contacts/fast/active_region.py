@@ -131,8 +131,3 @@ def inspect_water_trajectory(universe, atomgroup, padding: float = 2.0):
     span = hi - lo
     center = (lo + hi) / 2.0
     return center, float(span[0]), float(span[1]), float(span[2])
-
-
-def abort_if_water_group_too_large(universe, atomgroup) -> None:
-    """Abort if any frame of an updating water group exceeds the water limit."""
-    inspect_water_trajectory(universe, atomgroup)

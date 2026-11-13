@@ -1,6 +1,6 @@
 """Interaction type definitions for KINSHIP."""
 
-from enum import Enum, auto
+from enum import Enum
 from typing import Set
 
 
@@ -97,25 +97,3 @@ class InteractionType(str, Enum):
     def __str__(self) -> str:
         """String representation."""
         return self.to_string()
-
-
-class ResiduePartType(Enum):
-    """Enumeration of residue parts involved in interactions."""
-    
-    MAINCHAIN = "mc"
-    SIDECHAIN = "sc"
-    WHOLECHAIN = "wc"  # If mainchain/sidechain distinctions are irrelevant
-    
-    @classmethod
-    def from_string(cls, part: str) -> "ResiduePartType":
-        """Convert string to ResiduePartType."""
-        mapping = {
-            "mc": cls.MAINCHAIN,
-            "sc": cls.SIDECHAIN,
-            "wc": cls.WHOLECHAIN,
-            "bb": cls.MAINCHAIN,  # backbone = mainchain
-        }
-        normalized = part.lower().strip()
-        if normalized not in mapping:
-            raise ValueError(f"Unknown residue part: '{part}'")
-        return mapping[normalized]

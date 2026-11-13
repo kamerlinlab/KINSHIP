@@ -6,16 +6,11 @@ Provides unified interface for contact analysis with both discrete and continuou
 import logging
 import math
 
-from typing import Collection, List, Dict, Optional, Tuple, Union, TYPE_CHECKING
+from typing import Collection, List, Dict, Optional, Tuple, Union
 import warnings
 import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
-
-if TYPE_CHECKING:
-    from kinship.kin.kin_network import KINNetwork
-    from kinship.kif.kif_network import KIFNetwork
-    from kinship.watcon.watcon_network import WatConNetwork
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.scorers import Scorer, get_scorer
@@ -54,7 +49,13 @@ from kinship.contacts.selections import (
     warn_left_out_residues,
 )
 from kinship.core.progress import progress
-from kinship.contacts.constants import *
+from kinship.contacts.constants import (
+    DEFAULT_WATER_NAMES,
+    MAX_CA_DIST,
+    MIN_SEQ_SEPARATION,
+    POLAR_ATOM_NAMES,
+    SITE_CUTOFF,
+)
 from kinship.contacts.hydrogen_utils import require_hydrogens
 from kinship.preparation.prep_topology import (
     assign_chain_ids,
@@ -307,30 +308,6 @@ class ContactAnalyzer:
             verbose=verbose,
             ca_only=ca_only,
         )
-
-    def analyze_collection(self, inputs, mapping_strategy=None, **options):
-        """Prepare and analyze one or more static structures/trajectories."""
-        from kinship.contacts.contact_result import ContactResultCollection
-        from kinship.preparation import InputCollection, PreparationPipeline, PreparedDataset
-
-        prepared = (
-            inputs
-            if isinstance(inputs, PreparedDataset)
-            else PreparationPipeline().prepare(
-                inputs if isinstance(inputs, InputCollection) else InputCollection.from_sources(inputs),
-                mapping_strategy=mapping_strategy,
-            )
-        )
-        results = {
-            item.source.source_id: self._analyze_universe(
-                item.universe,
-                item.source.topology,
-                trajectory=item.source.trajectory,
-                **options,
-            )
-            for item in prepared
-        }
-        return ContactResultCollection(results, prepared)
 
     def _analyze_universe(
         self,

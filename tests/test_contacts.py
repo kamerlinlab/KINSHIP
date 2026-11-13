@@ -10,7 +10,7 @@ import numpy as np
 from pathlib import Path
 
 # Import KINSHIP modules
-from kinship.contacts.interaction_types import InteractionType, ResiduePartType
+from kinship.contacts.interaction_types import InteractionType
 from kinship.contacts.scorers import BinaryScorer, SigmoidScorer, get_scorer
 from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.contacts.constants import DEFAULT_WATER_NAMES
@@ -181,16 +181,6 @@ class TestInteraction:
                           distance=3.5,
                       )
         assert interaction.to_string() == "LYS10 ASP20 saltbridge sc-sc"
-    
-    def test_to_label(self):
-        """Test KIF-style label format."""
-        interaction = Interaction(
-                          Endpoint.from_residue('LYS', 10, part='sc'),
-                          Endpoint.from_residue('ASP', 20, part='sc'),
-                          InteractionType.SALT_BRIDGE,
-                          distance=3.5,
-                      )
-        assert interaction.to_label() == "10LYS 20ASP Saltbr"
     
     def test_endpoint_numbers(self):
         """Residue numbers are read from endpoints."""

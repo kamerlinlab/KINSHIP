@@ -158,7 +158,6 @@ kinship/
 │       ├── trajectory.py          # Orchestration
 │       ├── config.py              # Settings for one run
 │       ├── pairs.py               # Residue-pair scores from a neighbor search
-│       ├── scoring.py             # Score one residue pair
 │       ├── classification.py      # Contact type classification
 │       ├── hbonds.py              # Hydrogen-bond indexing
 │       ├── frame_geometry.py      # Per-frame residue indexing and geometric checks
@@ -213,34 +212,24 @@ kinship/
 ├── alignment/                     # Sequence and structure alignment
 │   ├── msa.py                     # MSAAligner, MultipleSequenceAlignment
 │   ├── residue_mapping.py         # ResidueMapper
-│   ├── structural.py              # StructuralAligner
+│   ├── superposition.py           # superpose, fit, Superposition
 │   └── sequence_utils.py          # Sequence helpers
 │
 ├── visualization/                 # Output
 │   ├── pymol_export.py            # PyMOL script writers
 │   └── network_operations.py      # Set operations, NetworkOperationResult
 │
-├── preparation/                   # Input preparation
-│   ├── pipeline.py                # PreparationPipeline
-│   ├── models.py                  # InputSource, InputCollection
-│   ├── prep_topology.py           # Chain IDs and prepped PDB/PQR files
-│   └── mapping/
-│       └── strategies.py          # Mapping strategies for conservation
+├── preparation/
+│   └── prep_topology.py           # Chain IDs and prepped PDB/PQR files
 │
 ├── chemistry/
 │   └── registry.py                # Residue names and chemistry registry
 │
-├── scoring/
-│   └── base.py                    # Scoring protocols and presets
-│
-├── core/                          # Network base classes
-│   ├── interaction_network.py     # InteractionNetwork
-│   ├── kinship_network.py         # KINSHIPNetwork: base of the KIN, KIF, WatCon, and path networks
-│   ├── interaction.py             # Interaction, InteractionKey
-│   ├── endpoints.py               # Endpoint, MoleculeKind
-│   └── progress.py                # Progress messages
-│
-└── utils/                         # Empty
+└── core/                          # Network base classes
+    ├── interaction_network.py     # InteractionNetwork: base of the KIN, KIF, WatCon, and path networks
+    ├── interaction.py             # Interaction, InteractionKey
+    ├── endpoints.py               # Endpoint, MoleculeKind
+    └── progress.py                # Progress messages
 ```
 
 Each package's `__init__.py` exports its public names, so users import from the package (for example `from kinship.contacts import ContactAnalyzer`). Add a new public class to that `__init__.py` and to the table in the README's Architecture section.

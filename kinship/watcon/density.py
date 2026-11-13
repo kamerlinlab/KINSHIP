@@ -192,12 +192,3 @@ def _convert_water_density(grid, water_model: str) -> str:
         )
     grid.convert_density(unit)
     return unit
-
-
-def _selection_box(universe, atomgroup, padding: float = 2.0):
-    """Box around ``atomgroup`` on every frame, plus ``padding`` Å."""
-    from kinship.contacts.fast.active_region import inspect_water_trajectory
-
-    return inspect_water_trajectory(universe, atomgroup, padding=padding)
-
-

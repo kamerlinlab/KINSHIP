@@ -129,16 +129,17 @@ def _msa_contacts(
                 "res1_part": low_end.part,
                 "res2_part": high_end.part,
                 "structure": structure,
+                "interaction": interaction,
             })
     return set(records), records
 
 
 def _reference_structure(results: Mapping[str, ContactResult], names: List[str]):
     """(structure ID, coordinate file) of the first structure with coordinates, or None."""
-    from kinship.visualization.network_operations import _topology_path
+    from kinship.preparation.prep_topology import coordinate_file
 
     for name in names:
-        path = _topology_path(results[name].source_file)
+        path = coordinate_file(results[name].source_file)
         if path:
             return name, path
     return None
@@ -149,13 +150,13 @@ def _aligned_frame_transform(results, mapper: ResidueMapper, reference, structur
 
     Residue numbers differ between homologs, so they are matched by column.
     """
-    from kinship.alignment.structural import superposition_transform_for_pairs
-    from kinship.visualization.network_operations import _topology_path
+    from kinship.alignment.superposition import superpose
+    from kinship.preparation.prep_topology import coordinate_file
 
     if reference is None:
         return None, None
     reference_name, reference_path = reference
-    path = _topology_path(results[structure].source_file)
+    path = coordinate_file(results[structure].source_file)
     if path is None or structure == reference_name:
         return None, None
     reference_columns = {
@@ -166,7 +167,8 @@ def _aligned_frame_transform(results, mapper: ResidueMapper, reference, structur
         for residue, column in mapper.columns_by_residue(structure).items()
         if column in reference_columns
     ]
-    return superposition_transform_for_pairs(reference_path, path, pairs)
+    placed = superpose(reference_path, path, residue_pairs=pairs)
+    return placed.rotation, placed.translation
 
 
 _PACKING_TYPES = {"hydrophobic", "vdw"}
@@ -231,9 +233,9 @@ class _PartnerGeometry:
 
     def _universe(self, structure: str):
         if structure not in self._universes:
-            from kinship.visualization.network_operations import _topology_path
+            from kinship.preparation.prep_topology import coordinate_file
 
-            path = _topology_path(self.results[structure].source_file)
+            path = coordinate_file(self.results[structure].source_file)
             universe = None
             if path:
                 try:

@@ -8,7 +8,7 @@ from typing import List, Dict, Optional, Any, Set, Tuple, Union
 import numpy as np
 import pandas as pd
 
-from kinship.core.kinship_network import KINSHIPNetwork
+from kinship.core.interaction_network import InteractionNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.contacts.contact_result import ContactResult
@@ -16,7 +16,6 @@ from kinship.alignment.msa import MultipleSequenceAlignment
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.core.endpoints import MoleculeKind
 from kinship.kin._msa_positions import StructurePositions, is_ligand_position, position_order
-from kinship.scoring import KIN_PRESET
 
 
 @dataclass
@@ -61,11 +60,11 @@ class SharedContact:
         return max(type_counts, key=type_counts.get) if type_counts else "unknown"
 
 
-class KINNetwork(KINSHIPNetwork):
+class KINNetwork(InteractionNetwork):
     """
     Network for analyzing conserved interactions across protein families (KIN).
 
-    This class extends KINSHIPNetwork with the Key Interaction Networks (KIN)
+    This class extends InteractionNetwork with the Key Interaction Networks (KIN)
     approach for identifying evolutionarily conserved non-covalent interaction
     networks across protein families.
 
@@ -78,7 +77,7 @@ class KINNetwork(KINSHIPNetwork):
       chain, part) and type are identical. Use this for structures that share
       one numbering, such as an ensemble of the same protein.
 
-    Inherits from KINSHIPNetwork:
+    Inherits from InteractionNetwork:
     - Network comparison and merging
     - Scoring capabilities
 
@@ -99,7 +98,6 @@ class KINNetwork(KINSHIPNetwork):
             contact_analyzer_config: Keyword arguments for ContactAnalyzer.
         """
         super().__init__(name)
-        self.scoring_preset = KIN_PRESET
         self.contact_analyzer = ContactAnalyzer(**(contact_analyzer_config or {}))
         self.conserved_threshold: float = 0.5  # Fraction needed for conservation
         self.alignment: Optional[ResidueMapper] = None
@@ -154,9 +152,6 @@ class KINNetwork(KINSHIPNetwork):
             if verbose:
                 print(f"Alignment length: {kin.alignment.msa.alignment_length}")
         return kin
-
-    def _contact_analysis_defaults(self) -> Dict[str, Any]:
-        return {"include_waters": False, "fast": True}
 
     @property
     def contact_results(self) -> Dict[str, ContactResult]:
@@ -860,47 +855,6 @@ class KINNetwork(KINSHIPNetwork):
         ]
         return pd.DataFrame(rows)
 
-    def _visualize_aligned(
-        self,
-        output_path: str,
-        structure: str,
-        mode: str = "conserved",
-        min_conservation: Optional[float] = None,
-        min_structures: int = 2,
-        **kwargs,
-    ) -> None:
-        """Write shared contacts, in one structure's numbering, to a PyMOL script.
-
-        Called by ``visualize`` for an aligned network; see there for the arguments.
-        """
-        from kinship.visualization.pymol_export import (
-            export_conserved_network_to_pymol,
-            export_full_network_to_pymol,
-        )
-
-        shared = self.shared_contacts(min_structures)
-        if mode == "conserved":
-            options = {
-                "min_conservation": self.conserved_threshold if min_conservation is None else min_conservation,
-                "weighted": False,
-                **kwargs,
-            }
-            export_conserved_network_to_pymol(
-                shared_contacts=shared,
-                structure=structure,
-                output_path=output_path,
-                **options,
-            )
-        elif mode == "full":
-            export_full_network_to_pymol(
-                shared_contacts=shared,
-                structure=structure,
-                output_path=output_path,
-                **kwargs,
-            )
-        else:
-            raise ValueError(f"Unknown mode: {mode}. Use 'conserved' or 'full'.")
-
     def summary(self, min_structures: int = 2) -> str:
         """Text summary of the shared contacts across aligned structures."""
         shared = self.shared_contacts(min_structures)
@@ -963,50 +917,45 @@ class KINNetwork(KINSHIPNetwork):
 
         return results
 
-    def visualize(self, output_path: str, **kwargs) -> None:
-        """
-        Generate visualization script highlighting conserved interactions.
+    def visualize(
+        self,
+        output_path: str,
+        *,
+        min_conservation: Optional[float] = None,
+        structure: Optional[Union[str, Path]] = None,
+        color_by_type: bool = True,
+        ligand_color_by: str = "type",
+    ) -> List[Path]:
+        """Write conserved contacts as dashes and residue spheres, sized by conservation.
 
         Args:
-            output_path: Path to save visualization script
-            **kwargs: Additional parameters:
-                - min_conservation: Minimum conservation threshold. Aligned
-                  networks default to conserved_threshold.
-                - structure: Aligned networks only. Structure ID whose
-                  numbering the contacts are drawn in (required).
-                - mode: Aligned networks only. "conserved" draws contacts at
-                  or above min_conservation with uniform edges; "full" draws
-                  all shared contacts with conservation-weighted edges.
-                - min_structures: Aligned networks only. Minimum structures
-                  for a contact to be shared (default 2).
+            output_path: ``foo.pml`` writes
+                ``visualization/foo_kin_conservation_{interactions,residues}.pml``.
+            min_conservation: Minimum fraction of structures with the contact.
+                Defaults to conserved_threshold.
+            structure: Aligned networks only, and required there: the
+                structure ID (or file) whose numbering the contacts are drawn
+                in. Load that structure in PyMOL. Contacts it lacks are drawn
+                on its residues at the same MSA columns.
+            color_by_type: Color dashes by interaction type; otherwise red.
+            ligand_color_by: See ``export_interactions_to_pymol``.
 
         Example:
             >>> kin.visualize("conserved.pml", structure="kin_ssoptp")
-            >>> kin.visualize("full.pml", structure="kin_ssoptp", mode="full")
+            >>> kin.visualize("all_shared.pml", structure="kin_ssoptp", min_conservation=0.0)
         """
-        min_conservation = kwargs.pop('min_conservation', None)
-        if self.is_aligned:
-            structure = kwargs.pop("structure", None)
-            if structure is None:
-                raise ValueError("An aligned KINNetwork needs structure= to choose the numbering to draw")
-            self._visualize_aligned(
-                output_path,
-                structure,
-                mode=kwargs.pop("mode", "conserved"),
-                min_conservation=min_conservation,
-                **kwargs,
-            )
-            return
-        conserved = self.find_conserved_interactions(min_conservation)
+        if self.is_aligned and structure is None:
+            raise ValueError("An aligned KINNetwork needs structure= to choose the numbering to draw")
         from kinship.visualization.pymol_export import write_dual_pymol
 
-        write_dual_pymol(
+        conserved = self.find_conserved_interactions(min_conservation, structure=structure)
+        return write_dual_pymol(
             output_path,
             interactions=conserved,
             scores={interaction.key: interaction.occupancy for interaction in conserved},
-            min_score=min_conservation or 0.0,
+            color_by_type=color_by_type,
             score_name="kin_conservation",
-            ligand_color_by=kwargs.get("ligand_color_by", "type"),
+            ligand_color_by=ligand_color_by,
         )
 
     def __repr__(self) -> str:

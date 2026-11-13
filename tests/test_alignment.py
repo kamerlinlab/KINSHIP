@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from kinship.alignment.msa import pairwise_msa
-from kinship.alignment.structural import _pair_indices_by_sequence
+from kinship.alignment.msa import pairwise_index_pairs
 
 # E. coli MarA (UniProt P0ACH5) and Rob (P0ACI0). Rob's N-terminal domain is
 # the MarA homolog; its ~170-residue C-terminal domain has no MarA counterpart.
@@ -41,7 +41,7 @@ def _msa_pairs(first, second):
 
 
 def _structural_pairs(first, second):
-    return _pair_indices_by_sequence(first, second)
+    return pairwise_index_pairs(first, second)
 
 
 ALIGNERS = pytest.mark.parametrize(
@@ -183,21 +183,19 @@ def _offset_homolog_pdbs(tmp_path):
 
 
 def test_superposition_aligns_homologs_whose_numbers_overlap(tmp_path):
-    from kinship.alignment.structural import superposition_transform
+    from kinship.alignment.superposition import superpose
 
     reference, mobile, core_xyz, rob_xyz = _offset_homolog_pdbs(tmp_path)
-    rotation, translation = superposition_transform(reference, mobile)
-    placed = rob_xyz[: len(CORE)] @ rotation + translation
-    np.testing.assert_allclose(placed, core_xyz, atol=1e-3)
+    placed = superpose(reference, mobile)
+    np.testing.assert_allclose(placed.apply(rob_xyz[: len(CORE)]), core_xyz, atol=1e-3)
 
 
-def test_structural_aligner_pairs_homologs_by_sequence(tmp_path):
-    from kinship.alignment.structural import StructuralAligner
+def test_superposition_pairs_homologs_by_sequence(tmp_path):
+    from kinship.alignment.superposition import superpose
 
     reference, mobile, _, _ = _offset_homolog_pdbs(tmp_path)
-    result = StructuralAligner().align(reference, mobile)
-    assert result.aligned_pairs == [(CORE_FIRST_NUMBER + k, 1 + k) for k in range(len(CORE))]
-    assert result.rmsd < 1e-3
+    pairs = sorted((number, partner[1]) for (_, number), partner in superpose(reference, mobile).residues.items())
+    assert pairs == [(1 + k, CORE_FIRST_NUMBER + k) for k in range(len(CORE))]
 
 
 def _same_protein_pdbs(tmp_path):
@@ -220,13 +218,13 @@ def _same_protein_pdbs(tmp_path):
 
 
 def test_superposition_pairs_the_same_protein_by_number(tmp_path):
-    from kinship.alignment.structural import StructuralAligner, superposition_transform
+    from kinship.alignment.superposition import superpose
 
     reference, mobile, xyz, moved, keep = _same_protein_pdbs(tmp_path)
-    rotation, translation = superposition_transform(reference, mobile)
-    np.testing.assert_allclose(moved @ rotation + translation, xyz, atol=1e-3)
-    result = StructuralAligner().align(reference, mobile)
-    assert result.aligned_pairs == [(k + 1, k + 1) for k in keep]
+    placed = superpose(reference, mobile)
+    np.testing.assert_allclose(placed.apply(moved), xyz, atol=1e-3)
+    assert sorted(number for _, number in placed.residues) == [k + 1 for k in keep]
+    assert all(partner[1] == number for (_, number), partner in placed.residues.items())
 
 
 def test_pairwise_msa_keeps_original_letters():
@@ -402,22 +400,22 @@ def test_msa_subtract_superposes_on_the_aligned_chain(tmp_path):
 # --- Mappers built from structure files use PDB residue numbers ---------------
 
 
-def test_sequence_mapping_uses_pdb_residue_numbers(tmp_path):
-    from MDAnalysis import Universe
-
-    from kinship.preparation.mapping import SequenceMapping
-    from kinship.preparation.models import InputSource, PreparedDataset, PreparedSource
+def test_mapper_from_topologies_uses_pdb_residue_numbers(tmp_path):
+    from kinship.alignment.msa import align_sequences
+    from kinship.alignment.residue_mapping import ResidueMapper
+    from kinship.alignment.sequence_utils import sequence_from_topology
 
     paths = {
         "first": _chains_pdb(tmp_path / "a.pdb", [("A", DIMER_SEQ, 101, None)]),
         "second": _chains_pdb(tmp_path / "b.pdb", [("A", DIMER_SEQ, 1, None)]),
     }
-    dataset = PreparedDataset({
-        source_id: PreparedSource(InputSource(source_id, path), Universe(path), (), {})
-        for source_id, path in paths.items()
-    })
-    SequenceMapping(reference_id="second").prepare(dataset)
-    assert dataset.mappings["sequence"].map_residue("first", "second", 110) == 10
+    read = {source_id: sequence_from_topology(path, chain="A") for source_id, path in paths.items()}
+    mapper = ResidueMapper(
+        align_sequences({source_id: sequence for source_id, (sequence, _) in read.items()}),
+        reference="second",
+        pdb_residue_mappings={source_id: residues for source_id, (_, residues) in read.items()},
+    )
+    assert mapper.map_residue("first", "second", 110) == 10
 
 
 # --- MUSCLE mode --------------------------------------------------------------
@@ -453,15 +451,6 @@ def test_sequence_from_topology_warns_when_the_chain_is_missing(tmp_path):
     with pytest.warns(UserWarning, match="chain 'A'"):
         sequence, _ = sequence_from_topology(pdb, chain="A")
     assert sequence == DIMER_SEQ
-
-
-def test_extract_sequence_from_pdb_warns_when_the_chain_is_missing(tmp_path):
-    from kinship.alignment.sequence_utils import extract_sequence_from_pdb
-
-    pdb = _chains_pdb(tmp_path / "b.pdb", [("B", DIMER_SEQ, 1, None)])
-    with pytest.warns(UserWarning, match="chain 'A'"):
-        result = extract_sequence_from_pdb(pdb, chain_id="A")
-    assert result["chain"] == "B"
 
 
 # --- WatCon: residue-water edges matched through the superposition pairing ----

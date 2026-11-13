@@ -6,10 +6,8 @@ This module classifies protein-ligand interactions into standard types
 energy decomposition from AP-Net predictions.
 """
 
-import numpy as np
 from dataclasses import dataclass
-from typing import Optional, List, Tuple
-from enum import Enum
+from typing import Optional
 
 from kinship.contacts.interaction_types import InteractionType
 
@@ -26,11 +24,6 @@ class SAPTComponents:
     def total(self) -> float:
         """Total interaction energy."""
         return self.elst + self.exch + self.ind + self.disp
-    
-    @property
-    def attractive(self) -> float:
-        """Sum of attractive components (Elst + Ind + Disp)."""
-        return self.elst + self.ind + self.disp
     
     @property
     def is_attractive(self) -> bool:
@@ -100,85 +93,6 @@ class InteractionClassifier:
         self.energy_threshold = energy_threshold
         self.distance_cutoff = distance_cutoff
     
-    def classify(
-        self,
-        sapt: SAPTComponents,
-        element_a: str,
-        element_b: str,
-        distance: float,
-        is_donor_a: bool = False,
-        is_donor_b: bool = False,
-        is_aromatic_a: bool = False,
-        is_aromatic_b: bool = False,
-        is_charged_a: bool = False,
-        is_charged_b: bool = False,
-    ) -> Optional[InteractionType]:
-        """
-        Classify an atom pair interaction based on SAPT components.
-        
-        Args:
-            sapt: SAPT energy components
-            element_a: Element symbol of atom A (ligand)
-            element_b: Element symbol of atom B (protein)
-            distance: Distance between atoms in Angstroms
-            is_donor_a: Whether atom A is an H-bond donor (H bonded to N/O)
-            is_donor_b: Whether atom B is an H-bond donor
-            is_aromatic_a: Whether atom A is in an aromatic ring
-            is_aromatic_b: Whether atom B is in an aromatic ring
-            is_charged_a: Whether atom A is formally charged
-            is_charged_b: Whether atom B is formally charged
-            
-        Returns:
-            InteractionType or None if no significant interaction
-        """
-        # Check basic criteria
-        if distance > self.distance_cutoff:
-            return None
-        if sapt.total > self.energy_threshold:
-            return None  # Not attractive enough
-        
-        # Get dominant component
-        dominant = sapt.dominant_component()
-        
-        # Check for salt bridge (strong electrostatic between charged atoms)
-        if (sapt.elst < self.elst_threshold and 
-            (is_charged_a or is_charged_b) and
-            dominant == 'elst'):
-            return InteractionType.SALT_BRIDGE
-        
-        # Check for hydrogen bond
-        # H-bond: H donor to acceptor, significant Elst + Ind
-        is_potential_hbond = (
-            (element_a == 'H' and element_b in self.HBOND_ACCEPTORS) or
-            (element_b == 'H' and element_a in self.HBOND_ACCEPTORS) or
-            (is_donor_a and element_b in self.HBOND_ACCEPTORS) or
-            (is_donor_b and element_a in self.HBOND_ACCEPTORS)
-        )
-        if is_potential_hbond and (sapt.elst + sapt.ind) < self.hbond_threshold:
-            return InteractionType.HBOND
-        
-        # Check for pi-pi stacking (aromatic-aromatic, dispersion dominated)
-        if is_aromatic_a and is_aromatic_b and dominant == 'disp':
-            return InteractionType.PI_PI
-        
-        # Check for cation-pi
-        if ((is_charged_a and is_aromatic_b) or (is_charged_b and is_aromatic_a)):
-            if sapt.elst < -0.5 and sapt.disp < -0.3:
-                return InteractionType.CATION_PI
-        
-        # Check for hydrophobic (C-C dispersion)
-        if (element_a in self.HYDROPHOBIC_ELEMENTS and 
-            element_b in self.HYDROPHOBIC_ELEMENTS and
-            sapt.disp < self.disp_threshold and
-            dominant == 'disp'):
-            return InteractionType.HYDROPHOBIC
-        
-        # Default to VDW for any other attractive interaction
-        if sapt.is_attractive:
-            return InteractionType.VDW
-        
-        return None
-    
     def classify_simple(
         self,
         sapt: SAPTComponents,
@@ -226,32 +140,3 @@ class InteractionClassifier:
             return InteractionType.VDW
             
         return None
-
-
-def classify_interaction(
-    elst: float,
-    exch: float,
-    ind: float,
-    disp: float,
-    element_a: str,
-    element_b: str,
-    distance: float,
-    classifier: Optional[InteractionClassifier] = None,
-) -> Optional[InteractionType]:
-    """
-    Convenience function to classify a single interaction.
-    
-    Args:
-        elst, exch, ind, disp: SAPT energy components in kcal/mol
-        element_a, element_b: Element symbols
-        distance: Distance in Angstroms
-        classifier: Optional classifier instance (uses default if None)
-        
-    Returns:
-        InteractionType or None
-    """
-    if classifier is None:
-        classifier = InteractionClassifier()
-    
-    sapt = SAPTComponents(elst=elst, exch=exch, ind=ind, disp=disp)
-    return classifier.classify_simple(sapt, element_a, element_b, distance)

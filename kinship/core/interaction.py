@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, Tuple
+from typing import Any, Dict
 
 from kinship.contacts.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
@@ -66,21 +66,3 @@ class Interaction:
             f"{self.interaction_type.to_string()} "
             f"{self.endpoint1.part}-{self.endpoint2.part}"
         )
-
-    def to_label(self) -> str:
-        type_map = {
-            InteractionType.SALT_BRIDGE: "Saltbr",
-            InteractionType.HBOND: "Hbond",
-            InteractionType.HYDROPHOBIC: "Hydrophobic",
-            InteractionType.PI_PI: "PiPi",
-            InteractionType.CATION_PI: "CationPi",
-            InteractionType.VDW: "Other",
-        }
-        type_str = type_map.get(self.interaction_type, self.interaction_type.value)
-        return (
-            f"{self.endpoint1.number}{self.endpoint1.name} "
-            f"{self.endpoint2.number}{self.endpoint2.name} {type_str}"
-        )
-
-    def to_key(self) -> Tuple[str, str, str]:
-        return (self.endpoint1.label, self.endpoint2.label, self.interaction_type)

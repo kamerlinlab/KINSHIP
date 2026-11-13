@@ -1,9 +1,6 @@
 """Per-frame residue indexing, scoring, and geometric detector checks."""
 
-from kinship.contacts.constants import (
-    AROMATIC_RESIDUES,
-    CATIONIC_RESIDUES,
-)
+from kinship.chemistry.registry import AROMATIC_RESIDUES, CATIONIC_RESIDUES
 from kinship.contacts.fast.hits import KIND_CATPI, KIND_PIPI
 from kinship.contacts.fast.pairs import score_residue_pairs
 

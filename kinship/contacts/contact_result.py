@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, Iterator, List, Optional, Union
+from typing import Dict, List, Optional, Union
 import warnings
 
 import numpy as np
@@ -171,8 +171,7 @@ def _hbond_ligand_names(ligand_atoms, water_atoms) -> set:
 
 def _align_to_first_frame(universe) -> None:
     """Put the current frame into the frame-0 protein frame, matching density sites."""
-    from MDAnalysis.analysis.align import rotation_matrix
-
+    from kinship.alignment.superposition import fit
     from kinship.contacts.selections import protein_selection
 
     mobile = universe.select_atoms(f"{protein_selection()} and name CA")
@@ -181,12 +180,8 @@ def _align_to_first_frame(universe) -> None:
     reference = universe._kinship_align_reference
     if len(reference) != len(mobile):
         return
-    mobile_center = mobile.positions.mean(axis=0)
-    reference_center = reference.mean(axis=0)
-    universe.atoms.translate(-mobile_center)
-    rotation, _rmsd = rotation_matrix(mobile.positions, reference - reference_center)
-    universe.atoms.rotate(rotation)
-    universe.atoms.translate(reference_center)
+    rotation, translation = fit(reference, mobile.positions)
+    universe.atoms.positions = universe.atoms.positions @ rotation + translation
 
 
 def assign_ligand_trajectory_atoms(
@@ -785,19 +780,5 @@ class ContactResult:
         from kinship.contacts import serialization
         return serialization.load(filepath, format)
 
-@dataclass
-class ContactResultCollection:
-    results: dict[str, ContactResult]
-    prepared_dataset: object = None
 
-    def __getitem__(self, source_id: str) -> ContactResult:
-        return self.results[source_id]
-
-    def __iter__(self) -> Iterator[str]:
-        return iter(self.results)
-
-    def items(self):
-        return self.results.items()
-
-
-__all__ = ["ContactResult", "ContactResultCollection"]
+__all__ = ["ContactResult"]

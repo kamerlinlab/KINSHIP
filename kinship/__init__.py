@@ -10,7 +10,6 @@ from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.core.interaction import Interaction, InteractionKey
 from kinship.kin.kin_network import KINNetwork, SharedContact
 from kinship.kif.kif_network import KIFNetwork
-from kinship.core.kinship_network import KINSHIPNetwork
 from kinship.protein_path import ProteinPathNetwork
 
 # Contact analysis module
@@ -36,9 +35,6 @@ from kinship.analysis import (
 
 # Visualization module
 from kinship.visualization import (
-    export_network_to_pymol,
-    export_conserved_network_to_pymol,
-    export_full_network_to_pymol,
     export_interactions_to_pymol,
     subtract_networks,
     add_networks,
@@ -74,7 +70,6 @@ __all__ = [
     "KINNetwork",
     "SharedContact",
     "KIFNetwork",
-    "KINSHIPNetwork",
     "ProteinPathNetwork",
     # Contact analysis
     "InteractionType",
@@ -92,9 +87,6 @@ __all__ = [
     "StructuralConservation",
     "SpatialSiteConservation",
     # Visualization & Network operations
-    "export_network_to_pymol",
-    "export_conserved_network_to_pymol",
-    "export_full_network_to_pymol",
     "export_interactions_to_pymol",
     "subtract_networks",
     "add_networks",

@@ -67,7 +67,8 @@ def test_hbond_pairs_without_bonds(tmp_path):
     """PQR reloads have hydrogens and no bonds; indexing must not require bonds."""
     from MDAnalysis import Universe
 
-    from kinship.contacts.fast.hbonds import determine_hbond_pairs
+    from kinship.contacts.fast.hbonds import map_hbonds
+    from kinship.contacts.selections import protein_selection
 
     pdb = tmp_path / "hbond.pdb"
     pdb.write_text(
@@ -80,7 +81,7 @@ def test_hbond_pairs_without_bonds(tmp_path):
     universe = Universe(str(pdb))
     universe.add_TopologyAttr("charges", np.array([-0.4, 0.4, -0.6, 0.4]))
     universe.add_TopologyAttr("masses", np.array([14.0, 1.008, 16.0, 1.008]))
-    pairs = determine_hbond_pairs(universe)
+    pairs = map_hbonds(universe, protein_selection())
     assert (1, 5) in pairs
 
 
@@ -522,12 +523,6 @@ def test_site_seen_twice_in_a_frame_keeps_its_best_hit():
     assert hits.by_kind[KIND_CLUSTERED][(5, 1000)] == [0.9, 2.8]
 
 
-def test_measured_minimum_allows_unscored_geometry_pair():
-    from kinship.contacts.fast.result_builder import measured_minimum
-
-    distances = {(55, 58): np.array([0.0, 4.2, 0.0])}
-    assert measured_minimum((np.int64(55), np.int64(58)), distances) == pytest.approx(4.2)
-    assert measured_minimum((np.int64(55), np.int64(58)), {}) == 0.0
 
 
 def test_active_region_limits_waters_but_not_the_solute(tmp_path):

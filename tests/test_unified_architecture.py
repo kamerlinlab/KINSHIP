@@ -9,7 +9,6 @@ from kinship.core import MoleculeKind, Endpoint, Interaction
 from kinship.kif import KIFNetwork
 from kinship.kin import KINNetwork
 from kinship.visualization import export_interactions_to_pymol, write_dual_pymol
-from kinship.preparation import InputCollection, InputSource, PreparationPipeline
 
 
 def interaction(number1=1, number2=2, chain1="A", chain2="A"):
@@ -517,7 +516,7 @@ def _atom(serial, name, residue, chain, resid, xyz):
     )
 
 
-def test_preparation_and_detailed_base_pair_detection(tmp_path):
+def test_detailed_base_pair_detection(tmp_path):
     pdb = tmp_path / "dna.pdb"
     pdb.write_text(
         _atom(1, "N6", "DA", "A", 1, (0, 0, 0))
@@ -526,14 +525,9 @@ def test_preparation_and_detailed_base_pair_detection(tmp_path):
         + _atom(4, "O4", "DT", "B", 2, (0, 1, 3))
         + "END\n"
     )
-    inputs = InputCollection.from_sources([InputSource("dna", str(pdb))])
-    prepared = PreparationPipeline().prepare(inputs)
-    assert {endpoint.kind for endpoint in prepared.sources["dna"].endpoints} == {
-        MoleculeKind.NUCLEIC_ACID
-    }
-    detected = BasePairDetector().detect(
-        1, 2, prepared.sources["dna"].universe
-    )
+    from MDAnalysis import Universe
+
+    detected = BasePairDetector().detect(1, 2, Universe(str(pdb)))
     assert detected and detected[0].interaction_type == InteractionType.BASE_PAIR
 
 

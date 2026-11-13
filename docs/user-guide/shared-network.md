@@ -82,7 +82,7 @@ kin = KINNetwork.from_structures(
 )
 ```
 
-`min_structures` is not set when the network is built. It is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, `project_to_structure()`, and `visualize()`, and defaults to 2.
+`min_structures` is not set when the network is built. It is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, and `project_to_structure()`, and defaults to 2. `visualize()` takes `min_conservation` instead.
 
 ### Building the network by hand
 
@@ -300,52 +300,25 @@ for contact in projected[:10]:
 ### Export to PyMOL
 
 ```python
-# Export conserved contacts (uniform edge width)
-kin.visualize(
+# Contacts in ≥80% of structures
+paths = kin.visualize(
     "conserved_contacts.pml",
     structure="protein1",
-    mode="conserved",
     min_conservation=0.8,  # Defaults to kin.conserved_threshold (0.5)
 )
+# visualization/conserved_contacts_kin_conservation_interactions.pml
+# visualization/conserved_contacts_kin_conservation_residues.pml
 
-# Export all shared contacts with conservation-weighted edges
-kin.visualize(
-    "full_network.pml",
-    structure="protein1",
-    mode="full",
-)
+# Every contact
+kin.visualize("full_network.pml", structure="protein1", min_conservation=0.0)
 ```
 
-**Modes:**
-
-| Mode | Description |
-|------|-------------|
-| `"conserved"` | Only contacts at or above `min_conservation`, uniform edge width |
-| `"full"` | All shared contacts, edge width proportional to conservation |
-
-### Manual PyMOL Export
-
-```python
-from kinship.visualization import (
-    export_conserved_network_to_pymol,
-    export_full_network_to_pymol,
-)
-
-# Export conserved network
-export_conserved_network_to_pymol(
-    shared_contacts=kin.shared_contacts(),
-    structure="protein1",
-    output_path="conserved.pml",
-    min_conservation=0.8,
-)
-
-# Export full network with conservation weighting
-export_full_network_to_pymol(
-    shared_contacts=kin.shared_contacts(),
-    structure="protein1",
-    output_path="full.pml",
-)
-```
+`visualize()` draws `find_conserved_interactions(min_conservation, structure=...)`
+in that structure's numbering. Contacts the structure lacks are drawn on its
+residues at the same MSA columns. Dash radius and sphere size follow
+conservation. An aligned network needs `structure=`; load that structure in
+PyMOL. `color_by_type=False` draws every dash red, and `ligand_color_by` is
+passed to `export_interactions_to_pymol`.
 
 ## MSA-Based Alignment
 

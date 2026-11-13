@@ -97,30 +97,23 @@ for interaction in high_occupancy.interactions[:10]:
 ### Exporting to PyMOL
 
 ```python
-from kinship.visualization import export_contact_result_to_pymol
+from kinship.visualization import write_dual_pymol
 
-# Export all contacts
-export_contact_result_to_pymol(
-    result,
-    "all_contacts.pml",
-    weighted=False,
-)
+# Interaction dashes and residue spheres, sized by occupancy
+paths = write_dual_pymol("all_contacts.pml", interactions=result.interactions)
+# visualization/all_contacts_occupancy_interactions.pml
+# visualization/all_contacts_occupancy_residues.pml
 
 # In PyMOL:
 # load protein.pdb
-# @all_contacts.pml
+# @visualization/all_contacts_occupancy_interactions.pml
+# @visualization/all_contacts_occupancy_residues.pml
 ```
 
-### Weighted Visualization
-
-```python
-# Weight edges by occupancy (thicker = more frequent)
-export_contact_result_to_pymol(
-    result,
-    "weighted_contacts.pml",
-    weighted=True,
-)
-```
+`export_interactions_to_pymol(result.interactions, "all_contacts.pml")` writes
+the dashes alone to one file. For a trajectory, dash radius follows occupancy
+(thicker = more frequent); `min_score=0.3` drops contacts present in fewer
+than 30% of frames.
 
 ## Saving and Loading Results
 
@@ -275,7 +268,7 @@ Here's a complete workflow combining multiple features:
 ```python
 from pathlib import Path
 from kinship.contacts import ContactAnalyzer, InteractionType, serialization
-from kinship.visualization import export_contact_result_to_pymol
+from kinship.visualization import write_dual_pymol
 
 # Setup
 pdb_file = Path("protein.pdb")
@@ -304,10 +297,7 @@ serialization.to_json(result, output_dir / "contacts.json")
 result.to_dataframe().to_csv(output_dir / "contacts.csv", index=False)
 
 # 4. Export visualization
-export_contact_result_to_pymol(
-    result,
-    str(output_dir / "network.pml"),
-)
+write_dual_pymol(output_dir / "network.pml", interactions=result.interactions)
 
 print(f"\nResults saved to {output_dir}/")
 ```

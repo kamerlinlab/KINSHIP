@@ -20,23 +20,14 @@ from typing import List, Optional, Union
 
 import numpy as np
 import pandas as pd
-from MDAnalysis import Universe
 
-from kinship.preparation.prep_topology import assign_chain_ids, needs_chain_assignment
+from kinship.alignment.superposition import fit
+from kinship.preparation.prep_topology import labelled_universe
 from kinship.protein_path.topology import named_ligand_residues, protein_residues, residue_node_id
 
 ALIGN_ITERATIONS = 3
 MOTION_METHODS = ("pearson", "mi")
 MI_MIN_FRAMES = 7
-
-
-def _kabsch(mobile: np.ndarray, reference: np.ndarray) -> np.ndarray:
-    """Rotate centered ``mobile`` onto centered ``reference`` (least squares)."""
-    covariance = mobile.T @ reference
-    left, _, right = np.linalg.svd(covariance)
-    sign = np.sign(np.linalg.det(left @ right))
-    correction = np.diag([1.0, 1.0, sign])
-    return mobile @ (left @ correction @ right)
 
 
 def superpose_frames(positions: np.ndarray, iterations: int = ALIGN_ITERATIONS) -> np.ndarray:
@@ -45,7 +36,7 @@ def superpose_frames(positions: np.ndarray, iterations: int = ALIGN_ITERATIONS) 
     reference = centered[0]
     aligned = centered
     for _ in range(iterations):
-        aligned = np.stack([_kabsch(frame, reference) for frame in centered])
+        aligned = np.stack([frame @ fit(reference, frame)[0] for frame in centered])
         reference = aligned.mean(axis=0)
     return aligned
 
@@ -138,9 +129,7 @@ def residue_motion_correlation(
     ``ligands`` is tracked by the center of its heavy atoms. ``method`` is
     ``"pearson"`` or ``"mi"`` (see the module docstring).
     """
-    universe = Universe(str(topology), trajectory)
-    if needs_chain_assignment(universe):
-        assign_chain_ids(universe)
+    universe = labelled_universe(topology, trajectory)
     indices, residues = _residue_atoms(protein_residues(universe), selection)
     if not indices:
         raise ValueError(f"No protein atoms match selection {selection!r}")

@@ -8,10 +8,11 @@
     options:
       show_source: true
       members:
-        - export_contact_result_to_pymol
-        - export_network_to_pymol
-        - export_conserved_network_to_pymol
-        - export_full_network_to_pymol
+        - write_dual_pymol
+        - export_interactions_to_pymol
+        - export_residue_spheres_to_pymol
+        - export_graph_paths_to_pymol
+        - export_sapt_to_pymol
 
 ## Network Operations
 

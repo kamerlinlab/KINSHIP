@@ -26,7 +26,6 @@ import pandas as pd
 from kinship.contacts import ContactAnalyzer, InteractionType
 from kinship.ligand import LigandInteractionAnalyzer
 from kinship.kin import KINNetwork
-from kinship.visualization import export_contact_result_to_pymol
 ```
 
 ## Step 1: Analyze Individual Structures
@@ -203,13 +202,12 @@ sso_conserved = kin.find_conserved_interactions(0.99, structure="SsoPTP_PTR")
 
 ```python
 # Export conserved contacts to PyMOL
-kin.visualize(
+paths = kin.visualize(
     "SsoPTP_conserved.pml",
     structure="SsoPTP_PTR",
-    mode="conserved",
     min_conservation=0.99,
 )
-print("Exported: SsoPTP_conserved.pml")
+print("Exported:", *paths)
 ```
 
 ### Export Full Network with Ligand

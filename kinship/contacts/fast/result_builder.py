@@ -47,18 +47,6 @@ def _residue_table(universe, residue_names, cluster_centers_dict) -> dict:
     return table
 
 
-def measured_minimum(pair, distances) -> float:
-    """Smallest positive recorded distance for a pair, or 0 when none was scored."""
-    values = distances.get((int(pair[0]), int(pair[1])))
-    if values is None:
-        return 0.0
-    positive = np.asarray(values)
-    positive = positive[positive > 0]
-    if positive.size == 0:
-        return 0.0
-    return float(positive.min())
-
-
 def unique_interactions(frames: Iterable[Iterable[Interaction]]) -> list[Interaction]:
     by_key = {}
     for interactions in frames:
@@ -330,4 +318,3 @@ def build_fast_result(
             "n_jobs": n_jobs,
         },
     )
-

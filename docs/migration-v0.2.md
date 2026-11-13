@@ -31,16 +31,17 @@ Import the canonical class from `kinship.contacts.contact_result` or the public
 
 ## Multiple inputs
 
-Use `InputSource` and `InputCollection`, then either call
-`PreparationPipeline.prepare()` explicitly or pass the collection to a
-network's `analyze_contacts()` method.
+Add each structure or trajectory with the network's `add_structure()` or
+`add_trajectory()`, or run `ContactAnalyzer.analyze(topology, trajectory)`
+and attach the result with `add_result()`.
 
 ## Networks
 
 Network interaction and score properties are derived from
 `network.results`, a mapping of source IDs to `ContactResult`. Add existing
 results with `add_result()`. KIN/KIF/WatCon convenience methods call the same
-infrastructure.
+infrastructure. `InteractionNetwork` is the base of `KINNetwork`,
+`KIFNetwork`, `WatConNetwork`, and `ProteinPathNetwork`.
 
 ## Conservation
 
@@ -52,7 +53,25 @@ WatCon spatial workflows are represented by `SequenceConservation` and
 ## Visualization
 
 Call `network.visualize(path)`. An aligned `KINNetwork` also needs `structure=`.
-Every network now uses the same molecule-aware projection.
+Every network now uses the same molecule-aware projection. KIN, KIF, and
+WatCon `visualize()` return the paths written; their options are
+keyword-only, and unknown ones raise `TypeError`. For a `ContactResult`, use
+`write_dual_pymol("contacts.pml", interactions=result.interactions)` or
+`export_interactions_to_pymol(result.interactions, "contacts.pml")`.
+
+## Removed names
+
+| Removed | Use instead |
+|---------|-------------|
+| `PreparationPipeline`, `InputSource`, `InputCollection`, `PreparedSource`, `PreparedDataset` | `add_structure()` / `add_trajectory()`, or `ContactAnalyzer.analyze()` |
+| `kinship.preparation.mapping` (`SequenceMapping`, `StructuralMapping`, `IdentityMapping`, `SpatialMapping`, `CompositeMapping`) | `KINNetwork.align()`, `kinship.alignment.superpose()`, or a conservation strategy |
+| `InteractionNetwork.prepare()`, `analyze_contacts()`, `ContactAnalyzer.analyze_collection()`, `ContactResultCollection` | One `analyze()` call per source; a network holds the results |
+| `KINSHIPNetwork` (and its `set_scores`, `compare_to`, `merge_with`) | `kinship.core.InteractionNetwork` |
+| `kinship.scoring` (`KIN_PRESET`, `KIF_PRESET`, `WATCON_PRESET`, `ScoreStrategy`) | Each network's own scorer |
+| `kinship.alignment.structural` (`StructuralAligner`, `StructuralAlignmentResult`, `superposition_transform`, `superposition_transform_for_pairs`, `residue_correspondence`) | `kinship.alignment.superpose()` (`.rotation`, `.translation`, `.residues`, `.apply()`) and `fit()` |
+| `export_network_to_pymol`, `export_full_network_to_pymol`, `export_contact_result_to_pymol`, `export_water_network_to_pymol` | `network.visualize()`, `write_dual_pymol()`, or `export_interactions_to_pymol()` |
+| `export_conserved_network_to_pymol`, `KINNetwork.visualize(mode=..., min_structures=...)` | `kin.visualize(path, structure=..., min_conservation=...)`; `min_conservation=0.0` for every shared contact |
+| `dual_pymol_paths` | The list returned by `write_dual_pymol()` |
 
 ## Ligands, waters, and score columns
 
@@ -117,16 +136,13 @@ Every network now uses the same molecule-aware projection.
   columns), projects each residue onto its own chain, and superposes
   `subtract()` on the aligned chain. `MSAAligner.align` runs MUSCLE's
   `-align` (its `super3` argument is now `super5=False`).
-  `SequenceMapping` reads residue maps from each topology and takes
-  `chain=` and `aligner=`.
 - WatCon conserved residue–water edges match protein residues through the
-  superposition pairing (`residue_correspondence`), so homologs and point
+  superposition pairing (`Superposition.residues`), so homologs and point
   mutants share edges; keys are in the reference structure's numbering.
   Unpaired residues are `("unaligned", structure, name, number, chain)`.
   `analyze_spatial_conservation(match_residues=False)` restores matching by
   name, number and chain.
-- Superposition (`superposition_transform`, `StructuralAligner`, WatCon)
-  pairs CA atoms by residue number only when the residue type agrees at 90%
+- Superposition (`kinship.alignment.superpose`) pairs CA atoms by residue number only when the residue type agrees at 90%
   of the shared numbers, as for the same protein with point mutations or
   missing residues. Otherwise, as for homologs whose numbers overlap, it
   pairs them by the same BLOSUM62 alignment. It used to pair by number
