@@ -10,8 +10,8 @@ import networkx as nx
 import pandas as pd
 
 from kinship.contacts.contact_analyzer import ContactAnalyzer
-from kinship.contacts.contact_result import ContactResult
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction import Interaction
 from kinship.core.interaction_network import InteractionNetwork
 from kinship.protein_path.communication import (
     ROLE_COLORS,
@@ -50,10 +50,6 @@ from kinship.protein_path.topology import (
     protein_nodes_from_universe,
 )
 from kinship.preparation.prep_topology import labelled_universe
-from kinship.visualization.pymol_export import (
-    export_graph_paths_to_pymol,
-    write_dual_pymol,
-)
 
 
 def _residue_scores_by_metric(ranked) -> dict:
@@ -433,6 +429,8 @@ class ProteinPathNetwork(InteractionNetwork):
         return [path for _, path in labeled]
 
     def _visualize_communication(self, output_path: str, sinks, options) -> List[Path]:
+        from kinship.visualization.pymol_export import export_graph_paths_to_pymol, write_dual_pymol
+
         weighted = options.pop("weighted", True)
         graph = self.to_networkx()
         engine = _Engine(graph, weighted, options.pop("tolerance", 0.0))
@@ -489,6 +487,8 @@ class ProteinPathNetwork(InteractionNetwork):
         :meth:`communication_profile`) so roles use its p-values; otherwise
         ``n_null`` defaults to 0 and bottlenecks are the top 20% of scores.
         """
+        from kinship.visualization.pymol_export import export_graph_paths_to_pymol, write_dual_pymol
+
         sinks = kwargs.pop("sinks", None)
         if sinks is not None:
             return self._visualize_communication(output_path, sinks, kwargs)

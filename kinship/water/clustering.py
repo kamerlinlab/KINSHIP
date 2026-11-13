@@ -6,13 +6,8 @@ from typing import Any, Dict, Mapping, Optional
 
 import numpy as np
 
-from kinship.watcon.coordinates import (
-    as_xyz,
-    assign_waters_to_sites,
-    extract_water_coordinates,
-    export_sites_to_pdb,
-)
-from kinship.watcon.models import WaterSite, WaterSiteResult
+from kinship.water.coordinates import as_xyz
+from kinship.water.models import WaterSite, WaterSiteResult
 
 
 def _fit_clusterer(

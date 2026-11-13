@@ -23,6 +23,29 @@ flowchart TD
     path --> pymol
 ```
 
+## Package layers
+
+Subpackages form layers. Each layer imports only from the layers before it:
+
+1. `core`: endpoints, interactions, `InteractionType`, constants,
+   `ContactResult` and its serialization, and the `InteractionNetwork` base.
+2. `chemistry`: residue chemistry and ligand atom roles.
+3. `water`: water sites, coordinates, clustering, density, and the
+   water-count limit.
+4. `contacts`: `ContactAnalyzer`, detectors, the fast trajectory path, and
+   KIN/KIF file readers.
+5. `alignment` and `analysis`: sequence and structure alignment, scoring, and
+   conservation.
+6. Networks: `kin`, `kif`, `watcon`, and `protein_path`.
+7. `visualization`: PyMOL writers and network set operations.
+
+`preparation` has no KINSHIP imports and can be used from any layer.
+
+A lower layer never imports a higher one at module level. Where a lower class
+needs a higher layer, it imports inside the method: `InteractionNetwork`
+lives in `core`, and its `visualize()` imports `kinship.visualization` when it
+is called.
+
 ## Core identities
 
 `Endpoint` is the identity of one interaction side. It records a
@@ -110,7 +133,9 @@ The child classes retain original-code terminology while selecting defaults:
 
 Each facade runs `ContactAnalyzer.analyze()` itself through `add_structure()`
 or `add_trajectory()`, or attaches an existing `ContactResult` with
-`add_result()` without copying it.
+`add_result()` without copying it. `from_result(result, name=None)` builds a
+network holding one result, named after its source file unless `name` is
+given; `KIFNetwork.from_result` also takes `target_values`.
 
 ## Conservation
 

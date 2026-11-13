@@ -11,8 +11,9 @@ import pandas as pd
 
 from kinship.analysis.regression import RegressionAnalyzer
 from kinship.contacts.contact_analyzer import ContactAnalyzer
-from kinship.contacts.contact_result import ContactResult, assign_ligand_trajectory_atoms
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.contact_result import ContactResult
+from kinship.watcon.ligand_atoms import assign_ligand_trajectory_atoms
+from kinship.core.interaction import Interaction
 from kinship.core.interaction_network import InteractionNetwork
 from kinship.watcon.analysis import (
     build_water_graph,
@@ -25,11 +26,8 @@ from kinship.watcon.geometry import (
     classify_water_geometry as calculate_water_geometry,
     cluster_angle_pairs,
 )
-from kinship.watcon.models import (
-    WaterAnalysisSummary,
-    WaterCommonalityResult,
-    WaterSite,
-)
+from kinship.watcon.models import WaterAnalysisSummary, WaterCommonalityResult
+from kinship.water.models import WaterSite
 
 logger = logging.getLogger(__name__)
 
@@ -88,6 +86,13 @@ class WatConNetwork(InteractionNetwork):
             for source_id, result in self.results.items()
         }
 
+    def _add_source(self, source_id: str, result: ContactResult) -> None:
+        self.add_structure(
+            source_id,
+            contact_result=result,
+            water_mode=result.metadata.get("water_mode") or "individual",
+        )
+
     @property
     def trajectory_result(self) -> Optional[ContactResult]:
         return self.results.get("trajectory")
@@ -115,14 +120,14 @@ class WatConNetwork(InteractionNetwork):
         if water_mode not in {"individual", "clustered"}:
             raise ValueError("water_mode must be 'individual' or 'clustered'")
 
+        options = {
+            "fast": True,
+            "include_waters": True,
+            "water_mode": water_mode,
+            "water_contacts_only": water_contacts_only,
+            **analyze_kwargs,
+        }
         if contact_result is None and topology is not None:
-            options = {
-                "fast": True,
-                "include_waters": True,
-                "water_mode": water_mode,
-                "water_contacts_only": water_contacts_only,
-                **analyze_kwargs,
-            }
             contact_result = self.contact_analyzer.analyze(topology, trajectory, **options)
         if contact_result is None:
             contact_result = ContactResult(
@@ -140,32 +145,18 @@ class WatConNetwork(InteractionNetwork):
 
         if topology is not None:
             from MDAnalysis import Universe
-            from kinship.watcon.coordinates import extract_water_coordinates
+            from kinship.water.coordinates import extract_water_coordinates
 
-            from kinship.contacts.constants import DEFAULT_WATER_NAMES
-            from kinship.contacts.options import water_shell_clause
+            from kinship.contacts.options import AnalysisOptions
             from kinship.contacts.selections import LigandSpec
 
             universe = Universe(topology, trajectory) if trajectory else Universe(topology)
-            ligand_selection = LigandSpec.parse(analyze_kwargs.get("ligands")).clause
-            water_names = tuple(analyze_kwargs.get("water_names") or DEFAULT_WATER_NAMES)
-            # Water heavy atoms in the shell, the same waters the analysis scored.
-            water_limit = (
-                f"resname {' '.join(water_names)} and not name H*"
-                + water_shell_clause(analyze_kwargs.get("water_shell_radius", 8.0), ligand_selection)
+            analysis = AnalysisOptions(**options)
+            water_names = analysis.water_names
+            # Water heavy atoms in the region or shell: the same waters the analysis scored.
+            water_limit = analysis.water_heavy_selection(
+                universe, LigandSpec.parse(analysis.ligands).clause
             )
-            reference = analyze_kwargs.get("active_region")
-            if reference and analyze_kwargs.get("active_region_only", True):
-                from kinship.contacts.fast.active_region import active_region_selections
-
-                water_limit, _ = active_region_selections(
-                    universe,
-                    reference,
-                    float(analyze_kwargs.get("active_region_radius", 8.0)),
-                    use_com=bool(analyze_kwargs.get("active_region_com", False)),
-                    water_names=water_names,
-                    ligand_selection=ligand_selection,
-                )
             contacts = assign_ligand_trajectory_atoms(
                 contacts,
                 universe,

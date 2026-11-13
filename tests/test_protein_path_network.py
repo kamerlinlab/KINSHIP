@@ -3,9 +3,9 @@
 import pandas as pd
 import pytest
 
-from kinship.contacts.contact_result import ContactResult
-from kinship.contacts.detectors.base import Interaction
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction import Interaction
+from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
 from kinship.protein_path import (
     ProteinPathNetwork,

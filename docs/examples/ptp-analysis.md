@@ -23,7 +23,7 @@ Goals:
 from pathlib import Path
 import pandas as pd
 
-from kinship.contacts import ContactAnalyzer, InteractionType
+from kinship import ContactAnalyzer, InteractionType
 from kinship.ligand import LigandInteractionAnalyzer
 from kinship.kin import KINNetwork
 ```

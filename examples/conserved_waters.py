@@ -14,7 +14,7 @@ from kinship.alignment.msa import align_sequences
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.alignment.sequence_utils import sequence_from_topology
 from kinship.watcon.conservation import _endpoint_site
-from kinship.watcon.coordinates import export_sites_to_pdb
+from kinship.water.coordinates import export_sites_to_pdb
 from kinship.watcon.watcon_network import WatConNetwork
 from kinship.visualization.pymol_export import export_interactions_to_pymol
 

@@ -8,9 +8,10 @@ from typing import Any, Mapping, Optional, Sequence
 
 import numpy as np
 
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import MoleculeKind
-from kinship.watcon.models import WaterCommonalityResult, WaterSite
+from kinship.watcon.models import WaterCommonalityResult
+from kinship.water.models import WaterSite
 
 
 def transform_coordinates(
@@ -37,7 +38,7 @@ def build_shared_sites(
 
     ``site_cutoff`` is unused here; callers use it to map waters onto sites.
     """
-    from kinship.watcon.watcon_clustering import cluster_sites
+    from kinship.water.clustering import cluster_sites
 
     names, blocks = [], []
     for structure, coordinates in coordinates_by_structure.items():

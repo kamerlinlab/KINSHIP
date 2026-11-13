@@ -17,7 +17,7 @@ from typing import Dict, Iterable, List, Tuple
 
 import numpy as np
 
-from kinship.contacts.constants import MIN_MEAN_CONTACT_SCORE
+from kinship.core.constants import MIN_MEAN_CONTACT_SCORE
 
 KIND_CONTACT = 0
 KIND_PIPI = 1

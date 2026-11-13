@@ -186,7 +186,7 @@ def mark_ligand_endpoints(result, keys: Mapping, labels: Mapping[str, str]):
 
     import pandas as pd
 
-    from kinship.contacts.contact_result import ContactResult
+    from kinship.core.contact_result import ContactResult
 
     if not keys:
         return result

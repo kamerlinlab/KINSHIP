@@ -1,107 +1,36 @@
 """
-KINSHIP: A unified package for analyzing protein interaction networks.
+KINSHIP: a unified package for analyzing protein interaction networks.
 
-This package combines the capabilities of KIN (Key Interaction Networks) 
-and KIF (Key Interactions Finder) in an object-oriented framework.
+The names here are the ones most scripts need. Everything else is imported
+from the subpackage that holds it, for example
+``from kinship.analysis import RegressionAnalyzer``.
 """
 
-from kinship.core.interaction_network import InteractionNetwork
-from kinship.core.endpoints import Endpoint, MoleculeKind
-from kinship.core.interaction import Interaction, InteractionKey
-from kinship.kin.kin_network import KINNetwork, SharedContact
-from kinship.kif.kif_network import KIFNetwork
-from kinship.protein_path import ProteinPathNetwork
-
-# Contact analysis module
-from kinship.contacts import (
-    InteractionType,
-    ContactAnalyzer,
+from kinship.contacts import ContactAnalyzer
+from kinship.core import (
     ContactResult,
-    BinaryScorer,
-    SigmoidScorer,
+    Endpoint,
+    Interaction,
+    InteractionNetwork,
+    InteractionType,
+    MoleculeKind,
 )
-
-# Analysis module
-from kinship.analysis import (
-    RegressionAnalyzer,
-    analyze_regression,
-    ClassificationAnalyzer,
-    analyze_classification,
-    IdentityConservation,
-    SequenceConservation,
-    StructuralConservation,
-    SpatialSiteConservation,
-)
-
-# Visualization module
-from kinship.visualization import (
-    export_interactions_to_pymol,
-    subtract_networks,
-    add_networks,
-    intersect_networks,
-    NetworkOperationResult,
-)
-
-from kinship.watcon import (
-    WatConNetwork,
-    WaterAnalysisSummary,
-    WaterCommonalityResult,
-    WaterSite,
-    WaterSiteResult,
-)
-
-# Ligand interaction analysis (AP-Net)
-from kinship.ligand import (
-    APNetPredictor,
-    LigandInteractionAnalyzer,
-    LigandInteractionResult,
-    InteractionClassifier,
-    SAPTComponents,
-)
+from kinship.kif import KIFNetwork
+from kinship.kin import KINNetwork
+from kinship.protein_path import ProteinPathNetwork
+from kinship.watcon import WatConNetwork
 
 __version__ = "0.1.0"
 __all__ = [
-    # Core network classes
-    "InteractionNetwork",
-    "Endpoint",
-    "MoleculeKind",
-    "Interaction",
-    "InteractionKey",
-    "KINNetwork",
-    "SharedContact",
-    "KIFNetwork",
-    "ProteinPathNetwork",
-    # Contact analysis
-    "InteractionType",
     "ContactAnalyzer",
     "ContactResult",
-    "BinaryScorer",
-    "SigmoidScorer",
-    # Analysis
-    "RegressionAnalyzer",
-    "analyze_regression",
-    "ClassificationAnalyzer",
-    "analyze_classification",
-    "IdentityConservation",
-    "SequenceConservation",
-    "StructuralConservation",
-    "SpatialSiteConservation",
-    # Visualization & Network operations
-    "export_interactions_to_pymol",
-    "subtract_networks",
-    "add_networks",
-    "intersect_networks",
-    "NetworkOperationResult",
-    # Water-network analysis
+    "Endpoint",
+    "Interaction",
+    "InteractionNetwork",
+    "InteractionType",
+    "KIFNetwork",
+    "KINNetwork",
+    "MoleculeKind",
+    "ProteinPathNetwork",
     "WatConNetwork",
-    "WaterSite",
-    "WaterSiteResult",
-    "WaterAnalysisSummary",
-    "WaterCommonalityResult",
-    # Ligand interaction analysis (AP-Net)
-    "APNetPredictor",
-    "LigandInteractionAnalyzer",
-    "LigandInteractionResult",
-    "InteractionClassifier",
-    "SAPTComponents",
 ]

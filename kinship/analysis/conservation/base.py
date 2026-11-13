@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol
 
-from kinship.contacts.contact_result import ContactResult
+from kinship.core.contact_result import ContactResult
 from kinship.core.interaction import Interaction
 
 

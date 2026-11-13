@@ -5,7 +5,7 @@ from typing import Optional, List
 from MDAnalysis import Universe
 
 from kinship.core.interaction import Interaction
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 
 
 def residue_atom_selection(res_num: int, chain: str = "", universe=None) -> str:

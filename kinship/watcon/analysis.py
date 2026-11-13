@@ -9,7 +9,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import MoleculeKind
 from kinship.watcon.models import WaterAnalysisSummary
 

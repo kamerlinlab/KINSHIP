@@ -25,7 +25,7 @@ The KINSHIP contacts module provides a unified framework for detecting and scori
 │                          │                    │                                  │
 │                          ▼                    ▼                                  │
 │  ┌────────────────────────────┐    ┌────────────────────────────┐               │
-│  │      ContactResult         │    │    Scorer (Strategy)       │               │
+│  │   ContactResult (core)     │    │    Scorer (Strategy)       │               │
 │  │  ────────────────────────  │    │  ────────────────────────  │               │
 │  │  • interactions: List      │    │  • BinaryScorer            │               │
 │  │  • n_interactions: int     │    │  • SigmoidScorer           │               │
@@ -42,7 +42,7 @@ The KINSHIP contacts module provides a unified framework for detecting and scori
           ▼                             ▼                             ▼
 ┌──────────────────────┐  ┌─────────────────────────────────────────────────────────┐
 │    Serialization     │  │                     Detectors Layer                      │
-│  serialization.py    │  │                  detectors/__init__.py                   │
+│ core/serialization.py│  │                  detectors/__init__.py                   │
 │  ──────────────────  │  │                                                          │
 │  • save_json()       │  │  ┌─────────────────────────────────────────────────┐     │
 │  • save_pickle()     │  │  │           InteractionDetector (ABC)              │     │
@@ -111,7 +111,7 @@ The KINSHIP contacts module provides a unified framework for detecting and scori
 │  │  • CATION_PI       │  │                    │  │                         │    │
 │  │  • VDW             │  │                    │  │                         │    │
 │  └────────────────────┘  └────────────────────┘  └─────────────────────────┘    │
-│   interaction_types.py      geometry_utils.py        hydrogen_utils.py          │
+│ core/interaction_types.py   geometry_utils.py        hydrogen_utils.py          │
 └─────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -338,10 +338,8 @@ Analyzer composes detectors and scorers rather than inheriting from them.
 ```
 kinship/contacts/
 ├── __init__.py              # Public API exports
-├── contact_analyzer.py      # Main analyzer & result classes
-├── interaction_types.py     # InteractionType enum
+├── contact_analyzer.py      # Main analyzer
 ├── scorers.py               # Binary & Sigmoid scorers
-├── serialization.py         # Save/Load (JSON, Pickle, HDF5)
 ├── geometry_utils.py        # Vector angle calculations
 ├── hydrogen_utils.py        # Distance-based H detection
 └── detectors/
@@ -355,13 +353,17 @@ kinship/contacts/
     └── vdw.py               # Van der Waals detection
 ```
 
+`ContactResult` (`kinship/core/contact_result.py`), `InteractionType`
+(`kinship/core/interaction_types.py`), and save/load
+(`kinship/core/serialization.py`) live in `kinship.core`.
+
 ---
 
 ## Usage Examples
 
 ### Basic Analysis
 ```python
-from kinship.contacts import ContactAnalyzer, InteractionType
+from kinship import ContactAnalyzer, InteractionType
 
 # Create analyzer
 analyzer = ContactAnalyzer(scoring="sigmoid")
@@ -409,10 +411,11 @@ result = analyzer.analyze("protein.pdb", "traj.dcd")
 result.save("contacts.h5")  # HDF5: compressed, efficient
 
 # Load results later (on local machine)
-from kinship.contacts import ContactResult, load
+from kinship import ContactResult
 
 result = ContactResult.load("contacts.h5")
 # or
+from kinship.core.serialization import load
 result = load("contacts.h5")
 
 # Continue analysis
@@ -441,7 +444,7 @@ result.save("file.h5")
 loaded = ContactResult.load("file.h5")
 
 # Module-level functions
-from kinship.contacts import save, load
+from kinship.core.serialization import save, load
 save(result, "file.h5")
 loaded = load("file.h5")
 

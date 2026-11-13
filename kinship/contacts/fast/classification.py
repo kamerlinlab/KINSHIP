@@ -7,7 +7,7 @@ from kinship.chemistry.registry import (
     SALT_NEGATIVE_RESIDUES,
     SALT_POSITIVE_RESIDUES,
 )
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 
 
 def _roles(residue_id: int, name: str, ligand_chemistry: Mapping) -> Tuple[bool, bool, bool]:

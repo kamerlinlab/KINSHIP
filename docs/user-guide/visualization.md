@@ -118,7 +118,7 @@ paths = watcon.visualize("full_network.pml", color_by_type=True)
 
 ```python
 # Export only strong interactions
-from kinship.contacts import InteractionType
+from kinship import InteractionType
 from kinship.visualization import export_interactions_to_pymol
 
 # Filter result

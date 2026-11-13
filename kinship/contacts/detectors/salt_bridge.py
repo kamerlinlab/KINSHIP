@@ -6,16 +6,16 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
 from kinship.chemistry.registry import add_custom_atoms
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 from kinship.contacts.detectors.base import (
     _RESIDUE_CACHE,
     InteractionDetector,
-    Interaction,
     chemistry_part,
     is_nucleic,
     names_clause,
     residue_atoms,
 )
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint
 
 

@@ -15,7 +15,7 @@ from kinship.contacts.detectors.hbond import SC_HBOND_RES_ATOMS_ACCEPTOR, SC_HBO
 from kinship.contacts.detectors.pi_pi import PI_PI_RES_ATOMS
 from kinship.contacts.detectors.salt_bridge import SB_RES_ATOMS_NEGATIVE, SB_RES_ATOMS_POSITIVE
 from kinship.contacts.fast.classification import classify_fast_pair
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import MoleculeKind
 
 

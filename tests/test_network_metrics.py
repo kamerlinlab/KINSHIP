@@ -5,9 +5,9 @@ import math
 import networkx as nx
 import pytest
 
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 from kinship.core.interaction_network import InteractionNetwork
 
 

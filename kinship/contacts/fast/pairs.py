@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 from MDAnalysis.lib.distances import calc_bonds, distance_array, self_capped_distance
 
-from kinship.contacts.constants import MAX_HEAVY_DIST
+from kinship.core.constants import MAX_HEAVY_DIST
 from kinship.contacts.scorers import BinaryScorer, Scorer, SigmoidScorer
 
 _EMPTY = (

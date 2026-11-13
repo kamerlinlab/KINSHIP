@@ -3,21 +3,20 @@
 from dataclasses import dataclass
 from typing import Optional, List, Tuple, Dict
 import itertools, logging
-import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 from scipy.spatial import cKDTree
 
 from kinship.chemistry.registry import add_custom_atoms
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 from kinship.contacts.detectors.base import (
     InteractionDetector,
-    Interaction,
     analysis_water_names,
     chemistry_part,
     is_nucleic,
     residue_atoms,
 )
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors
 from kinship.contacts.hydrogen_utils import get_hydrogens_for_donor

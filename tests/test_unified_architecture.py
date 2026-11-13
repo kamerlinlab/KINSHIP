@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 
 from kinship.analysis.conservation import IdentityConservation, StructuralConservation
-from kinship.contacts import ContactResult, InteractionType
+from kinship.core import ContactResult, InteractionType
 from kinship.contacts.detectors.base_pair import BasePairDetector
 from kinship.core import MoleculeKind, Endpoint, Interaction
 from kinship.kif import KIFNetwork
@@ -139,7 +139,7 @@ def test_pymol_ligand_dash_uses_the_contact_heavy_atom(tmp_path):
 def test_water_ligand_dash_uses_atoms_that_contact_the_site(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.watcon.ligand_atoms import assign_ligand_trajectory_atoms
     from kinship.core.endpoints import MoleculeKind
 
     pdb = tmp_path / "atp.pdb"
@@ -177,7 +177,7 @@ def test_water_ligand_dash_uses_atoms_that_contact_the_site(tmp_path):
 def test_hbond_dash_uses_the_acceptor_not_a_closer_carbon(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.watcon.ligand_atoms import assign_ligand_trajectory_atoms
     from kinship.core.endpoints import MoleculeKind
 
     pdb = tmp_path / "atp.pdb"
@@ -205,7 +205,7 @@ def test_hbond_dash_uses_the_acceptor_not_a_closer_carbon(tmp_path):
 def test_hbond_site_does_not_shrink_the_water_selection(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.watcon.ligand_atoms import assign_ligand_trajectory_atoms
     from kinship.core.endpoints import MoleculeKind
 
     pdb = tmp_path / "atp.pdb"
@@ -239,7 +239,7 @@ def test_hbond_site_does_not_shrink_the_water_selection(tmp_path):
 def test_water_ligand_dash_matches_lowercase_ligand_resname(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.watcon.ligand_atoms import assign_ligand_trajectory_atoms
     from kinship.core.endpoints import MoleculeKind
 
     pdb = tmp_path / "atp.pdb"

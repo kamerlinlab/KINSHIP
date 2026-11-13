@@ -13,9 +13,9 @@ from typing import Dict, List, Optional, Set, Tuple, Union
 
 import numpy as np
 
-from kinship.contacts.constants import SITE_CUTOFF
-from kinship.contacts.contact_result import ContactResult
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.constants import SITE_CUTOFF
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.core.interaction import Interaction
 from kinship.preparation.prep_topology import coordinate_file

@@ -2,8 +2,8 @@
 
 import numpy as np
 
-from kinship.contacts.constants import WATER_CONTACT_ID_BASE
-from kinship.watcon.coordinates import assign_waters_to_sites
+from kinship.core.constants import WATER_CONTACT_ID_BASE
+from kinship.water.coordinates import assign_waters_to_sites
 
 
 def water_atom_contact_ids(atomgroup) -> np.ndarray:

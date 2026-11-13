@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 from kinship.watcon.conservation import (
     analyze_conservation,
     build_shared_sites,

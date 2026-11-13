@@ -42,7 +42,7 @@ def hbond_selections(universe, selection: str) -> Optional[Tuple[str, str, str]]
 
 def _contact_ids(universe, water_names: Optional[Sequence[str]] = None) -> np.ndarray:
     """Residue numbers used as contact keys; waters are shifted off the solute range."""
-    from kinship.contacts.constants import WATER_CONTACT_ID_BASE
+    from kinship.core.constants import WATER_CONTACT_ID_BASE
 
     ids = np.asarray(universe.atoms.resids, dtype=np.int64)
     if not water_names:

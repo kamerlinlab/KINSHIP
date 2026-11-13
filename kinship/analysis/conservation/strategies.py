@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping
 
 from kinship.analysis.conservation.base import ConservationRecord, ConservationResult
-from kinship.contacts.contact_result import ContactResult
+from kinship.core.contact_result import ContactResult
 
 
 def _collect(results, key_function, method: str, metadata=None) -> ConservationResult:

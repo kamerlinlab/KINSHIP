@@ -16,12 +16,8 @@ For each atom pair within the cutoff distance.
 """
 
 from pathlib import Path
-from kinship.contacts import (
-    ContactAnalyzer,
-    InteractionType,
-    BinaryScorer,
-    SigmoidScorer,
-)
+from kinship.contacts import ContactAnalyzer, BinaryScorer, SigmoidScorer
+from kinship.core import InteractionType
 from kinship.contacts.scorers import get_scorer
 
 

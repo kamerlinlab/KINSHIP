@@ -11,14 +11,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from kinship.contacts import (
-    ContactAnalyzer,
-    ContactResult,
-    InteractionType,
-    save,
-    load,
-)
-from kinship.contacts.detectors.base import Interaction
+from kinship.contacts import ContactAnalyzer
+from kinship.core.serialization import save, load
+from kinship.core import ContactResult, InteractionType
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint
 
 

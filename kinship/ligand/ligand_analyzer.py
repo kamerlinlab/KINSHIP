@@ -15,7 +15,7 @@ from pathlib import Path
 from collections import defaultdict
 
 from kinship.chemistry.registry import PROTEIN_RESIDUE_NAMES
-from kinship.contacts.constants import DEFAULT_WATER_NAMES
+from kinship.core.constants import DEFAULT_WATER_NAMES
 from kinship.preparation.prep_topology import (
     assign_chain_ids,
     needs_chain_assignment,
@@ -24,7 +24,7 @@ from kinship.preparation.prep_topology import (
 )
 from kinship.core.interaction_network import Interaction
 from kinship.core.endpoints import Endpoint
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 from kinship.ligand.apnet_predictor import (
     APNetIgnoredAtomsWarning,
     APNetPredictor,
@@ -463,8 +463,8 @@ class LigandInteractionResult:
             >>> contacts = lig_result.to_contact_result()
             >>> merged = ContactAnalyzer().analyze("complex.pdb", ligands=["LIG"]).merge(contacts)
         """
-        from kinship.contacts.contact_result import SAPT_ENERGY_CHANNEL, ContactResult
-        from kinship.contacts.detectors.base import Interaction
+        from kinship.core.contact_result import SAPT_ENERGY_CHANNEL, ContactResult
+        from kinship.core.interaction import Interaction
         from kinship.core.endpoints import Endpoint, MoleculeKind
 
         ligand_name, ligand_number, ligand_chain = _parse_residue_id(

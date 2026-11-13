@@ -5,8 +5,21 @@ from typing import List, Dict, Optional, Any
 import numpy as np
 import pandas as pd
 import networkx as nx
-from kinship.contacts.detectors.base import Interaction
-from kinship.contacts.contact_result import ContactResult
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction import Interaction
+
+
+def _apply_derived_occupancies(result: ContactResult) -> None:
+    """Set each interaction's occupancy from the result's scores."""
+    occupancies = result.get_occupancies()
+    columns = list(result.scores.columns) if result.scores is not None else []
+    for index, interaction in enumerate(result.interactions):
+        value = occupancies.get(interaction.to_string())
+        if value is None and index < len(columns):
+            value = occupancies.get(columns[index])
+        if value is not None:
+            interaction.occupancy = float(value)
+
 
 class InteractionNetwork:
     """
@@ -39,6 +52,28 @@ class InteractionNetwork:
         self.metadata: Dict[str, Any] = {}
         self._results: Dict[str, ContactResult] = {}
         self._interaction_df: Optional[pd.DataFrame] = None
+
+    @classmethod
+    def from_result(cls, result: ContactResult, name: Optional[str] = None):
+        """A network holding one ContactResult.
+
+        The network is named after the result's source file unless ``name``
+        is given. Each interaction's occupancy is set from the result's scores.
+        """
+        name = name or (Path(result.source_file).stem if result.source_file else cls.__name__)
+        _apply_derived_occupancies(result)
+        network = cls(name=name)
+        network._add_source(name, result)
+        network.metadata.update(
+            source_file=result.source_file,
+            scoring_type=result.scoring_type,
+            n_frames=result.n_frames,
+        )
+        return network
+
+    def _add_source(self, source_id: str, result: ContactResult) -> None:
+        """Attach ``result`` as ``from_result`` does; subclasses that keep more per source override this."""
+        self.add_result(source_id, result)
 
     @property
     def results(self) -> Dict[str, ContactResult]:

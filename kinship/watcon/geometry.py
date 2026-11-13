@@ -7,7 +7,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.interaction import Interaction
 
 
 def angle_degrees(first: np.ndarray, vertex: np.ndarray, second: np.ndarray) -> float:

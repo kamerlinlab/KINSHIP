@@ -24,8 +24,8 @@ building from residue-like fields.
 
 ## Contact results
 
-Import the canonical class from `kinship.contacts.contact_result` or the public
-`kinship.contacts` package. Score observations are tied to
+Import the canonical class with `from kinship import ContactResult` (or
+`from kinship.core import ContactResult`). Score observations are tied to
 `InteractionKey`; use `canonical_scores`, `add_score_channel()`, and
 `get_score_channel()`.
 
@@ -39,7 +39,9 @@ and attach the result with `add_result()`.
 
 Network interaction and score properties are derived from
 `network.results`, a mapping of source IDs to `ContactResult`. Add existing
-results with `add_result()`. KIN/KIF/WatCon convenience methods call the same
+results with `add_result()`, or build a network from one result with
+`KINNetwork.from_result(result)`, `KIFNetwork.from_result(result,
+target_values=...)`, or `WatConNetwork.from_result(result)`. KIN/KIF/WatCon convenience methods call the same
 infrastructure. `InteractionNetwork` is the base of `KINNetwork`,
 `KIFNetwork`, `WatConNetwork`, and `ProteinPathNetwork`.
 
@@ -72,6 +74,26 @@ keyword-only, and unknown ones raise `TypeError`. For a `ContactResult`, use
 | `export_network_to_pymol`, `export_full_network_to_pymol`, `export_contact_result_to_pymol`, `export_water_network_to_pymol` | `network.visualize()`, `write_dual_pymol()`, or `export_interactions_to_pymol()` |
 | `export_conserved_network_to_pymol`, `KINNetwork.visualize(mode=..., min_structures=...)` | `kin.visualize(path, structure=..., min_conservation=...)`; `min_conservation=0.0` for every shared contact |
 | `dual_pymol_paths` | The list returned by `write_dual_pymol()` |
+| `kinship.contacts.network_convert` (`to_kin_network`, `to_kif_network`, `to_watcon_network`) and `ContactResult.to_kin_network()`, `to_kif_network()`, `to_watcon_network()` | `KINNetwork.from_result(result, name=None)`, `KIFNetwork.from_result(result, target_values=None, name=None)`, `WatConNetwork.from_result(result, name=None)` |
+| `from kinship.contacts import InteractionType, ContactResult, save, load, DEFAULT_WATER_NAMES`, or detector classes | `from kinship import InteractionType, ContactResult`; `from kinship.core.serialization import save, load` (or `result.save()` / `ContactResult.load()`); `from kinship.core.endpoints import DEFAULT_WATER_NAMES`; `from kinship.contacts.detectors import ...` |
+| Re-exports from `kinship.contacts.fast` | Import from the module that defines the name, for example `kinship.contacts.fast.trajectory` |
+| `from kinship import X` for anything other than `ContactAnalyzer`, `ContactResult`, `Endpoint`, `Interaction`, `InteractionNetwork`, `InteractionType`, `KIFNetwork`, `KINNetwork`, `MoleculeKind`, `ProteinPathNetwork`, `WatConNetwork` | The subpackage that holds it: `kinship.analysis` (`RegressionAnalyzer`, `ClassificationAnalyzer`, `analyze_regression`, `analyze_classification`), `kinship.analysis.conservation` (`IdentityConservation`, ...), `kinship.visualization` (`export_*`, `subtract_networks`, `add_networks`, `intersect_networks`, `NetworkOperationResult`), `kinship.water` (`WaterSite`, `WaterSiteResult`), `kinship.ligand` (`LigandInteractionAnalyzer`, `APNetPredictor`, `SAPTComponents`) |
+| `from kinship.watcon import WaterSite, WaterSiteResult` | `from kinship.water import WaterSite, WaterSiteResult` |
+
+## Moved modules
+
+| Old | New |
+|-----|-----|
+| `kinship.contacts.interaction_types` | `kinship.core.interaction_types` |
+| `kinship.contacts.contact_result` | `kinship.core.contact_result` |
+| `kinship.contacts.serialization` | `kinship.core.serialization` |
+| `kinship.contacts.constants` | `kinship.core.constants` |
+| `kinship.watcon.coordinates` | `kinship.water.coordinates` |
+| `kinship.watcon.watcon_clustering` | `kinship.water.clustering` |
+| `kinship.watcon.density` | `kinship.water.density` |
+| `WaterSite`, `WaterSiteResult` (in `kinship.watcon.models`) | `kinship.water.models` |
+| `abort_if_too_many_waters`, `water_molecule_count`, `inspect_water_trajectory` (in `kinship.contacts.fast.active_region`) | `kinship.water.limits` |
+| `assign_ligand_trajectory_atoms` (in `kinship.contacts.contact_result`) | `kinship.watcon.ligand_atoms` |
 
 ## Ligands, waters, and score columns
 

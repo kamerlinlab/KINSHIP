@@ -248,23 +248,23 @@ for key in wt_contacts:
 ### HDF5 Format (Recommended)
 
 ```python
-from kinship.contacts import serialization
+from kinship.core import serialization
 
 # Save (compressed, efficient for large data)
-serialization.to_hdf5(result, "trajectory_contacts.h5")
+serialization.save_hdf5(result, "trajectory_contacts.h5")
 
 # Load
-loaded = serialization.from_hdf5("trajectory_contacts.h5")
+loaded = serialization.load_hdf5("trajectory_contacts.h5")
 ```
 
 ### JSON Format
 
 ```python
 # Save (human-readable)
-serialization.to_json(result, "trajectory_contacts.json")
+serialization.save_json(result, "trajectory_contacts.json")
 
 # Load
-loaded = serialization.from_json("trajectory_contacts.json")
+loaded = serialization.load_json("trajectory_contacts.json")
 ```
 
 ### CSV Export

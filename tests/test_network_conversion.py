@@ -6,23 +6,20 @@ import pytest
 import numpy as np
 from pathlib import Path
 
-from kinship.contacts import load_kin_pdb, load_kif, ContactResult
-from kinship.contacts.detectors.base import Interaction
+from kinship.contacts import load_kin_pdb, load_kif
+from kinship.core import ContactResult
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint
-from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.network_convert import (
-    to_kif_network,
-    to_kin_network,
-    to_watcon_network,
-)
+from kinship.core.interaction_types import InteractionType
 from kinship.core.interaction_network import InteractionNetwork
 from kinship.kif.kif_network import KIFNetwork
+from kinship.kin.kin_network import KINNetwork
 from kinship.watcon.analysis import classify_edge
 from kinship.watcon.watcon_network import WatConNetwork
 
 
 class TestToKinNetwork:
-    """Tests for the network_convert.to_kin_network() function."""
+    """Tests for KINNetwork.from_result()."""
     
     @pytest.fixture
     def sample_result(self):
@@ -65,7 +62,7 @@ class TestToKinNetwork:
     
     def test_to_kin_network_basic(self, sample_result):
         """Test basic conversion to network."""
-        network = to_kin_network(sample_result)
+        network = KINNetwork.from_result(sample_result)
         
         assert isinstance(network, InteractionNetwork)
         assert len(network.interactions) == 3
@@ -73,17 +70,17 @@ class TestToKinNetwork:
     
     def test_to_kin_network_with_name(self, sample_result):
         """Test network naming."""
-        network = to_kin_network(sample_result, name="MyNetwork")
+        network = KINNetwork.from_result(sample_result, name="MyNetwork")
         assert network.name == "MyNetwork"
     
     def test_to_kin_network_default_name(self, sample_result):
         """Test default name from source file."""
-        network = to_kin_network(sample_result)
+        network = KINNetwork.from_result(sample_result)
         assert network.name == "test"  # From "test.pdb"
     
     def test_to_kin_network_preserves_interaction_types(self, sample_result):
         """Test that interaction types are preserved."""
-        network = to_kin_network(sample_result)
+        network = KINNetwork.from_result(sample_result)
         types = {i.interaction_type for i in network.interactions}
         
         assert "hbond" in types
@@ -92,7 +89,7 @@ class TestToKinNetwork:
     
     def test_to_kin_network_residue_format(self, sample_result):
         """Test residue identifier format."""
-        network = to_kin_network(sample_result)
+        network = KINNetwork.from_result(sample_result)
         residues = network.get_residues()
         
         # Should be in format "NAME-NUM-CHAIN"
@@ -102,7 +99,7 @@ class TestToKinNetwork:
     
     def test_to_kin_network_metadata(self, sample_result):
         """Test metadata is transferred."""
-        network = to_kin_network(sample_result)
+        network = KINNetwork.from_result(sample_result)
         
         assert network.metadata['source_file'] == "test.pdb"
         assert network.metadata['scoring_type'] == "binary"
@@ -110,7 +107,7 @@ class TestToKinNetwork:
     
     def test_to_kin_network_analyze(self, sample_result):
         """Test network analysis works."""
-        network = to_kin_network(sample_result)
+        network = KINNetwork.from_result(sample_result)
         analysis = network.analyze()
         
         assert analysis['n_interactions'] == 3
@@ -119,7 +116,7 @@ class TestToKinNetwork:
     
     def test_to_kin_network_get_contacts(self, sample_result):
         """Test querying contacts for a residue."""
-        network = to_kin_network(sample_result)
+        network = KINNetwork.from_result(sample_result)
         contacts = network.get_residue_contacts("ALA-1-A")
         
         assert len(contacts) == 1
@@ -128,7 +125,7 @@ class TestToKinNetwork:
     
     def test_to_kin_network_get_partners(self, sample_result):
         """Test getting contact partners."""
-        network = to_kin_network(sample_result)
+        network = KINNetwork.from_result(sample_result)
         partners = network.get_contact_partners("ALA-1-A")
         
         assert len(partners) == 1
@@ -136,7 +133,7 @@ class TestToKinNetwork:
 
 
 class TestToKifNetwork:
-    """Tests for the network_convert.to_kif_network() function."""
+    """Tests for KIFNetwork.from_result()."""
     
     @pytest.fixture
     def trajectory_result(self):
@@ -175,7 +172,7 @@ class TestToKifNetwork:
     def test_to_kif_network_basic(self, trajectory_result):
         """Test basic conversion to KIF network."""
         target = np.random.randn(10)
-        kif = to_kif_network(trajectory_result, target_values=target)
+        kif = KIFNetwork.from_result(trajectory_result, target_values=target)
         
         assert isinstance(kif, KIFNetwork)
         assert len(kif.frame_interactions) == 10
@@ -184,14 +181,14 @@ class TestToKifNetwork:
     def test_to_kif_network_with_name(self, trajectory_result):
         """Test network naming."""
         target = np.random.randn(10)
-        kif = to_kif_network(trajectory_result, target_values=target, name="MyKIF")
+        kif = KIFNetwork.from_result(trajectory_result, target_values=target, name="MyKIF")
         
         assert kif.name == "MyKIF"
     
     def test_to_kif_network_frame_interactions(self, trajectory_result):
         """Test that frames contain interactions."""
         target = np.random.randn(10)
-        kif = to_kif_network(trajectory_result, target_values=target)
+        kif = KIFNetwork.from_result(trajectory_result, target_values=target)
         
         # Each frame should have some interactions (scores are > 0)
         for frame in kif.frame_interactions:
@@ -205,14 +202,14 @@ class TestToKifNetwork:
     def test_to_kif_network_target_values(self, trajectory_result):
         """Test target values are set."""
         target = np.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0])
-        kif = to_kif_network(trajectory_result, target_values=target)
+        kif = KIFNetwork.from_result(trajectory_result, target_values=target)
         
         np.testing.assert_array_equal(kif.target_values, target)
     
     def test_to_kif_network_metadata(self, trajectory_result):
         """Test metadata is transferred."""
         target = np.random.randn(10)
-        kif = to_kif_network(trajectory_result, target_values=target)
+        kif = KIFNetwork.from_result(trajectory_result, target_values=target)
         
         assert kif.metadata['source_file'] == "trajectory.dcd"
         assert kif.metadata['scoring_type'] == "sigmoid"
@@ -282,7 +279,7 @@ class TestToWatConNetwork:
         )
 
     def test_individual_waters_are_preserved(self, individual_water_result):
-        network = to_watcon_network(individual_water_result)
+        network = WatConNetwork.from_result(individual_water_result)
 
         assert isinstance(network, WatConNetwork)
         assert len(network.interactions) == 2
@@ -292,13 +289,13 @@ class TestToWatConNetwork:
         assert network.interactions[1].endpoint2.water_info == {"water_id": 502}
 
     def test_individual_water_occupancies_are_copied(self, individual_water_result):
-        network = to_watcon_network(individual_water_result)
+        network = WatConNetwork.from_result(individual_water_result)
 
         assert network.interactions[0].occupancy == pytest.approx(2 / 3)
         assert network.interactions[1].occupancy == pytest.approx(1 / 3)
 
     def test_water_sites_are_preserved(self, clustered_water_result):
-        network = to_watcon_network(clustered_water_result, name="ClusterNetwork")
+        network = WatConNetwork.from_result(clustered_water_result, name="ClusterNetwork")
 
         assert network.name == "ClusterNetwork"
         assert [interaction.endpoint2.name for interaction in network.interactions] == ["WCL", "WCL"]
@@ -309,7 +306,7 @@ class TestToWatConNetwork:
         assert network.interactions[1].occupancy == pytest.approx(0.5)
 
     def test_watcon_metadata_is_copied(self, clustered_water_result):
-        network = to_watcon_network(clustered_water_result)
+        network = WatConNetwork.from_result(clustered_water_result)
 
         assert network.name == "clustered_waters"
         assert network.metadata == {
@@ -319,12 +316,12 @@ class TestToWatConNetwork:
         }
 
     def test_cluster_is_treated_as_water_in_edge_classification(self, clustered_water_result):
-        network = to_watcon_network(clustered_water_result)
+        network = WatConNetwork.from_result(clustered_water_result)
 
         assert classify_edge(network.interactions[0]) == "water-macromolecule"
 
     def test_contact_result_compatibility_method(self, individual_water_result):
-        network = individual_water_result.to_watcon_network()
+        network = WatConNetwork.from_result(individual_water_result)
 
         assert isinstance(network, WatConNetwork)
         assert len(network.interactions) == 2
@@ -344,7 +341,7 @@ class TestNetworkWithRealFiles:
             pytest.skip("Example file not found")
         
         result = load_kin_pdb(filepath)
-        network = result.to_kin_network()
+        network = KINNetwork.from_result(result)
         
         assert len(network.interactions) > 0
         assert len(network.get_residues()) > 0
@@ -360,7 +357,7 @@ class TestNetworkWithRealFiles:
             pytest.skip("Example file not found")
         
         result = load_kif(filepath)
-        network = result.to_kin_network()
+        network = KINNetwork.from_result(result)
         
         assert len(network.interactions) > 0
         
@@ -378,7 +375,7 @@ class TestNetworkWithRealFiles:
         
         # Create synthetic target values
         target = np.random.randn(result.n_frames)
-        kif = result.to_kif_network(target_values=target)
+        kif = KIFNetwork.from_result(result, target_values=target)
         
         assert len(kif.frame_interactions) == result.n_frames
         assert len(kif.target_values) == result.n_frames
@@ -449,7 +446,7 @@ class TestContactAnalyzerIntegration:
         assert result.n_frames == 1
         
         # Convert to KINNetwork
-        kin_network = result.to_kin_network(name="test_kin")
+        kin_network = KINNetwork.from_result(result, name="test_kin")
         
         assert isinstance(kin_network, KINNetwork)
         assert len(kin_network.interactions) > 0
@@ -461,7 +458,7 @@ class TestContactAnalyzerIntegration:
         
         analyzer = ContactAnalyzer(scoring='binary')
         result = analyzer.analyze(str(test_pdb_file))
-        kin_network = result.to_kin_network()
+        kin_network = KINNetwork.from_result(result)
         
         residues = kin_network.get_residues()
         assert len(residues) > 0, "Network has no residues"
@@ -478,7 +475,7 @@ class TestContactAnalyzerIntegration:
         
         analyzer = ContactAnalyzer(scoring='binary')
         result = analyzer.analyze(str(test_pdb_file))
-        kin_network = result.to_kin_network()
+        kin_network = KINNetwork.from_result(result)
         
         df = kin_network.to_dataframe()
         
@@ -500,7 +497,7 @@ class TestContactAnalyzerIntegration:
         target_values = np.linspace(0.5, 2.5, n_frames)
         
         # Convert to KIFNetwork
-        kif_network = result.to_kif_network(
+        kif_network = KIFNetwork.from_result(result, 
             target_values=target_values,
             name="test_kif"
         )
@@ -520,7 +517,7 @@ class TestContactAnalyzerIntegration:
         n_frames = result.n_frames
         target_values = np.linspace(0.5, 2.5, n_frames)
         
-        kif_network = result.to_kif_network(target_values=target_values)
+        kif_network = KIFNetwork.from_result(result, target_values=target_values)
         
         # Verify target values
         np.testing.assert_array_almost_equal(
@@ -541,7 +538,7 @@ class TestContactAnalyzerIntegration:
         n_frames = result.n_frames
         target_values = np.random.randn(n_frames)
         
-        kif_network = result.to_kif_network(target_values=target_values)
+        kif_network = KIFNetwork.from_result(result, target_values=target_values)
         df = kif_network.to_dataframe()
         
         assert len(df) > 0, "DataFrame is empty"
@@ -571,7 +568,7 @@ class TestNetworkAnalysisWorkflow:
         assert len(result.interactions) > 0
         
         # Step 2: Convert to network
-        network = result.to_kin_network(name="workflow_test")
+        network = KINNetwork.from_result(result, name="workflow_test")
         assert isinstance(network, KINNetwork)
         
         # Step 3: Analyze network
@@ -611,7 +608,7 @@ class TestNetworkAnalysisWorkflow:
         
         analyzer = ContactAnalyzer(scoring='binary')
         result = analyzer.analyze(str(test_pdb_file))
-        network = result.to_kin_network()
+        network = KINNetwork.from_result(result)
         
         # Check metadata
         assert 'source_file' in network.metadata

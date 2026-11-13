@@ -9,9 +9,9 @@ from pathlib import Path
 import tempfile
 
 from kinship.analysis.regression import RegressionAnalyzer, analyze_regression
-from kinship.contacts.contact_result import ContactResult
-from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction_types import InteractionType
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint
 
 

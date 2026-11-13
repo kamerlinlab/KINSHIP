@@ -14,8 +14,9 @@ import pandas as pd
 import pytest
 
 from kinship.contacts import ContactAnalyzer
-from kinship.contacts.contact_result import ContactResult
-from kinship.contacts.interaction_types import InteractionType
+from kinship.kif import KIFNetwork
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.core.interaction import Interaction
 
@@ -560,7 +561,7 @@ def test_kif_residue_importance_is_not_empty():
         scores=pd.DataFrame({"a": rng.random(40), "b": (target > 0).astype(float)}),
         scoring_type="sigmoid",
     )
-    kif = result.to_kif_network(target)
+    kif = KIFNetwork.from_result(result, target)
     kif.calculate_importance_scores()
     assert kif.calculate_residue_importance()
 
@@ -1049,7 +1050,7 @@ def test_kif_without_ligands_recomputes_importance():
         scores=pd.DataFrame({"a": rng.random(30), "b": (target > 0).astype(float)}),
         scoring_type="sigmoid",
     )
-    kif = result.to_kif_network(target)
+    kif = KIFNetwork.from_result(result, target)
     kif.calculate_importance_scores()
     assert "ATP-300-A" in kif.calculate_residue_importance()
     trimmed = kif.without_ligands()

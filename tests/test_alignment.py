@@ -488,7 +488,7 @@ def _water_edge(residue_name, number, water_xyz, water_id=1):
 
 def _watcon(tmp_path, structures):
     """structures: {id: (sequence, first_number, ca_xyz, water_xyz, contacts)}."""
-    from kinship.contacts.contact_result import ContactResult
+    from kinship.core.contact_result import ContactResult
     from kinship.watcon.watcon_network import WatConNetwork
 
     watcon = WatConNetwork("edges")

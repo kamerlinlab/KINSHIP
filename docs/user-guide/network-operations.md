@@ -236,7 +236,7 @@ By type:
 Operations accept multiple input formats:
 
 ```python
-from kinship.contacts import ContactResult
+from kinship import ContactResult
 
 # 1. ContactResult objects (recommended)
 result = subtract_networks(contact_result_a, contact_result_b)

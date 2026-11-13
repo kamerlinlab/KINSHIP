@@ -10,15 +10,15 @@ from typing import Optional, Sequence
 import numpy as np
 from MDAnalysis import Universe
 
-from kinship.contacts.constants import DEFAULT_WATER_NAMES, SITE_CUTOFF
-from kinship.watcon.coordinates import (
+from kinship.core.constants import DEFAULT_WATER_NAMES, SITE_CUTOFF
+from kinship.water.coordinates import (
     as_xyz,
     assign_waters_to_sites,
     extract_water_coordinates,
     export_sites_to_pdb,
 )
-from kinship.watcon.models import WaterSiteResult
-from kinship.watcon.watcon_clustering import get_cluster_metadata, sites_from_metadata
+from kinship.water.models import WaterSiteResult
+from kinship.water.clustering import get_cluster_metadata, sites_from_metadata
 
 
 def compute_density_sites(
@@ -37,6 +37,7 @@ def compute_density_sites(
     scratch_dir: Optional[str] = None,
     topology: Optional[str] = None,
     box=None,
+    step: int = 1,
 ) -> WaterSiteResult:
     """Find local maxima in an MDAnalysis water-density grid.
 
@@ -45,14 +46,16 @@ def compute_density_sites(
     every frame of ``water_selection`` plus 2 Å, because an updating
     ``sphzone`` moves.
 
-    Alignment writes a DCD into ``scratch_dir`` (the working directory if
-    omitted) and opens a separate Universe on it. The caller's Universe is
-    left on its original trajectory.
+    Only every ``step``-th frame is read, the frames contact analysis
+    scores. Alignment writes those frames to a DCD in ``scratch_dir`` (the
+    working directory if omitted), so frame ``i`` of the aligned trajectory
+    is frame ``i * step`` of the original, and opens a separate Universe on
+    it. The caller's Universe is left on its original trajectory.
     """
     from MDAnalysis.analysis import align, density
     from scipy.ndimage import maximum_filter
 
-    from kinship.contacts.fast.active_region import inspect_water_trajectory
+    from kinship.water.limits import inspect_water_trajectory
 
     if site_density_threshold < 0 or site_grid_spacing <= 0:
         raise ValueError(
@@ -76,12 +79,13 @@ def compute_density_sites(
             select=alignment_selection,
             filename=aligned.name,
             in_memory=False,
-        ).run()
+        ).run(step=step)
         aligned_path = aligned.name
         topology_file = topology or getattr(universe, "filename", None)
         if not topology_file:
             raise ValueError("Density alignment needs a topology path.")
         work = Universe(topology_file, aligned_path)
+        step = 1  # the aligned trajectory holds only the strided frames
 
     selection = water_selection or f"resname {' '.join(water_names)} and name O*"
     waters = work.select_atoms(selection, updating=True)
@@ -92,7 +96,7 @@ def compute_density_sites(
     if aligned_path:
         meta["aligned_trajectory"] = aligned_path
     if box is None:
-        box = inspect_water_trajectory(work, waters)
+        box = inspect_water_trajectory(work, waters, step=step)
     if box is None:
         meta["max_count"] = 0.0
         return WaterSiteResult(
@@ -108,7 +112,7 @@ def compute_density_sites(
         xdim=xdim,
         ydim=ydim,
         zdim=zdim,
-    ).run()
+    ).run(step=step)
     grid = density_analysis.results.density
     density_unit = _convert_water_density(grid, water_model)
     meta["water_model"] = density_unit
@@ -124,7 +128,10 @@ def compute_density_sites(
 
     if retain_observations:
         water_coordinates, frame_indices, water_ids = extract_water_coordinates(
-            work, selection=water_selection, water_names=water_names
+            work,
+            selection=water_selection,
+            frames=range(0, len(work.trajectory), step),
+            water_names=water_names,
         )
         assignments, _, _ = assign_waters_to_sites(
             water_coordinates, centers, site_cutoff

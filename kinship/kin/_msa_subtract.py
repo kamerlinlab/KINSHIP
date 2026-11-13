@@ -3,7 +3,7 @@
 from typing import Dict, List, Mapping, Optional, Set, Tuple, Union
 
 from kinship.alignment.residue_mapping import ResidueMapper
-from kinship.contacts.contact_result import ContactResult
+from kinship.core.contact_result import ContactResult
 from kinship.kin._msa_positions import StructurePositions, is_ligand_position, position_order
 
 

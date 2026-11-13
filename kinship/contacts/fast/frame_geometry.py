@@ -20,7 +20,7 @@ def build_residue_context(
     to their atom roles; a ligand with rings or positive atoms is a candidate
     wherever it is numbered, and sequence separation does not apply to it.
     """
-    from kinship.contacts.constants import WATER_CONTACT_ID_BASE
+    from kinship.core.constants import WATER_CONTACT_ID_BASE
 
     ligands = dict(ligand_chemistry or {})
     water_set = set(water_names)

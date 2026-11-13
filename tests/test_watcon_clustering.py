@@ -5,12 +5,11 @@ import pytest
 from MDAnalysis import Universe
 from pathlib import Path
 
-from kinship.watcon.watcon_clustering import (
+from kinship.water.clustering import cluster_sites, get_cluster_metadata
+from kinship.water.coordinates import (
     assign_waters_to_sites,
-    cluster_sites,
     export_sites_to_pdb,
     extract_water_coordinates,
-    get_cluster_metadata,
 )
 
 

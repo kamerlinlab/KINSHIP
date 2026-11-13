@@ -29,7 +29,7 @@ When comparing contact networks across multiple structures, contacts fall into s
 
 ```python
 from pathlib import Path
-from kinship.contacts import InteractionType
+from kinship import InteractionType
 from kinship.kin import KINNetwork
 
 # Define structures to compare

@@ -9,7 +9,7 @@ energy decomposition from AP-Net predictions.
 from dataclasses import dataclass
 from typing import Optional
 
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 
 
 @dataclass

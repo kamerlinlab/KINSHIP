@@ -11,7 +11,7 @@ import pandas as pd
 from kinship.core.interaction_network import InteractionNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer
-from kinship.contacts.contact_result import ContactResult
+from kinship.core.contact_result import ContactResult
 from kinship.alignment.msa import MultipleSequenceAlignment
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.core.endpoints import MoleculeKind

@@ -8,7 +8,7 @@ import pandas as pd
 from kinship.core.interaction_network import InteractionNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer
-from kinship.contacts.contact_result import ContactResult
+from kinship.core.contact_result import ContactResult
 
 if TYPE_CHECKING:
     from kinship.analysis.classification import ClassificationAnalyzer
@@ -60,6 +60,23 @@ class KIFNetwork(InteractionNetwork):
         self.importance_scores = None
         self.regression_analyzer = None
         self.classification_analyzer = None
+
+    @classmethod
+    def from_result(
+        cls,
+        result: ContactResult,
+        target_values: Optional[np.ndarray] = None,
+        name: Optional[str] = None,
+    ) -> "KIFNetwork":
+        """A KIF network on one trajectory result, with continuous ``target_values`` when given."""
+        kif = super().from_result(result, name=name)
+        if target_values is not None:
+            kif.target_values = np.array(target_values)
+            kif.target_type = "continuous"
+        return kif
+
+    def _add_source(self, source_id: str, result: ContactResult) -> None:
+        self.add_result("trajectory", result)
 
     @property
     def contact_result(self) -> Optional[ContactResult]:

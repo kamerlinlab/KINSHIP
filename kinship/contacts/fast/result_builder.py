@@ -7,11 +7,11 @@ from typing import Iterable, Sequence
 import numpy as np
 import pandas as pd
 
-from kinship.contacts.constants import MIN_MEAN_CONTACT_SCORE, WATER_CONTACT_ID_BASE
-from kinship.contacts.contact_result import ContactResult
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.constants import MIN_MEAN_CONTACT_SCORE, WATER_CONTACT_ID_BASE
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction import Interaction
 from kinship.contacts.fast.classification import classify_fast_pair
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
 from kinship.core.progress import progress
 
