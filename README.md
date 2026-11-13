@@ -33,7 +33,7 @@ Fix periodic boundaries before analysis: every molecule must be whole on every a
 
 `include_waters=True` adds water–solute and water–water hydrogen bonds. Waters within `water_shell_radius` (default 8 Å) of any protein, nucleic-acid, or named-ligand atom are kept, re-evaluated on every frame. `water_mode="individual"` keeps each water molecule. `water_mode="clustered"` groups waters into density sites and can write a density map and a hotspot PDB.
 
-`water_names=` sets which residue names are water (default HOH, WAT, SOL, H2O, TIP3, TIP4, TIP5, SPC, OW). Custom names, such as `water_names=["T3P"]`, are used by every detector and by `WatConNetwork`; the water oxygen may be named O, O1, or OW. Pass the same list to `LigandInteractionAnalyzer(water_names=...)` and `export_water_network_to_pymol(water_names=...)`. To change the defaults for every analysis, edit `DEFAULT_WATER_NAMES` in `kinship/core/endpoints.py`.
+`water_names=` sets which residue names are water (default HOH, WAT, SOL, H2O, TIP3, TIP4, TIP5, SPC, OW). Custom names, such as `water_names=["T3P"]`, are used by every detector and by `WatConNetwork`; the water oxygen may be named O, O1, or OW. Pass the same list to `LigandInteractionAnalyzer(water_names=...)`. To change the defaults for every analysis, edit `DEFAULT_WATER_NAMES` in `kinship/core/endpoints.py`.
 
 ### Ligands
 
@@ -86,7 +86,7 @@ cd KINSHIP
 pip install -e .
 ```
 
-`KINNetwork.from_structures` and `KINNetwork.align()` align two structures with a pairwise BLOSUM62 alignment and three or more with MUSCLE. The pairwise alignment has free end gaps, so a shorter protein aligned to a longer homolog leaves the extra residues as one overhang; MUSCLE penalises end gaps and can scatter the shorter protein's ends across them. Pass `aligner="muscle"` to align two structures with MUSCLE anyway. MUSCLE is looked up as `muscle_exe=` as given, then `PATH`, then the folder of the running Python (a conda environment's `bin`, even when the environment is not activated); when it is needed and missing, aligning raises an error. `kin.metadata["alignment_method"]` records which was used. That includes reusing a FASTA alignment with `MSAAligner().load(...)`, because `MSAAligner()` checks for MUSCLE when it is created. A `KINNetwork` that is never aligned does not need MUSCLE. HDF5 output needs `h5py`. Ligand energies need TensorFlow and AP-Net, which are loaded only when that analysis runs.
+`KINNetwork.from_structures` and `KINNetwork.align()` align two structures with a pairwise BLOSUM62 alignment and three or more with MUSCLE. The pairwise alignment has free end gaps, so a shorter protein aligned to a longer homolog leaves the extra residues as one overhang; MUSCLE penalises end gaps and can scatter the shorter protein's ends across them. Pass `aligner="muscle"` to align two structures with MUSCLE anyway, or `aligner="structure"` to align by structure (CE on CA atoms) when the sequences are too divergent to align reliably. MUSCLE is looked up as `muscle_exe=` as given, then `PATH`, then the folder of the running Python (a conda environment's `bin`, even when the environment is not activated); when it is needed and missing, aligning raises an error. `kin.metadata["alignment_method"]` records which was used. That includes reusing a FASTA alignment with `MSAAligner().load(...)`, because `MSAAligner()` checks for MUSCLE when it is created. A `KINNetwork` that is never aligned does not need MUSCLE. HDF5 output needs `h5py`. Ligand energies need TensorFlow and AP-Net, which are loaded only when that analysis runs.
 
 ## Quick start
 
@@ -95,7 +95,7 @@ pip install -e .
 Collect all non-covalent interactions within a single structure.
 
 ```python
-from kinship.contacts import ContactAnalyzer, InteractionType
+from kinship import ContactAnalyzer, InteractionType
 
 # Create analyzer with binary scoring
 analyzer = ContactAnalyzer(scoring="binary")
@@ -158,11 +158,11 @@ conserved = kin.find_conserved_interactions(1.0, structure="protein1")
 # Contacts present in ≥80% of structures
 shared_80 = kin.find_conserved_interactions(0.8, structure="protein1")
 
-# Export conserved network to PyMOL
-kin.visualize("conserved.pml", structure="protein1", mode="conserved", min_conservation=0.8)
+# Export contacts in ≥80% of structures to PyMOL
+kin.visualize("conserved.pml", structure="protein1", min_conservation=0.8)
 
-# Export full network with conservation-weighted edges
-kin.visualize("full_network.pml", structure="protein1", mode="full")
+# Export every contact, sized by conservation
+kin.visualize("full_network.pml", structure="protein1", min_conservation=0.0)
 
 # Export subtracted network
 only_in_first = kin.subtract("protein1", "protein2")
@@ -172,7 +172,7 @@ only_in_first.visualize("only_in_protein1.pml")
 print(kin.summary(min_structures=2))
 ```
 
-`chain` selects the sequence that is aligned. Structure IDs are the file stems unless you pass `names=[...]`. Once aligned, a contact is the pair of MSA columns of its two residues, whatever its interaction type; each structure's type is kept in `SharedContact.interaction_types`. Water contacts are left out of shared contacts (use `WatConNetwork` for conserved water sites). `min_structures` is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, and `visualize()` (default 2).
+`chain` selects the sequence that is aligned. Structure IDs are the file stems unless you pass `names=[...]`. Once aligned, a contact is the pair of MSA columns of its two residues, whatever its interaction type; each structure's type is kept in `SharedContact.interaction_types`. Water contacts are left out of shared contacts (use `WatConNetwork` for conserved water sites). `min_structures` is an argument of `shared_contacts()`, `summary()`, and `to_dataframe()` (default 2). `visualize()` takes `min_conservation` (default `conserved_threshold`) and needs `structure=` once aligned; contacts that structure lacks are drawn on its residues at the same MSA columns.
 
 `kin.subtract` subtracts two structures from that same alignment. The residue numbers in the PyMOL script belong to the structure that was subtracted from.
 
@@ -197,6 +197,7 @@ kin.add_structure("protein1", topology="protein1.pdb")
 kin.add_structure("protein2", topology="protein2.pdb")
 kin.align(chain="A")                                    # two structures: pairwise alignment
 # kin.align(chain="A", aligner="muscle")               # or MUSCLE
+# kin.align(chain="A", aligner="structure")            # or by structure (CE), for divergent sequences
 # kin.align(chain="A", msa=MSAAligner().load("family.fasta"))  # or a precomputed MSA (MUSCLE must still be installed)
 ```
 
@@ -462,7 +463,7 @@ profile.to_csv("communication.csv", index=False)
 network.visualize("site", sinks=site, profile=profile, tolerance=0.1, top_n=10)
 ```
 
-To reuse contacts you already computed, pass them as the second argument: `ProteinPathNetwork.from_structure("protein.prmtop", load("contacts.h5"), trajectory="trajectory.dcd")`, with `load` from `kinship.contacts`. The trajectory is then only used for motion correlation.
+To reuse contacts you already computed, pass them as the second argument: `ProteinPathNetwork.from_structure("protein.prmtop", ContactResult.load("contacts.h5"), trajectory="trajectory.dcd")`. The trajectory is then only used for motion correlation.
 
 Pass the same `tolerance` and `weighted` values to `communication_profile`, `communication_paths`, and `visualize`. Passing `profile=` lets the PyMOL roles use the same p-values as the table.
 
@@ -610,10 +611,10 @@ AP-Net runs only when `LigandInteractionAnalyzer` is called. To use its contacts
 
 ## Saving and loading contacts
 
-Save a `ContactResult` with `save` and `load` from `kinship.contacts`. The format follows the file extension: `.json`, `.pkl`, or `.h5`.
+Save a `ContactResult` with `result.save()` and read it back with `ContactResult.load()`. The format follows the file extension: `.json`, `.pkl`, or `.h5`.
 
 ```python
-from kinship.contacts import load, ContactAnalyzer
+from kinship import ContactAnalyzer, ContactResult
 
 # Create analyzer with binary scoring
 analyzer = ContactAnalyzer(scoring="binary")
@@ -625,30 +626,30 @@ result = analyzer.analyze("protein.pdb")
 result.save("contacts.h5")
 
 # Load contacts
-result = load("contacts.h5")
+result = ContactResult.load("contacts.h5")
 ```
 
 ## Architecture
 
-Import classes and functions from the subpackage that holds them, for example `from kinship.contacts import ContactAnalyzer`.
+The most used classes import from `kinship` itself: `ContactAnalyzer`, `ContactResult`, `InteractionType`, `Interaction`, `Endpoint`, `MoleculeKind`, `InteractionNetwork`, `KINNetwork`, `KIFNetwork`, `WatConNetwork`, and `ProteinPathNetwork`. Import everything else from the subpackage that holds it, for example `from kinship.analysis import RegressionAnalyzer`.
 
 | Subpackage | Main imports | Purpose |
 |---|---|---|
-| `kinship.contacts` | `ContactAnalyzer`, `ContactResult`, `InteractionType`, `BinaryScorer`, `SigmoidScorer`, `save`, `load`, `load_legacy` | Detect contacts in structures and trajectories; save, load, and read KIN/KIF files |
-| `kinship.analysis` | `RegressionAnalyzer`, `ClassificationAnalyzer`, `extract_rmsd`, `extract_distance`, `extract_dihedral` | Rank contacts against a collective variable or between two states |
+| `kinship.contacts` | `ContactAnalyzer`, `BinaryScorer`, `SigmoidScorer`, `load_legacy`, `load_kin_pdb`, `load_kin_md`, `load_kif` | Detect contacts in structures and trajectories; read KIN/KIF files |
+| `kinship.analysis` | `RegressionAnalyzer`, `ClassificationAnalyzer`; collective variables from `kinship.analysis.collective_variables` | Rank contacts against a collective variable or between two states |
 | `kinship.kin` | `KINNetwork`, `SharedContact` | Conserved contacts across structures, matched by MSA column |
 | `kinship.kif` | `KIFNetwork` | Importance of contacts along a trajectory |
-| `kinship.watcon` | `WatConNetwork`, `WaterSite` | Water contacts, water sites, and conserved sites |
+| `kinship.watcon` | `WatConNetwork`, `WaterAnalysisSummary`, `WaterCommonalityResult` | Water contacts, network metrics, and conserved sites |
+| `kinship.water` | `WaterSite`, `WaterSiteResult` | Water sites from structures and trajectories (coordinates, clustering, density, water-count limit) |
 | `kinship.protein_path` | `ProteinPathNetwork` | Residues that relay paths from distal residues to a functional site |
 | `kinship.ligand` | `LigandInteractionAnalyzer`, `LigandInteractionResult` | AP-Net SAPT0 protein–ligand energies |
-| `kinship.alignment` | `MSAAligner`, `ResidueMapper`, `StructuralAligner` | MUSCLE alignment, residue mapping, superposition |
+| `kinship.alignment` | `MSAAligner`, `ResidueMapper`, `superpose`, `fit` | MUSCLE alignment, residue mapping, superposition |
 | `kinship.visualization` | `subtract_networks`, `intersect_networks`, `add_networks`, `symmetric_difference`, `write_dual_pymol`, `export_sapt_to_pymol` | Set operations on networks and PyMOL script writers |
-| `kinship.preparation` | `PreparationPipeline`, `InputCollection` | Input loading, molecule classification, chain IDs, and prepped PDB/PQR files |
-| `kinship.chemistry` | `PROTEIN_RESIDUE_NAMES`, `DEFAULT_CHEMISTRY`, `CustomResidue`, `perceive_ligand` | Residue names and chemistry used by the detectors, and ligand atom roles. Custom residues are listed in `custom_residues.py` |
-| `kinship.scoring` | `KIN_PRESET`, `KIF_PRESET`, `WATCON_PRESET` | Scoring presets shared by the networks |
-| `kinship.core` | `InteractionNetwork`, `KINSHIPNetwork`, `Interaction`, `Endpoint` | Network base classes, and a contact with its two endpoints |
+| `kinship.preparation` | `prep_topology.labelled_universe`, `prep_topology.coordinate_file` | Chain IDs and prepped PDB/PQR files |
+| `kinship.chemistry` | `PROTEIN_RESIDUE_NAMES`, `DEFAULT_CHEMISTRY`, `CustomResidue` | Residue names and chemistry used by the detectors. Custom residues are listed in `custom_residues.py` |
+| `kinship.core` | `ContactResult`, `InteractionType`, `InteractionNetwork`, `Interaction`, `Endpoint` | Contact results and their serialization, interaction types, the network base class, and a contact with its two endpoints |
 
-`KINNetwork`, `KIFNetwork`, `WatConNetwork`, and `ProteinPathNetwork` extend `KINSHIPNetwork`. Each writes its PyMOL scripts with `visualize()`, as do `LigandInteractionResult` and the results of the network set operations.
+`KINNetwork`, `KIFNetwork`, `WatConNetwork`, and `ProteinPathNetwork` extend `InteractionNetwork`. Each writes its PyMOL scripts with `visualize()`, as do `LigandInteractionResult` and the results of the network set operations. Network `visualize()` methods return the paths they wrote.
 
 ## Comparison
 

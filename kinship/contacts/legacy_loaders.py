@@ -7,15 +7,13 @@ KIN and KIF file formats into KINSHIP's ContactResult structure.
 
 import re
 from pathlib import Path
-from typing import List, Optional, Tuple, Union
-from dataclasses import dataclass
+from typing import Optional, Tuple, Union
 
-import numpy as np
 import pandas as pd
 
-from .interaction_types import InteractionType
-from .detectors.base import Interaction
-from .contact_result import ContactResult
+from kinship.core.interaction_types import InteractionType
+from kinship.core.interaction import Interaction
+from kinship.core.contact_result import ContactResult
 from kinship.core.endpoints import Endpoint
 
 

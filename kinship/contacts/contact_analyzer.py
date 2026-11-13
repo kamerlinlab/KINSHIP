@@ -4,28 +4,24 @@ Main contact analyzer for KINSHIP.
 Provides unified interface for contact analysis with both discrete and continuous scoring.
 """
 import logging
-import math
+from contextlib import nullcontext
 
-from typing import Collection, List, Dict, Optional, Tuple, Union, TYPE_CHECKING
+from typing import Collection, List, Dict, Optional, Tuple, Union
 import warnings
 import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 
-if TYPE_CHECKING:
-    from kinship.kin.kin_network import KINNetwork
-    from kinship.kif.kif_network import KIFNetwork
-    from kinship.watcon.watcon_network import WatConNetwork
-
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 from kinship.contacts.scorers import Scorer, get_scorer
 from kinship.contacts.detectors.base import (
-    _RESIDUE_CACHE,
-    Interaction,
     InteractionDetector,
+    _RESIDUE_CACHE,
     install_water_names,
+    residue_atom_selection,
 )
-from kinship.contacts.contact_result import ContactResult
+from kinship.core.interaction import Interaction
+from kinship.core.contact_result import ContactResult
 from kinship.contacts.detectors.salt_bridge import SaltBridgeDetector
 from kinship.contacts.detectors.hbond import HydrogenBondDetector
 from kinship.contacts.detectors.hydrophobic import HydrophobicDetector
@@ -37,9 +33,17 @@ from kinship.contacts.detectors.base_stacking import BaseStackingDetector
 from kinship.chemistry import DEFAULT_CHEMISTRY
 from kinship.chemistry.ligand import install_ligand_chemistry, perceive_ligands
 from kinship.core.endpoints import Endpoint, MoleculeKind
-from kinship.contacts.fast import presence_matrix, unique_interactions
+from kinship.contacts.fast.parallel import worker_count
+from kinship.contacts.fast.result_builder import ContactPresence
 from kinship.contacts.fast.trajectory import _trajectory_filename, analyze_trajectory_fast
-from kinship.contacts.options import validate_stride_jobs, warn_unused, water_shell_clause
+from kinship.contacts.trajectory_run import (
+    find_density_sites,
+    run_directory,
+    run_frame_blocks,
+    split_frames,
+    worker_files,
+)
+from kinship.contacts.options import AnalysisOptions
 from kinship.contacts.selections import (
     LigandSpec,
     check_fast_ligand_numbering,
@@ -53,8 +57,13 @@ from kinship.contacts.selections import (
     warn_custom_residue_atoms,
     warn_left_out_residues,
 )
-from kinship.core.progress import progress
-from kinship.contacts.constants import *
+from kinship.core.constants import (
+    DEFAULT_WATER_NAMES,
+    MAX_CA_DIST,
+    MIN_SEQ_SEPARATION,
+    POLAR_ATOM_NAMES,
+    SITE_CUTOFF,
+)
 from kinship.contacts.hydrogen_utils import require_hydrogens
 from kinship.preparation.prep_topology import (
     assign_chain_ids,
@@ -66,6 +75,8 @@ from kinship.preparation.prep_topology import (
     write_prepped_pdb,
     write_prepped_pqr,
 )
+from kinship.water.coordinates import assign_waters_to_sites
+from kinship.water.limits import abort_if_too_many_waters, water_molecule_count
 
 logger = logging.getLogger(__name__)
 
@@ -273,15 +284,13 @@ class ContactAnalyzer:
             ValueError: The structure has no hydrogen atoms. Add hydrogens
                 before analysis.
         """
-        # Load structure/trajectory
-        if trajectory:
-            universe = Universe(topology, trajectory)
-        else:
-            universe = Universe(topology)
-
-        return self._analyze_universe(
-            universe,
-            topology,
+        if ca_only is not None:
+            raise TypeError(
+                "ca_only was removed. Ligands are analyzed only when named: pass "
+                "ligands=['ATP'] to include them. Candidate pairs always use "
+                "CA/C4'/P for protein and nucleic acid."
+            )
+        options = AnalysisOptions(
             first_res=first_res,
             last_res=last_res,
             stride=stride,
@@ -292,7 +301,6 @@ class ContactAnalyzer:
             water_shell_radius=water_shell_radius,
             water_names=water_names,
             n_jobs=n_jobs,
-            trajectory=trajectory,
             water_contacts_only=water_contacts_only,
             active_region=active_region,
             active_region_radius=active_region_radius,
@@ -305,71 +313,23 @@ class ContactAnalyzer:
             water_model=water_model,
             scratch_dir=scratch_dir,
             verbose=verbose,
-            ca_only=ca_only,
         )
-
-    def analyze_collection(self, inputs, mapping_strategy=None, **options):
-        """Prepare and analyze one or more static structures/trajectories."""
-        from kinship.contacts.contact_result import ContactResultCollection
-        from kinship.preparation import InputCollection, PreparationPipeline, PreparedDataset
-
-        prepared = (
-            inputs
-            if isinstance(inputs, PreparedDataset)
-            else PreparationPipeline().prepare(
-                inputs if isinstance(inputs, InputCollection) else InputCollection.from_sources(inputs),
-                mapping_strategy=mapping_strategy,
-            )
-        )
-        results = {
-            item.source.source_id: self._analyze_universe(
-                item.universe,
-                item.source.topology,
-                trajectory=item.source.trajectory,
-                **options,
-            )
-            for item in prepared
-        }
-        return ContactResultCollection(results, prepared)
+        universe = Universe(topology, trajectory) if trajectory else Universe(topology)
+        return self._analyze_universe(universe, topology, trajectory, options)
 
     def _analyze_universe(
         self,
         universe: Universe,
         source_file: str,
-        first_res: Optional[int] = None,
-        last_res: Optional[int] = None,
-        stride: int = 1,
-        fast: bool = True,
-        ligands=None,
-        include_waters: bool = False,
-        water_mode: str = "individual",
-        water_shell_radius: Optional[float] = 8.0,
-        water_names=DEFAULT_WATER_NAMES,
-        n_jobs: int = 1,
-        trajectory: Optional[str] = None,
-        water_contacts_only: bool = False,
-        active_region: Optional[str] = None,
-        active_region_radius: float = 8.0,
-        active_region_com: bool = False,
-        active_region_only: bool = True,
-        site_density_threshold: float = 1.0,
-        site_grid_spacing: float = 0.5,
-        site_output: Optional[str] = "water_density",
-        site_cutoff: float = SITE_CUTOFF,
-        water_model: str = "TIP3P",
-        scratch_dir: Optional[str] = None,
-        verbose: bool = True,
-        ca_only=None,
+        trajectory=None,
+        options: Optional[AnalysisOptions] = None,
+        **option_values,
     ) -> ContactResult:
-        if ca_only is not None:
-            raise TypeError(
-                "ca_only was removed. Ligands are analyzed only when named: pass "
-                "ligands=['ATP'] to include them. Candidate pairs always use "
-                "CA/C4'/P for protein and nucleic acid."
-            )
-        if water_mode not in ['clustered', 'individual']:
-            raise ValueError("water_mode selection is invalid. Valid options are 'clustered' or 'individual'.")
-        validate_stride_jobs(stride, n_jobs)
+        """Analyze an open Universe; ``options`` or ``option_values`` are those of ``analyze``."""
+        if options is None:
+            options = AnalysisOptions(**option_values)
+        elif option_values:
+            raise TypeError("Pass options or option values, not both")
         require_hydrogens(universe, source_file)
 
         prepped_pdb = None
@@ -380,7 +340,7 @@ class ContactAnalyzer:
             # PDB drops charges. Fast trajectory analysis needs them, so write PQR
             # when the original topology (prmtop, psf, …) already had charges.
             write_pqr = (
-                fast
+                options.fast
                 and len(universe.trajectory) > 1
                 and universe_has_charges(universe)
             )
@@ -393,69 +353,44 @@ class ContactAnalyzer:
             logger.info("Assigned missing chainIDs and wrote %s", prepped_pdb)
             universe = load_prepped_universe(prepped_pdb, trajectory)
 
-        ligand_spec = LigandSpec.parse(ligands)
-        named_ligands = ligand_residues(universe, ligand_spec, water_names)
+        ligand_spec = LigandSpec.parse(options.ligands)
+        named_ligands = ligand_residues(universe, ligand_spec, options.water_names)
         ligand_selection = ligand_spec.clause
-        warn_left_out_residues(universe, named_ligands, water_names)
+        warn_left_out_residues(universe, named_ligands, options.water_names)
         warn_custom_residue_atoms(universe)
         warn_ligands_with_nucleic_acid(universe, named_ligands)
         ligand_chemistry = perceive_ligands(named_ligands)
         install_ligand_chemistry(universe, ligand_chemistry)
 
         all_resids = universe.residues.resids
-        if first_res is None:
-            first_res = int(all_resids.min())
-        if last_res is None:
-            last_res = int(all_resids.max())
+        options = options.replace(
+            first_res=int(all_resids.min()) if options.first_res is None else options.first_res,
+            last_res=int(all_resids.max()) if options.last_res is None else options.last_res,
+        )
 
         n_frames = len(universe.trajectory)
         contains_nucleic_acid = any(
             DEFAULT_CHEMISTRY.kind_for(name) == MoleculeKind.NUCLEIC_ACID
             for name in universe.residues.resnames
         )
-        if n_frames > 1 and fast and contains_nucleic_acid:
+        if n_frames > 1 and options.fast and contains_nucleic_acid:
             warnings.warn(
                 "Fast nucleic-acid chemistry is not yet implemented; using detailed detectors.",
                 UserWarning,
             )
-            fast = False
+            options = options.replace(fast=False)
 
         if n_frames == 1:
             mode = "single-frame"
-        elif not fast:
+        elif not options.fast:
             mode = "detailed"
         else:
-            mode = "individual" if water_mode != "clustered" else "clustered"
-        warn_unused(mode, {
-            "stride": stride,
-            "fast": fast,
-            "include_waters": include_waters,
-            "water_mode": water_mode,
-            "water_shell_radius": water_shell_radius,
-            "water_names": water_names,
-            "n_jobs": n_jobs,
-            "water_contacts_only": water_contacts_only,
-            "active_region": active_region,
-            "active_region_radius": active_region_radius,
-            "active_region_com": active_region_com,
-            "active_region_only": active_region_only,
-            "site_density_threshold": site_density_threshold,
-            "site_grid_spacing": site_grid_spacing,
-            "site_output": site_output,
-            "site_cutoff": site_cutoff,
-            "water_model": water_model,
-            "scratch_dir": scratch_dir,
-        })
+            mode = "clustered" if options.water_mode == "clustered" else "individual"
+        options.warn_unused(mode)
 
         if n_frames == 1:
-            result = self._analyze_single_frame(
-                universe, first_res, last_res, source_file, water_names,
-                ligand_selection=ligand_selection,
-                water_shell_radius=water_shell_radius,
-                include_waters=include_waters,
-                water_contacts_only=water_contacts_only,
-            )
-        elif fast:
+            result = self._analyze_single_frame(universe, source_file, options, ligand_selection)
+        elif options.fast:
             if not hasattr(universe.atoms, 'charges'):
                 raise ValueError("Fast trajectory analysis requires a universe with charge information. Either use a topology "
                 "file with charges (prmtop, tpr, pqr, psf, parm7, mol2) or use fast=False to use the detailed contact analysis.")
@@ -463,54 +398,22 @@ class ContactAnalyzer:
             result = analyze_trajectory_fast(
                 self,
                 universe,
-                first_res,
-                last_res,
                 source_file,
-                stride,
-                include_waters,
-                water_mode,
-                water_shell_radius,
-                water_names,
-                n_jobs=n_jobs,
+                options,
                 topology=prepped_pdb or source_file,
                 trajectory=trajectory,
                 ligand_selection=ligand_selection,
                 ligand_chemistry=ligand_chemistry,
-                water_contacts_only=water_contacts_only,
-                active_region=active_region,
-                active_region_radius=active_region_radius,
-                active_region_com=active_region_com,
-                active_region_only=active_region_only,
-                site_density_threshold=site_density_threshold,
-                site_grid_spacing=site_grid_spacing,
-                site_output=site_output,
-                site_cutoff=site_cutoff,
-                water_model=water_model,
-                scratch_dir=scratch_dir,
-                verbose=verbose,
             )
         else:
             result = self._analyze_trajectory(
-                universe, first_res, last_res, source_file, stride, water_names,
+                universe,
+                source_file,
+                options,
+                topology=prepped_pdb or source_file,
+                trajectory=trajectory,
                 ligand_selection=ligand_selection,
                 ligand_chemistry=ligand_chemistry,
-                water_shell_radius=water_shell_radius,
-                include_waters=include_waters,
-                n_jobs=n_jobs,
-                trajectory=trajectory,
-                topology=prepped_pdb or source_file,
-                water_contacts_only=water_contacts_only,
-                water_mode=water_mode,
-                active_region=active_region,
-                active_region_radius=active_region_radius,
-                active_region_com=active_region_com,
-                active_region_only=active_region_only,
-                site_density_threshold=site_density_threshold,
-                site_grid_spacing=site_grid_spacing,
-                site_output=site_output,
-                site_cutoff=site_cutoff,
-                water_model=water_model,
-                scratch_dir=scratch_dir,
             )
         result = mark_ligand_endpoints(result, ligand_keys(named_ligands), ligand_spec.labels)
         if prepped_pdb:
@@ -523,66 +426,43 @@ class ContactAnalyzer:
     def _analyze_single_frame(
         self,
         universe: Universe,
-        first_res: int,
-        last_res: int,
         source_file: str,
-        water_names: dict = None,
+        options: AnalysisOptions,
         ligand_selection: Optional[str] = None,
-        water_shell_radius: Optional[float] = 8.0,
-        include_waters: bool = False,
-        water_contacts_only: bool = False,
     ) -> ContactResult:
         """Analyze a single frame/structure."""
         all_interactions = self._contacts_on_current_frame(
             universe,
-            first_res,
-            last_res,
-            water_names,
+            options.first_res,
+            options.last_res,
+            options.water_names,
             ligand_selection,
-            water_shell_radius,
-            include_waters,
-            water_contacts_only=water_contacts_only,
+            water_selection=options.water_heavy_selection(universe, ligand_selection, use_region=False),
+            water_contacts_only=options.water_contacts_only,
         )
         logger.debug(f"Num interactions {len(all_interactions)}")
-        self._annotate_interaction_endpoints(all_interactions, universe, water_names)
+        self._annotate_interaction_endpoints(all_interactions, universe, options.water_names)
         return ContactResult(
             interactions=all_interactions,
             scores=None,
             scoring_type=self.scorer.name,
             source_file=source_file,
             metadata={
-                "first_res": first_res,
-                "last_res": last_res,
+                "first_res": options.first_res,
+                "last_res": options.last_res,
             },
         )
-    
+
     def _analyze_trajectory(
         self,
         universe: Universe,
-        first_res: int,
-        last_res: int,
         source_file: str,
-        stride: int = 1,
-        water_names: dict = None,
-        ligand_selection: Optional[str] = None,
-        water_shell_radius: Optional[float] = 8.0,
-        include_waters: bool = False,
-        n_jobs: int = 1,
-        trajectory: Optional[str] = None,
+        options: AnalysisOptions,
+        *,
         topology: Optional[str] = None,
-        water_contacts_only: bool = False,
+        trajectory=None,
+        ligand_selection: Optional[str] = None,
         ligand_chemistry=None,
-        water_mode: str = "individual",
-        active_region: Optional[str] = None,
-        active_region_radius: float = 8.0,
-        active_region_com: bool = False,
-        active_region_only: bool = True,
-        site_density_threshold: float = 1.0,
-        site_grid_spacing: float = 0.5,
-        site_output: Optional[str] = "water_density",
-        site_cutoff: float = SITE_CUTOFF,
-        water_model: str = "TIP3P",
-        scratch_dir: Optional[str] = None,
     ) -> ContactResult:
         """Analyze multiple frames in a trajectory (slow, detailed method).
 
@@ -592,16 +472,7 @@ class ContactAnalyzer:
         is left out, and contacts are scored on the aligned frames so they
         sit with the site centers.
         """
-        import os
-        import shutil
-        import tempfile
-
-        from kinship.contacts.fast.active_region import active_region_selections
-        from kinship.watcon.density import compute_density_sites
-
         n_frames = len(universe.trajectory)
-        if not include_waters:
-            water_shell_radius = None
         if self.scorer.name != "binary":
             warnings.warn(
                 f"Detailed trajectory analysis scores each contact as present (1) or "
@@ -610,103 +481,83 @@ class ContactAnalyzer:
                 stacklevel=3,
             )
 
-        water_selection = None
-        if include_waters and active_region and active_region_only:
-            water_selection, _ = active_region_selections(
-                universe,
-                active_region,
-                active_region_radius,
-                use_com=active_region_com,
-                water_names=tuple(water_names or DEFAULT_WATER_NAMES),
-                ligand_selection=ligand_selection,
-            )
-
+        region_waters, _ = options.region_selections(universe, ligand_selection)
         topology = topology or source_file
         site_centers: Dict[int, np.ndarray] = {}
         score_universe = universe
-        scratch = None
-        if include_waters and water_mode == "clustered":
-            scratch = tempfile.mkdtemp(prefix="kinship-", dir=scratch_dir or os.getcwd())
-            site_offset = int(universe.residues.resids.max()) + 1
-            density_result = compute_density_sites(
-                universe,
-                tuple(water_names or DEFAULT_WATER_NAMES),
-                water_selection=f"({water_selection}) and name O*" if water_selection else None,
-                site_density_threshold=site_density_threshold,
-                site_grid_spacing=site_grid_spacing,
-                site_output=site_output,
-                site_cutoff=site_cutoff,
-                site_id_offset=site_offset,
-                water_model=water_model,
-                retain_observations=False,
-                scratch_dir=scratch,
-                topology=topology,
+        frame_indices = list(range(0, n_frames, options.stride))
+        # Only clustered mode writes files: the aligned trajectory.
+        with run_directory(options) if options.clustered else nullcontext() as run_dir:
+            if options.clustered:
+                sites = find_density_sites(universe, options, run_dir, topology, region_waters)
+                site_centers = sites.centers
+                if sites.aligned_trajectory:
+                    trajectory = sites.aligned_trajectory
+                    score_universe = Universe(topology, trajectory)
+                    install_ligand_chemistry(score_universe, ligand_chemistry or {})
+                    # The aligned trajectory holds only the strided frames.
+                    frame_indices = list(range(len(frame_indices)))
+
+            frame_kwargs = dict(
+                ligand_chemistry=ligand_chemistry,
+                first_res=options.first_res,
+                last_res=options.last_res,
+                water_names=options.water_names,
+                ligand_selection=ligand_selection,
+                water_selection=options.water_heavy_selection(universe, ligand_selection),
+                water_contacts_only=options.water_contacts_only,
+                site_centers=site_centers if options.clustered else None,
+                site_cutoff=options.site_cutoff,
             )
-            site_centers = {
-                site_offset + index: np.asarray(center, dtype=float)
-                for index, center in enumerate(density_result.centers.values())
-            }
-            logger.info("Found %s water density sites", len(site_centers))
-            aligned = (density_result.metadata or {}).get("aligned_trajectory")
-            if aligned:
-                trajectory = aligned
-                score_universe = Universe(topology, aligned)
-                install_ligand_chemistry(score_universe, ligand_chemistry or {})
-
-        frame_indices = [idx for idx in range(n_frames) if idx % stride == 0]
-        frame_kwargs = dict(
-            ligand_chemistry=ligand_chemistry,
-            first_res=first_res,
-            last_res=last_res,
-            water_names=water_names,
-            ligand_selection=ligand_selection,
-            water_shell_radius=water_shell_radius,
-            include_waters=include_waters,
-            water_contacts_only=water_contacts_only,
-            water_selection=water_selection,
-            site_centers=site_centers if include_waters and water_mode == "clustered" else None,
-            site_cutoff=site_cutoff,
-        )
-        try:
-            if n_jobs != 1 and len(frame_indices) > 1:
-                frames = self._contacts_on_trajectory_parallel(
-                    score_universe,
-                    topology,
-                    trajectory,
-                    frame_indices,
-                    n_jobs,
-                    frame_kwargs,
+            files = worker_files(
+                score_universe,
+                topology,
+                _trajectory_filename(score_universe, trajectory),
+                options.n_jobs,
+                len(frame_indices),
+            )
+            if files:
+                logger.info(
+                    "Detailed trajectory analysis using %s process(es) over %s frames",
+                    options.n_jobs,
+                    len(frame_indices),
                 )
+                # Four blocks per worker keep the workers busy when frames differ in cost.
+                n_blocks = 4 * worker_count(options.n_jobs, len(frame_indices))
             else:
-                frames = self._contacts_on_frames(score_universe, frame_indices, frame_kwargs)
-            interactions = unique_interactions(frames)
-            scores = presence_matrix(frames, interactions)
-            self._annotate_interaction_endpoints(interactions, score_universe, water_names)
-        except BaseException:
-            if scratch:
-                print(f"Analysis failed; scratch files kept for inspection:\n  {scratch}")
-            raise
-        if scratch:
-            shutil.rmtree(scratch, ignore_errors=True)
+                n_blocks = 1
+            presence = ContactPresence()
+            for block in run_frame_blocks(
+                score_universe,
+                files,
+                split_frames(frame_indices, n_blocks),
+                options.n_jobs,
+                _detect_frame_block,
+                self,
+                frame_kwargs,
+            ):
+                presence.update(block)
+            interactions = presence.interactions()
+            scores = presence.scores(len(frame_indices))
+            self._annotate_interaction_endpoints(interactions, score_universe, options.water_names)
 
-        clustered = include_waters and water_mode == "clustered"
         return ContactResult(
             interactions=interactions,
             scores=scores,
-            scoring_type="binary",  # presence_matrix: 1 when the contact is detected
+            scoring_type="binary",  # 1 on each frame the contact is detected
             source_file=source_file,
             metadata={
-                "first_res": first_res,
-                "last_res": last_res,
+                "first_res": options.first_res,
+                "last_res": options.last_res,
                 "n_frames": n_frames,
-                "stride": stride,
-                "frames_analyzed": len(frames),
-                "n_jobs": n_jobs,
+                "stride": options.stride,
+                "frames_analyzed": len(frame_indices),
+                "n_jobs": options.n_jobs,
                 "method": "detailed",
-                "water_mode": water_mode if include_waters else None,
+                "water_mode": options.water_mode if options.include_waters else None,
                 "water_sites": (
                     {str(site_id): center.tolist() for site_id, center in site_centers.items()}
-                    if clustered
+                    if options.clustered
                     else {}
                 ),
             },
@@ -719,39 +570,27 @@ class ContactAnalyzer:
         last_res: int,
         water_names,
         ligand_selection: Optional[str],
-        water_shell_radius: Optional[float],
-        include_waters: bool,
-        water_contacts_only: bool = False,
         water_selection: Optional[str] = None,
+        water_contacts_only: bool = False,
     ) -> List[Interaction]:
         """Detect contacts in the universe's current frame.
 
-        Water contacts use the H-bond detector when the waters have
-        hydrogens, and a heavy-atom distance search when they do not (or
-        with ``water_contacts_only``). ``water_selection`` (water heavy
-        atoms, e.g. an active region) replaces the water shell.
+        ``water_selection`` is the heavy atoms of the analyzed waters (the
+        water shell or an active region); None leaves waters out. Water
+        contacts use the H-bond detector when the waters have hydrogens, and
+        a heavy-atom distance search when they do not. ``water_contacts_only``
+        drops solute contacts without changing how water contacts are found.
         """
         install_water_names(universe, water_names or DEFAULT_WATER_NAMES)
         water_hits = []
-        if include_waters and (
-            water_contacts_only or not _waters_have_hydrogens(universe, water_names)
-        ):
-            water_hits = self._detect_all_water_contacts(
-                universe, water_names, water_shell_radius, ligand_selection,
-                water_selection=water_selection,
-            )
+        if water_selection and not _waters_have_hydrogens(universe, water_names):
+            water_hits = self._detect_all_water_contacts(universe, water_selection, ligand_selection)
             if water_contacts_only:
                 return water_hits
-            include_waters = False  # solute contacts below; waters are done
+            water_selection = None  # solute contacts below; waters are done
+        include_waters = bool(water_selection)
         candidates = self._candidate_atoms(
-            universe,
-            first_res,
-            last_res,
-            water_names,
-            ligand_selection,
-            include_waters,
-            water_shell_radius,
-            water_selection=water_selection,
+            universe, first_res, last_res, ligand_selection, water_selection
         )
         residue_pairs = self._get_candidate_pairs(
             universe, candidates, water_names, include_waters,
@@ -776,29 +615,16 @@ class ContactAnalyzer:
     def _detect_all_water_contacts(
         self,
         universe: Universe,
-        water_names,
-        water_shell_radius: Optional[float],
+        water_selection: str,
         ligand_selection: Optional[str] = None,
         cutoff: float = 3.5,
-        water_selection: Optional[str] = None,
     ) -> List[Interaction]:
         """Find water H-bonds with one neighbor search (X-ray friendly, no hydrogens)."""
         from scipy.spatial import cKDTree
 
-        names = " ".join(set(water_names or DEFAULT_WATER_NAMES))
-        if water_selection:
-            waters = universe.select_atoms(f"({water_selection}) and name O*")
-        else:
-            waters = universe.select_atoms(
-                f"resname {names} and name O*"
-                f"{water_shell_clause(water_shell_radius, ligand_selection)}"
-            )
+        waters = universe.select_atoms(f"({water_selection}) and name O*")
         if len(waters) == 0:
             return []
-        from kinship.contacts.fast.active_region import (
-            abort_if_too_many_waters,
-            water_molecule_count,
-        )
 
         abort_if_too_many_waters(water_molecule_count(waters))
 
@@ -855,99 +681,30 @@ class ContactAnalyzer:
                     _add(waters[first], waters[second], dist)
         return interactions
 
-    def _contacts_on_trajectory_parallel(
-        self,
-        universe: Universe,
-        topology: str,
-        trajectory: Optional[str],
-        frame_indices: List[int],
-        n_jobs: int,
-        frame_kwargs: dict,
-    ) -> List[List[Interaction]]:
-        """Analyze frames in parallel. Each worker loads its own Universe."""
-        from MDAnalysis.coordinates.memory import MemoryReader
-
-        trajectory = _trajectory_filename(universe, trajectory)
-        if not topology or isinstance(universe.trajectory, MemoryReader):
-            if n_jobs != 1:
-                warnings.warn(
-                    "n_jobs>1 needs on-disk topology/trajectory files; running sequentially.",
-                    UserWarning,
-                )
-            return self._contacts_on_frames(universe, frame_indices, frame_kwargs)
-
-        logger.info(
-            "Detailed trajectory analysis using %s process(es) over %s frames",
-            n_jobs,
-            len(frame_indices),
-        )
-        from kinship.contacts.fast.parallel import run_parallel, worker_count
-
-        size = math.ceil(len(frame_indices) / (4 * worker_count(n_jobs, len(frame_indices))))
-        blocks = [frame_indices[start:start + size] for start in range(0, len(frame_indices), size)]
-        per_block = run_parallel(
-            [
-                (_contacts_on_trajectory_frames, (self, topology, trajectory, block, frame_kwargs))
-                for block in blocks
-            ],
-            n_jobs,
-        )
-        return [frame for block in per_block for frame in block]
-
-    def _contacts_on_frames(self, universe, frame_indices, frame_kwargs):
-        """Detect contacts on each requested frame of an already-open Universe."""
-        frame_kwargs = dict(frame_kwargs)
-        chemistry = frame_kwargs.pop("ligand_chemistry", None)
-        site_centers = frame_kwargs.pop("site_centers", None)
-        site_cutoff = frame_kwargs.pop("site_cutoff", SITE_CUTOFF)
-        if chemistry is not None:
-            # Parallel workers open their own Universe without the ligand roles.
-            install_ligand_chemistry(universe, chemistry)
-        results = []
-        for frame in frame_indices:
-            universe.trajectory[frame]
-            interactions = self._contacts_on_current_frame(universe, **frame_kwargs)
-            if site_centers is not None and frame_kwargs.get("include_waters"):
-                interactions = _waters_to_sites(
-                    interactions, universe, frame_kwargs.get("water_names"), site_centers, site_cutoff
-                )
-            results.append(interactions)
-        return results
-
     @staticmethod
     def _candidate_atoms(
         universe: Universe,
         first_res: int,
         last_res: int,
-        water_names,
         ligand_selection: Optional[str] = None,
-        include_waters: bool = False,
-        water_shell_radius: Optional[float] = None,
         water_selection: Optional[str] = None,
     ):
         """Atoms whose distances choose candidate residue pairs.
 
         CA, backbone O, C4', or P for each protein or nucleic-acid residue in
-        ``first_res``–``last_res``, every heavy atom of the named ligands, and,
-        with ``include_waters``, the heavy atoms of waters within
-        ``water_shell_radius`` of either, or of ``water_selection`` when given.
+        ``first_res``–``last_res``, every heavy atom of the named ligands, and
+        the water heavy atoms in ``water_selection``.
         Distances ignore periodic images, so the backbone O keeps sequence
         neighbors paired when a molecule is split across the box on some frames.
         """
-        names = " ".join(sorted(set(water_names or DEFAULT_WATER_NAMES)))
         groups = [
             f"({macromolecule_selection()} and name CA O C4' C4* P "
             f"and resid {int(first_res)}:{int(last_res)})"
         ]
         if ligand_selection:
             groups.append(f"({ligand_selection} and not name H*)")
-        if include_waters and water_selection:
+        if water_selection:
             groups.append(f"({water_selection})")
-        elif include_waters:
-            groups.append(
-                f"(resname {names} and not name H*"
-                f"{water_shell_clause(water_shell_radius, ligand_selection)})"
-            )
         return universe.select_atoms(" or ".join(groups))
 
     def _get_candidate_pairs(
@@ -963,11 +720,6 @@ class ContactAnalyzer:
         if len(ag_atoms) == 0:
             return []
         if include_waters:
-            from kinship.contacts.fast.active_region import (
-                abort_if_too_many_waters,
-                water_molecule_count,
-            )
-
             water_atoms = ag_atoms.select_atoms(
                 f"resname {' '.join(water_names)}"
             )
@@ -1116,10 +868,8 @@ class ContactAnalyzer:
     ) -> None:
         """Attach chain, coordinate, and water identity metadata."""
         from dataclasses import replace
-        from kinship.core.endpoints import MoleculeKind
 
         water_names = set(water_names or DEFAULT_WATER_NAMES)
-        from kinship.contacts.detectors.base import residue_atom_selection
 
         for interaction in interactions:
             for endpoint_index in (1, 2):
@@ -1162,23 +912,34 @@ class ContactAnalyzer:
                 )
 
 
-def _contacts_on_trajectory_frames(
+def _detect_frame_block(
+    universe: Universe,
+    frame_indices: List[int],
+    first_position: int,
     analyzer: "ContactAnalyzer",
-    topology: str,
-    trajectory: Optional[str],
-    frames: List[int],
     frame_kwargs: dict,
-) -> List[List[Interaction]]:
-    """Worker for detailed trajectory parallelism.
+) -> ContactPresence:
+    """Detailed contacts on one block of frames, as the frames each contact is present on.
 
-    Each worker opens ``topology`` once. When chain IDs were assigned, that
-    path is the prepped PDB, not the original structure.
+    Runs in this process or in a worker, whose Universe opens ``topology``
+    (the prepped PDB when chain IDs were assigned) without ligand roles.
     """
-    from kinship.contacts.fast.parallel import worker_universe
-
-    return analyzer._contacts_on_frames(
-        worker_universe(topology, trajectory), frames, frame_kwargs
-    )
+    frame_kwargs = dict(frame_kwargs)
+    chemistry = frame_kwargs.pop("ligand_chemistry", None)
+    site_centers = frame_kwargs.pop("site_centers", None)
+    site_cutoff = frame_kwargs.pop("site_cutoff", SITE_CUTOFF)
+    if chemistry is not None:
+        install_ligand_chemistry(universe, chemistry)
+    presence = ContactPresence()
+    for position, frame in enumerate(frame_indices, start=first_position):
+        universe.trajectory[frame]
+        interactions = analyzer._contacts_on_current_frame(universe, **frame_kwargs)
+        if site_centers is not None and frame_kwargs.get("water_selection"):
+            interactions = _waters_to_sites(
+                interactions, universe, frame_kwargs.get("water_names"), site_centers, site_cutoff
+            )
+        presence.add(position, interactions)
+    return presence
 
 
 def _waters_to_sites(interactions, universe, water_names, site_centers, cutoff):
@@ -1189,8 +950,6 @@ def _waters_to_sites(interactions, universe, water_names, site_centers, cutoff):
     site, as in fast clustered analysis.
     """
     from dataclasses import replace
-
-    from kinship.watcon.coordinates import assign_waters_to_sites
 
     names = set(water_names or DEFAULT_WATER_NAMES)
 
@@ -1244,7 +1003,6 @@ def _waters_to_sites(interactions, universe, water_names, site_centers, cutoff):
         mapped = replace(interaction, endpoint1=first, endpoint2=second)
         by_key.setdefault(mapped.key, mapped)
     return list(by_key.values())
-
 
 
 def _waters_have_hydrogens(universe: Universe, water_names) -> bool:

@@ -18,21 +18,33 @@
     options:
       show_source: true
 
+## Water sites
+
+::: kinship.water.models
+    options:
+      show_source: true
+
+## Water count limit
+
+::: kinship.water.limits
+    options:
+      show_source: true
+
 ## Coordinates
 
-::: kinship.watcon.coordinates
+::: kinship.water.coordinates
     options:
       show_source: true
 
 ## Coordinate clustering (HDBSCAN / DBSCAN / OPTICS)
 
-::: kinship.watcon.watcon_clustering
+::: kinship.water.clustering
     options:
       show_source: true
 
 ## Trajectory density sites
 
-::: kinship.watcon.density
+::: kinship.water.density
     options:
       show_source: true
 

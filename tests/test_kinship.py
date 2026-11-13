@@ -2,7 +2,7 @@
 
 import pytest
 import numpy as np
-from kinship import Endpoint, MoleculeKind, KINSHIPNetwork, Interaction, InteractionType
+from kinship import Endpoint, MoleculeKind, InteractionNetwork, Interaction, InteractionType
 from kinship.kin import KINNetwork
 from kinship.kif import KIFNetwork
 
@@ -342,17 +342,17 @@ class TestKIFNetwork:
         assert all(score >= 0 for score in scores.values())
 
 
-class TestKINSHIPNetwork:
-    """Test KINSHIPNetwork class (base extended network)."""
+class TestInteractionNetwork:
+    """Test InteractionNetwork class (base extended network)."""
     
-    def test_create_kinship_network(self):
-        """Test creating a KINSHIPNetwork."""
-        network = KINSHIPNetwork(name="TestKINSHIP")
+    def test_create_network(self):
+        """Test creating a InteractionNetwork."""
+        network = InteractionNetwork(name="TestKINSHIP")
         assert network.name == "TestKINSHIP"
     
     def test_add_interaction(self):
-        """Test adding interactions to KINSHIPNetwork."""
-        network = KINSHIPNetwork()
+        """Test adding interactions to InteractionNetwork."""
+        network = InteractionNetwork()
         
         interaction = Interaction(
                           Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
@@ -366,7 +366,7 @@ class TestKINSHIPNetwork:
     
     def test_network_analysis(self):
         """Test basic network analysis."""
-        network = KINSHIPNetwork()
+        network = InteractionNetwork()
         
         interactions = [
                         Interaction(
@@ -390,7 +390,7 @@ class TestKINSHIPNetwork:
     
     def test_get_residues(self):
         """Test getting residues from network."""
-        network = KINSHIPNetwork()
+        network = InteractionNetwork()
         
         interaction = Interaction(
                           Endpoint.from_residue('ALA', 10, chain='A', part='sc'),
@@ -405,7 +405,7 @@ class TestKINSHIPNetwork:
     
     def test_to_dataframe(self):
         """Test converting network to DataFrame."""
-        network = KINSHIPNetwork()
+        network = InteractionNetwork()
         
         interaction = Interaction(
                           Endpoint.from_residue('ALA', 10, chain='A', part='sc'),

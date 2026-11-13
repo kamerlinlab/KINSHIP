@@ -19,13 +19,9 @@ Supported formats:
 from pathlib import Path
 import tempfile
 
-from kinship.contacts import (
-    ContactAnalyzer,
-    ContactResult,
-    InteractionType,
-    save,
-    load,
-)
+from kinship.contacts import ContactAnalyzer
+from kinship.core.serialization import save, load
+from kinship.core import ContactResult, InteractionType
 
 
 def example_hpc_job_script():

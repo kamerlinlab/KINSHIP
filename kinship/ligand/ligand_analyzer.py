@@ -15,16 +15,16 @@ from pathlib import Path
 from collections import defaultdict
 
 from kinship.chemistry.registry import PROTEIN_RESIDUE_NAMES
-from kinship.contacts.constants import DEFAULT_WATER_NAMES
+from kinship.core.constants import DEFAULT_WATER_NAMES
 from kinship.preparation.prep_topology import (
     assign_chain_ids,
     needs_chain_assignment,
     prepped_pdb_path,
     write_prepped_pdb,
 )
-from kinship.core.interaction_network import Interaction, InteractionNetwork
-from kinship.core.endpoints import Endpoint
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction import Interaction
+from kinship.core.endpoints import Endpoint, MoleculeKind
+from kinship.core.interaction_types import InteractionType
 from kinship.ligand.apnet_predictor import (
     APNetIgnoredAtomsWarning,
     APNetPredictor,
@@ -34,8 +34,9 @@ from kinship.ligand.apnet_predictor import (
 from kinship.ligand.interaction_classifier import (
     InteractionClassifier, 
     SAPTComponents,
-    classify_interaction,
 )
+from kinship.core.contact_result import ContactResult, SAPT_ENERGY_CHANNEL
+from kinship.core.progress import progress
 
 
 _Z_TO_ELEMENT = {1: "H", 6: "C", 7: "N", 8: "O", 9: "F", 12: "Mg", 15: "P", 16: "S"}
@@ -256,14 +257,6 @@ class ResidueInteraction:
     protein_atom: Optional[str] = None  # Heavy atom on the protein residue
     occupancy: float = 1.0  # Fraction of trajectory frames with this contact
     
-    @property
-    def energy_per_pair(self) -> float:
-        """Average energy per atom pair."""
-        if self.n_atom_pairs == 0:
-            return 0.0
-        return self.total_energy / self.n_atom_pairs
-
-
 @dataclass
 class LigandInteractionResult:
     """
@@ -472,10 +465,6 @@ class LigandInteractionResult:
             >>> contacts = lig_result.to_contact_result()
             >>> merged = ContactAnalyzer().analyze("complex.pdb", ligands=["LIG"]).merge(contacts)
         """
-        from kinship.contacts.contact_result import SAPT_ENERGY_CHANNEL, ContactResult
-        from kinship.contacts.detectors.base import Interaction
-        from kinship.core.endpoints import Endpoint, MoleculeKind
-
         ligand_name, ligand_number, ligand_chain = _parse_residue_id(
             ligand_residue or self._ligand_residue_id()
         )
@@ -1065,7 +1054,6 @@ class LigandInteractionAnalyzer:
             LigandInteractionResult of frame means, with ``frame_energies``.
         """
         from MDAnalysis import Universe
-        from kinship.core.progress import progress
 
         multiple = isinstance(trajectory, (list, tuple))
         trajectory = [str(path) for path in trajectory] if multiple else str(trajectory)
@@ -1135,75 +1123,6 @@ class LigandInteractionAnalyzer:
             )
         return result
 
-    def analyze_molecules(
-        self,
-        ligand: MoleculeData,
-        protein: MoleculeData,
-        atom_to_residue: Dict[int, str],
-        ligand_name: str = "ligand",
-        protein_name: str = "protein",
-        keep_atom_pairs: bool = False,
-    ) -> LigandInteractionResult:
-        """
-        Analyze interactions between pre-parsed molecules.
-        
-        This method is useful when you have coordinates from other sources
-        (e.g., MD trajectories, docking results).
-        
-        Args:
-            ligand: Ligand molecule data
-            protein: Protein binding site data
-            atom_to_residue: Mapping from protein atom index to residue ID
-            ligand_name: Name identifier for the ligand
-            protein_name: Name identifier for the protein
-            keep_atom_pairs: Whether to store raw atom-pair energies
-            
-        Returns:
-            LigandInteractionResult
-        """
-        # Predict atom-pair energies
-        pair_energies = self.predictor.predict_pairwise_energies(ligand, protein)
-        
-        # Aggregate to residue level
-        residue_interactions = self._aggregate_to_residues(
-            pair_energies,
-            atom_to_residue,
-            protein.residue_ids,
-            ligand_atom_names=ligand.atom_names,
-            protein_atom_names=protein.atom_names,
-            ligand_elements=_elements_from_numbers(ligand.atomic_numbers),
-            protein_elements=_elements_from_numbers(protein.atomic_numbers),
-            ligand_coordinates=ligand.coordinates,
-            protein_coordinates=protein.coordinates,
-        )
-        
-        residue_energies, ligand_atom_energies = _energy_maps(
-            pair_energies, ligand, protein, atom_to_residue
-        )
-
-        # Calculate totals
-        total_elst = sum(p.elst for p in pair_energies)
-        total_exch = sum(p.exch for p in pair_energies)
-        total_ind = sum(p.ind for p in pair_energies)
-        total_disp = sum(p.disp for p in pair_energies)
-        
-        return LigandInteractionResult(
-            ligand_name=ligand_name,
-            protein_name=protein_name,
-            residue_interactions=residue_interactions,
-            total_elst=total_elst,
-            total_exch=total_exch,
-            total_ind=total_ind,
-            total_disp=total_disp,
-            atom_pair_energies=pair_energies if keep_atom_pairs else None,
-            residue_energies=residue_energies,
-            ligand_atom_energies=ligand_atom_energies,
-            metadata={
-                'n_ligand_atoms': len(ligand.atomic_numbers),
-                'n_protein_atoms': len(protein.atomic_numbers),
-            }
-        )
-    
     def _aggregate_to_residues(
         self,
         pair_energies: List[AtomPairEnergy],

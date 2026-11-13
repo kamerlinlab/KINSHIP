@@ -19,6 +19,8 @@ import numpy as np
 
 from kinship.chemistry import DEFAULT_CHEMISTRY
 from kinship.core.endpoints import MoleculeKind
+from kinship.chemistry import registry
+from kinship.core.contact_result import ContactResult
 
 # Residues listed in one warning before the rest are counted.
 _MAX_LISTED = 10
@@ -186,8 +188,6 @@ def mark_ligand_endpoints(result, keys: Mapping, labels: Mapping[str, str]):
 
     import pandas as pd
 
-    from kinship.contacts.contact_result import ContactResult
-
     if not keys:
         return result
 
@@ -262,9 +262,7 @@ def warn_left_out_residues(universe, ligands, water_names: Collection[str]) -> N
 
 def warn_custom_residue_atoms(universe) -> None:
     """Warn when a custom residue lacks a backbone atom or a heavy atom its entry names."""
-    from kinship.chemistry.registry import CUSTOM_RESIDUES
-
-    for custom in CUSTOM_RESIDUES:
+    for custom in registry.CUSTOM_RESIDUES:  # read at call time: the list can be replaced
         residues = universe.select_atoms(f"resname {custom.name}").residues
         expected = {"N", "CA", "C", "O"} | custom.heavy_atom_names()
         missing = set()

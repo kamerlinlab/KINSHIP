@@ -12,7 +12,7 @@
 
 ## ContactResult
 
-::: kinship.contacts.contact_analyzer.ContactResult
+::: kinship.core.contact_result.ContactResult
     options:
       show_source: true
       members:
@@ -23,17 +23,12 @@
         - filter_by_type
         - filter_by_occupancy
         - to_dataframe
-        - to_network
+        - save
+        - load
 
 ## InteractionType
 
-::: kinship.contacts.interaction_types.InteractionType
-    options:
-      show_source: true
-
-## DetectedInteraction
-
-::: kinship.contacts.contact_analyzer.DetectedInteraction
+::: kinship.core.interaction_types.InteractionType
     options:
       show_source: true
 
@@ -53,16 +48,18 @@
 
 ## Serialization
 
-::: kinship.contacts.serialization
+::: kinship.core.serialization
     options:
       show_source: true
       members:
-        - to_json
-        - from_json
-        - to_hdf5
-        - from_hdf5
-        - to_pickle
-        - from_pickle
+        - save
+        - load
+        - save_json
+        - load_json
+        - save_hdf5
+        - load_hdf5
+        - save_pickle
+        - load_pickle
 
 ## Legacy Loaders
 

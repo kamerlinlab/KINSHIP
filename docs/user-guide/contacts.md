@@ -59,7 +59,7 @@ Where:
 ### Selecting Interaction Types
 
 ```python
-from kinship.contacts import ContactAnalyzer, InteractionType
+from kinship import ContactAnalyzer, InteractionType
 
 # Analyze only specific types
 analyzer = ContactAnalyzer(

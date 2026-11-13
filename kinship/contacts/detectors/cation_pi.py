@@ -3,11 +3,11 @@
 from typing import Optional, List
 import numpy as np
 from MDAnalysis import Universe
-from MDAnalysis.analysis import distances
 
 from kinship.chemistry.registry import add_custom_atoms
-from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction, names_clause, residue_atoms
+from kinship.core.interaction_types import InteractionType
+from kinship.contacts.detectors.base import InteractionDetector, names_clause, residue_atoms
+from kinship.core.interaction import Interaction
 from kinship.contacts.detectors.pi_pi import aromatic_pair_allowed, ring_part
 from kinship.core.endpoints import Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors, normal_vector_from_3_atoms

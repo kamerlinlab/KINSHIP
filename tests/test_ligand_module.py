@@ -9,7 +9,7 @@ These tests verify basic class functionality.
 import pytest
 import numpy as np
 from kinship.ligand import InteractionClassifier, SAPTComponents
-from kinship.contacts import InteractionType
+from kinship.core import InteractionType
 
 
 class TestInteractionClassifier:

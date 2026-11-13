@@ -1,12 +1,12 @@
 """Van der Waals interaction detector."""
 
 from typing import Optional, List, Set
-import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 
-from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, Interaction, is_ligand, residue_atoms
+from kinship.core.interaction_types import InteractionType
+from kinship.contacts.detectors.base import InteractionDetector, is_ligand, residue_atoms
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint
 
 

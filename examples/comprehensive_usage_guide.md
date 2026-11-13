@@ -40,11 +40,6 @@ from kinship import (
     WatConNetwork,
 )
 from kinship.analysis.collective_variables import extract_rmsd, extract_distance
-from kinship.contacts.network_convert import (
-    to_kin_network,
-    to_kif_network,
-    to_watcon_network,
-)
 import numpy as np
 import pandas as pd
 
@@ -129,9 +124,9 @@ See `docs/user-guide/ligand-integration.md` for the details.
 Attach an existing result to a network without re-detecting:
 
 ```python
-kin = to_kin_network(result, name="from_contacts")
-kif = to_kif_network(result, target_values=rmsd, name="from_contacts")
-wat = to_watcon_network(result, name="from_contacts")  # only if the result includes waters
+kin = KINNetwork.from_result(result, name="from_contacts")
+kif = KIFNetwork.from_result(result, target_values=rmsd, name="from_contacts")
+wat = WatConNetwork.from_result(result, name="from_contacts")  # only if the result includes waters
 ```
 
 ---
@@ -243,7 +238,7 @@ KIN does not compute JS distance or mutual information. Those live on `KIFNetwor
 
 `KIFNetwork` scores **protein** contacts along a trajectory and ranks them against a target (RMSD, distance, open/closed labels). Defaults: sigmoid scoring, `include_waters=False`, `fast=True`.
 
-`add_trajectory` stores a single result under the source id `"trajectory"`. A second call **replaces** the first. Use separate `KIFNetwork` instances (or `to_kif_network`) to compare trajectories.
+`add_trajectory` stores a single result under the source id `"trajectory"`. A second call **replaces** the first. Use separate `KIFNetwork` instances (or `KIFNetwork.from_result`) to compare trajectories.
 
 ### Example 1: Continuous target (RMSD)
 
@@ -359,7 +354,7 @@ In clustered mode the ligand is solute, not water. Water–ligand and water–wa
 
 There is no maximum site count. Fewer peaks survive a higher `site_density_threshold` (default 1.0, bulk water on the DX scale). `site_grid_spacing` (default 0.5 Å) sets the grid spacing. Both are arguments of `analyze` and `add_trajectory`.
 
-The fast path refuses more than `MAX_WATER_MOLECULES` (4000) waters in one frame. Raise that in `kinship/contacts/constants.py`. The same file holds `MIN_MEAN_CONTACT_SCORE` (0.1), the mean score below which a contact is dropped.
+The fast path refuses more than `MAX_WATER_MOLECULES` (8200) waters in one frame. Raise that in `kinship/core/constants.py`. The same file holds `MIN_MEAN_CONTACT_SCORE` (0.1), the mean score below which a contact is dropped.
 
 ```python
 watcon.add_trajectory(
@@ -386,7 +381,7 @@ Crystal `WaterSite.occupancy` is the **fraction of PDBs** in that HDBSCAN site. 
 
 ```python
 from kinship.watcon import WatConNetwork
-from kinship.watcon.coordinates import export_sites_to_pdb
+from kinship.water.coordinates import export_sites_to_pdb
 
 watcon = WatConNetwork("xtal_waters")
 watcon.add_structure("form_a", topology="form_a.pdb")
@@ -418,8 +413,8 @@ print(spatial.sites_dataframe().sort_values("occupancy", ascending=False))
 
 ```python
 from MDAnalysis import Universe
-from kinship.watcon.density import compute_density_sites
-from kinship.watcon.coordinates import export_sites_to_pdb
+from kinship.water.density import compute_density_sites
+from kinship.water.coordinates import export_sites_to_pdb
 
 universe = Universe("system.prmtop", "traj.dcd")
 result = compute_density_sites(
@@ -634,9 +629,9 @@ dist = extract_distance(
     "resid 50 and name CA",
 )
 
-kif_rmsd = to_kif_network(result, target_values=rmsd, name="RMSD")
-kif_rg = to_kif_network(result, target_values=rg, name="Rg")
-kif_dist = to_kif_network(result, target_values=dist, name="Distance")
+kif_rmsd = KIFNetwork.from_result(result, target_values=rmsd, name="RMSD")
+kif_rg = KIFNetwork.from_result(result, target_values=rg, name="Rg")
+kif_dist = KIFNetwork.from_result(result, target_values=dist, name="Distance")
 
 comparison_df = pd.DataFrame({
     "RMSD": kif_rmsd.calculate_importance_scores(method="correlation"),
@@ -976,7 +971,7 @@ It was removed. Candidate pairs always use CA/C4'/P for the macromolecule; inclu
 Pass `scoring`, `interaction_types`, `min_sequence_separation`, and `max_ca_distance` only.
 
 **`add_trajectory` overwrote my previous run**  
-KIF stores one `"trajectory"` result. Use another `KIFNetwork` or `to_kif_network`.
+KIF stores one `"trajectory"` result. Use another `KIFNetwork` or `KIFNetwork.from_result`.
 
 **Target length mismatch**  
 `target_values` must match the number of analyzed frames (trajectory length and `stride`). WatCon raises if they differ.
@@ -1000,7 +995,7 @@ Aligning more than two structures, aligning with `aligner="muscle"`, or loading 
 Check `b_distance`. A value just past the cutoff is a borderline contact; use `tolerance=`. A short polar distance with `type == "vdw"` usually means the other structure has a hydrogen bond there, and the two structures were protonated differently.
 
 **Low conservation**  
-Identity conservation requires matching residue numbers/names. Homologs need sequence or structural mapping (`analyze_conservation("sequence")` or an aligned `KINNetwork`). Align coordinates before WatCon spatial conservation.
+Identity conservation requires matching residue numbers/names. Homologs need an aligned `KINNetwork`: `kin.align()` by sequence, or `kin.align(aligner="structure")` when the sequences are too divergent. Align coordinates before WatCon spatial conservation.
 
 ---
 
@@ -1010,4 +1005,4 @@ Identity conservation requires matching residue numbers/names. Homologs need seq
 - Contacts: `docs/user-guide/contacts.md`
 - Conservation: `docs/user-guide/conservation.md`
 - WatCon: `docs/user-guide/watcon.md`
-- Code: `kinship/contacts/`, `kinship/kin/`, `kinship/kif/`, `kinship/watcon/`
+- Code: `kinship/core/`, `kinship/contacts/`, `kinship/water/`, `kinship/kin/`, `kinship/kif/`, `kinship/watcon/`

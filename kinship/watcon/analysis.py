@@ -3,29 +3,18 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from typing import Iterable, Mapping, Optional, Sequence
+from typing import Iterable, Optional, Sequence
 
 import networkx as nx
 import numpy as np
 import pandas as pd
 
-from kinship.contacts.constants import DEFAULT_WATER_NAMES
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import MoleculeKind
 from kinship.watcon.models import WaterAnalysisSummary
 
 WATER_CLUSTER_NAME = "WCL"
 VALID_SELECTIONS = {"all", "active_region", "not_active_region"}
-
-
-def is_water_name(residue_name: str) -> bool:
-    """Return whether a residue name identifies water or a virtual water site."""
-    normalized = residue_name.upper()
-    return (
-        normalized == WATER_CLUSTER_NAME
-        or normalized in DEFAULT_WATER_NAMES
-        or normalized.startswith("WATER")
-    )
 
 
 def classify_edge(interaction: Interaction) -> str:
@@ -80,10 +69,6 @@ def filter_interactions(
     return [interaction for interaction in values if _region_value(interaction) == selection]
 
 
-def _node(name: str, number: int, chain: str) -> str:
-    return f"{name}-{number}-{chain}"
-
-
 def build_water_graph(
     interactions: Iterable[Interaction],
     selection: str = "all",
@@ -110,20 +95,6 @@ def build_water_graph(
             },
         )
     return graph
-
-
-def select_subgraph(graph: nx.Graph, selection: str = "all") -> nx.Graph:
-    """Select graph edges by active-region metadata."""
-    if selection not in VALID_SELECTIONS:
-        raise ValueError(f"selection must be one of {sorted(VALID_SELECTIONS)}")
-    if selection == "all":
-        return graph.copy()
-    edges = [
-        (first, second)
-        for first, second, values in graph.edges(data=True)
-        if values.get("active_region", "not_active_region") == selection
-    ]
-    return graph.edge_subgraph(edges).copy()
 
 
 def connected_component_sizes(graph: nx.Graph) -> tuple[int, ...]:

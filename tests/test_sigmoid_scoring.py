@@ -9,13 +9,8 @@ import pytest
 import numpy as np
 from pathlib import Path
 
-from kinship.contacts import (
-    ContactAnalyzer,
-    ContactResult,
-    InteractionType,
-    BinaryScorer,
-    SigmoidScorer,
-)
+from kinship.contacts import ContactAnalyzer, BinaryScorer, SigmoidScorer
+from kinship.core import ContactResult, InteractionType
 from kinship.contacts.scorers import get_scorer
 
 

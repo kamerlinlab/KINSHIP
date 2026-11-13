@@ -17,18 +17,24 @@ KINSHIP provides visualization exports for:
 
 ```python
 from kinship.contacts import ContactAnalyzer
-from kinship.visualization import export_contact_result_to_pymol
+from kinship.visualization import write_dual_pymol
 
 # Analyze structure
 analyzer = ContactAnalyzer(scoring="binary")
 result = analyzer.analyze("protein.pdb")
 
-# Export to PyMOL script
-export_contact_result_to_pymol(
-    result,
-    "network.pml",
-    weighted=False,
-)
+# Interaction dashes and residue spheres
+paths = write_dual_pymol("network.pml", interactions=result.interactions)
+# [visualization/network_occupancy_interactions.pml,
+#  visualization/network_occupancy_residues.pml]
+```
+
+For the dashes alone, in one file:
+
+```python
+from kinship.visualization import export_interactions_to_pymol
+
+export_interactions_to_pymol(result.interactions, "network.pml")
 ```
 
 ### Using in PyMOL
@@ -36,8 +42,12 @@ export_contact_result_to_pymol(
 ```bash
 # In PyMOL command line:
 load protein.pdb
-@network.pml
+@visualization/network_occupancy_interactions.pml
+@visualization/network_occupancy_residues.pml
 ```
+
+Load the prepped PDB instead when KINSHIP assigned chain IDs
+(`result.metadata["prepped_pdb"]`).
 
 Contacts are grouped so each set can be toggled on its own:
 `Solute_Interactions` (protein, nucleic-acid, and ligand contacts with each
@@ -47,17 +57,17 @@ plus the site spheres), both inside `All_Interactions`. In PyMOL,
 
 ### Weighted Networks
 
-For trajectory results, weight edges by occupancy:
+For trajectory results, dash radius and sphere size follow occupancy:
 
 ```python
 # Analyze trajectory
 result = analyzer.analyze(topology, trajectory)
 
-# Export with weighted edges (thicker = higher occupancy)
-export_contact_result_to_pymol(
-    result,
+# Thicker = higher occupancy; drop contacts below 30% of frames
+write_dual_pymol(
     "weighted_network.pml",
-    weighted=True,
+    interactions=result.interactions,
+    min_score=0.3,
 )
 ```
 
@@ -97,23 +107,19 @@ custom_colors = {
 
 ### Full Network
 
-```python
-from kinship.visualization import export_network_to_pymol
+Each network writes its own scripts and returns their paths:
 
-# Export complete network
-export_network_to_pymol(
-    network,
-    "full_network.pml",
-    weighted=True,
-    color_by_type=True,
-)
+```python
+paths = watcon.visualize("full_network.pml", color_by_type=True)
+# visualization/full_network_watcon_occupancy_{interactions,residues}.pml
 ```
 
 ### Filtered Network
 
 ```python
 # Export only strong interactions
-from kinship.contacts import InteractionType
+from kinship import InteractionType
+from kinship.visualization import export_interactions_to_pymol
 
 # Filter result
 strong = result.filter_by_type([
@@ -121,10 +127,7 @@ strong = result.filter_by_type([
     InteractionType.SALT_BRIDGE,
 ])
 
-export_contact_result_to_pymol(
-    strong,
-    "strong_contacts.pml",
-)
+export_interactions_to_pymol(strong.interactions, "strong_contacts.pml")
 ```
 
 ## Conserved Network Visualization
@@ -137,35 +140,16 @@ from kinship.kin import KINNetwork
 # Analyze and align multiple structures
 kin = KINNetwork.from_structures(pdb_files, chain="A")
 
-# Export conserved contacts
-kin.visualize(
-    "conserved.pml",
-    structure="protein1",
-    mode="conserved",
-    min_conservation=0.8,
-)
+# Contacts in ≥80% of structures, numbered for protein1
+kin.visualize("conserved.pml", structure="protein1", min_conservation=0.8)
+# visualization/conserved_kin_conservation_{interactions,residues}.pml
 
-# Export all shared contacts (in ≥2 structures)
-kin.visualize(
-    "shared.pml",
-    structure="protein1",
-    mode="full",
-)
+# Every contact
+kin.visualize("shared.pml", structure="protein1", min_conservation=0.0)
 ```
 
-### Custom Conservation Visualization
-
-```python
-from kinship.visualization import export_conserved_network_to_pymol
-
-export_conserved_network_to_pymol(
-    shared_contacts=kin.shared_contacts(),
-    structure="protein1",
-    output_path="custom_conserved.pml",
-    min_conservation=0.8,
-    weighted=True,
-)
-```
+Dash radius and sphere size follow conservation. Contacts that `protein1`
+lacks are drawn on its residues at the same MSA columns.
 
 ## Ligand Visualization
 
@@ -277,16 +261,15 @@ colorblind_colors = {
 ```python
 from pathlib import Path
 from kinship.contacts import ContactAnalyzer
-from kinship.visualization import export_contact_result_to_pymol
+from kinship.visualization import write_dual_pymol
 
 analyzer = ContactAnalyzer(scoring="binary")
 
 pdb_files = Path("structures").glob("*.pdb")
 for pdb in pdb_files:
     result = analyzer.analyze(str(pdb))
-    output = pdb.with_suffix(".pml")
-    export_contact_result_to_pymol(result, str(output))
-    print(f"Exported: {output}")
+    paths = write_dual_pymol(pdb.with_suffix(".pml"), interactions=result.interactions)
+    print(f"Exported: {paths}")
 ```
 
 ## Next Steps

@@ -3,9 +3,9 @@
 import pandas as pd
 import pytest
 
-from kinship.contacts.contact_result import ContactResult
-from kinship.contacts.detectors.base import Interaction
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction import Interaction
+from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
 from kinship.protein_path import (
     ProteinPathNetwork,
@@ -13,7 +13,7 @@ from kinship.protein_path import (
     select_paths_for_pymol,
     shortest_path_via_node,
 )
-from kinship.core.kinship_network import KINSHIPNetwork
+from kinship.core.interaction_network import InteractionNetwork
 from kinship.kin.kin_network import KINNetwork
 
 # Residues 1-2-3 are peptide-bonded; residue 10 is on the same chain but
@@ -194,7 +194,7 @@ def test_from_network_rejects_unknown_score(tmp_path):
 def test_from_network_conservation_requires_kin(tmp_path):
     with pytest.raises(TypeError, match="KINNetwork"):
         ProteinPathNetwork.from_network(
-            KINSHIPNetwork("plain"), _pdb(tmp_path), score="conservation"
+            InteractionNetwork("plain"), _pdb(tmp_path), score="conservation"
         )
 
 

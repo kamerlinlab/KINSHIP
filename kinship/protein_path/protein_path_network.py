@@ -8,12 +8,11 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 import networkx as nx
 import pandas as pd
-from MDAnalysis import Universe
 
 from kinship.contacts.contact_analyzer import ContactAnalyzer
-from kinship.contacts.contact_result import ContactResult
-from kinship.contacts.detectors.base import Interaction
-from kinship.core.kinship_network import KINSHIPNetwork
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction import Interaction
+from kinship.core.interaction_network import InteractionNetwork
 from kinship.protein_path.communication import (
     ROLE_COLORS,
     SINK_SPHERE_SCALE,
@@ -38,7 +37,6 @@ from kinship.protein_path.correlation import residue_motion_correlation
 from kinship.protein_path.graph import apply_motion_correlation, build_residue_graph
 from kinship.protein_path.ranking import classify_graph_nodes, rank_graph_nodes
 from kinship.protein_path.shortest_paths import (
-    maximal_shortest_paths,
     paths_for_top_ranked,
     resolve_residue_nodes,
     seed_pair_shortest_paths,
@@ -51,11 +49,7 @@ from kinship.protein_path.topology import (
     ligand_nodes_from_universe,
     protein_nodes_from_universe,
 )
-from kinship.preparation.prep_topology import assign_chain_ids, needs_chain_assignment
-from kinship.visualization.pymol_export import (
-    export_graph_paths_to_pymol,
-    write_dual_pymol,
-)
+from kinship.preparation.prep_topology import labelled_universe
 
 
 def _residue_scores_by_metric(ranked) -> dict:
@@ -69,7 +63,7 @@ def _residue_scores_by_metric(ranked) -> dict:
     return scores
 
 
-class ProteinPathNetwork(KINSHIPNetwork):
+class ProteinPathNetwork(InteractionNetwork):
     """Residue graph containing protein contacts and covalent neighbors.
 
     Nodes are protein residues from a topology. Edges are occupancy- or
@@ -109,9 +103,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
             self._load_topology(self.topology)
 
     def _load_topology(self, topology: Union[str, Path]) -> None:
-        universe = Universe(str(topology))
-        if needs_chain_assignment(universe):
-            assign_chain_ids(universe)
+        universe = labelled_universe(topology)
         self._protein_nodes = protein_nodes_from_universe(universe)
         self._ligand_nodes = ligand_nodes_from_universe(universe, self.ligands) if self.ligands else {}
         self._covalent_edges = covalent_neighbors_from_universe(
@@ -208,7 +200,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
     @classmethod
     def from_network(
         cls,
-        network: KINSHIPNetwork,
+        network: InteractionNetwork,
         topology: Union[str, Path],
         *,
         min_score: Optional[float] = None,
@@ -360,19 +352,6 @@ class ProteinPathNetwork(KINSHIPNetwork):
             )
         return graph
 
-    def list_shortest_paths(
-        self,
-        residues: Sequence[Any],
-        require: str = "any",
-        *,
-        maximal_only: bool = False,
-    ) -> List[List[str]]:
-        """List all-pairs shortest paths containing the listed residues."""
-        paths = shortest_paths_through_residues(
-            self.to_networkx(), residues, require=require
-        )
-        return maximal_shortest_paths(paths) if maximal_only else paths
-
     def focused_interactions(
         self,
         residues: Optional[Sequence[Any]] = None,
@@ -449,7 +428,9 @@ class ProteinPathNetwork(KINSHIPNetwork):
         )
         return [path for _, path in labeled]
 
-    def _visualize_communication(self, output_path: str, sinks, options) -> None:
+    def _visualize_communication(self, output_path: str, sinks, options) -> List[Path]:
+        from kinship.visualization.pymol_export import export_graph_paths_to_pymol, write_dual_pymol
+
         weighted = options.pop("weighted", True)
         graph = self.to_networkx()
         engine = _Engine(graph, weighted, options.pop("tolerance", 0.0))
@@ -478,7 +459,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
             },
         }
         disable_paths = options.pop("disable_paths", True)
-        write_dual_pymol(
+        return write_dual_pymol(
             output_path,
             residue_score_files=scores,
             residue_categories=dict(zip(profile["node_id"], profile["role"])),
@@ -494,7 +475,7 @@ class ProteinPathNetwork(KINSHIPNetwork):
             ),
         )
 
-    def visualize(self, output_path: str, **kwargs) -> None:
+    def visualize(self, output_path: str, **kwargs) -> List[Path]:
         """Write path dashes plus residue spheres scaled by betweenness and by degree.
 
         With ``sinks=[...]`` the spheres show distance-weighted source→sink
@@ -506,10 +487,11 @@ class ProteinPathNetwork(KINSHIPNetwork):
         :meth:`communication_profile`) so roles use its p-values; otherwise
         ``n_null`` defaults to 0 and bottlenecks are the top 20% of scores.
         """
+        from kinship.visualization.pymol_export import export_graph_paths_to_pymol, write_dual_pymol
+
         sinks = kwargs.pop("sinks", None)
         if sinks is not None:
-            self._visualize_communication(output_path, sinks, kwargs)
-            return
+            return self._visualize_communication(output_path, sinks, kwargs)
 
         residues = kwargs.pop("residues", None)
         require = kwargs.get("require", "any")
@@ -521,17 +503,16 @@ class ProteinPathNetwork(KINSHIPNetwork):
         residue_score_files = _residue_scores_by_metric(rank_graph_nodes(graph))
 
         if residues is None:
-            write_dual_pymol(
+            return write_dual_pymol(
                 output_path,
                 interactions=self.focused_interactions(),
                 residue_score_files=residue_score_files,
             )
-            return
 
         full = self.to_networkx()
         paths, labels = self._paths_for_pymol(full, residues, kwargs)
         disable_paths = kwargs.pop("disable_paths", True)
-        write_dual_pymol(
+        return write_dual_pymol(
             output_path,
             residue_score_files=residue_score_files,
             score_name="paths",

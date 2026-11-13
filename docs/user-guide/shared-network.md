@@ -29,7 +29,7 @@ When comparing contact networks across multiple structures, contacts fall into s
 
 ```python
 from pathlib import Path
-from kinship.contacts import InteractionType
+from kinship import InteractionType
 from kinship.kin import KINNetwork
 
 # Define structures to compare
@@ -73,7 +73,7 @@ kin = KINNetwork.from_structures(
     chain="A",               # Chain whose sequence is aligned
     align=True,              # Run the MSA after contact analysis
     muscle_exe="muscle",     # Path to MUSCLE executable
-    aligner="auto",          # "auto", "pairwise" or "muscle"
+    aligner="auto",          # "auto", "pairwise", "muscle" or "structure"
     verbose=True,            # Print progress
     contact_analyzer_config={
         "scoring": "binary",        # "binary" or "sigmoid"
@@ -82,7 +82,7 @@ kin = KINNetwork.from_structures(
 )
 ```
 
-`min_structures` is not set when the network is built. It is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, `project_to_structure()`, and `visualize()`, and defaults to 2.
+`min_structures` is not set when the network is built. It is an argument of `shared_contacts()`, `summary()`, `to_dataframe()`, and `project_to_structure()`, and defaults to 2. `visualize()` takes `min_conservation` instead.
 
 ### Building the network by hand
 
@@ -109,8 +109,9 @@ Sequences are read with MDAnalysis from any topology (PDB, prmtop, psf, tpr). `a
 | `"auto"` (default) | pairwise BLOSUM62 | MUSCLE |
 | `"pairwise"` | pairwise BLOSUM62 | error |
 | `"muscle"` | MUSCLE | MUSCLE |
+| `"structure"` | CE structural alignment | CE structural alignment |
 
-The pairwise alignment has free end gaps, so a shorter protein aligned to a longer homolog leaves the extra residues as one overhang. MUSCLE penalises end gaps and can scatter the shorter protein's ends across the longer one's extra residues. MUSCLE is looked up as `muscle_exe` as given, then `PATH`, then the running Python's folder; when it is needed and missing or fails, `align()` raises an error. `kin.metadata["alignment_method"]` records the method. `selections={"id": "resid 1:250"}`, or a list of selections joined in order, aligns chosen residues in place of `chain`.
+The pairwise alignment has free end gaps, so a shorter protein aligned to a longer homolog leaves the extra residues as one overhang. MUSCLE penalises end gaps and can scatter the shorter protein's ends across the longer one's extra residues. MUSCLE is looked up as `muscle_exe` as given, then `PATH`, then the running Python's folder; when it is needed and missing or fails, `align()` raises an error. With `"structure"`, each structure is aligned to the reference (the first structure, or `reference=`) by CE (Combinatorial Extension) on its CA atoms, and residues that superpose onto the same reference residue share a column; a residue that pairs with no reference residue gets a column of its own. Use it when the sequences are too divergent for a sequence alignment to be trusted. Each structure needs at least 16 residues with a CA atom. `kin.metadata["alignment_method"]` records the method. `selections={"id": "resid 1:250"}`, or a list of selections joined in order, aligns chosen residues in place of `chain`.
 
 Residues are matched to alignment columns by chain and number. A contact with a residue in a chain that was not aligned is left out of the comparison, so in a dimer aligned on chain A, chain B's contacts are not counted as chain A's. To compare both chains, align both: `selections={"id": ["chainID A", "chainID B"]}` for each structure. A topology without chain IDs is labelled the way contact analysis labels it: the first residue with each number is chain A, the next B.
 
@@ -300,52 +301,25 @@ for contact in projected[:10]:
 ### Export to PyMOL
 
 ```python
-# Export conserved contacts (uniform edge width)
-kin.visualize(
+# Contacts in ≥80% of structures
+paths = kin.visualize(
     "conserved_contacts.pml",
     structure="protein1",
-    mode="conserved",
     min_conservation=0.8,  # Defaults to kin.conserved_threshold (0.5)
 )
+# visualization/conserved_contacts_kin_conservation_interactions.pml
+# visualization/conserved_contacts_kin_conservation_residues.pml
 
-# Export all shared contacts with conservation-weighted edges
-kin.visualize(
-    "full_network.pml",
-    structure="protein1",
-    mode="full",
-)
+# Every contact
+kin.visualize("full_network.pml", structure="protein1", min_conservation=0.0)
 ```
 
-**Modes:**
-
-| Mode | Description |
-|------|-------------|
-| `"conserved"` | Only contacts at or above `min_conservation`, uniform edge width |
-| `"full"` | All shared contacts, edge width proportional to conservation |
-
-### Manual PyMOL Export
-
-```python
-from kinship.visualization import (
-    export_conserved_network_to_pymol,
-    export_full_network_to_pymol,
-)
-
-# Export conserved network
-export_conserved_network_to_pymol(
-    shared_contacts=kin.shared_contacts(),
-    structure="protein1",
-    output_path="conserved.pml",
-    min_conservation=0.8,
-)
-
-# Export full network with conservation weighting
-export_full_network_to_pymol(
-    shared_contacts=kin.shared_contacts(),
-    structure="protein1",
-    output_path="full.pml",
-)
-```
+`visualize()` draws `find_conserved_interactions(min_conservation, structure=...)`
+in that structure's numbering. Contacts the structure lacks are drawn on its
+residues at the same MSA columns. Dash radius and sphere size follow
+conservation. An aligned network needs `structure=`; load that structure in
+PyMOL. `color_by_type=False` draws every dash red, and `ligand_color_by` is
+passed to `export_interactions_to_pymol`.
 
 ## MSA-Based Alignment
 

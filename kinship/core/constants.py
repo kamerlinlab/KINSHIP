@@ -1,13 +1,5 @@
 """Shared constants for contact analysis."""
 
-from kinship.chemistry.registry import (
-    AROMATIC_RESIDUES,
-    CATIONIC_RESIDUES,
-    HYDROPHOBIC_RESIDUES,
-    POLAR_RESIDUES,
-    SALT_NEGATIVE_RESIDUES,
-    SALT_POSITIVE_RESIDUES,
-)
 from kinship.core.endpoints import DEFAULT_WATER_NAMES
 
 # Pre-filtering constants
@@ -27,6 +19,3 @@ WATER_CONTACT_ID_BASE = 1_000_000
 # voxel center. Used when assigning waters to clustered sites.
 SITE_CUTOFF = 1.5
 POLAR_ATOM_NAMES = ("N*", "O*", "SG", "P")  # Solute atoms used for water H-bonds
-
-POSITIVE_SB_RESIDUES = SALT_POSITIVE_RESIDUES
-NEGATIVE_SB_RESIDUES = SALT_NEGATIVE_RESIDUES

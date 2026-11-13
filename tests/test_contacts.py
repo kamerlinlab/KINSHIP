@@ -10,11 +10,12 @@ import numpy as np
 from pathlib import Path
 
 # Import KINSHIP modules
-from kinship.contacts.interaction_types import InteractionType, ResiduePartType
+from kinship.core.interaction_types import InteractionType
 from kinship.contacts.scorers import BinaryScorer, SigmoidScorer, get_scorer
 from kinship.contacts.contact_analyzer import ContactAnalyzer
-from kinship.contacts.constants import DEFAULT_WATER_NAMES
-from kinship.contacts.contact_result import ContactResult
+from kinship.contacts.options import AnalysisOptions
+from kinship.core.constants import DEFAULT_WATER_NAMES
+from kinship.core.contact_result import ContactResult
 from kinship.contacts.detectors import (
     SaltBridgeDetector,
     HydrogenBondDetector,
@@ -23,7 +24,7 @@ from kinship.contacts.detectors import (
     CationPiDetector,
     VanDerWaalsDetector,
 )
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint, MoleculeKind
 
 # Test data path
@@ -181,16 +182,6 @@ class TestInteraction:
                           distance=3.5,
                       )
         assert interaction.to_string() == "LYS10 ASP20 saltbridge sc-sc"
-    
-    def test_to_label(self):
-        """Test KIF-style label format."""
-        interaction = Interaction(
-                          Endpoint.from_residue('LYS', 10, part='sc'),
-                          Endpoint.from_residue('ASP', 20, part='sc'),
-                          InteractionType.SALT_BRIDGE,
-                          distance=3.5,
-                      )
-        assert interaction.to_label() == "10LYS 20ASP Saltbr"
     
     def test_endpoint_numbers(self):
         """Residue numbers are read from endpoints."""
@@ -673,10 +664,8 @@ class TestContactAnalyzer:
         universe = universe_with_water
 
         def candidates(include_waters):
-            atoms = analyzer._candidate_atoms(
-                universe, 1, 10, DEFAULT_WATER_NAMES, include_waters=include_waters,
-                water_shell_radius=8.0,
-            )
+            waters = AnalysisOptions(include_waters=include_waters).water_heavy_selection(universe)
+            atoms = analyzer._candidate_atoms(universe, 1, 10, water_selection=waters)
             pairs = analyzer._get_candidate_pairs(
                 universe, atoms, water_names=DEFAULT_WATER_NAMES, include_waters=include_waters
             )
@@ -712,9 +701,9 @@ class TestContactAnalyzer:
         universe = Universe(str(pdb))
         analyzer = ContactAnalyzer()
         ligand = LigandSpec.parse(["LIG"]).clause
+        waters = AnalysisOptions(include_waters=True, water_shell_radius=None).water_heavy_selection(universe)
         candidates = analyzer._candidate_atoms(
-            universe, 1, 10, DEFAULT_WATER_NAMES,
-            ligand_selection=ligand, include_waters=True,
+            universe, 1, 10, ligand_selection=ligand, water_selection=waters,
         )
         pairs = analyzer._get_candidate_pairs(
             universe,
@@ -732,8 +721,7 @@ class TestContactAnalyzer:
 
         def partners(ligand_selection):
             found = analyzer._detect_all_water_contacts(
-                universe, DEFAULT_WATER_NAMES, water_shell_radius=None,
-                ligand_selection=ligand_selection,
+                universe, waters, ligand_selection=ligand_selection,
             )
             return {
                 interaction.endpoint1.number if not interaction.endpoint1.is_water
@@ -1186,7 +1174,7 @@ class TestNucleicAcidChainAwarePairs:
         universe = _dna_universe()
         pairs = analyzer._get_candidate_pairs(
             universe,
-            analyzer._candidate_atoms(universe, 1, 2, DEFAULT_WATER_NAMES),
+            analyzer._candidate_atoms(universe, 1, 2),
             water_names=DEFAULT_WATER_NAMES,
             include_waters=False,
         )
@@ -1375,7 +1363,7 @@ def test_merge_pads_contacts_that_have_no_trajectory_scores():
 
 
 def test_merge_attaches_water_sites_to_the_ligand_node():
-    from kinship.contacts.interaction_types import InteractionType
+    from kinship.core.interaction_types import InteractionType
     from kinship.core.endpoints import Endpoint, MoleculeKind
 
     sites = ContactResult(
@@ -1557,3 +1545,33 @@ def test_detailed_scores_are_labeled_binary(tmp_path):
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+WATER_GEOMETRY_PDB = """\
+ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N
+ATOM      2  CA  ALA A   1       1.500   0.000   0.000  1.00  0.00           C
+ATOM      3  C   ALA A   1       2.000   1.400   0.000  1.00  0.00           C
+ATOM      4  O   ALA A   1       1.500   2.400   0.000  1.00  0.00           O
+ATOM      5  CB  ALA A   1       2.000  -0.800   1.200  1.00  0.00           C
+ATOM      6  H   ALA A   1       0.000   0.000  20.000  1.00  0.00           H
+HETATM    7  O   HOH A  10       1.500   5.300   0.000  1.00  0.00           O
+HETATM    8  H1  HOH A  10       1.500   4.350   0.000  1.00  0.00           H
+HETATM    9  H2  HOH A  10       2.400   5.600   0.000  1.00  0.00           H
+HETATM   10  O   HOH A  11       4.400   2.400   0.000  1.00  0.00           O
+HETATM   11  H1  HOH A  11       5.350   2.400   0.000  1.00  0.00           H
+HETATM   12  H2  HOH A  11       4.700   3.300   0.000  1.00  0.00           H
+END
+"""
+
+
+def test_water_contacts_only_does_not_change_water_contacts(tmp_path):
+    """HOH 10 donates an H-bond to ALA O; HOH 11 is 2.9 Å away with its hydrogens pointing off."""
+    pdb = tmp_path / "waters.pdb"
+    pdb.write_text(WATER_GEOMETRY_PDB)
+    analyzer = ContactAnalyzer(scoring="binary")
+
+    def water_contacts(**kwargs):
+        result = analyzer.analyze(str(pdb), include_waters=True, fast=False, **kwargs)
+        return sorted(i.to_string() for i in result.interactions if i.endpoint1.is_water or i.endpoint2.is_water)
+
+    assert water_contacts() == water_contacts(water_contacts_only=True) == ["ALA1 HOH10 hbond mc-mc"]

@@ -5,7 +5,10 @@ from typing import Optional, List
 from MDAnalysis import Universe
 
 from kinship.core.interaction import Interaction
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
+from kinship.chemistry import DEFAULT_CHEMISTRY
+from kinship.chemistry.ligand import ligand_chemistry
+from kinship.core.endpoints import DEFAULT_WATER_NAMES, MoleculeKind
 
 
 def residue_atom_selection(res_num: int, chain: str = "", universe=None) -> str:
@@ -62,8 +65,6 @@ def install_water_names(universe, names) -> None:
 
 def analysis_water_names(universe) -> frozenset:
     """Water residue names of the current analysis, or the defaults."""
-    from kinship.core.endpoints import DEFAULT_WATER_NAMES
-
     return universe.__dict__.get(_WATER_NAMES_CACHE, DEFAULT_WATER_NAMES)
 
 
@@ -72,10 +73,6 @@ def residue_chemistry(universe, res_num: int, chain: str, res_name: str):
 
     Protein atom roles stay in each detector's tables.
     """
-    from kinship.chemistry import DEFAULT_CHEMISTRY
-    from kinship.chemistry.ligand import ligand_chemistry
-    from kinship.core.endpoints import MoleculeKind
-
     ligand = ligand_chemistry(universe, res_num, chain)
     if ligand is not None:
         return ligand
@@ -86,14 +83,10 @@ def residue_chemistry(universe, res_num: int, chain: str, res_name: str):
 
 
 def is_nucleic(chemistry) -> bool:
-    from kinship.core.endpoints import MoleculeKind
-
     return chemistry is not None and chemistry.kind == MoleculeKind.NUCLEIC_ACID
 
 
 def is_ligand(chemistry) -> bool:
-    from kinship.core.endpoints import MoleculeKind
-
     return chemistry is not None and chemistry.kind == MoleculeKind.LIGAND
 
 

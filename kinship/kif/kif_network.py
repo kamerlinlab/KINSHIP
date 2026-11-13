@@ -1,24 +1,26 @@
 """KIF-specific network analysis for conformational changes."""
 
+from pathlib import Path
 from typing import List, Dict, Optional, Any, Tuple, Set, TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from kinship.core.kinship_network import KINSHIPNetwork
+from kinship.core.interaction_network import InteractionNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer
-from kinship.contacts.contact_result import ContactResult
-from kinship.scoring import KIF_PRESET
+from kinship.core.contact_result import ContactResult
+from kinship.analysis.classification import ClassificationAnalyzer
+from kinship.analysis.regression import RegressionAnalyzer
 
 if TYPE_CHECKING:
     from kinship.analysis.classification import ClassificationAnalyzer
     from kinship.analysis.regression import RegressionAnalyzer
 
-class KIFNetwork(KINSHIPNetwork):
+class KIFNetwork(InteractionNetwork):
     """
     Network for analyzing interactions associated with conformational changes (KIF).
     
-    This class extends KINSHIPNetwork with the Key Interactions Finder (KIF) 
+    This class extends InteractionNetwork with the Key Interactions Finder (KIF) 
     approach for identifying molecular interactions that regulate conformational
     changes during MD simulations.
     
@@ -28,7 +30,7 @@ class KIFNetwork(KINSHIPNetwork):
     - Support for continuous (regression) and categorical (classification) targets
     - Calculate per-residue importance scores
     
-    Inherits from KINSHIPNetwork:
+    Inherits from InteractionNetwork:
     - Network comparison and merging
     - Scoring capabilities
     
@@ -48,7 +50,6 @@ class KIFNetwork(KINSHIPNetwork):
             name: Name identifier for this network
         """
         super().__init__(name)
-        self.scoring_preset = KIF_PRESET
         self.target_values: Optional[np.ndarray] = None
         self.target_type: Optional[str] = None  # 'continuous' or 'categorical'
         self.importance_scores: Optional[Dict[str, float]] = None
@@ -62,8 +63,22 @@ class KIFNetwork(KINSHIPNetwork):
         self.regression_analyzer = None
         self.classification_analyzer = None
 
-    def _contact_analysis_defaults(self) -> Dict[str, Any]:
-        return {"include_waters": False, "fast": True}
+    @classmethod
+    def from_result(
+        cls,
+        result: ContactResult,
+        target_values: Optional[np.ndarray] = None,
+        name: Optional[str] = None,
+    ) -> "KIFNetwork":
+        """A KIF network on one trajectory result, with continuous ``target_values`` when given."""
+        kif = super().from_result(result, name=name)
+        if target_values is not None:
+            kif.target_values = np.array(target_values)
+            kif.target_type = "continuous"
+        return kif
+
+    def _add_source(self, source_id: str, result: ContactResult) -> None:
+        self.add_result("trajectory", result)
 
     @property
     def contact_result(self) -> Optional[ContactResult]:
@@ -226,8 +241,6 @@ class KIFNetwork(KINSHIPNetwork):
     def _regression_importance(
         self, result: ContactResult, method: str
     ) -> Dict[str, float]:
-        from kinship.analysis.regression import RegressionAnalyzer
-
         analyzer = RegressionAnalyzer(
             contact_result=result,
             target_values=np.asarray(self.target_values),
@@ -245,8 +258,6 @@ class KIFNetwork(KINSHIPNetwork):
     def _classification_importance(
         self, result: ContactResult, method: str
     ) -> Dict[str, float]:
-        from kinship.analysis.classification import ClassificationAnalyzer
-
         labels = np.asarray(self.target_values)
         classes = list(dict.fromkeys(labels.tolist()))
         if len(classes) != 2:
@@ -357,14 +368,18 @@ class KIFNetwork(KINSHIPNetwork):
         
         return results
     
-    def visualize(self, output_path: str, top_n: int = 20, **kwargs) -> None:
-        """
-        Generate visualization script highlighting important interactions.
-        
-        Args:
-            output_path: Path to save visualization script
-            top_n: Number of top interactions to visualize
-            **kwargs: Additional visualization parameters
+    def visualize(
+        self,
+        output_path: str,
+        top_n: int = 20,
+        *,
+        color_by_type: bool = True,
+        ligand_color_by: str = "type",
+    ) -> List[Path]:
+        """Write the ``top_n`` most important contacts as dashes and residue spheres.
+
+        ``foo.pml`` writes ``visualization/foo_kif_importance_{interactions,residues}.pml``.
+        Residue spheres show residue importance.
         """
         if self.importance_scores is None:
             self.calculate_importance_scores()
@@ -390,14 +405,15 @@ class KIFNetwork(KINSHIPNetwork):
                     residue_scores[endpoint] = max(
                         residue_scores.get(endpoint, score), score
                     )
-        write_dual_pymol(
+        return write_dual_pymol(
             output_path,
             interactions=selected,
             scores=top_scores,
             residue_scores=residue_scores
             or residue_scores_from_interactions(selected, top_scores),
+            color_by_type=color_by_type,
             score_name="kif_importance",
-            ligand_color_by=kwargs.get("ligand_color_by", "type"),
+            ligand_color_by=ligand_color_by,
         )
     
     def __repr__(self) -> str:

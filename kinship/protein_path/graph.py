@@ -7,7 +7,7 @@ from typing import Any, Iterable, Mapping, Optional, Sequence, Tuple
 
 import networkx as nx
 
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.interaction import Interaction
 from kinship.protein_path.contacts import endpoint_graph_id, is_path_contact
 
 MIN_SCORE_FOR_LENGTH = 1e-6

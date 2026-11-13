@@ -14,8 +14,9 @@ import pandas as pd
 import pytest
 
 from kinship.contacts import ContactAnalyzer
-from kinship.contacts.contact_result import ContactResult
-from kinship.contacts.interaction_types import InteractionType
+from kinship.kif import KIFNetwork
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.core.interaction import Interaction
 
@@ -560,7 +561,7 @@ def test_kif_residue_importance_is_not_empty():
         scores=pd.DataFrame({"a": rng.random(40), "b": (target > 0).astype(float)}),
         scoring_type="sigmoid",
     )
-    kif = result.to_kif_network(target)
+    kif = KIFNetwork.from_result(result, target)
     kif.calculate_importance_scores()
     assert kif.calculate_residue_importance()
 
@@ -1049,7 +1050,7 @@ def test_kif_without_ligands_recomputes_importance():
         scores=pd.DataFrame({"a": rng.random(30), "b": (target > 0).astype(float)}),
         scoring_type="sigmoid",
     )
-    kif = result.to_kif_network(target)
+    kif = KIFNetwork.from_result(result, target)
     kif.calculate_importance_scores()
     assert "ATP-300-A" in kif.calculate_residue_importance()
     trimmed = kif.without_ligands()
@@ -1095,23 +1096,20 @@ def test_aligned_subtract_keeps_ligand_contacts_by_label():
 
 
 def test_aligned_kin_pymol_draws_ligand_dashes_to_the_ligand(tmp_path):
-    from kinship.visualization.pymol_export import export_conserved_network_to_pymol
-
     kin = _aligned_kin({
         name: [Interaction(_ligand_endpoint("ATP", number), Endpoint.from_residue("LYS", 2, chain="A"),
                            InteractionType.HBOND)]
         for name, number in (("first", 300), ("second", 301))
     })
-    output = tmp_path / "conserved.pml"
-    export_conserved_network_to_pymol(kin.shared_contacts(), "second", str(output), min_conservation=1.0)
-    script = output.read_text()
-    assert "pseudoatom lig_301_A, selection=resid 301 and chain A and not name H*" in script
-    assert "distance interaction1, resid 2 and chain A and name CA, lig_301_A" in script
+    interactions_path, _residues = kin.visualize(
+        str(tmp_path / "conserved.pml"), structure="second", min_conservation=1.0
+    )
+    script = interactions_path.read_text()
+    assert "pseudoatom lig_ATP_301_A, resi 301 and resn ATP and chain A and not name H*" in script
+    assert "distance interaction1, resi 2 and chain A and resn LYS and name CA, lig_ATP_301_A" in script
 
 
 def test_aligned_kin_keeps_ligand_copies_in_different_chains_apart(tmp_path):
-    from kinship.visualization.pymol_export import export_conserved_network_to_pymol
-
     def copy(chain):
         return Interaction(
             Endpoint.from_residue("ATP", 401, chain=chain, part="whole", kind=MoleculeKind.LIGAND),
@@ -1126,11 +1124,12 @@ def test_aligned_kin_keeps_ligand_copies_in_different_chains_apart(tmp_path):
     assert positions[(2, ("ligand", "ATP"))].structures == {"dimer", "monomer"}
     assert positions[(2, ("ligand", "ATP", "B"))].structures == {"dimer"}
 
-    output = tmp_path / "dimer.pml"
-    export_conserved_network_to_pymol(kin.shared_contacts(1), "dimer", str(output), min_conservation=0.0)
-    script = output.read_text()
-    assert "pseudoatom lig_401_A, selection=resid 401 and chain A" in script
-    assert "pseudoatom lig_401_B, selection=resid 401 and chain B" in script
+    interactions_path, _residues = kin.visualize(
+        str(tmp_path / "dimer.pml"), structure="dimer", min_conservation=0.0
+    )
+    script = interactions_path.read_text()
+    assert "pseudoatom lig_ATP_401_A, resi 401 and resn ATP and chain A" in script
+    assert "pseudoatom lig_ATP_401_B, resi 401 and resn ATP and chain B" in script
 
 
 def test_aligned_kin_matches_a_single_ligand_copy_whatever_its_chain():
@@ -1207,17 +1206,8 @@ def test_fast_score_columns_are_interaction_tokens():
     assert list(result.scores.columns) == [item.key.to_token() for item in result.interactions]
 
 
-def test_custom_water_names_in_the_water_pymol_export_and_ligand_parser(tmp_path):
+def test_custom_water_names_in_the_ligand_parser(tmp_path):
     from kinship.ligand.ligand_analyzer import LigandInteractionAnalyzer
-    from kinship.visualization.pymol_export import export_water_network_to_pymol
-
-    output = tmp_path / "waters.pml"
-    export_water_network_to_pymol(
-        [{"res1": 10, "res1_name": "GLY", "res2": 500, "res2_name": "T3P", "type": "hbond"}],
-        str(output),
-        water_names=["T3P"],
-    )
-    assert "resi 10 and name CA, resi 500 and name O*" in output.read_text()
 
     pdb = tmp_path / "complex.pdb"
     pdb.write_text(
@@ -1549,10 +1539,10 @@ def test_coordinate_file_falls_back_to_the_prepped_file(tmp_path):
     from MDAnalysisTests.datafiles import DCD, PSF
 
     from kinship.preparation.prep_topology import prepped_pdb_path, write_prepped_pdb
-    from kinship.visualization.network_operations import _topology_path
+    from kinship.preparation.prep_topology import coordinate_file
 
     psf = tmp_path / "adk.psf"
     shutil.copy(PSF, psf)
-    assert _topology_path(str(psf)) is None  # a PSF has no coordinates
+    assert coordinate_file(str(psf)) is None  # a PSF has no coordinates
     write_prepped_pdb(Universe(PSF, DCD), prepped_pdb_path(str(psf)))
-    assert _topology_path(str(psf)) == prepped_pdb_path(str(psf))
+    assert coordinate_file(str(psf)) == prepped_pdb_path(str(psf))

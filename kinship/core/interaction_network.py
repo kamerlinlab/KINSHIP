@@ -1,20 +1,34 @@
-"""ContactResult-backed base class for interaction-network facades."""
+"""Base class of every KINSHIP network: contact results, queries, graph metrics and PyMOL output."""
 
 from pathlib import Path
-from typing import List, Dict, Optional, Any, Iterable, Mapping
+from typing import List, Dict, Optional, Any
 import numpy as np
 import pandas as pd
 import networkx as nx
-from kinship.contacts.detectors.base import Interaction
-from kinship.contacts.contact_result import ContactResult
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction import Interaction
+
+
+def _apply_derived_occupancies(result: ContactResult) -> None:
+    """Set each interaction's occupancy from the result's scores."""
+    occupancies = result.get_occupancies()
+    columns = list(result.scores.columns) if result.scores is not None else []
+    for index, interaction in enumerate(result.interactions):
+        value = occupancies.get(interaction.to_string())
+        if value is None and index < len(columns):
+            value = occupancies.get(columns[index])
+        if value is not None:
+            interaction.occupancy = float(value)
+
 
 class InteractionNetwork:
     """
     Base class for protein interaction networks.
     
-    This class provides a concrete implementation for storing and querying
-    protein interaction networks. It serves as the foundation for specialized
-    network classes (KINSHIPNetwork, KINNetwork, KIFNetwork, WatConNetwork).
+    Holds one ContactResult per source (structure or trajectory) and derives
+    the de-duplicated interactions, the score table, occupancies, a NetworkX
+    graph, and PyMOL scripts from them. KINNetwork, KIFNetwork, WatConNetwork
+    and ProteinPathNetwork extend it.
     
     Attributes:
         name (str): Name of the network
@@ -37,8 +51,29 @@ class InteractionNetwork:
         self.name = name
         self.metadata: Dict[str, Any] = {}
         self._results: Dict[str, ContactResult] = {}
-        self.prepared_dataset = None
         self._interaction_df: Optional[pd.DataFrame] = None
+
+    @classmethod
+    def from_result(cls, result: ContactResult, name: Optional[str] = None):
+        """A network holding one ContactResult.
+
+        The network is named after the result's source file unless ``name``
+        is given. Each interaction's occupancy is set from the result's scores.
+        """
+        name = name or (Path(result.source_file).stem if result.source_file else cls.__name__)
+        _apply_derived_occupancies(result)
+        network = cls(name=name)
+        network._add_source(name, result)
+        network.metadata.update(
+            source_file=result.source_file,
+            scoring_type=result.scoring_type,
+            n_frames=result.n_frames,
+        )
+        return network
+
+    def _add_source(self, source_id: str, result: ContactResult) -> None:
+        """Attach ``result`` as ``from_result`` does; subclasses that keep more per source override this."""
+        self.add_result(source_id, result)
 
     @property
     def results(self) -> Dict[str, ContactResult]:
@@ -109,44 +144,6 @@ class InteractionNetwork:
 
     def _clear_derived(self) -> None:
         """Drop values computed from the results; subclasses with caches extend this."""
-
-    def prepare(self, inputs, mapping_strategy=None):
-        """Prepare raw input sources for subsequent contact analysis."""
-        from kinship.preparation import InputCollection, PreparationPipeline, PreparedDataset
-
-        if isinstance(inputs, PreparedDataset):
-            self.prepared_dataset = inputs
-        else:
-            collection = (
-                inputs
-                if isinstance(inputs, InputCollection)
-                else InputCollection.from_sources(inputs)
-            )
-            self.prepared_dataset = PreparationPipeline().prepare(
-                collection, mapping_strategy=mapping_strategy
-            )
-        return self.prepared_dataset
-
-    def _contact_analysis_defaults(self) -> Dict[str, Any]:
-        return {}
-
-    def analyze_contacts(self, inputs=None, mapping_strategy=None, **options):
-        """Prepare (if needed), analyze, and attach all per-source results."""
-        if inputs is not None:
-            prepared = self.prepare(inputs, mapping_strategy=mapping_strategy)
-        elif self.prepared_dataset is not None:
-            prepared = self.prepared_dataset
-        else:
-            raise ValueError("No inputs available; pass inputs or call prepare() first")
-
-        from kinship.contacts.contact_analyzer import ContactAnalyzer
-
-        analyzer = getattr(self, "contact_analyzer", None) or ContactAnalyzer()
-        analysis_options = {**self._contact_analysis_defaults(), **options}
-        collection = analyzer.analyze_collection(prepared, **analysis_options)
-        for source_id, result in collection.items():
-            self.add_result(source_id, result, replace=source_id in self._results)
-        return collection
 
     def _manual_source_id(self) -> str:
         return "__manual__"
@@ -283,31 +280,6 @@ class InteractionNetwork:
                 partners.append(res1_id)
         return partners
     
-    def get_interaction_count(self) -> int:
-        """
-        Get total number of interactions in the network.
-        
-        Returns:
-            Number of interactions
-        """
-        return len(self.interactions)
-    
-    def filter_by_frequency(self, min_frequency: float) -> 'InteractionNetwork':
-        """
-        Create a new network with only high-frequency interactions.
-        
-        Args:
-            min_frequency: Minimum frequency threshold (0.0 to 1.0)
-            
-        Returns:
-            New InteractionNetwork with filtered interactions
-        """
-        filtered_network = self.__class__(name=f"{self.name}_filtered_{min_frequency}")
-        filtered_interactions = self.get_interactions(min_frequency=min_frequency)
-        filtered_network.add_interactions(filtered_interactions)
-        filtered_network.metadata = self.metadata.copy()
-        return filtered_network
-    
     def analyze(self) -> Dict[str, Any]:
         """
         Perform basic analysis on the interaction network.
@@ -342,13 +314,32 @@ class InteractionNetwork:
         # Mean frequency (using occupancy)
         mean_freq = sum(i.occupancy for i in self.interactions) / len(self.interactions)
         
-        return {
+        results = {
             'n_interactions': len(self.interactions),
             'n_residues': len(residues),
             'interaction_types': type_counts,
             'mean_frequency': mean_freq,
             'connectivity': connectivity,
         }
+        scores = self.scores
+        if scores is not None:
+            results['scoring_type'] = next(reversed(self._results.values())).scoring_type
+            results['n_frames'] = len(scores)
+            results['occupancies'] = self.get_occupancies()
+        return results
+
+    def get_occupancies(self) -> Dict[str, float]:
+        """Occupancy of each interaction, keyed by its label.
+
+        Binary scores give the fraction of frames with the contact; continuous
+        scores give the mean score. Without results every interaction is 1.0.
+        """
+        if not self._results:
+            return {interaction.to_string(): 1.0 for interaction in self.interactions}
+        occupancies: Dict[str, float] = {}
+        for result in self._results.values():
+            occupancies.update(result.get_occupancies())
+        return occupancies
     
     def to_networkx(self):
         """
@@ -386,22 +377,32 @@ class InteractionNetwork:
         
         return G
 
-    def visualize(self, output_path: str, **kwargs) -> None:
-        """Write interaction and residue-sphere PyMOL scripts.
+    def visualize(
+        self,
+        output_path: str,
+        *,
+        scores: Optional[Dict] = None,
+        residue_scores: Optional[Dict] = None,
+        min_score: float = 0.0,
+        color_by_type: bool = True,
+        score_name: str = "occupancy",
+        ligand_color_by: str = "type",
+    ) -> List[Path]:
+        """Write interaction dashes and residue spheres; see ``write_dual_pymol``.
 
         Subclasses override this with their own scores and options.
         """
         from kinship.visualization.pymol_export import write_dual_pymol
 
-        write_dual_pymol(
+        return write_dual_pymol(
             output_path,
             interactions=self.interactions,
-            scores=kwargs.get("scores"),
-            residue_scores=kwargs.get("residue_scores"),
-            min_score=kwargs.get("min_score", 0.0),
-            color_by_type=kwargs.get("color_by_type", True),
-            score_name=kwargs.get("score_name", "occupancy"),
-            ligand_color_by=kwargs.get("ligand_color_by", "type"),
+            scores=scores,
+            residue_scores=residue_scores,
+            min_score=min_score,
+            color_by_type=color_by_type,
+            score_name=score_name,
+            ligand_color_by=ligand_color_by,
         )
 
     def get_CPL(
@@ -475,9 +476,10 @@ class InteractionNetwork:
 
     def __repr__(self) -> str:
         """String representation of the network."""
+        scores = self.scores
+        frames = f", frames={len(scores)}" if scores is not None else ""
         return (f"{self.__class__.__name__}(name='{self.name}', "
-                f"interactions={len(self.interactions)}, "
-                f"residues={len(self.get_residues())})")
+                f"interactions={len(self.interactions)}{frames})")
     
     def __len__(self) -> int:
         """Return number of interactions."""

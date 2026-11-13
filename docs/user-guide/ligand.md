@@ -136,7 +136,7 @@ for ri in result.residue_interactions:
 top_10 = result.get_top_interactions(n=10, by='total_energy')
 
 # Filter by interaction type
-from kinship.contacts import InteractionType
+from kinship import InteractionType
 hbonds = result.get_interactions_by_type(InteractionType.HBOND)
 
 # Filter by distance

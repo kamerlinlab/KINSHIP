@@ -1,26 +1,21 @@
 """
 KINSHIP Alignment Module.
 
-Provides MSA computation, structural alignment, and residue mapping
+Provides sequence and structure alignment, superposition, and residue mapping
 for comparative contact analysis across homologous proteins.
 """
 
 from kinship.alignment.msa import MSAAligner, MultipleSequenceAlignment
-from kinship.alignment.structural import StructuralAligner, superposition_transform
+from kinship.alignment.superposition import Superposition, fit, superpose
 from kinship.alignment.residue_mapping import ResidueMapper
-from kinship.alignment.sequence_utils import (
-    extract_sequence_from_pdb,
-    one_to_three_letter,
-    three_to_one_letter,
-)
+from kinship.alignment.structure_alignment import align_structures
 
 __all__ = [
     "MSAAligner",
     "MultipleSequenceAlignment",
-    "StructuralAligner",
-    "superposition_transform", 
+    "Superposition",
+    "fit",
+    "superpose",
     "ResidueMapper",
-    "extract_sequence_from_pdb",
-    "one_to_three_letter",
-    "three_to_one_letter",
+    "align_structures",
 ]

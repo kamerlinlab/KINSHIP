@@ -6,13 +6,8 @@ KIN and KIF file formats into KINSHIP's unified ContactResult structure.
 """
 
 from pathlib import Path
-from kinship.contacts import (
-    load_kin_pdb,
-    load_kin_md,
-    load_kif,
-    load_legacy,
-    InteractionType,
-)
+from kinship.contacts import load_kin_pdb, load_kin_md, load_kif, load_legacy
+from kinship.core import InteractionType
 
 
 def main():

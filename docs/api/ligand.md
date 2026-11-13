@@ -33,7 +33,6 @@
     options:
       show_source: true
       members:
-        - classify
         - classify_simple
 
 ## SAPTComponents

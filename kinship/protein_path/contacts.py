@@ -9,9 +9,9 @@ from __future__ import annotations
 from dataclasses import replace
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, Union
 
-from kinship.contacts.contact_result import ContactResult
-from kinship.contacts.detectors.base import Interaction
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction import Interaction
+from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import MoleculeKind
 from kinship.protein_path.topology import endpoint_graph_id
 

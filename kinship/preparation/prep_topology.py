@@ -1,6 +1,7 @@
 """Assign PDB chainIDs and write a reloadable prepped topology (PDB or PQR)."""
 
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 from string import ascii_lowercase, ascii_uppercase
 
@@ -61,6 +62,14 @@ def assign_chain_ids(universe: Universe) -> Universe:
         letter = _CHAIN_LETTERS[occurrence]
         seen_counts[resnum] = occurrence + 1
         residue.atoms.chainIDs = [letter] * len(residue.atoms)
+    return universe
+
+
+def labelled_universe(topology, trajectory=None) -> Universe:
+    """Universe with chain IDs, assigned as contact analysis assigns them when missing."""
+    universe = Universe(str(topology), trajectory) if trajectory is not None else Universe(str(topology))
+    if needs_chain_assignment(universe):
+        assign_chain_ids(universe)
     return universe
 
 
@@ -194,3 +203,27 @@ def prepped_pdb_path(source_file: str) -> str:
 def prepped_pqr_path(source_file: str) -> str:
     source = Path(source_file)
     return str(source.with_name(f"{source.stem}_prepped.pqr"))
+
+
+def coordinate_file(source):
+    """A file with coordinates for ``source``.
+
+    That is ``source`` itself, or, for a topology without coordinates
+    (prmtop, psf, ...), the prepped PDB or PQR that contact analysis wrote
+    beside it when it assigned chains. None when neither exists.
+    """
+    if not source or not Path(source).is_file():
+        return None
+    for path in (str(source), prepped_pdb_path(str(source)), prepped_pqr_path(str(source))):
+        if Path(path).is_file() and _has_coordinates(path, Path(path).stat().st_mtime):
+            return path
+    return None
+
+
+@lru_cache(maxsize=64)
+def _has_coordinates(path: str, _mtime: float) -> bool:
+    try:
+        Universe(path).atoms.positions
+    except Exception:
+        return False
+    return True

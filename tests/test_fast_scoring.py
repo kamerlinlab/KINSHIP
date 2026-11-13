@@ -67,7 +67,8 @@ def test_hbond_pairs_without_bonds(tmp_path):
     """PQR reloads have hydrogens and no bonds; indexing must not require bonds."""
     from MDAnalysis import Universe
 
-    from kinship.contacts.fast.hbonds import determine_hbond_pairs
+    from kinship.contacts.fast.hbonds import map_hbonds
+    from kinship.contacts.selections import protein_selection
 
     pdb = tmp_path / "hbond.pdb"
     pdb.write_text(
@@ -80,14 +81,14 @@ def test_hbond_pairs_without_bonds(tmp_path):
     universe = Universe(str(pdb))
     universe.add_TopologyAttr("charges", np.array([-0.4, 0.4, -0.6, 0.4]))
     universe.add_TopologyAttr("masses", np.array([14.0, 1.008, 16.0, 1.008]))
-    pairs = determine_hbond_pairs(universe)
+    pairs = map_hbonds(universe, protein_selection())
     assert (1, 5) in pairs
 
 
 def test_wrapped_water_resid_does_not_merge_with_solute(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.constants import WATER_CONTACT_ID_BASE
+    from kinship.core.constants import WATER_CONTACT_ID_BASE
     from kinship.contacts.fast.water import water_atom_contact_ids
 
     pdb = tmp_path / "wrap.pdb"
@@ -108,7 +109,7 @@ def test_wrapped_water_resid_does_not_merge_with_solute(tmp_path):
 def test_water_endpoint_uses_topology_resid_not_internal_id(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.constants import WATER_CONTACT_ID_BASE
+    from kinship.core.constants import WATER_CONTACT_ID_BASE
     from kinship.contacts.fast.hits import PairTrace
     from kinship.contacts.fast.result_builder import build_fast_result
     from kinship.visualization.pymol_export import _endpoint_selection
@@ -165,10 +166,10 @@ def test_water_endpoint_uses_topology_resid_not_internal_id(tmp_path):
     assert "1000001" not in _endpoint_selection(water_endpoint)
 
 
-def test_presence_matrix_marks_each_frame():
-    from kinship.contacts.detectors.base import Interaction
-    from kinship.contacts.fast.result_builder import presence_matrix, unique_interactions
-    from kinship.contacts.interaction_types import InteractionType
+def test_contact_presence_marks_each_frame_across_blocks():
+    from kinship.core.interaction import Interaction
+    from kinship.contacts.fast.result_builder import ContactPresence
+    from kinship.core.interaction_types import InteractionType
     from kinship.core.endpoints import Endpoint
 
     first = Interaction(
@@ -181,20 +182,25 @@ def test_presence_matrix_marks_each_frame():
         Endpoint.from_residue("LEU", 20),
         InteractionType.HBOND,
     )
-    frames = [[first], [first, second], []]
-    interactions = unique_interactions(frames)
-    matrix = presence_matrix(frames, interactions)
+    early, late = ContactPresence(), ContactPresence()
+    early.add(0, [first])
+    early.add(1, [first, second, first])   # a contact found twice on a frame counts once
+    late.add(2, [])
+    late.add(3, [second])
+    early.update(late)
 
+    interactions = early.interactions()
+    matrix = early.scores(4)
     assert len(interactions) == 2
-    assert matrix.shape == (3, 2)
-    assert matrix.to_numpy().sum() == 3.0
-    assert matrix.iloc[2].to_numpy().sum() == 0.0
+    assert matrix.shape == (4, 2)
+    assert matrix[first.key.to_token()].tolist() == [1.0, 1.0, 0.0, 0.0]
+    assert matrix[second.key.to_token()].tolist() == [0.0, 1.0, 0.0, 1.0]
 
 
 def test_density_alignment_leaves_the_caller_universe(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.watcon.density import compute_density_sites
+    from kinship.water.density import compute_density_sites
 
     pdb = tmp_path / "site.pdb"
     pdb.write_text(
@@ -329,11 +335,8 @@ def test_active_region_limits_waters_and_water_guard(tmp_path):
     # The region limits waters only: every protein residue stays in.
     assert set(universe.select_atoms(hbond_sel).resids) == {1, 2, 10}
 
-    from kinship.contacts.fast.active_region import (
-        MAX_WATER_MOLECULES,
-        abort_if_too_many_waters,
-        water_molecule_count,
-    )
+    from kinship.core.constants import MAX_WATER_MOLECULES
+    from kinship.water.limits import abort_if_too_many_waters, water_molecule_count
 
     # An 8 Å sphere is well under the cap; a solvent box is not.
     abort_if_too_many_waters(water_molecule_count(universe.select_atoms(water_sel)))
@@ -341,7 +344,7 @@ def test_active_region_limits_waters_and_water_guard(tmp_path):
     try:
         abort_if_too_many_waters(MAX_WATER_MOLECULES + 1)
     except RuntimeError as exc:
-        assert "kinship/contacts/constants.py" in str(exc)
+        assert "kinship/core/constants.py" in str(exc)
     else:
         raise AssertionError("expected the water-count guard to stop")
 
@@ -350,7 +353,7 @@ def test_clustered_density_uses_active_region_waters(tmp_path):
     from MDAnalysis import Universe
 
     from kinship.contacts.fast.active_region import active_region_selections
-    from kinship.watcon.density import compute_density_sites
+    from kinship.water.density import compute_density_sites
 
     pdb = tmp_path / "site.pdb"
     pdb.write_text(
@@ -396,7 +399,7 @@ def test_persistent_shell_water_is_a_density_site(tmp_path):
     import numpy as np
 
     from kinship.contacts.fast.active_region import active_region_selections
-    from kinship.watcon.density import compute_density_sites
+    from kinship.water.density import compute_density_sites
 
     pdb = tmp_path / "static.pdb"
     pdb.write_text(
@@ -442,7 +445,7 @@ def test_density_grid_follows_a_moving_active_region(tmp_path):
     import numpy as np
 
     from kinship.contacts.fast.active_region import active_region_selections
-    from kinship.watcon.density import compute_density_sites
+    from kinship.water.density import compute_density_sites
 
     pdb = tmp_path / "moving.pdb"
     pdb.write_text(
@@ -520,14 +523,6 @@ def test_site_seen_twice_in_a_frame_keeps_its_best_hit():
     hits.add(KIND_CLUSTERED, (5, 1000), 0.9, 2.8)
     hits.add(KIND_CLUSTERED, (5, 1000), 0.2, 1.0)
     assert hits.by_kind[KIND_CLUSTERED][(5, 1000)] == [0.9, 2.8]
-
-
-def test_measured_minimum_allows_unscored_geometry_pair():
-    from kinship.contacts.fast.result_builder import measured_minimum
-
-    distances = {(55, 58): np.array([0.0, 4.2, 0.0])}
-    assert measured_minimum((np.int64(55), np.int64(58)), distances) == pytest.approx(4.2)
-    assert measured_minimum((np.int64(55), np.int64(58)), {}) == 0.0
 
 
 def test_active_region_limits_waters_but_not_the_solute(tmp_path):
@@ -699,3 +694,110 @@ def test_clustered_mode_keeps_solute_contacts_in_the_region():
 
 def test_water_contacts_only_drops_solute_contacts_in_fast_modes():
     assert _pairs(_clustered_result(water_contacts_only=True)) == {(1, 1000, "vdw")}
+
+
+def test_density_sites_read_only_the_strided_frames(tmp_path):
+    """A water present only on frames that stride skips is not a site."""
+    from MDAnalysis import Universe
+
+    from kinship.water.density import compute_density_sites
+
+    pdb = tmp_path / "stride.pdb"
+    pdb.write_text(
+        "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
+        "ATOM      2  O   WAT A  10       3.000   0.000   0.000  1.00  0.00           O\n"
+        "END\n"
+    )
+    coordinates = np.zeros((4, 2, 3))
+    coordinates[0::2, 1, 0] = 3.0   # scored frames 0 and 2
+    coordinates[1::2, 1, 1] = 6.0   # skipped frames 1 and 3
+    universe = _universe_with_dcd(pdb, coordinates)
+    with pytest.warns(UserWarning, match="TIP3P"):
+        result = compute_density_sites(
+            universe,
+            ["WAT"],
+            alignment_selection="protein and name CA",
+            scratch_dir=str(tmp_path),
+            step=2,
+        )
+    centers = np.vstack(list(result.centers.values()))
+    assert np.min(np.linalg.norm(centers - [3.0, 0.0, 0.0], axis=1)) < 0.5
+    assert np.min(np.linalg.norm(centers - [0.0, 6.0, 0.0], axis=1)) > 2.0
+    assert len(Universe(str(pdb), result.metadata["aligned_trajectory"]).trajectory) == 2
+
+
+def _charged_mini_system(tmp_path, n_frames=2):
+    """ALA 1 and ALA 5 in hydrophobic contact, one water between them, with charges."""
+    from MDAnalysis import Universe, Writer
+
+    pdb = tmp_path / "mini.pdb"
+    pdb.write_text(
+        "ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N\n"
+        "ATOM      2  CA  ALA A   1       1.500   0.000   0.000  1.00  0.00           C\n"
+        "ATOM      3  C   ALA A   1       2.000   1.400   0.000  1.00  0.00           C\n"
+        "ATOM      4  O   ALA A   1       1.500   2.400   0.000  1.00  0.00           O\n"
+        "ATOM      5  CB  ALA A   1       2.000  -0.800   1.200  1.00  0.00           C\n"
+        "ATOM      6  N   ALA A   5       5.000   0.000   0.000  1.00  0.00           N\n"
+        "ATOM      7  CA  ALA A   5       9.500   0.000   0.000  1.00  0.00           C\n"
+        "ATOM      8  C   ALA A   5      10.000   1.400   0.000  1.00  0.00           C\n"
+        "ATOM      9  O   ALA A   5       9.500   2.400   0.000  1.00  0.00           O\n"
+        "ATOM     10  CB  ALA A   5      10.000  -0.800   1.200  1.00  0.00           C\n"
+        "HETATM   11  O   HOH A  10       4.000   0.500   0.000  1.00  0.00           O\n"
+        "ATOM     12  H   ALA A   1       0.000   0.000  20.000  1.00  0.00           H\n"
+        "END\n"
+    )
+    universe = Universe(str(pdb))
+    dcd = tmp_path / "mini.dcd"
+    with Writer(str(dcd), n_atoms=universe.atoms.n_atoms) as writer:
+        for _ in range(n_frames):
+            writer.write(universe.atoms)
+    loaded = Universe(str(pdb), str(dcd))
+    loaded.add_TopologyAttr("charges", np.zeros(loaded.atoms.n_atoms))
+    return loaded, str(pdb), str(dcd)
+
+
+@pytest.mark.parametrize("water_mode", ["individual", "clustered"])
+def test_empty_water_region_keeps_solute_contacts(tmp_path, water_mode):
+    from kinship.contacts.contact_analyzer import ContactAnalyzer
+
+    universe, pdb, dcd = _charged_mini_system(tmp_path)
+    result = ContactAnalyzer(scoring="binary")._analyze_universe(
+        universe,
+        pdb,
+        trajectory=dcd,
+        fast=True,
+        n_jobs=1,
+        include_waters=True,
+        water_mode=water_mode,
+        active_region="resid 5",
+        active_region_radius=1.0,  # no water this close
+        site_output=None,
+        scratch_dir=str(tmp_path),
+    )
+    assert [interaction.to_string() for interaction in result.interactions] == [
+        "ALA1 ALA5 hydrophobic sc-sc"
+    ]
+    assert len(result.scores) == 2
+
+
+@pytest.mark.parametrize("fast", [True, False])
+def test_clustered_stride_scores_the_strided_frames(tmp_path, fast):
+    from kinship.contacts.contact_analyzer import ContactAnalyzer
+
+    universe, pdb, dcd = _charged_mini_system(tmp_path, n_frames=5)
+    result = ContactAnalyzer(scoring="binary")._analyze_universe(
+        universe,
+        pdb,
+        trajectory=dcd,
+        fast=fast,
+        n_jobs=1,
+        stride=2,
+        include_waters=True,
+        water_mode="clustered",
+        site_output=None,
+        scratch_dir=str(tmp_path / "not_yet_made"),
+    )
+    assert len(result.scores) == 3  # frames 0, 2, 4
+    assert result.metadata["n_frames"] == 5
+    assert any(endpoint.name == "WCL" for interaction in result.interactions
+               for endpoint in (interaction.endpoint1, interaction.endpoint2))

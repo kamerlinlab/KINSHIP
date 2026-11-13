@@ -4,15 +4,15 @@ from typing import Optional, List
 from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 from kinship.contacts.detectors.base import (
     InteractionDetector,
-    Interaction,
     is_ligand,
     is_nucleic,
     names_clause,
     residue_atoms,
 )
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint
 
 

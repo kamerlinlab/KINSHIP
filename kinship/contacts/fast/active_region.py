@@ -4,10 +4,7 @@ from __future__ import annotations
 
 import warnings
 
-import numpy as np
-
-from kinship.contacts.constants import MAX_WATER_MOLECULES
-from kinship.contacts.selections import macromolecule_selection, solute_selection
+from kinship.contacts.selections import macromolecule_selection, residue_label, solute_selection
 
 
 def active_region_selections(
@@ -53,7 +50,6 @@ def _warn_unnamed_reference(reference_atoms, solute_atoms: str, waters: str) -> 
     ).residues
     if len(outside) == 0:
         return
-    from kinship.contacts.selections import residue_label
 
     labels = ", ".join(residue_label(residue) for residue in outside)
     warnings.warn(
@@ -81,58 +77,3 @@ def solute_heavy_selection(
     if ligand_selection:
         solute = f"({solute} or {ligand_selection})"
     return f"not name H* and {solute}"
-
-
-def abort_if_too_many_waters(n_waters: int, *, limit: int = MAX_WATER_MOLECULES) -> None:
-    """Stop before distance, density, or hydrogen-bond work on a full solvent box."""
-    count = int(n_waters)
-    if count <= int(limit):
-        return
-    raise RuntimeError(
-        f"Stopping: {count} waters would be included in the contact calculation "
-        f"(limit {int(limit)}). "
-        "Pass active_region to restrict the waters, or raise "
-        "MAX_WATER_MOLECULES in kinship/contacts/constants.py."
-    )
-
-
-def water_molecule_count(atomgroup) -> int:
-    """Number of distinct water residues in an atom group."""
-    if atomgroup is None or len(atomgroup) == 0:
-        return 0
-    return int(np.unique(atomgroup.resindices).size)
-
-
-def inspect_water_trajectory(universe, atomgroup, padding: float = 2.0):
-    """One pass: enforce the water-count limit and return the density box.
-
-    The box is the min/max of ``atomgroup`` on every frame, plus ``padding`` Å.
-    ``None`` means no water was present on any frame.
-    """
-    if atomgroup is None:
-        return None
-    lo = np.full(3, np.inf)
-    hi = np.full(3, -np.inf)
-    saw_atoms = False
-    for _ in universe.trajectory:
-        abort_if_too_many_waters(water_molecule_count(atomgroup))
-        if len(atomgroup) == 0:
-            continue
-        positions = np.asarray(atomgroup.positions, dtype=float)
-        lo = np.minimum(lo, positions.min(axis=0))
-        hi = np.maximum(hi, positions.max(axis=0))
-        saw_atoms = True
-    if len(universe.trajectory):
-        universe.trajectory[0]
-    if not saw_atoms:
-        return None
-    lo = lo - padding
-    hi = hi + padding
-    span = hi - lo
-    center = (lo + hi) / 2.0
-    return center, float(span[0]), float(span[1]), float(span[2])
-
-
-def abort_if_water_group_too_large(universe, atomgroup) -> None:
-    """Abort if any frame of an updating water group exceeds the water limit."""
-    inspect_water_trajectory(universe, atomgroup)

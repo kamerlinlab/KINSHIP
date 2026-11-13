@@ -10,6 +10,12 @@ from MDAnalysis.analysis.hydrogenbonds.hbond_analysis import (
     HydrogenBondAnalysis as HBA,
 )
 
+from kinship.contacts.fast.parallel import worker_count
+from kinship.contacts.options import water_shell_clause
+from kinship.contacts.selections import solute_selection
+from kinship.contacts.trajectory_run import run_frame_blocks
+from kinship.core.constants import WATER_CONTACT_ID_BASE
+
 HbondMap = Dict[Tuple[int, int], Tuple[str, str]]
 
 # Frames per HydrogenBondAnalysis run. Bounds the observation table held at once.
@@ -42,8 +48,6 @@ def hbond_selections(universe, selection: str) -> Optional[Tuple[str, str, str]]
 
 def _contact_ids(universe, water_names: Optional[Sequence[str]] = None) -> np.ndarray:
     """Residue numbers used as contact keys; waters are shifted off the solute range."""
-    from kinship.contacts.constants import WATER_CONTACT_ID_BASE
-
     ids = np.asarray(universe.atoms.resids, dtype=np.int64)
     if not water_names:
         return ids
@@ -79,7 +83,7 @@ def _parts_by_residue(universe, observations, water_names: Optional[Sequence[str
     return hbond_map
 
 
-def _hbond_block(universe, selections, frames: Sequence[int], water_names=None) -> HbondMap:
+def _hbond_frame_block(universe, frames: Sequence[int], _first_position, selections, water_names=None) -> HbondMap:
     donors, hydrogens, acceptors = selections
     analysis = HBA(
         universe=universe,
@@ -89,12 +93,6 @@ def _hbond_block(universe, selections, frames: Sequence[int], water_names=None) 
     )
     analysis.run(frames=list(frames))
     return _parts_by_residue(universe, analysis.results.hbonds, water_names)
-
-
-def _hbond_block_worker(topology: str, trajectory: str, selections, frames, water_names) -> HbondMap:
-    from kinship.contacts.fast.parallel import worker_universe
-
-    return _hbond_block(worker_universe(topology, trajectory), selections, frames, water_names)
 
 
 def map_hbonds(
@@ -116,28 +114,15 @@ def map_hbonds(
     selections = hbond_selections(universe, selection)
     if selections is None:
         return {}
-    frames = list(range(0, len(universe.trajectory), stride))
-    parallel = n_jobs != 1 and len(frames) > 1 and topology and trajectory
-    workers = 1
-    if parallel:
-        from kinship.contacts.fast.parallel import worker_count
 
-        workers = worker_count(n_jobs, len(frames))
+    frames = list(range(0, len(universe.trajectory), stride))
+    files = (topology, trajectory) if n_jobs != 1 and len(frames) > 1 and topology and trajectory else None
+    workers = worker_count(n_jobs, len(frames)) if files else 1
     size = max(1, min(HBOND_BLOCK_FRAMES, math.ceil(len(frames) / workers)))
     blocks = [frames[start:start + size] for start in range(0, len(frames), size)]
-
-    if parallel and len(blocks) > 1:
-        from kinship.contacts.fast.parallel import run_parallel
-
-        maps = run_parallel(
-            [
-                (_hbond_block_worker, (topology, trajectory, selections, block, water_names))
-                for block in blocks
-            ],
-            n_jobs,
-        )
-    else:
-        maps = [_hbond_block(universe, selections, block, water_names) for block in blocks]
+    maps = run_frame_blocks(
+        universe, files, blocks, n_jobs, _hbond_frame_block, selections, water_names
+    )
 
     hbond_map: HbondMap = {}
     for block_map in maps:
@@ -151,35 +136,6 @@ def water_region_selection(
     ligand_selection: str | None = None,
 ) -> str:
     """Solute plus the waters scored when no active region is set."""
-    from kinship.contacts.options import water_shell_clause
-    from kinship.contacts.selections import solute_selection
-
     waters = " ".join(str(name) for name in water_names)
     shell = water_shell_clause(water_shell_radius, ligand_selection)
     return f"({solute_selection(ligand_selection)} or (resname {waters}{shell}))"
-
-
-def determine_hbond_pairs(universe, stride: int = 1, n_jobs: int = 1, **paths) -> HbondMap:
-    """Index protein H-bond residue pairs over the selected frames."""
-    from kinship.contacts.selections import protein_selection
-
-    return map_hbonds(universe, protein_selection(), stride, n_jobs, **paths)
-
-
-def determine_water_region_hbond_pairs(
-    universe,
-    water_names,
-    water_shell_radius: float | None = 8.0,
-    stride: int = 1,
-    n_jobs: int = 1,
-    **paths,
-) -> HbondMap:
-    """Index H-bonds in protein plus the configured water region."""
-    from kinship.contacts.fast.active_region import abort_if_water_group_too_large
-    from kinship.contacts.options import water_shell_clause
-
-    waters = " ".join(str(name) for name in water_names)
-    shell = f"resname {waters}{water_shell_clause(water_shell_radius)}"
-    abort_if_water_group_too_large(universe, universe.select_atoms(shell, updating=True))
-    selection = water_region_selection(water_names, water_shell_radius)
-    return map_hbonds(universe, selection, stride, n_jobs, water_names=water_names, **paths)

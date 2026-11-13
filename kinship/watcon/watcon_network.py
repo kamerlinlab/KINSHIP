@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
 import numpy as np
@@ -10,32 +11,31 @@ import pandas as pd
 
 from kinship.analysis.regression import RegressionAnalyzer
 from kinship.contacts.contact_analyzer import ContactAnalyzer
-from kinship.contacts.contact_result import ContactResult, assign_ligand_trajectory_atoms
-from kinship.contacts.detectors.base import Interaction
-from kinship.core.kinship_network import KINSHIPNetwork
-from kinship.scoring import WATCON_PRESET
+from kinship.core.contact_result import ContactResult
+from kinship.watcon.ligand_atoms import assign_ligand_trajectory_atoms
+from kinship.core.interaction import Interaction
+from kinship.core.interaction_network import InteractionNetwork
 from kinship.watcon.analysis import (
     build_water_graph,
     interaction_counts,
-    is_water_name,
     network_summary,
     per_residue_hydration,
 )
-from kinship.watcon.conservation import analyze_conservation
+from kinship.watcon.conservation import spatial_conservation
 from kinship.watcon.geometry import (
     classify_water_geometry as calculate_water_geometry,
     cluster_angle_pairs,
 )
-from kinship.watcon.models import (
-    WaterAnalysisSummary,
-    WaterCommonalityResult,
-    WaterSite,
-)
+from kinship.watcon.models import WaterAnalysisSummary, WaterCommonalityResult
+from kinship.water.models import WaterSite
+from kinship.contacts.options import AnalysisOptions
+from kinship.contacts.selections import LigandSpec
+from kinship.water.coordinates import extract_water_coordinates
 
 logger = logging.getLogger(__name__)
 
 
-class WatConNetwork(KINSHIPNetwork):
+class WatConNetwork(InteractionNetwork):
     """Analyze individual-water and spatial water-site interaction networks."""
 
     def __init__(
@@ -44,7 +44,6 @@ class WatConNetwork(KINSHIPNetwork):
         contact_analyzer_config: Optional[Dict[str, Any]] = None,
     ):
         super().__init__(name)
-        self.scoring_preset = WATCON_PRESET
         self.contact_analyzer = ContactAnalyzer(**(contact_analyzer_config or {}))
         self.conserved_threshold = 0.5
         self.water_coordinates: Dict[str, np.ndarray] = {}
@@ -77,13 +76,6 @@ class WatConNetwork(KINSHIPNetwork):
         else:
             self.regression_analyzer = None
 
-    def _contact_analysis_defaults(self) -> Dict[str, Any]:
-        return {
-            "include_waters": True,
-            "water_mode": "individual",
-            "fast": True,
-        }
-
     @property
     def contact_results(self) -> Dict[str, ContactResult]:
         """Compatibility alias for canonical per-source results."""
@@ -96,6 +88,13 @@ class WatConNetwork(KINSHIPNetwork):
             source_id: list(result.interactions)
             for source_id, result in self.results.items()
         }
+
+    def _add_source(self, source_id: str, result: ContactResult) -> None:
+        self.add_structure(
+            source_id,
+            contact_result=result,
+            water_mode=result.metadata.get("water_mode") or "individual",
+        )
 
     @property
     def trajectory_result(self) -> Optional[ContactResult]:
@@ -124,14 +123,14 @@ class WatConNetwork(KINSHIPNetwork):
         if water_mode not in {"individual", "clustered"}:
             raise ValueError("water_mode must be 'individual' or 'clustered'")
 
+        options = {
+            "fast": True,
+            "include_waters": True,
+            "water_mode": water_mode,
+            "water_contacts_only": water_contacts_only,
+            **analyze_kwargs,
+        }
         if contact_result is None and topology is not None:
-            options = {
-                "fast": True,
-                "include_waters": True,
-                "water_mode": water_mode,
-                "water_contacts_only": water_contacts_only,
-                **analyze_kwargs,
-            }
             contact_result = self.contact_analyzer.analyze(topology, trajectory, **options)
         if contact_result is None:
             contact_result = ContactResult(
@@ -149,32 +148,14 @@ class WatConNetwork(KINSHIPNetwork):
 
         if topology is not None:
             from MDAnalysis import Universe
-            from kinship.watcon.coordinates import extract_water_coordinates
-
-            from kinship.contacts.constants import DEFAULT_WATER_NAMES
-            from kinship.contacts.options import water_shell_clause
-            from kinship.contacts.selections import LigandSpec
 
             universe = Universe(topology, trajectory) if trajectory else Universe(topology)
-            ligand_selection = LigandSpec.parse(analyze_kwargs.get("ligands")).clause
-            water_names = tuple(analyze_kwargs.get("water_names") or DEFAULT_WATER_NAMES)
-            # Water heavy atoms in the shell, the same waters the analysis scored.
-            water_limit = (
-                f"resname {' '.join(water_names)} and not name H*"
-                + water_shell_clause(analyze_kwargs.get("water_shell_radius", 8.0), ligand_selection)
+            analysis = AnalysisOptions(**options)
+            water_names = analysis.water_names
+            # Water heavy atoms in the region or shell: the same waters the analysis scored.
+            water_limit = analysis.water_heavy_selection(
+                universe, LigandSpec.parse(analysis.ligands).clause
             )
-            reference = analyze_kwargs.get("active_region")
-            if reference and analyze_kwargs.get("active_region_only", True):
-                from kinship.contacts.fast.active_region import active_region_selections
-
-                water_limit, _ = active_region_selections(
-                    universe,
-                    reference,
-                    float(analyze_kwargs.get("active_region_radius", 8.0)),
-                    use_com=bool(analyze_kwargs.get("active_region_com", False)),
-                    water_names=water_names,
-                    ligand_selection=ligand_selection,
-                )
             contacts = assign_ligand_trajectory_atoms(
                 contacts,
                 universe,
@@ -351,31 +332,27 @@ class WatConNetwork(KINSHIPNetwork):
         name, number and chain.
         """
         threshold = self.conserved_threshold if min_conservation is None else min_conservation
-        coordinates = dict(coordinates_by_structure or self.water_coordinates)
-        if not coordinates:
-            coordinates = self._coordinates_from_interactions()
-        coordinates = {
-            source_id: values
-            for source_id, values in coordinates.items()
-            if source_id != "trajectory"
-        }
-        if transforms is None and coordinates_by_structure is None:
-            transforms = self._superposition_transforms(coordinates)
-
-        structures = {
-            source_id: interactions
-            for source_id, interactions in self.structures.items()
-            if source_id in coordinates
-        }
-        self.commonality_result = analyze_conservation(
-            coordinates,
-            structures,
+        if transforms is None and coordinates_by_structure is not None:
+            transforms = {}  # coordinates passed in are already in one frame
+        coordinates = dict(coordinates_by_structure or self.water_coordinates) or None
+        self.commonality_result = spatial_conservation(
+            {
+                source_id: interactions
+                for source_id, interactions in self.structures.items()
+                if source_id != "trajectory"
+            },
+            self.structure_topologies,
+            coordinates_by_structure=(
+                {source_id: values for source_id, values in coordinates.items() if source_id != "trajectory"}
+                if coordinates
+                else None
+            ),
+            transforms=transforms,
+            match_residues=match_residues,
             site_cutoff=site_cutoff,
             min_conservation=threshold,
             local_density_radius=local_density_radius,
-            transforms=transforms,
             min_samples=min_samples,
-            residue_maps=self._residue_maps(coordinates) if match_residues else None,
         )
         self.shared_sites = dict(self.commonality_result.sites)
         self.water_conservation_scores = {
@@ -384,69 +361,6 @@ class WatConNetwork(KINSHIPNetwork):
         }
         self.water_conserved_interactions = self.commonality_result.conserved_edges
         return self.commonality_result
-
-    def _topology_ids(self, coordinates: Mapping[str, np.ndarray]) -> List[str]:
-        """Structures with a topology; the first is the superposition reference."""
-        return [
-            source_id
-            for source_id in coordinates
-            if source_id in self.structure_topologies
-        ]
-
-    def _superposition_transforms(
-        self,
-        coordinates: Mapping[str, np.ndarray],
-    ) -> Optional[Dict[str, tuple[np.ndarray, np.ndarray]]]:
-        """Superpose each static structure onto the first one that has a topology."""
-        topology_ids = self._topology_ids(coordinates)
-        if len(topology_ids) < 2:
-            return None
-        from kinship.alignment.structural import superposition_transform
-
-        reference_id = topology_ids[0]
-        reference_topology = self.structure_topologies[reference_id]
-        transforms: Dict[str, tuple[np.ndarray, np.ndarray]] = {}
-        for source_id in topology_ids[1:]:
-            transforms[source_id] = superposition_transform(
-                reference_topology,
-                self.structure_topologies[source_id],
-            )
-        return transforms
-
-    def _residue_maps(self, coordinates: Mapping[str, np.ndarray]) -> Optional[Dict[str, Dict]]:
-        """Per structure, protein residue → the reference residue it pairs with."""
-        topology_ids = self._topology_ids(coordinates)
-        if len(topology_ids) < 2:
-            return None
-        from kinship.alignment.structural import residue_correspondence
-
-        reference_topology = self.structure_topologies[topology_ids[0]]
-        return {
-            source_id: residue_correspondence(reference_topology, self.structure_topologies[source_id])
-            for source_id in topology_ids[1:]
-        }
-
-    def _coordinates_from_interactions(self) -> Dict[str, np.ndarray]:
-        result: Dict[str, np.ndarray] = {}
-        for structure, interactions in self.structures.items():
-            values = []
-            for interaction in interactions:
-                for endpoint, is_water in (
-                    (interaction.endpoint1.water_info, interaction.endpoint1.is_water),
-                    (interaction.endpoint2.water_info, interaction.endpoint2.is_water),
-                ):
-                    if not is_water:
-                        continue
-                    coordinate = endpoint.get("coordinate", endpoint.get("coordinates", endpoint.get("center")))
-                    if coordinate is not None:
-                        values.append(np.asarray(coordinate, dtype=float))
-            coordinates = np.asarray(values, dtype=float).reshape(-1, 3)
-            result[structure] = (
-                np.unique(coordinates, axis=0)
-                if len(coordinates)
-                else coordinates
-            )
-        return result
 
     def find_conserved_water_sites(
         self,
@@ -508,7 +422,20 @@ class WatConNetwork(KINSHIPNetwork):
             else self.geometry_result
         )
 
-    def visualize(self, output_path: str, **kwargs) -> None:
+    def visualize(
+        self,
+        output_path: str,
+        *,
+        min_score: float = 0.0,
+        color_by_type: bool = True,
+        ligand_color_by: str = "type",
+    ) -> List[Path]:
+        """Write water and solute contacts as dashes and endpoint spheres.
+
+        Sizes follow water importance when ``calculate_water_importance_scores``
+        has run, and occupancy otherwise. ``foo.pml`` writes
+        ``visualization/foo_watcon_{importance,occupancy}_{interactions,residues}.pml``.
+        """
         from kinship.visualization.pymol_export import (
             residue_scores_from_interactions,
             write_dual_pymol,
@@ -529,30 +456,15 @@ class WatConNetwork(KINSHIPNetwork):
                     )
                     if water_id in self.water_importance_scores:
                         residue_scores[endpoint] = self.water_importance_scores[water_id]
-        write_dual_pymol(
+        return write_dual_pymol(
             output_path,
             interactions=self.interactions,
             scores=scores,
             residue_scores=residue_scores,
-            min_score=kwargs.pop("min_score", 0.0),
-            color_by_type=kwargs.pop("color_by_type", True),
+            min_score=min_score,
+            color_by_type=color_by_type,
             score_name=(
                 "watcon_importance" if self.water_importance_scores else "watcon_occupancy"
             ),
-            ligand_color_by=kwargs.pop("ligand_color_by", "type"),
+            ligand_color_by=ligand_color_by,
         )
-
-    def _interaction_to_contact(self, interaction: Interaction) -> Dict[str, Any]:
-        contact = {
-            "res1": interaction.endpoint1.number,
-            "res2": interaction.endpoint2.number,
-            "res1_name": interaction.endpoint1.name,
-            "res2_name": interaction.endpoint2.name,
-            "type": interaction.interaction_type.to_string(),
-            "conservation_score": interaction.occupancy,
-        }
-        for endpoint in (interaction.endpoint1.water_info, interaction.endpoint2.water_info):
-            water_id = endpoint.get("site_id", endpoint.get("water_id"))
-            if water_id is not None and str(water_id) in self.water_importance_scores:
-                contact["importance_score"] = self.water_importance_scores[str(water_id)]
-        return contact

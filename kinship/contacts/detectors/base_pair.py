@@ -4,8 +4,9 @@ import numpy as np
 from MDAnalysis.lib.distances import distance_array
 
 from kinship.chemistry import DEFAULT_CHEMISTRY
-from kinship.contacts.detectors.base import Interaction, InteractionDetector, chain_of_atoms
-from kinship.contacts.interaction_types import InteractionType
+from kinship.contacts.detectors.base import InteractionDetector, chain_of_atoms
+from kinship.core.interaction import Interaction
+from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
 
 

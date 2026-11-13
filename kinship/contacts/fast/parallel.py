@@ -15,6 +15,9 @@ from concurrent.futures import FIRST_EXCEPTION, wait
 from functools import lru_cache
 from typing import Callable, Optional, Sequence
 
+from kinship.contacts.options import cpu_count
+from kinship.core.progress import progress
+
 WORKER_IDLE_SECONDS = 10
 
 
@@ -62,8 +65,6 @@ def _init_worker() -> None:
 
 def worker_count(n_jobs: int, n_tasks: int) -> int:
     """Processes to start: ``n_jobs``, or every CPU when negative, but no more than the tasks."""
-    from kinship.contacts.options import cpu_count
-
     return max(1, min(cpu_count(n_jobs), int(n_tasks)))
 
 
@@ -87,8 +88,6 @@ def run_parallel(
             _open_universe.cache_clear()
 
     from joblib.externals.loky import get_reusable_executor
-
-    from kinship.core.progress import progress
 
     workers = worker_count(n_jobs, len(tasks))
     progress(f"Running {len(tasks)} tasks on {workers} parallelized workers", verbose=verbose)

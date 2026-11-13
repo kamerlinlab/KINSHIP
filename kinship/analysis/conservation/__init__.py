@@ -1,21 +1,20 @@
+"""Conservation of contacts across structures by identity, and of water sites.
+
+Homologs are compared by MSA column, or by structure, with ``KINNetwork.align``.
+"""
+
 from kinship.analysis.conservation.base import (
     ConservationRecord,
     ConservationResult,
-    ConservationStrategy,
 )
 from kinship.analysis.conservation.strategies import (
     IdentityConservation,
-    SequenceConservation,
     SpatialSiteConservation,
-    StructuralConservation,
 )
 
 __all__ = [
-    "ConservationStrategy",
     "ConservationRecord",
     "ConservationResult",
     "IdentityConservation",
-    "SequenceConservation",
-    "StructuralConservation",
     "SpatialSiteConservation",
 ]

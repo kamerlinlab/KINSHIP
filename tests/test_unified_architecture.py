@@ -2,14 +2,12 @@ import pytest
 import numpy as np
 import pandas as pd
 
-from kinship.analysis.conservation import IdentityConservation, StructuralConservation
-from kinship.contacts import ContactResult, InteractionType
+from kinship.core import ContactResult, InteractionType
 from kinship.contacts.detectors.base_pair import BasePairDetector
 from kinship.core import MoleculeKind, Endpoint, Interaction
 from kinship.kif import KIFNetwork
 from kinship.kin import KINNetwork
 from kinship.visualization import export_interactions_to_pymol, write_dual_pymol
-from kinship.preparation import InputCollection, InputSource, PreparationPipeline
 
 
 def interaction(number1=1, number2=2, chain1="A", chain2="A"):
@@ -71,17 +69,6 @@ def test_network_facades_retain_contact_results_and_delegate_analysis():
     assert interaction().key.to_token() in scores
 
 
-def test_structural_conservation_maps_numbering():
-    reference = ContactResult(interactions=[interaction(10, 20)])
-    target = ContactResult(interactions=[interaction(110, 120)])
-    strategy = StructuralConservation(
-        mappings={"target": {110: 10, 120: 20}},
-        reference="reference",
-    )
-    result = strategy.analyze({"reference": reference, "target": target})
-    assert result.records[0].score == 1.0
-
-
 def test_shared_pymol_projection_is_entity_aware(tmp_path):
     interaction_value = Interaction(
         endpoint1=Endpoint(MoleculeKind.NUCLEIC_ACID, "DA", 5, "N"),
@@ -140,7 +127,7 @@ def test_pymol_ligand_dash_uses_the_contact_heavy_atom(tmp_path):
 def test_water_ligand_dash_uses_atoms_that_contact_the_site(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.watcon.ligand_atoms import assign_ligand_trajectory_atoms
     from kinship.core.endpoints import MoleculeKind
 
     pdb = tmp_path / "atp.pdb"
@@ -178,7 +165,7 @@ def test_water_ligand_dash_uses_atoms_that_contact_the_site(tmp_path):
 def test_hbond_dash_uses_the_acceptor_not_a_closer_carbon(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.watcon.ligand_atoms import assign_ligand_trajectory_atoms
     from kinship.core.endpoints import MoleculeKind
 
     pdb = tmp_path / "atp.pdb"
@@ -206,7 +193,7 @@ def test_hbond_dash_uses_the_acceptor_not_a_closer_carbon(tmp_path):
 def test_hbond_site_does_not_shrink_the_water_selection(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.watcon.ligand_atoms import assign_ligand_trajectory_atoms
     from kinship.core.endpoints import MoleculeKind
 
     pdb = tmp_path / "atp.pdb"
@@ -240,7 +227,7 @@ def test_hbond_site_does_not_shrink_the_water_selection(tmp_path):
 def test_water_ligand_dash_matches_lowercase_ligand_resname(tmp_path):
     from MDAnalysis import Universe
 
-    from kinship.contacts.contact_result import assign_ligand_trajectory_atoms
+    from kinship.watcon.ligand_atoms import assign_ligand_trajectory_atoms
     from kinship.core.endpoints import MoleculeKind
 
     pdb = tmp_path / "atp.pdb"
@@ -517,7 +504,7 @@ def _atom(serial, name, residue, chain, resid, xyz):
     )
 
 
-def test_preparation_and_detailed_base_pair_detection(tmp_path):
+def test_detailed_base_pair_detection(tmp_path):
     pdb = tmp_path / "dna.pdb"
     pdb.write_text(
         _atom(1, "N6", "DA", "A", 1, (0, 0, 0))
@@ -526,14 +513,9 @@ def test_preparation_and_detailed_base_pair_detection(tmp_path):
         + _atom(4, "O4", "DT", "B", 2, (0, 1, 3))
         + "END\n"
     )
-    inputs = InputCollection.from_sources([InputSource("dna", str(pdb))])
-    prepared = PreparationPipeline().prepare(inputs)
-    assert {endpoint.kind for endpoint in prepared.sources["dna"].endpoints} == {
-        MoleculeKind.NUCLEIC_ACID
-    }
-    detected = BasePairDetector().detect(
-        1, 2, prepared.sources["dna"].universe
-    )
+    from MDAnalysis import Universe
+
+    detected = BasePairDetector().detect(1, 2, Universe(str(pdb)))
     assert detected and detected[0].interaction_type == InteractionType.BASE_PAIR
 
 

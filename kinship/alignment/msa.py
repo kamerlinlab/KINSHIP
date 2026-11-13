@@ -5,14 +5,13 @@ Provides MSA computation using MUSCLE and loading from FASTA files.
 """
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Optional, Tuple
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
 import os
 
-from kinship.alignment.sequence_utils import extract_sequences_from_pdbs
 
 
 @dataclass
@@ -109,30 +108,6 @@ class MultipleSequenceAlignment:
                 mapping[msa_pos] = None
         
         return mapping
-    
-    def get_conserved_columns(self, threshold: float = 1.0) -> List[int]:
-        """
-        Get MSA columns with conservation above threshold.
-        
-        Args:
-            threshold: Fraction of sequences that must have a residue
-                      (not a gap) for the column to be considered conserved.
-        
-        Returns:
-            List of conserved column indices (1-indexed).
-        """
-        conserved = []
-        n_seqs = self.n_sequences
-        
-        for col in range(self.alignment_length):
-            n_residues = sum(
-                1 for seq in self.sequences.values() 
-                if seq[col] != '-'
-            )
-            if n_residues / n_seqs >= threshold:
-                conserved.append(col + 1)  # 1-indexed
-        
-        return conserved
     
     def save(self, filepath: str, format: str = "fasta") -> None:
         """
@@ -268,24 +243,6 @@ class MSAAligner:
         shutil.rmtree(scratch, ignore_errors=True)
         return msa
     
-    def align_pdb_files(
-        self,
-        pdb_files: List[str],
-        chain_ids: Optional[Dict[str, str]] = None,
-    ) -> MultipleSequenceAlignment:
-        """
-        Extract sequences from PDB files and align them.
-        
-        Args:
-            pdb_files: List of PDB file paths.
-            chain_ids: Optional dict mapping filename stem to chain ID.
-        
-        Returns:
-            MultipleSequenceAlignment object.
-        """
-        sequences = extract_sequences_from_pdbs(pdb_files, chain_ids)
-        return self.align(sequences)
-    
     def load(self, filepath: str) -> MultipleSequenceAlignment:
         """
         Load alignment from FASTA file.
@@ -326,35 +283,6 @@ class MSAAligner:
             source_file=filepath
         )
     
-    def align_with_reference(
-        self,
-        sequences: Dict[str, str],
-        reference_name: str,
-    ) -> MultipleSequenceAlignment:
-        """
-        Align sequences to a reference sequence.
-        
-        The reference sequence will not be modified (no gaps inserted).
-        Other sequences are aligned to it.
-        
-        Args:
-            sequences: Dict mapping names to sequences.
-            reference_name: Name of the reference sequence.
-        
-        Returns:
-            MultipleSequenceAlignment object.
-        """
-        if reference_name not in sequences:
-            raise ValueError(f"Reference '{reference_name}' not in sequences")
-        
-        # For now, use regular alignment and then adjust
-        # MUSCLE doesn't have a direct "align to reference" mode
-        # but we can use profile alignment
-        msa = self.align(sequences)
-        msa.method = "muscle_with_reference"
-        return msa
-
-
 def find_muscle(muscle_exe: str = "muscle") -> Optional[str]:
     """Path to a MUSCLE executable, or None.
 

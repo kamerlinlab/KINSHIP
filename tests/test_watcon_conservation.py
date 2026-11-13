@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from kinship.contacts.detectors.base import Interaction
+from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint
-from kinship.contacts.interaction_types import InteractionType
+from kinship.core.interaction_types import InteractionType
 from kinship.watcon.conservation import (
     analyze_conservation,
     build_shared_sites,
@@ -149,7 +149,7 @@ def _ca_water_pdb(path, ca_xyz, water_xyz, resid_start=1):
 
 
 def test_superposition_maps_translated_water_onto_reference(tmp_path):
-    from kinship.alignment.structural import superposition_transform
+    from kinship.alignment.superposition import superpose
     from kinship.watcon.conservation import transform_coordinates
 
     ca = np.array([[0.0, 0.0, 0.0], [3.8, 0.0, 0.0], [7.6, 1.2, 0.0]])
@@ -160,7 +160,8 @@ def test_superposition_maps_translated_water_onto_reference(tmp_path):
     _ca_water_pdb(reference, ca, water)
     _ca_water_pdb(mobile, ca + shift, water + shift)
 
-    rotation, translation = superposition_transform(str(reference), str(mobile))
+    placed = superpose(str(reference), str(mobile))
+    rotation, translation = placed.rotation, placed.translation
     aligned = transform_coordinates(water + shift, rotation, translation)
 
     np.testing.assert_allclose(aligned.reshape(3), water, atol=1e-4)
@@ -187,3 +188,32 @@ def test_watcon_auto_aligns_structures_before_clustering(tmp_path):
     assert np.min(np.linalg.norm(centers - waters.mean(axis=0), axis=1)) < 0.5
     assert np.min(np.linalg.norm(centers - (waters.mean(axis=0) + shift), axis=1)) > 5
     assert all(site.occupancy == 1.0 for site in result.sites.values())
+
+
+def test_spatial_site_conservation_superposes_kin_results(tmp_path):
+    from kinship.kin import KINNetwork
+    from kinship.watcon.watcon_network import WatConNetwork
+
+    ca = np.array([[0.0, 0.0, 0.0], [3.8, 0.0, 0.0], [7.6, 1.2, 0.0]])
+    waters = np.array([[0.0, 2.0, 0.0], [0.15, 2.1, 0.0], [0.05, 1.9, 0.1]])
+    shift = np.array([15.0, 0.0, 0.0])
+    reference = tmp_path / "ref.pdb"
+    mobile = tmp_path / "mobile.pdb"
+    _ca_water_pdb(reference, ca, waters)
+    _ca_water_pdb(mobile, ca + shift, waters + shift)
+    watcon = WatConNetwork("waters")
+    watcon.add_structure("ref", topology=str(reference))
+    watcon.add_structure("mobile", topology=str(mobile))
+
+    kin = KINNetwork("family")
+    for source_id, result in watcon.results.items():
+        kin.add_result(source_id, result)
+    conservation = kin.analyze_conservation(
+        "spatial", coordinates_by_structure=watcon.water_coordinates, min_samples=2
+    )
+
+    sites = conservation.metadata["water_result"].sites
+    centers = np.vstack([site.center for site in sites.values()])
+    assert np.min(np.linalg.norm(centers - waters.mean(axis=0), axis=1)) < 0.5
+    assert np.min(np.linalg.norm(centers - (waters.mean(axis=0) + shift), axis=1)) > 5
+    assert all(site.occupancy == 1.0 for site in sites.values())

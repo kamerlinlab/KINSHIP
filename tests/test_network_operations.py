@@ -373,14 +373,28 @@ def test_aligned_kin_draws_through_visualize(tmp_path):
     with pytest.raises(ValueError, match="structure="):
         kin.visualize(str(tmp_path / "missing.pml"))
 
-    conserved = tmp_path / "conserved.pml"
-    kin.visualize(str(conserved), structure="a", min_conservation=1.0)
-    assert "resid 1 and chain A and name CA, resid 2 and chain A and name CA" in conserved.read_text()
-
-    full = tmp_path / "full.pml"
-    kin.visualize(str(full), structure="a", mode="full", min_structures=2)
-    assert "distance interaction1" in full.read_text()
+    interactions_path, residues_path = kin.visualize(
+        str(tmp_path / "conserved.pml"), structure="a", min_conservation=1.0
+    )
+    assert interactions_path == tmp_path / "visualization" / "conserved_kin_conservation_interactions.pml"
+    assert (
+        "resi 1 and chain A and resn ALA and name CA, resi 2 and chain A and resn CYS and name CA"
+        in interactions_path.read_text()
+    )
+    assert "show spheres, resi 1 and chain A and resn ALA and name CA" in residues_path.read_text()
 
     # visualize is the one PyMOL entry point, including on subtraction results.
     assert not hasattr(kin, "to_pymol")
     assert not hasattr(kin.subtract("a", "b"), "to_pymol")
+
+
+def test_subtraction_keeps_water_site_positions_for_pymol(tmp_path):
+    from kinship.core.endpoints import MoleculeKind
+
+    site = Endpoint(MoleculeKind.WATER_SITE, "WCL", 9001, coordinate=(1.0, 2.0, 3.0))
+    with_site = [Interaction(Endpoint.from_residue("ALA", 10, chain="A"), site, InteractionType.HBOND)]
+    script = tmp_path / "difference.pml"
+    subtract_networks(with_site, [_contact("ALA", 10, "GLY", 20)]).visualize(script)
+    text = script.read_text()
+    assert "pseudoatom wcl_9001, pos=[1.000,2.000,3.000]" in text
+    assert "resi 10 and chain A and resn ALA and name CA, wcl_9001" in text
