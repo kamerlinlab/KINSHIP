@@ -172,7 +172,7 @@ spatial = watcon.analyze_spatial_conservation(min_conservation=0.8)
 
 sites = spatial.sites_dataframe()
 print(sites.sort_values("occupancy", ascending=False).head())
-print(spatial.edges_dataframe().head())
+print(spatial.edges_dataframe().sort_values("conservation", ascending=False).head())
 print(spatial.commonality_dataframe())
 ```
 

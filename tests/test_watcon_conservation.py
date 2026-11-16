@@ -160,6 +160,20 @@ def test_empty_conservation_input():
     assert result.conserved_edges == ()
 
 
+def test_empty_result_dataframes_keep_their_columns():
+    result = analyze_conservation({})
+
+    sites = result.sites_dataframe()
+    edges = result.edges_dataframe()
+    commonality = result.commonality_dataframe()
+
+    assert sites.empty and {"site_id", "center", "occupancy"} <= set(sites.columns)
+    assert edges.empty and list(edges.columns) == ["edge", "conservation"]
+    assert commonality.empty and list(commonality.columns) == ["structure", "commonality"]
+    assert edges.sort_values("conservation", ascending=False).empty
+    assert sites.sort_values("occupancy", ascending=False).empty
+
+
 def _ca_water_pdb(path, ca_xyz, water_xyz, resid_start=1):
     lines = []
     waters = np.asarray(water_xyz, dtype=float).reshape(-1, 3)
