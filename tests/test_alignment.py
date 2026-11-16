@@ -676,3 +676,47 @@ def test_kin_structure_alignment_conserves_contacts_across_unrelated_sequences(t
     assert conserved.metadata["structures"] == ["mobile", "reference"]
     projected = kin.find_conserved_interactions(min_conservation=1.0, structure="mobile")
     assert {projected[0].endpoint1.number, projected[0].endpoint2.number} == {110, 166}
+
+
+# --- Finding MUSCLE -------------------------------------------------------------
+
+
+def _no_muscle(monkeypatch, tmp_path):
+    """No MUSCLE on PATH or next to the running Python."""
+    import sys
+
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "python"))
+
+
+def test_loading_an_alignment_does_not_need_muscle(tmp_path, monkeypatch):
+    from kinship.alignment.msa import MSAAligner
+
+    _no_muscle(monkeypatch, tmp_path)
+    fasta = tmp_path / "family.fasta"
+    fasta.write_text(">a\nAK-G\n>b\nAKLG\n")
+
+    msa = MSAAligner().load(str(fasta))
+
+    assert msa.sequences == {"a": "AK-G", "b": "AKLG"}
+
+
+def test_aligning_without_muscle_says_where_it_looked(tmp_path, monkeypatch):
+    from kinship.alignment.msa import MSAAligner
+
+    _no_muscle(monkeypatch, tmp_path)
+
+    with pytest.raises(RuntimeError, match="not found on PATH or next to"):
+        MSAAligner().align({"a": "AKG", "b": "AKG"})
+
+
+def test_muscle_next_to_python_is_found_without_path(tmp_path, monkeypatch):
+    """A conda environment's MUSCLE works even when the environment is not activated."""
+    from kinship.alignment.msa import MSAAligner
+
+    _no_muscle(monkeypatch, tmp_path)
+    muscle = tmp_path / "muscle"
+    muscle.write_text("#!/bin/sh\necho 'muscle 5.1'\n")
+    muscle.chmod(0o755)
+
+    assert MSAAligner()._check_muscle() == str(muscle)

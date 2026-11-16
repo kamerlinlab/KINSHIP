@@ -84,6 +84,11 @@ def test_subtract_contact_result_and_several_networks():
     assert _numbers(difference) == {(5, 8)}
     assert difference.operation.startswith("result - [2 networks]")
 
+    named = subtract_networks(result, [kin, kif], name_a="result", name_b="KIN and KIF")
+    assert named.operation == "result - KIN and KIF"
+    assert named.source_networks == ["result", "KIN and KIF"]
+    assert subtract_networks(result, kin).operation == "A - B"
+
 
 def test_tuple_lists_still_match_on_residue_number():
     difference = subtract_networks(

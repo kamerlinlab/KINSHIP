@@ -266,9 +266,10 @@ geometric contacts with AP-Net ligand energies is described in
 
 ### Occupancies and per-frame scores
 
-`get_occupancies()` returns a dictionary of occupancies and
-`get_scores_for_contact()` returns the per-frame scores of one contact. Both
-are for trajectories; see
+`get_occupancies()` returns a dictionary of occupancies keyed by interaction
+key token; on a single structure every value is 1.0.
+`get_scores_for_contact()` returns the per-frame scores of one contact, for
+trajectories; see
 [Trajectory analysis](trajectory.md#occupancy-and-per-frame-scores).
 
 ## Filtering after detection

@@ -422,7 +422,7 @@ def subtract_networks(
     network_a: Union[ContactResult, List[Tuple[int, int, str]]],
     network_b: Union[ContactResult, List[Tuple[int, int, str]], List],
     name_a: str = "A",
-    name_b: str = "B",
+    name_b: Optional[str] = None,
     match_type: bool = True,
     site_cutoff: float = SITE_CUTOFF,
 ) -> NetworkOperationResult:
@@ -436,7 +436,8 @@ def subtract_networks(
             a list of interactions, or a list of (res1, res2, type) tuples.
         network_b: Network to subtract, or a list of networks to subtract.
         name_a: Name for network A (for reporting).
-        name_b: Name for network B (for reporting).
+        name_b: Name for network B (for reporting). Default "B", or
+            "[N networks]" when ``network_b`` is a list of networks.
         match_type: If True, contacts must match by interaction type too.
             Networks match on endpoint identity (name, number, chain, and part).
             Tuple lists match on residue number.
@@ -457,8 +458,9 @@ def subtract_networks(
         >>> unique_to_kin = subtract_networks(kin_network, watcon_network)
     """
     identity = _identity_mode(network_a, network_b)
-    if isinstance(network_b, list) and _operands(network_b) != [network_b]:
-        name_b = f"[{len(network_b)} networks]"
+    if name_b is None:
+        several = isinstance(network_b, list) and _operands(network_b) != [network_b]
+        name_b = f"[{len(network_b)} networks]" if several else "B"
     if identity and _networks_have_water(network_a, network_b):
         contacts = _subtract_with_waters(
             network_a, network_b, match_type, identity, site_cutoff, name_a,

@@ -9,18 +9,6 @@ from kinship.core.contact_result import ContactResult
 from kinship.core.interaction import Interaction
 
 
-def _apply_derived_occupancies(result: ContactResult) -> None:
-    """Set each interaction's occupancy from the result's scores."""
-    occupancies = result.get_occupancies()
-    columns = list(result.scores.columns) if result.scores is not None else []
-    for index, interaction in enumerate(result.interactions):
-        value = occupancies.get(interaction.to_string())
-        if value is None and index < len(columns):
-            value = occupancies.get(columns[index])
-        if value is not None:
-            interaction.occupancy = float(value)
-
-
 class InteractionNetwork:
     """
     Base class for protein interaction networks.
@@ -58,10 +46,9 @@ class InteractionNetwork:
         """A network holding one ContactResult.
 
         The network is named after the result's source file unless ``name``
-        is given. Each interaction's occupancy is set from the result's scores.
+        is given.
         """
         name = name or (Path(result.source_file).stem if result.source_file else cls.__name__)
-        _apply_derived_occupancies(result)
         network = cls(name=name)
         network._add_source(name, result)
         network.metadata.update(
@@ -329,13 +316,13 @@ class InteractionNetwork:
         return results
 
     def get_occupancies(self) -> Dict[str, float]:
-        """Occupancy of each interaction, keyed by its label.
+        """Occupancy of each interaction, keyed by its interaction key token.
 
         Binary scores give the fraction of frames with the contact; continuous
         scores give the mean score. Without results every interaction is 1.0.
         """
         if not self._results:
-            return {interaction.to_string(): 1.0 for interaction in self.interactions}
+            return {interaction.key.to_token(): 1.0 for interaction in self.interactions}
         occupancies: Dict[str, float] = {}
         for result in self._results.values():
             occupancies.update(result.get_occupancies())

@@ -13,7 +13,6 @@ from kinship.core.constants import DEFAULT_WATER_NAMES
 from kinship.core.endpoints import MoleculeKind
 from kinship.core.interaction import Interaction
 from kinship.core.interaction_types import InteractionType
-from kinship.core.progress import progress
 from kinship.water.coordinates import assign_waters_to_sites
 
 
@@ -172,7 +171,7 @@ def assign_ligand_trajectory_atoms(
         reference = universe.select_atoms(f"{protein_selection()} and name CA")
         if len(reference) >= 3:
             universe._kinship_align_reference = reference.positions.copy()
-        progress(f"Assigning ligand atoms across {len(frame_indices)} frames")
+        print(f"Assigning ligand atoms across {len(frame_indices)} frames")
 
     pair_keys = {
         (int(water.number), (str(ligand.name).upper(), ligand.number))

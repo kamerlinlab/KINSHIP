@@ -10,7 +10,7 @@ and reading contact files written by the original KIN and KIF programs.
 from kinship import ContactAnalyzer, ContactResult
 
 analyzer = ContactAnalyzer(scoring="sigmoid")
-result = analyzer.analyze("protein.prmtop", "trajectory.dcd", stride=10, verbose=False)
+result = analyzer.analyze("protein.prmtop", "trajectory.dcd", stride=10)
 
 result.save("contacts.h5")
 
@@ -72,7 +72,6 @@ result = analyzer.analyze(
     "trajectory.dcd",
     stride=10,
     n_jobs=-1,          # one worker per CPU the job was given
-    verbose=True,       # progress goes to the job log
 )
 result.save("contacts_results.h5")
 print(f"Saved {result.n_interactions} contacts over {result.n_frames} frames")
@@ -179,7 +178,7 @@ from kinship import WatConNetwork
 
 water_options = dict(active_region="protein and resid 7-15", water_contacts_only=True)
 water_result = ContactAnalyzer(scoring="sigmoid").analyze(
-    "protein.prmtop", "trajectory.dcd", include_waters=True, verbose=False, **water_options
+    "protein.prmtop", "trajectory.dcd", include_waters=True, **water_options
 )
 water_result.save("water_contacts.h5")
 
@@ -229,7 +228,8 @@ What the loaders fill in:
 - KIN residue parts (`mc`, `sc`, `wc`) are kept. KIF files have none, so parts
   are `unknown`.
 - KIF `Other` contacts become `vdw`, and `Saltbr` becomes `saltbridge`.
-- For KIF files, the `occupancy` column of `to_dataframe()` is each contact's
+- For KIF files, a contact's occupancy (`interaction.occupancy`,
+  `get_occupancies()`, and the `occupancy` column of `to_dataframe()`) is its
   mean score, which can be above 1, not a fraction of frames.
 - `metadata["source_format"]` records the format; `load_kif` also records
   `metadata["n_frames"]`.

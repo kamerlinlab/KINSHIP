@@ -471,7 +471,7 @@ class TestLigandTrajectory:
             1: {"LEU-50-A": self._terms(0.4)},
         })
         with pytest.warns(APNetIgnoredAtomsWarning) as caught:
-            result = analyzer.analyze_trajectory(pdb, pdb, "LIG", ligand_resid=301, verbose=False)
+            result = analyzer.analyze_trajectory(pdb, pdb, "LIG", ligand_resid=301)
         apnet = [w for w in caught if issubclass(w.category, APNetIgnoredAtomsWarning)]
         assert len(apnet) == 1  # once for the trajectory, not per frame
         assert "(2 frames)" in str(apnet[0].message)
@@ -508,7 +508,7 @@ class TestLigandTrajectory:
         with pytest.warns(Warning):
             result = analyzer.analyze_trajectory(
                 pdb, pdb, "LIG", ligand_resid=301, stride=2,
-                snapshot_dir=tmp_path / "snaps", verbose=False,
+                snapshot_dir=tmp_path / "snaps",
             )
         assert result.metadata["frames"] == [0, 2]
         assert sorted(p.name for p in (tmp_path / "snaps").iterdir()) == [
@@ -526,7 +526,7 @@ class TestLigandTrajectory:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
             self._analyzer(energies).analyze_trajectory(
-                pdb, pdb, "LIG", ligand_resid=301, verbose=False
+                pdb, pdb, "LIG", ligand_resid=301
             )
         unit_cell = [w for w in caught if "Unit cell dimensions not found" in str(w.message)]
         assert len(unit_cell) == 1  # MDAnalysis writes it for every frame
@@ -538,7 +538,7 @@ class TestLigandTrajectory:
         energies = {frame: {"ARG-221-A": self._terms(-2.0)} for frame in range(4)}
         with pytest.warns(Warning):
             result = self._analyzer(energies).analyze_trajectory(
-                first, [first, second], "LIG", ligand_resid=301, verbose=False
+                first, [first, second], "LIG", ligand_resid=301
             )
         assert result.metadata["frames"] == [0, 1, 2, 3]
         assert result.metadata["trajectory"] == [str(first), str(second)]
@@ -547,7 +547,7 @@ class TestLigandTrajectory:
     def test_several_ligand_copies_need_a_resid(self, tmp_path):
         pdb = _multiframe_pdb(tmp_path / "traj.pdb", 1)
         with pytest.raises(ValueError, match=r"Pass ligand_resid: LIG residues found: \[301, 302\]"):
-            self._analyzer({}).analyze_trajectory(pdb, pdb, "LIG", verbose=False)
+            self._analyzer({}).analyze_trajectory(pdb, pdb, "LIG")
 
 
 def _chainless_dimer(path, n_frames=1):
@@ -633,7 +633,7 @@ class TestLigandChainIDs:
         analyzer = TestLigandTrajectory()._analyzer({0: {"ALA-1-B": terms}, 1: {"ALA-1-B": terms}})
         with pytest.warns(Warning):
             result = analyzer.analyze_trajectory(
-                pdb, pdb, "LIG", snapshot_dir=tmp_path / "snaps", verbose=False
+                pdb, pdb, "LIG", snapshot_dir=tmp_path / "snaps"
             )
 
         assert result.metadata["prepped_pdb"] == str(tmp_path / "dimer_prepped.pdb")

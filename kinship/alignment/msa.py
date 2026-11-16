@@ -9,6 +9,7 @@ from typing import Dict, List, Optional, Tuple
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import os
 
@@ -160,30 +161,35 @@ class MSAAligner:
     ):
         """
         Initialize MSA aligner.
-        
+
+        MUSCLE is looked for when aligning, so loading a FASTA alignment with
+        ``load`` does not need it.
+
         Args:
-            muscle_path: Path to MUSCLE executable (default: "muscle").
+            muscle_path: MUSCLE executable: a path, or a name looked up as
+                ``find_muscle`` does (on PATH, then next to the running
+                Python). Default "muscle".
             threads: Number of threads for MUSCLE (-1 for auto).
         """
         self.muscle_path = muscle_path
         self.threads = threads
-        self._check_muscle()
-    
-    def _check_muscle(self) -> None:
-        """Check if MUSCLE is available."""
-        try:
-            result = subprocess.run(
-                [self.muscle_path, "-version"],
-                capture_output=True,
-                text=True
-            )
+        self._muscle: Optional[str] = None
+
+    def _check_muscle(self) -> str:
+        """The MUSCLE executable to run, checked once."""
+        if self._muscle is None:
+            command = find_muscle(self.muscle_path) or self.muscle_path
+            try:
+                result = subprocess.run([command, "-version"], capture_output=True, text=True)
+            except FileNotFoundError:
+                raise RuntimeError(
+                    f"MUSCLE ('{self.muscle_path}') was not found on PATH or next to "
+                    f"{Path(sys.executable).parent}. Install with: conda install bioconda::muscle"
+                ) from None
             if result.returncode != 0:
                 raise RuntimeError("MUSCLE not working properly")
-        except FileNotFoundError:
-            raise RuntimeError(
-                f"MUSCLE not found at '{self.muscle_path}'. "
-                "Install with: conda install bioconda::muscle"
-            )
+            self._muscle = command
+        return self._muscle
     
     def align(
         self,
@@ -214,7 +220,7 @@ class MSAAligner:
         
         try:
             # Build MUSCLE command
-            cmd = [self.muscle_path]
+            cmd = [self._check_muscle()]
             
             if super5:
                 cmd.extend(["-super5", input_file, "-output", output_file])
@@ -290,8 +296,6 @@ def find_muscle(muscle_exe: str = "muscle") -> Optional[str]:
     running Python, where conda puts it even when the environment is not
     activated.
     """
-    import sys
-
     candidates = [muscle_exe, shutil.which(muscle_exe), str(Path(sys.executable).parent / muscle_exe)]
     for candidate in candidates:
         if candidate and Path(candidate).is_file() and os.access(candidate, os.X_OK):
@@ -385,8 +389,6 @@ def align_sequences(
     MUSCLE is looked up with :func:`find_muscle`. When it is needed and is
     missing or fails, this raises; there is no fallback.
     """
-    import sys
-
     if aligner not in ALIGNERS:
         raise ValueError(f"aligner must be one of {ALIGNERS}, not {aligner!r}")
     if aligner == "auto":

@@ -43,7 +43,6 @@ class AnalysisOptions:
     site_cutoff: float = SITE_CUTOFF
     water_model: str = "TIP3P"
     scratch_dir: Optional[str] = None
-    verbose: bool = True
 
     def __post_init__(self):
         if self.water_mode not in ("clustered", "individual"):

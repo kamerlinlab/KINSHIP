@@ -85,6 +85,64 @@ def test_hbond_pairs_without_bonds(tmp_path):
     assert (1, 5) in pairs
 
 
+@pytest.mark.parametrize(
+    "force_field, n_charge, h_charge, o_charge",
+    [
+        ("OPLS-AA", -0.5, 0.30, -0.5),       # backbone N and O share -0.50
+        ("AMBER ff14SB", -0.4157, 0.2719, -0.5679),
+        ("CHARMM36", -0.47, 0.31, -0.51),
+    ],
+)
+def test_backbone_hbond_found_for_every_force_field(tmp_path, force_field, n_charge, h_charge, o_charge):
+    """The backbone N-H donates and O accepts whatever their charges; N never accepts."""
+    from MDAnalysis import Universe
+
+    from kinship.contacts.fast.hbonds import hbond_selections, map_hbonds
+    from kinship.contacts.selections import protein_selection
+
+    pdb = tmp_path / "backbone.pdb"
+    pdb.write_text(
+        "ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N\n"
+        "ATOM      2  H   ALA A   1       1.000   0.000   0.000  1.00  0.00           H\n"
+        "ATOM      3  O   ALA A   5       2.800   0.000   0.000  1.00  0.00           O\n"
+        "ATOM      4  N   ALA A   5       8.000   0.000   0.000  1.00  0.00           N\n"
+        "END\n"
+    )
+    universe = Universe(str(pdb))
+    universe.add_TopologyAttr("charges", np.array([n_charge, h_charge, o_charge, n_charge]))
+    universe.add_TopologyAttr("masses", np.array([14.0, 1.008, 16.0, 14.0]))
+
+    _, hydrogens, acceptors = hbond_selections(universe, protein_selection())
+    assert universe.select_atoms(hydrogens).indices.tolist() == [1]
+    assert universe.select_atoms(acceptors).indices.tolist() == [2]
+    assert (1, 5) in map_hbonds(universe, protein_selection())
+
+
+def test_tip4p_oxygen_accepts_and_virtual_site_does_not(tmp_path):
+    """TIP4P puts the charge on a massless site; the oxygen is the donor and acceptor."""
+    from MDAnalysis import Universe
+
+    from kinship.contacts.fast.hbonds import hbond_selections
+
+    pdb = tmp_path / "tip4p.pdb"
+    pdb.write_text(
+        "ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N\n"
+        "ATOM      2  H   ALA A   1       1.000   0.000   0.000  1.00  0.00           H\n"
+        "HETATM    3  OW  SOL A   2       2.900   0.000   0.000  1.00  0.00           O\n"
+        "HETATM    4  HW1 SOL A   2       3.500   0.800   0.000  1.00  0.00           H\n"
+        "HETATM    5  HW2 SOL A   2       3.500  -0.800   0.000  1.00  0.00           H\n"
+        "HETATM    6  MW  SOL A   2       3.050   0.000   0.000  1.00  0.00           M\n"
+        "END\n"
+    )
+    universe = Universe(str(pdb))
+    universe.add_TopologyAttr("charges", np.array([-0.4157, 0.2719, 0.0, 0.52, 0.52, -1.04]))
+    universe.add_TopologyAttr("masses", np.array([14.0, 1.008, 15.999, 1.008, 1.008, 0.0]))
+
+    donors, _, acceptors = hbond_selections(universe, "all")
+    assert universe.select_atoms(acceptors).names.tolist() == ["OW"]
+    assert "MW" not in universe.select_atoms(donors).names
+
+
 def test_wrapped_water_resid_does_not_merge_with_solute(tmp_path):
     from MDAnalysis import Universe
 
@@ -249,7 +307,7 @@ def test_parallel_failure_does_not_wait_for_other_workers():
 
     started = time.monotonic()
     with pytest.raises(RuntimeError, match="worker failed"):
-        run_parallel([(_sleep_worker, ()), (_fail_worker, ())], n_jobs=2)
+        run_parallel([(_sleep_worker, ()), (_fail_worker, ())], n_jobs=2, stage="Test")
     assert time.monotonic() - started < 12
 
 
@@ -260,7 +318,7 @@ def test_parallel_dead_worker_stops_the_parent():
 
     started = time.monotonic()
     with pytest.raises(Exception) as caught:
-        run_parallel([(_sleep_worker, ()), (_exit_worker, ())], n_jobs=2)
+        run_parallel([(_sleep_worker, ()), (_exit_worker, ())], n_jobs=2, stage="Test")
     assert time.monotonic() - started < 12
     message = str(caught.value).lower()
     assert "worker" in message or "terminated" in message or "died" in message
@@ -269,8 +327,8 @@ def test_parallel_dead_worker_stops_the_parent():
 def test_parallel_returns_results_in_order():
     from kinship.contacts.fast.parallel import run_parallel
 
-    assert run_parallel([(_return_value, (1,)), (_return_value, (2,))], n_jobs=2) == [1, 2]
-    assert run_parallel([(_return_value, ("only",))], n_jobs=4) == ["only"]
+    assert run_parallel([(_return_value, (1,)), (_return_value, (2,))], n_jobs=2, stage="Test") == [1, 2]
+    assert run_parallel([(_return_value, ("only",))], n_jobs=4, stage="Test") == ["only"]
 
 
 def _universe_identity(topology):
@@ -287,11 +345,11 @@ def test_parallel_workers_open_the_universe_once(tmp_path):
     pdb = tmp_path / "one.pdb"
     atom = "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
     pdb.write_text(atom + "END\n")
-    identities = run_parallel([(_universe_identity, (str(pdb),))] * 8, n_jobs=2)
+    identities = run_parallel([(_universe_identity, (str(pdb),))] * 8, n_jobs=2, stage="Test")
     pids = {pid for pid, _ in identities}
     assert len(set(identities)) == len(pids) <= 2
 
-    run_parallel([(_universe_identity, (str(pdb),))], n_jobs=1)
+    run_parallel([(_universe_identity, (str(pdb),))], n_jobs=1, stage="Test")
     assert _open_universe.cache_info().currsize == 0
 
     first = worker_universe(str(pdb))
@@ -306,10 +364,11 @@ def test_parallel_prints_worker_status(capsys, tmp_path):
     run_parallel(
         [(_return_value, (1,)), (_return_value, (2,))],
         n_jobs=2,
+        stage="Scoring contacts",
         status_dir=str(tmp_path),
     )
     message = capsys.readouterr().out
-    assert "Running 2 tasks on 2 parallelized workers" in message
+    assert "Scoring contacts: 2 tasks on 2 parallelized workers" in message
     assert f"Writing intermediate files to {tmp_path}" in message
     assert "SystemExit" not in message
 
@@ -675,7 +734,7 @@ def _clustered_result(water_contacts_only=False, water_mode="clustered"):
         clustered_contact_scores={(1, 1000): trace()},
         clustered_pair_to_water_resids={(1, 1000): {900}},
         clustered_hbond_pairs=set(), cluster_centers_dict={1000: (1.0, 1.0, 1.0)},
-        pipi_detections={(10, 20): trace()}, catpi_detections={}, verbose=False,
+        pipi_detections={(10, 20): trace()}, catpi_detections={},
         water_contacts_only=water_contacts_only,
     )
 

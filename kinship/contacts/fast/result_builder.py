@@ -13,7 +13,6 @@ from kinship.core.interaction import Interaction
 from kinship.contacts.fast.classification import classify_fast_pair
 from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
-from kinship.core.progress import progress
 
 
 def _residue_table(universe, residue_names, cluster_centers_dict) -> dict:
@@ -113,7 +112,6 @@ def build_fast_result(
     pipi_detections,
     catpi_detections,
     n_jobs=1,
-    verbose=True,
     ligand_chemistry=None,
     water_contacts_only=False,
 ):
@@ -146,7 +144,7 @@ def build_fast_result(
             pair: trace for pair, trace in scores_for_result.items() if not solute_pair(pair)
         }
 
-    progress("Determining interaction types...", verbose=verbose)
+    print("Determining interaction types...")
     # One score column per interaction, in the same order.
     score_columns = []
     interactions = []
@@ -310,9 +308,8 @@ def build_fast_result(
     )
     n_pipi = sum(item.interaction_type == InteractionType.PI_PI for item in interactions)
     n_catpi = sum(item.interaction_type == InteractionType.CATION_PI for item in interactions)
-    progress(
+    print(
         f"Found {len(interactions)} contacts (including {n_pipi} pi-pi, {n_catpi} cation-pi)",
-        verbose=verbose,
     )
 
     return ContactResult(

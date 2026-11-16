@@ -64,12 +64,7 @@ def is_path_contact(
 def _occupancy_for(interaction: Interaction, occupancies: Optional[Mapping[str, float]]) -> float:
     if not occupancies:
         return float(interaction.occupancy)
-    return float(
-        occupancies.get(
-            interaction.to_string(),
-            occupancies.get(interaction.key.to_token(), interaction.occupancy),
-        )
-    )
+    return float(occupancies.get(interaction.key.to_token(), interaction.occupancy))
 
 
 def _excluded_type_names(exclude_types: Optional[Iterable[Any]]) -> set[str]:
@@ -125,22 +120,8 @@ def score_contacts(
 
 
 def occupancies_for_result(result: ContactResult) -> Dict[str, float]:
-    """Map each interaction label to occupancy, including positional score columns."""
-    raw = result.get_occupancies()
-    columns = list(result.scores.columns) if result.scores is not None else []
-    mapped: Dict[str, float] = {}
-    for index, interaction in enumerate(result.interactions):
-        occupancy = raw.get(interaction.to_string())
-        if occupancy is None:
-            occupancy = raw.get(interaction.key.to_token())
-        if occupancy is None:
-            occupancy = raw.get(index)
-        if occupancy is None and index < len(columns):
-            occupancy = raw.get(columns[index])
-        if occupancy is None:
-            occupancy = interaction.occupancy
-        mapped[interaction.to_string()] = float(occupancy)
-    return mapped
+    """Each interaction's occupancy, keyed by interaction key token."""
+    return result.get_occupancies()
 
 
 def as_interactions(

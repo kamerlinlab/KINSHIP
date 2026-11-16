@@ -807,28 +807,17 @@ class TestContactAnalyzer:
 
     def test_fast_trajectory_n_jobs_matches_sequential(self, tmp_path):
         """On-disk fast trajectories must match for n_jobs=1 and n_jobs=2."""
-        from MDAnalysis import Universe, Writer
+        from MDAnalysis import Universe
 
-        pdb_path = tmp_path / "mini_fast.pdb"
-        dcd_path = tmp_path / "mini_fast.dcd"
-        pdb_path.write_text(MINI_PDB_WITH_WATER)
-        universe = Universe(str(pdb_path))
-        with Writer(str(dcd_path), n_atoms=universe.atoms.n_atoms) as writer:
-            writer.write(universe.atoms)
-            universe.atoms.positions = universe.atoms.positions + 0.05
-            writer.write(universe.atoms)
+        pqr_path, dcd_path = _mini_charged_trajectory(tmp_path)
 
         def loaded():
-            loaded_universe = Universe(str(pdb_path), str(dcd_path))
-            loaded_universe.add_TopologyAttr(
-                "charges", np.zeros(loaded_universe.atoms.n_atoms)
-            )
-            return loaded_universe
+            return Universe(str(pqr_path), str(dcd_path))
 
         analyzer = ContactAnalyzer(scoring="binary")
         sequential = analyzer._analyze_universe(
             loaded(),
-            str(pdb_path),
+            str(pqr_path),
             fast=True,
             include_waters=False,
             n_jobs=1,
@@ -836,7 +825,7 @@ class TestContactAnalyzer:
         )
         parallel = analyzer._analyze_universe(
             loaded(),
-            str(pdb_path),
+            str(pqr_path),
             fast=True,
             include_waters=False,
             n_jobs=2,
@@ -855,6 +844,42 @@ class TestContactAnalyzer:
                 rtol=1e-6,
                 atol=1e-6,
             )
+
+    def test_n_jobs_after_changing_directory(self, tmp_path, monkeypatch):
+        """Reused workers keep their start directory; relative paths must still resolve."""
+        import shutil
+
+        first, second = tmp_path / "first", tmp_path / "second"
+        first.mkdir()
+        _mini_charged_trajectory(first)
+        shutil.copytree(first, second)
+        analyzer = ContactAnalyzer(scoring="binary")
+
+        monkeypatch.chdir(first)
+        expected = analyzer.analyze("mini_fast.pqr", "mini_fast.dcd", n_jobs=2)
+        monkeypatch.chdir(second)
+        shutil.rmtree(first)
+        result = analyzer.analyze("mini_fast.pqr", "mini_fast.dcd", n_jobs=2)
+
+        assert result.metadata["n_jobs"] == 2
+        assert {item.key for item in result.interactions} == {
+            item.key for item in expected.interactions
+        }
+
+    def test_parallel_runs_name_each_stage(self, tmp_path, monkeypatch, capsys):
+        """Each parallel stage says what it is doing when its workers start."""
+        _mini_charged_trajectory(tmp_path)
+        monkeypatch.chdir(tmp_path)
+        analyzer = ContactAnalyzer(scoring="binary")
+
+        analyzer.analyze("mini_fast.pqr", "mini_fast.dcd", n_jobs=2)
+        fast = capsys.readouterr().out
+        assert "Finding hydrogen bonds: " in fast
+        assert "Scoring contacts: " in fast
+        assert fast.index("Analyzing contacts across") < fast.index("Finding hydrogen bonds")
+
+        analyzer.analyze("mini_fast.pqr", "mini_fast.dcd", n_jobs=2, fast=False)
+        assert "Detecting contacts: " in capsys.readouterr().out
 
     def test_fast_chain_prep_writes_pqr_and_keeps_charges(self, tmp_path):
         """prmtop-style charges must survive chain assignment via a prepped PQR."""
@@ -1575,3 +1600,25 @@ def test_water_contacts_only_does_not_change_water_contacts(tmp_path):
         return sorted(i.to_string() for i in result.interactions if i.endpoint1.is_water or i.endpoint2.is_water)
 
     assert water_contacts() == water_contacts(water_contacts_only=True) == ["ALA1 HOH10 hbond mc-mc"]
+
+
+def _mini_charged_trajectory(directory):
+    """``mini_fast.pqr`` and a two-frame ``mini_fast.dcd`` in ``directory``.
+
+    Workers reopen the topology, so its charges must be in the file: a PQR.
+    """
+    from MDAnalysis import Universe, Writer
+
+    pdb_path = directory / "mini_fast.pdb"
+    dcd_path = directory / "mini_fast.dcd"
+    pqr_path = directory / "mini_fast.pqr"
+    pdb_path.write_text(MINI_PDB_WITH_WATER)
+    universe = Universe(str(pdb_path))
+    with Writer(str(dcd_path), n_atoms=universe.atoms.n_atoms) as writer:
+        writer.write(universe.atoms)
+        universe.atoms.positions = universe.atoms.positions + 0.05
+        writer.write(universe.atoms)
+    universe.add_TopologyAttr("charges", np.zeros(universe.atoms.n_atoms))
+    universe.add_TopologyAttr("radii", np.ones(universe.atoms.n_atoms))
+    universe.atoms.write(str(pqr_path))
+    return pqr_path, dcd_path

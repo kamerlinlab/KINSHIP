@@ -53,13 +53,13 @@ The two paths classify contacts differently, so their contact counts and type
 labels are not comparable. Analyze every system you plan to compare with the
 same path, scorer, and stride.
 
-!!! warning "Fast-path hydrogen-bond acceptors are chosen by charge"
-    The fast path takes hydrogen-bond acceptors to be atoms with a partial
-    charge below −0.5. Force fields that give the backbone carbonyl oxygen
-    exactly −0.50, such as OPLS-AA, therefore lose every backbone hydrogen
-    bond on the fast path; those contacts are usually reported as `vdw`.
-    AMBER ff14SB (−0.57) and CHARMM36 (−0.51) are not affected. Check with
-    `fast=False` on a few frames if your force field is close to −0.5.
+The fast path finds hydrogen bonds with MDAnalysis
+`HydrogenBondAnalysis` (donor–acceptor ≤ 3.0 Å, donor–hydrogen–acceptor
+≥ 150°), stricter than the detailed detector (3.5 Å, within 45° of linear).
+Donors are N, O, and S atoms with a hydrogen; acceptors are oxygens and atoms
+with a charge below −0.5. Massless virtual sites, such as the TIP4P `MW`
+site, are never donors or acceptors, so water hydrogen bonds are measured
+between oxygens.
 
 Use the fast path for protein trajectories, especially when the scores feed
 KIF. Use the detailed path for nucleic acids, for topologies without charges,
@@ -80,7 +80,6 @@ how the fast path works.
 | `stride` | 1 | Analyze every Nth frame |
 | `n_jobs` | 1 | Worker processes for frames, on both paths; `-1` uses every CPU. Needs topology and trajectory files on disk |
 | `scratch_dir` | Current directory | Where each run makes its temporary folder (`kinship-…`) for hit logs and the aligned trajectory of clustered water mode. The folder is removed on success and kept, with its path printed, on failure |
-| `verbose` | `True` | Print progress |
 | `first_res`, `last_res` | Whole structure | Protein and nucleic-acid residues to analyze; see [Residue range](contacts.md#residue-range) |
 
 Several replicate runs of one system can be passed as a list of trajectory
@@ -93,7 +92,6 @@ replicas = analyzer.analyze(
     ["run1.dcd", "run2.dcd"],
     stride=10,
     n_jobs=-1,
-    verbose=False,
 )
 print(replicas.n_frames)
 ```
@@ -118,8 +116,8 @@ above 0:
   sigmoid occupancies run higher. Use the mean score
   (`result.scores.mean()`) as the measure of contact strength.
 
-Get occupancies from the DataFrame or as a dictionary keyed by the score
-column names:
+Get occupancies from the DataFrame, or as a dictionary keyed by interaction
+key token (`interaction.key.to_token()`, the same keys as the score columns):
 
 ```python
 df = result.to_dataframe()
@@ -128,12 +126,8 @@ print(df.sort_values("occupancy", ascending=False).head(10))
 occupancies = result.get_occupancies()   # {interaction_key: occupancy}
 ```
 
-!!! warning "`Interaction.occupancy` is not filled in by `analyze()`"
-    On a `ContactResult` returned by `analyze()`, each `interaction.occupancy`
-    is 1.0. Read occupancies from `to_dataframe()["occupancy"]` or
-    `get_occupancies()`. Networks built from the result (`from_result`,
-    `add_structure`, `add_trajectory`) set `interaction.occupancy` from the
-    scores.
+Each `interaction.occupancy` holds the same value, so
+`[i for i in result.interactions if i.occupancy > 0.5]` works as well.
 
 `filter_by_occupancy(min_occupancy)` keeps contacts at or above the given
 occupancy, with their score columns.
@@ -187,8 +181,8 @@ To compare occupancies between two systems, analyze both the same way and join
 their tables on residue names, numbers, and type:
 
 ```python
-wt = analyzer.analyze("wt.prmtop", "wt.dcd", stride=10, verbose=False).to_dataframe()
-mut = analyzer.analyze("mut.prmtop", "mut.dcd", stride=10, verbose=False).to_dataframe()
+wt = analyzer.analyze("wt.prmtop", "wt.dcd", stride=10).to_dataframe()
+mut = analyzer.analyze("mut.prmtop", "mut.dcd", stride=10).to_dataframe()
 
 columns = ["res1_name", "res1_num", "res2_name", "res2_num", "interaction_type",
            "res1_part", "res2_part"]
@@ -256,7 +250,6 @@ sites = analyzer.analyze(
     active_region="protein and resid 7-15",   # P-loop
     active_region_radius=8.0,
     water_contacts_only=True,
-    verbose=False,
 )
 site_rows = sites.to_dataframe()
 print(f"{len(sites.metadata['water_sites'])} sites, {sites.n_interactions} water contacts")

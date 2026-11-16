@@ -228,8 +228,8 @@ _RUNNER = textwrap.dedent('''
     assert MoleculeKind.from_name("XLY") == MoleculeKind.PROTEIN
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        original = keyed(ContactAnalyzer().analyze(source, verbose=False))
-        custom = keyed(ContactAnalyzer().analyze(renamed, verbose=False))
+        original = keyed(ContactAnalyzer().analyze(source))
+        custom = keyed(ContactAnalyzer().analyze(renamed))
     types_seen = {key[0] for key in original}
     assert {"saltbridge", "hbond", "pipi", "cationpi", "hydrophobic"} <= types_seen, types_seen
     assert original == custom, (original - custom, custom - original)

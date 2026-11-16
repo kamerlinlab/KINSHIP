@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence
 import numpy as np
 import pandas as pd
 
+from kinship.analysis.classification import ClassificationAnalyzer, split_by_labels
 from kinship.analysis.regression import RegressionAnalyzer
 from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.core.contact_result import ContactResult
@@ -50,7 +51,9 @@ class WatConNetwork(InteractionNetwork):
         self.structure_topologies: Dict[str, str] = {}
         self.shared_sites: Dict[int, WaterSite] = {}
         self.trajectory_target_values: Optional[np.ndarray] = None
+        self.trajectory_target_type: Optional[str] = None
         self.regression_analyzer: Optional[RegressionAnalyzer] = None
+        self.classification_analyzer: Optional[ClassificationAnalyzer] = None
         self.water_importance_scores: Dict[str, float] = {}
         self.water_conservation_scores: Dict[str, float] = {}
         self.water_conserved_interactions: tuple[tuple, ...] = ()
@@ -62,19 +65,8 @@ class WatConNetwork(InteractionNetwork):
         self.water_importance_scores = {}
         self.analysis_result = None
         self.commonality_result = None
-        trajectory = self.trajectory_result
-        if (
-            self.regression_analyzer is not None
-            and trajectory is not None
-            and trajectory.scores is not None
-        ):
-            self.regression_analyzer = RegressionAnalyzer(
-                contact_result=trajectory,
-                target_values=self.trajectory_target_values,
-                scale_features=True,
-            )
-        else:
-            self.regression_analyzer = None
+        self.regression_analyzer = None
+        self.classification_analyzer = None
 
     @property
     def contact_results(self) -> Dict[str, ContactResult]:
@@ -152,9 +144,12 @@ class WatConNetwork(InteractionNetwork):
             universe = Universe(topology, trajectory) if trajectory else Universe(topology)
             analysis = AnalysisOptions(**options)
             water_names = analysis.water_names
-            # Water heavy atoms in the region or shell: the same waters the analysis scored.
+            # Water heavy atoms in the region or shell: the same waters the analysis
+            # scored. As there, an active region applies to trajectories only.
             water_limit = analysis.water_heavy_selection(
-                universe, LigandSpec.parse(analysis.ligands).clause
+                universe,
+                LigandSpec.parse(analysis.ligands).clause,
+                use_region=len(universe.trajectory) > 1,
             )
             contacts = assign_ligand_trajectory_atoms(
                 contacts,
@@ -214,8 +209,10 @@ class WatConNetwork(InteractionNetwork):
     ) -> None:
         """Analyze a trajectory and prepare KIF-style water importance scoring.
 
-        Takes the same options as :meth:`add_structure`, including
-        ``water_contacts_only``.
+        ``target_values`` has one value per analyzed frame: a collective
+        variable (``target_type="continuous"``), or a state label with two
+        values (``"categorical"``). Takes the same options as
+        :meth:`add_structure`, including ``water_contacts_only``.
         """
         if target_type not in {"continuous", "categorical"}:
             raise ValueError("target_type must be 'continuous' or 'categorical'")
@@ -232,6 +229,7 @@ class WatConNetwork(InteractionNetwork):
                 f"Number of frames ({frames}) does not match target values ({len(target_values)})"
             )
         self.trajectory_target_values = np.asarray(target_values)
+        self.trajectory_target_type = target_type
         self.add_structure(
             "trajectory",
             topology=topology,
@@ -240,31 +238,56 @@ class WatConNetwork(InteractionNetwork):
             water_mode=water_mode,
             **analyze_kwargs,
         )
-        self.regression_analyzer = RegressionAnalyzer(
-            contact_result=result,
-            target_values=target_values,
-            scale_features=True,
-        )
 
     def calculate_water_importance_scores(
         self,
         method: str = "auto",
         save_result: bool = False,
     ) -> Dict[str, float]:
-        """Rank water interactions against a continuous trajectory target."""
-        if self.regression_analyzer is None:
+        """Rank the trajectory's water contacts against its target.
+
+        Only contacts that involve a water or water site are ranked. For a
+        continuous target, ``method`` is ``"mutual_info"`` (``"auto"``) or
+        ``"correlation"`` (Pearson r). For a categorical target with two
+        states, it is ``"js_distance"`` (``"auto"``) or ``"mutual_info"``.
+        Scores are keyed by interaction key token.
+        """
+        trajectory = self.trajectory_result
+        if trajectory is None or self.trajectory_target_values is None:
             raise ValueError("No trajectory data available; call add_trajectory first")
-        method = "mutual_info" if method == "auto" else method
+        waters = trajectory.water_contacts()
+        if not waters.interactions:
+            scores = {}
+        elif self.trajectory_target_type == "categorical":
+            scores = self._state_importance(waters, method)
+        else:
+            scores = self._target_importance(waters, method, save_result)
+        self.water_importance_scores = scores
+        return scores
+
+    def _target_importance(self, waters: ContactResult, method: str, save_result: bool) -> Dict[str, float]:
+        self.regression_analyzer = RegressionAnalyzer(
+            contact_result=waters,
+            target_values=self.trajectory_target_values,
+            scale_features=True,
+        )
         if method == "correlation":
             self.regression_analyzer.calc_linear_correlation(save_result=save_result)
-            result = self.regression_analyzer.linear_correlations
-        elif method in {"mutual_info", "mi"}:
+            return dict(self.regression_analyzer.linear_correlations)
+        if method in {"auto", "mutual_info", "mi"}:
             self.regression_analyzer.calc_mutual_information(save_result=save_result)
-            result = self.regression_analyzer.mutual_infos
-        else:
-            raise ValueError("method must be 'correlation' or 'mutual_info'")
-        self.water_importance_scores = dict(result)
-        return self.water_importance_scores
+            return dict(self.regression_analyzer.mutual_infos)
+        raise ValueError("For a continuous target, method must be 'correlation' or 'mutual_info'")
+
+    def _state_importance(self, waters: ContactResult, method: str) -> Dict[str, float]:
+        states = split_by_labels(waters, self.trajectory_target_values)
+        self.classification_analyzer = ClassificationAnalyzer(results=states, class_names=list(states))
+        if method in {"auto", "js_distance", "js"}:
+            return dict(self.classification_analyzer.calc_js_distances())
+        if method in {"mutual_info", "mi"}:
+            self.classification_analyzer.calc_mutual_information()
+            return dict(self.classification_analyzer.mutual_infos)
+        raise ValueError("For a categorical target, method must be 'js_distance' or 'mutual_info'")
 
     def to_networkx(self):
         """Return an undirected water-aware graph."""
@@ -456,20 +479,14 @@ class WatConNetwork(InteractionNetwork):
         )
 
         scores = self.water_importance_scores or None
-        residue_scores = residue_scores_from_interactions(self.interactions, scores)
-        if self.water_importance_scores:
-            for interaction in self.interactions:
-                for endpoint in (interaction.endpoint1, interaction.endpoint2):
-                    if not endpoint.is_water:
-                        continue
-                    water_id = str(
-                        endpoint.water_info.get(
-                            "site_id",
-                            endpoint.water_info.get("water_id", endpoint.number),
-                        )
-                    )
-                    if water_id in self.water_importance_scores:
-                        residue_scores[endpoint] = self.water_importance_scores[water_id]
+        # With importance, spheres follow the ranked (water) contacts only, so
+        # importance and occupancy are not mixed on one sphere.
+        sized = (
+            [i for i in self.interactions if i.endpoint1.is_water or i.endpoint2.is_water]
+            if scores
+            else self.interactions
+        )
+        residue_scores = residue_scores_from_interactions(sized, scores)
         return write_dual_pymol(
             output_path,
             interactions=self.interactions,

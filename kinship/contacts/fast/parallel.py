@@ -16,7 +16,6 @@ from functools import lru_cache
 from typing import Callable, Optional, Sequence
 
 from kinship.contacts.options import cpu_count
-from kinship.core.progress import progress
 
 WORKER_IDLE_SECONDS = 10
 
@@ -72,10 +71,12 @@ def run_parallel(
     tasks: Sequence[tuple[Callable, tuple]],
     n_jobs: int,
     *,
+    stage: str,
     status_dir: Optional[str] = None,
-    verbose: bool = True,
 ):
     """Run ``(function, args)`` tasks and return results in submission order.
+
+    ``stage`` names the work in the message printed when workers start.
 
     One task, or ``n_jobs == 1``, runs in this process. Otherwise the first
     task that raises, or a worker that dies, stops every worker and the error
@@ -90,9 +91,9 @@ def run_parallel(
     from joblib.externals.loky import get_reusable_executor
 
     workers = worker_count(n_jobs, len(tasks))
-    progress(f"Running {len(tasks)} tasks on {workers} parallelized workers", verbose=verbose)
+    print(f"{stage}: {len(tasks)} tasks on {workers} parallelized workers")
     if status_dir:
-        progress(f"Writing intermediate files to {status_dir}", verbose=verbose)
+        print(f"Writing intermediate files to {status_dir}")
     executor = get_reusable_executor(
         max_workers=workers, timeout=WORKER_IDLE_SECONDS, initializer=_init_worker
     )
@@ -104,6 +105,6 @@ def run_parallel(
                 raise future.exception()
         return [future.result() for future in futures]
     except BaseException:
-        progress("Halting parallelized workers", verbose=verbose)
+        print("Halting parallelized workers")
         executor.shutdown(wait=True, kill_workers=True)
         raise

@@ -1,6 +1,6 @@
 """Canonical contact-analysis result models."""
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace as dataclass_replace
 from pathlib import Path
 from typing import Dict, List, Optional, Union
 import warnings
@@ -118,6 +118,16 @@ class ContactResult:
         if self.scores is not None:
             self.score_channels.setdefault(self.scoring_type, self.scores)
         self.validate()
+        if self.scores is not None:
+            # Each interaction's occupancy follows the scores, as get_occupancies
+            # reports it. Interactions are shared between results (a subset, the
+            # frames of one state), so a changed value is set on a copy.
+            self.interactions = [
+                interaction
+                if interaction.occupancy == occupancy
+                else dataclass_replace(interaction, occupancy=float(occupancy))
+                for interaction, occupancy in zip(self.interactions, self._occupancy_values())
+            ]
 
     @property
     def interaction_index(self) -> Dict[str, Interaction]:
@@ -168,28 +178,14 @@ class ContactResult:
         return len(self.scores)  
     
     def get_occupancies(self) -> Dict[str, float]:
-        """
-        Calculate occupancy (fraction of frames) for each interaction.
-        
-        For binary scoring: fraction of frames where interaction is present.
-        For sigmoid scoring: fraction of frames where score > 0.
-        For continuous scoring: returns mean score values.
-        
-        Returns:
-            Dictionary mapping interaction labels to occupancies/scores.
-        """
-        if self.scores is None:
-            return {i.to_string(): 1.0 for i in self.interactions}
-        
-        occupancies = {}
-        for col in self.scores.columns:
+        """Occupancy of each interaction, keyed by its interaction key token.
 
-            if self.scoring_type == "continuous":
-                # For KIF continuous scores, return the mean score directly
-                occupancies[col] = float(self.scores[col].mean())
-            else: # sigmoid or binary scoring
-                occupancies[col] = (self.scores[col] > 0).mean()
-        return occupancies
+        With scores, binary and sigmoid scoring give the fraction of frames
+        with a score above zero, and continuous scoring (legacy KIF files)
+        gives the mean score. A single structure gives each interaction's own
+        occupancy, 1.0 unless set. The keys are those of ``canonical_scores``.
+        """
+        return {interaction.key.to_token(): interaction.occupancy for interaction in self.interactions}
     
     def get_scores_for_contact(
         self,
@@ -327,6 +323,17 @@ class ContactResult:
             if MoleculeKind.LIGAND not in (interaction.endpoint1.kind, interaction.endpoint2.kind)
         )
 
+    def water_contacts(self) -> "ContactResult":
+        """Copy with only contacts that involve a water or water site.
+
+        Score columns and score channels follow their contacts.
+        """
+        return self._subset(
+            index
+            for index, interaction in enumerate(self.interactions)
+            if interaction.endpoint1.is_water or interaction.endpoint2.is_water
+        )
+
     def merge(
         self,
         other: "ContactResult",
@@ -441,28 +448,13 @@ class ContactResult:
                         For continuous scoring - mean score value
         """
         data = []
-        occupancies = self.get_occupancies()
-
-        for idx, interaction in enumerate(self.interactions):
+        for interaction in self.interactions:
             # Create consistent contact_id for comparison
             contact_id = (
                 f"{interaction.endpoint1.name}{interaction.endpoint1.number}-"
                 f"{interaction.endpoint2.name}{interaction.endpoint2.number}_"
                 f"{interaction.interaction_type.to_string()}"
             )
-            
-            # Try multiple key formats for occupancy lookup
-            # Format 1: interaction.to_string() (standard format)
-            # Format 2: DataFrame column format (used by legacy loaders)
-            occ_key = interaction.to_string()
-            occ = occupancies.get(occ_key)
-            if occ is None and self.scores is not None and idx < len(self.scores.columns):
-                # Fall back to column-name based lookup
-                col_key = self.scores.columns[idx]
-                occ = occupancies.get(col_key, 1.0)
-            elif occ is None:
-                occ = 1.0
-            
             data.append({
                 "contact_id": contact_id,
                 "interaction_key": interaction.key.to_token(),
@@ -476,7 +468,7 @@ class ContactResult:
                 "res1_part": interaction.endpoint1.part,
                 "res2_part": interaction.endpoint2.part,
                 "distance": interaction.distance,
-                "occupancy": occ,
+                "occupancy": interaction.occupancy,
             })
         
         return pd.DataFrame(data)

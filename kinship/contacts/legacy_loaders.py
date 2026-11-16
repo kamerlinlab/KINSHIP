@@ -300,15 +300,6 @@ def load_kif(filepath: Union[str, Path]) -> ContactResult:
     if interactions and score_rows:
         columns = [i.key.to_token() for i in interactions]
         scores_df = pd.DataFrame(score_rows, columns=columns)
-        
-        # Calculate occupancy from mean scores
-        mean_scores = scores_df.mean()
-        for idx, interaction in enumerate(interactions):
-            # Normalize score to 0-1 range for occupancy
-            # KIF scores can be > 1, so we use a sigmoid-like normalization
-            raw_score = mean_scores.iloc[idx]
-            # Simple normalization: score / (score + 1) maps [0, inf) to [0, 1)
-            interaction.occupancy = raw_score / (raw_score + 1) if raw_score > 0 else 0.0
     else:
         scores_df = pd.DataFrame()
     
