@@ -10,6 +10,7 @@ from kinship.watcon.conservation import (
     analyze_conservation,
     build_shared_sites,
     calculate_commonality,
+    water_coordinates_from_interactions,
 )
 
 
@@ -111,6 +112,44 @@ def test_conserved_residue_site_edge_requires_spatial_match():
     assert len(result.conserved_edges) == 1
     assert result.commonality["a"] == pytest.approx(1.0)
     assert len(result.edges_dataframe()) == 1
+
+
+def test_conserved_edge_uses_endpoint_coordinate():
+    """Contact analysis stores a water's position on the endpoint, not in its attributes."""
+
+    def analyzed_water_contact(coordinate):
+        return Interaction(
+            Endpoint.from_residue("SER", 10, chain="A", part="sc"),
+            Endpoint.from_residue(
+                "HOH", 500, chain="W", water_info={"water_id": 500}, coordinate=tuple(coordinate)
+            ),
+            InteractionType.HBOND,
+        )
+
+    interactions = {
+        "a": [analyzed_water_contact([0, 0, 0])],
+        "b": [analyzed_water_contact([0.2, 0, 0])],
+    }
+    assert "coordinate" not in interactions["a"][0].endpoint2.attributes
+
+    coordinates = water_coordinates_from_interactions(interactions)
+    np.testing.assert_allclose(coordinates["a"], [[0, 0, 0]])
+    np.testing.assert_allclose(coordinates["b"], [[0.2, 0, 0]])
+
+    result = analyze_conservation(
+        {
+            "a": np.array([[0, 0, 0], [0.1, 0, 0], [5, 0, 0]]),
+            "b": np.array([[0.2, 0, 0], [5.1, 0, 0], [5.2, 0, 0]]),
+        },
+        interactions,
+        site_cutoff=0.5,
+        min_conservation=0.75,
+        local_density_radius=None,
+        min_samples=2,
+    )
+
+    assert list(result.edge_conservation.values()) == [1.0]
+    assert len(result.conserved_edges) == 1
 
 
 def test_empty_conservation_input():
@@ -217,3 +256,33 @@ def test_spatial_site_conservation_superposes_kin_results(tmp_path):
     assert np.min(np.linalg.norm(centers - waters.mean(axis=0), axis=1)) < 0.5
     assert np.min(np.linalg.norm(centers - (waters.mean(axis=0) + shift), axis=1)) > 5
     assert all(site.occupancy == 1.0 for site in sites.values())
+
+
+def test_analyzed_structures_give_conserved_water_edges(tmp_path):
+    """Sites and residue-water edges from real contact analysis, in WatCon and KIN."""
+    from kinship.kin import KINNetwork
+    from kinship.watcon.watcon_network import WatConNetwork
+
+    ca = np.array([[0.0, 0.0, 0.0], [3.8, 0.0, 0.0], [7.6, 1.2, 0.0]])
+    waters = np.array([[0.0, 2.0, 0.0], [0.15, 2.1, 0.0], [0.05, 1.9, 0.1]])
+    shift = np.array([15.0, 0.0, 0.0])
+    reference = tmp_path / "ref.pdb"
+    mobile = tmp_path / "mobile.pdb"
+    _ca_water_pdb(reference, ca, waters)
+    _ca_water_pdb(mobile, ca + shift, waters + shift)
+
+    watcon = WatConNetwork("waters")
+    watcon.add_structure("ref", topology=str(reference))
+    watcon.add_structure("mobile", topology=str(mobile))
+    result = watcon.analyze_spatial_conservation(min_samples=2, min_conservation=1.0)
+
+    assert result.sites
+    assert result.conserved_edges
+    assert len(result.edges_dataframe()) == len(result.edge_conservation)
+
+    kin = KINNetwork("family")
+    for source_id, contacts in watcon.results.items():
+        kin.add_result(source_id, contacts)
+    conservation = kin.analyze_conservation("spatial", min_samples=2)
+
+    assert conservation.metadata["water_result"].sites

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import replace
-from typing import Any, Mapping, Optional, Sequence
+from typing import Mapping, Optional, Sequence
 
 import numpy as np
 
@@ -109,9 +109,17 @@ def calculate_commonality(
     return commonality
 
 
-def _water_info(interaction: Interaction, endpoint: int) -> Mapping[str, Any]:
-    value = interaction.endpoint1 if endpoint == 1 else interaction.endpoint2
-    return value.water_info
+def _water_position(endpoint) -> Optional[np.ndarray]:
+    """A water site's center, or a water's oxygen.
+
+    Contact analysis stores a water's position on ``endpoint.coordinate``;
+    a site's center, and positions given as water info, are in its attributes.
+    """
+    info = endpoint.water_info
+    raw = info.get("center", info.get("coordinate", info.get("coordinates")))
+    if raw is None:
+        raw = endpoint.coordinate
+    return None if raw is None else np.asarray(raw, dtype=float).reshape(3)
 
 
 def _endpoint_site(
@@ -121,16 +129,16 @@ def _endpoint_site(
     site_cutoff: float,
     transform: Optional[tuple[np.ndarray, np.ndarray]] = None,
 ) -> Optional[int]:
-    info = _water_info(interaction, endpoint)
-    direct = info.get("site_id")
+    water = interaction.endpoint1 if endpoint == 1 else interaction.endpoint2
+    direct = water.water_info.get("site_id")
     if direct is not None and int(direct) in sites:
         return int(direct)
-    coordinate = info.get("center", info.get("coordinate", info.get("coordinates")))
+    coordinate = _water_position(water)
     if coordinate is None:
         return None
     if not sites:
         return None
-    value = np.asarray(coordinate, dtype=float).reshape(1, 3)
+    value = coordinate.reshape(1, 3)
     if transform is not None:
         value = transform_coordinates(value, *transform)
     value = value.reshape(3)
@@ -279,10 +287,9 @@ def water_coordinates_from_interactions(
             for endpoint in (interaction.endpoint1, interaction.endpoint2):
                 if not endpoint.is_water:
                     continue
-                info = endpoint.water_info
-                coordinate = info.get("coordinate", info.get("coordinates", info.get("center")))
+                coordinate = _water_position(endpoint)
                 if coordinate is not None:
-                    values.append(np.asarray(coordinate, dtype=float))
+                    values.append(coordinate)
         coordinates = np.asarray(values, dtype=float).reshape(-1, 3)
         result[structure] = np.unique(coordinates, axis=0) if len(coordinates) else coordinates
     return result

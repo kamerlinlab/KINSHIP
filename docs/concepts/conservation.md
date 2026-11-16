@@ -84,6 +84,21 @@ fraction of structures, and `result.conserved(0.5)` lists the conserved water
 edges. The waters are those in each result's contacts (analyze with
 `include_waters=True`) unless `coordinates_by_structure` gives them.
 
+```python
+from pathlib import Path
+from kinship import KINNetwork
+
+family = KINNetwork("hydrated")
+for pdb in sorted(Path("structures").glob("*.pdb")):
+    family.add_structure(pdb.stem, topology=str(pdb), include_waters=True)
+
+spatial = family.analyze_conservation("spatial")
+water_result = spatial.metadata["water_result"]
+print(f"{len(water_result.sites)} water sites")
+for record in spatial.conserved(0.5)[:5]:
+    print(record.key, f"{record.score:.2f}")
+```
+
 | Option | Default | Meaning |
 |---|---|---|
 | `min_samples` | 10 | Smallest number of waters, summed over all structures, that forms a site. A site holds about one water per structure, so with a few static structures set it to at most the number of structures, or no sites are found. |
