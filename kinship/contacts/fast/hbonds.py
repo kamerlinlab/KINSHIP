@@ -131,7 +131,8 @@ def map_hbonds(
     size = max(1, min(HBOND_BLOCK_FRAMES, math.ceil(len(frames) / workers)))
     blocks = [frames[start:start + size] for start in range(0, len(frames), size)]
     maps = run_frame_blocks(
-        universe, files, blocks, n_jobs, _hbond_frame_block, selections, water_names
+        universe, files, blocks, n_jobs, _hbond_frame_block, selections, water_names,
+        stage="Finding hydrogen bonds",
     )
 
     hbond_map: HbondMap = {}

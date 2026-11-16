@@ -36,7 +36,6 @@ from kinship.ligand.interaction_classifier import (
     SAPTComponents,
 )
 from kinship.core.contact_result import ContactResult, SAPT_ENERGY_CHANNEL
-from kinship.core.progress import progress
 
 
 _Z_TO_ELEMENT = {1: "H", 6: "C", 7: "N", 8: "O", 9: "F", 12: "Mg", 15: "P", 16: "S"}
@@ -1012,7 +1011,6 @@ class LigandInteractionAnalyzer:
         snapshot_dir: Optional[Union[str, Path]] = None,
         protein_chain: Optional[str] = None,
         binding_site_radius: float = 10.0,
-        verbose: bool = True,
     ) -> LigandInteractionResult:
         """
         Average protein-ligand SAPT0 energies over trajectory frames.
@@ -1048,7 +1046,6 @@ class LigandInteractionAnalyzer:
         chains. ``metadata["prepped_pdb"]`` is that path, or None.
             protein_chain: Optional chain ID to restrict the protein.
             binding_site_radius: Radius around the ligand to include protein atoms.
-            verbose: Print one line per frame.
 
         Returns:
             LigandInteractionResult of frame means, with ``frame_energies``.
@@ -1085,7 +1082,7 @@ class LigandInteractionAnalyzer:
             directory = Path(snapshot_dir) if snapshot_dir else Path(scratch)
             directory.mkdir(parents=True, exist_ok=True)
             for count, frame in enumerate(frames, start=1):
-                progress(f"Ligand SAPT frame {frame} ({count}/{len(frames)})", verbose=verbose)
+                print(f"Ligand SAPT frame {frame} ({count}/{len(frames)})")
                 universe.trajectory[frame]
                 pdb = directory / f"frame_{frame:06d}.pdb"
                 universe.select_atoms(selection).write(str(pdb))

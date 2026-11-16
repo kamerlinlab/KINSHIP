@@ -50,7 +50,6 @@ kin = KINNetwork.from_structures(
     ["protein1.pdb", "protein2.pdb", "protein3.pdb"],
     names=["human", "mouse", "yeast"],
     chain="A",
-    verbose=True,
     contact_analyzer_config={
         "scoring": "binary",
         "interaction_types": [
@@ -65,6 +64,9 @@ kin = KINNetwork.from_structures(
 print(kin.get_structure_ids())
 ```
 
+It prints the number of contacts in each structure and the alignment length
+as it goes.
+
 | Argument | Default | Meaning |
 |---|---|---|
 | `topologies` | required | One structure or topology file per protein. Any format MDAnalysis reads (PDB, prmtop, psf, tpr, ...). |
@@ -75,7 +77,6 @@ print(kin.get_structure_ids())
 | `muscle_exe` | `"muscle"` | MUSCLE executable name or path. |
 | `name` | `"KINNetwork"` | Name of the network. |
 | `contact_analyzer_config` | `None` | Keyword arguments for `ContactAnalyzer` (`scoring`, `interaction_types`, `min_sequence_separation`, ...). See [Contact analysis](contacts.md). |
-| `verbose` | `False` | Print the number of contacts per structure and the alignment length. |
 | other keywords | | Passed to `ContactAnalyzer.analyze()` for every structure, for example `ligands=`, `include_waters=True`, `first_res=`, `last_res=`. |
 
 Waters are left out of the contact analysis unless you pass

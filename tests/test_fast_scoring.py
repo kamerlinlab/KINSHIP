@@ -307,7 +307,7 @@ def test_parallel_failure_does_not_wait_for_other_workers():
 
     started = time.monotonic()
     with pytest.raises(RuntimeError, match="worker failed"):
-        run_parallel([(_sleep_worker, ()), (_fail_worker, ())], n_jobs=2)
+        run_parallel([(_sleep_worker, ()), (_fail_worker, ())], n_jobs=2, stage="Test")
     assert time.monotonic() - started < 12
 
 
@@ -318,7 +318,7 @@ def test_parallel_dead_worker_stops_the_parent():
 
     started = time.monotonic()
     with pytest.raises(Exception) as caught:
-        run_parallel([(_sleep_worker, ()), (_exit_worker, ())], n_jobs=2)
+        run_parallel([(_sleep_worker, ()), (_exit_worker, ())], n_jobs=2, stage="Test")
     assert time.monotonic() - started < 12
     message = str(caught.value).lower()
     assert "worker" in message or "terminated" in message or "died" in message
@@ -327,8 +327,8 @@ def test_parallel_dead_worker_stops_the_parent():
 def test_parallel_returns_results_in_order():
     from kinship.contacts.fast.parallel import run_parallel
 
-    assert run_parallel([(_return_value, (1,)), (_return_value, (2,))], n_jobs=2) == [1, 2]
-    assert run_parallel([(_return_value, ("only",))], n_jobs=4) == ["only"]
+    assert run_parallel([(_return_value, (1,)), (_return_value, (2,))], n_jobs=2, stage="Test") == [1, 2]
+    assert run_parallel([(_return_value, ("only",))], n_jobs=4, stage="Test") == ["only"]
 
 
 def _universe_identity(topology):
@@ -345,11 +345,11 @@ def test_parallel_workers_open_the_universe_once(tmp_path):
     pdb = tmp_path / "one.pdb"
     atom = "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00  0.00           C\n"
     pdb.write_text(atom + "END\n")
-    identities = run_parallel([(_universe_identity, (str(pdb),))] * 8, n_jobs=2)
+    identities = run_parallel([(_universe_identity, (str(pdb),))] * 8, n_jobs=2, stage="Test")
     pids = {pid for pid, _ in identities}
     assert len(set(identities)) == len(pids) <= 2
 
-    run_parallel([(_universe_identity, (str(pdb),))], n_jobs=1)
+    run_parallel([(_universe_identity, (str(pdb),))], n_jobs=1, stage="Test")
     assert _open_universe.cache_info().currsize == 0
 
     first = worker_universe(str(pdb))
@@ -364,10 +364,11 @@ def test_parallel_prints_worker_status(capsys, tmp_path):
     run_parallel(
         [(_return_value, (1,)), (_return_value, (2,))],
         n_jobs=2,
+        stage="Scoring contacts",
         status_dir=str(tmp_path),
     )
     message = capsys.readouterr().out
-    assert "Running 2 tasks on 2 parallelized workers" in message
+    assert "Scoring contacts: 2 tasks on 2 parallelized workers" in message
     assert f"Writing intermediate files to {tmp_path}" in message
     assert "SystemExit" not in message
 
@@ -733,7 +734,7 @@ def _clustered_result(water_contacts_only=False, water_mode="clustered"):
         clustered_contact_scores={(1, 1000): trace()},
         clustered_pair_to_water_resids={(1, 1000): {900}},
         clustered_hbond_pairs=set(), cluster_centers_dict={1000: (1.0, 1.0, 1.0)},
-        pipi_detections={(10, 20): trace()}, catpi_detections={}, verbose=False,
+        pipi_detections={(10, 20): trace()}, catpi_detections={},
         water_contacts_only=water_contacts_only,
     )
 

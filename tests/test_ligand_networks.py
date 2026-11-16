@@ -64,7 +64,7 @@ def _keys(result, name=None):
 def _analyze_quietly(analyzer, *args, **kwargs):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        return analyzer.analyze(*args, verbose=False, **kwargs)
+        return analyzer.analyze(*args, **kwargs)
 
 
 @pytest.fixture(scope="module")
@@ -117,7 +117,7 @@ def test_unnamed_ligand_is_left_out_with_a_warning(gtp_pdb):
     for include_waters in (False, True):
         with pytest.warns(UserWarning, match="GTP-179-A") as caught:
             result = analyzer.analyze(
-                str(gtp_pdb), include_waters=include_waters, verbose=False
+                str(gtp_pdb), include_waters=include_waters
             )
         assert not _endpoints(result, "GTP")
         assert result.metadata["ligands"] == []
@@ -176,7 +176,7 @@ def test_ca_only_was_removed(gtp_pdb):
 )
 def test_ligands_argument_errors(gtp_pdb, ligands, message):
     with pytest.raises(ValueError, match=message):
-        ContactAnalyzer().analyze(str(gtp_pdb), ligands=ligands, verbose=False)
+        ContactAnalyzer().analyze(str(gtp_pdb), ligands=ligands)
 
 
 def test_ligands_accepts_a_selection_and_a_label_map(gtp_pdb):
@@ -244,7 +244,7 @@ def test_ligand_with_nucleic_acid_warns_that_stacking_is_not_detected(tmp_path):
         ("H1", "LIG", 5, (2.5, 4.3, 0.0), "H", "HETATM"),
     ])
     with pytest.warns(UserWarning, match="nucleobase stacking is not detected"):
-        ContactAnalyzer().analyze(str(pdb), ligands=["LIG"], verbose=False)
+        ContactAnalyzer().analyze(str(pdb), ligands=["LIG"])
 
 
 def _fast_universe(tmp_path, ligand_resid=99, n_frames=2):
@@ -282,7 +282,7 @@ def test_fast_trajectory_includes_a_named_ligand_numbered_after_the_protein(tmp_
     analyzer = ContactAnalyzer()
     universe, pdb, dcd = _fast_universe(tmp_path)
     named = analyzer._analyze_universe(
-        universe, str(pdb), trajectory=str(dcd), ligands=["LIG"], verbose=False
+        universe, str(pdb), trajectory=str(dcd), ligands=["LIG"]
     )
     assert named.metadata["method"] == "fast"
     assert {endpoint.number for endpoint in _endpoints(named, "LIG")} == {99}
@@ -290,7 +290,7 @@ def test_fast_trajectory_includes_a_named_ligand_numbered_after_the_protein(tmp_
     universe, pdb, dcd = _fast_universe(tmp_path)
     with pytest.warns(UserWarning, match="LIG-99-A"):
         unnamed = analyzer._analyze_universe(
-            universe, str(pdb), trajectory=str(dcd), verbose=False
+            universe, str(pdb), trajectory=str(dcd)
         )
     assert not _endpoints(unnamed, "LIG")
 
@@ -299,7 +299,7 @@ def test_fast_trajectory_rejects_a_ligand_sharing_a_protein_number(tmp_path):
     universe, pdb, dcd = _fast_universe(tmp_path, ligand_resid=5)
     with pytest.raises(ValueError, match="share a number"):
         ContactAnalyzer()._analyze_universe(
-            universe, str(pdb), trajectory=str(dcd), ligands=["LIG"], verbose=False
+            universe, str(pdb), trajectory=str(dcd), ligands=["LIG"]
         )
 
 
@@ -399,7 +399,6 @@ def test_aromatic_contact_with_a_strong_contact_score_is_kept(water_mode):
         cluster_centers_dict={},
         pipi_detections={(1, 5): PairTrace(1.0, 3.8, np.array([1.0, 1.0], dtype=np.float32))},
         catpi_detections={},
-        verbose=False,
     )
     assert [item.interaction_type for item in result.interactions] == [InteractionType.PI_PI]
     assert result.scores.iloc[:, 0].tolist() == [1.0, 1.0]
@@ -820,7 +819,7 @@ def test_fast_and_detailed_paths_agree_on_ligand_contact_types(tmp_path):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", UserWarning)
             return ContactAnalyzer()._analyze_universe(
-                loaded, str(pdb), trajectory=str(dcd), fast=fast, ligands=["LIG"], verbose=False
+                loaded, str(pdb), trajectory=str(dcd), fast=fast, ligands=["LIG"]
             )
 
     fast = _partner_types(run(True))
@@ -1201,7 +1200,7 @@ def test_fast_score_columns_are_interaction_tokens():
         residue_names={1: "ALA", 5: "GLY"}, protein_resids=np.array([1, 5]), hbond_map={},
         all_contact_scores=traces, clustered_contact_scores={}, clustered_pair_to_water_resids={},
         clustered_hbond_pairs=set(), cluster_centers_dict={}, pipi_detections={},
-        catpi_detections={}, verbose=False,
+        catpi_detections={},
     )
     assert list(result.scores.columns) == [item.key.to_token() for item in result.interactions]
 

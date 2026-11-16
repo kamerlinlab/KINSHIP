@@ -121,7 +121,6 @@ class KINNetwork(InteractionNetwork):
         aligner: str = "auto",
         name: str = "KINNetwork",
         contact_analyzer_config: Optional[Dict] = None,
-        verbose: bool = False,
         **analyze_kwargs: Any,
     ) -> "KINNetwork":
         """
@@ -136,7 +135,6 @@ class KINNetwork(InteractionNetwork):
             aligner: ``"auto"``, ``"pairwise"``, ``"muscle"`` or ``"structure"``; see :meth:`align`.
             name: Name of the network.
             contact_analyzer_config: Keyword arguments for ContactAnalyzer.
-            verbose: Print progress.
             **analyze_kwargs: Additional arguments for ContactAnalyzer.analyze().
 
         Returns:
@@ -147,17 +145,14 @@ class KINNetwork(InteractionNetwork):
         if len(names) != len(topologies):
             raise ValueError("names must have one entry per topology")
         kin = cls(name, contact_analyzer_config=contact_analyzer_config)
-        if verbose:
-            print(f"Analyzing {len(topologies)} structures:")
+        print(f"Analyzing {len(topologies)} structures:")
         for structure_id, topology in zip(names, topologies):
             kin.add_structure(structure_id, topology=topology, **analyze_kwargs)
-            if verbose:
-                n_contacts = kin.results[structure_id].n_interactions
-                print(f"  - {structure_id}: {n_contacts} contacts ({topology})")
+            n_contacts = kin.results[structure_id].n_interactions
+            print(f"  - {structure_id}: {n_contacts} contacts ({topology})")
         if align:
             kin.align(chain=chain, muscle_exe=muscle_exe, aligner=aligner)
-            if verbose:
-                print(f"Alignment length: {kin.alignment.msa.alignment_length}")
+            print(f"Alignment length: {kin.alignment.msa.alignment_length}")
         return kin
 
     @property

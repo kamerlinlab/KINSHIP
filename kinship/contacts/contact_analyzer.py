@@ -190,7 +190,6 @@ class ContactAnalyzer:
         site_cutoff: float = SITE_CUTOFF,
         water_model: str = "TIP3P",
         scratch_dir: Optional[str] = None,
-        verbose: bool = True,
         ca_only: Optional[bool] = None,
     ) -> ContactResult:
         """
@@ -274,7 +273,6 @@ class ContactAnalyzer:
                   unchanged.
             scratch_dir: Directory for temporary alignment and hit files.
                   Default is the current working directory.
-            verbose: Print progress messages. Default True.
             ca_only: Removed. Passing it raises TypeError. Candidate pairs
                   always use CA/C4'/P for protein and nucleic acid and every
                   heavy atom of named ligands and waters.
@@ -312,7 +310,6 @@ class ContactAnalyzer:
             site_cutoff=site_cutoff,
             water_model=water_model,
             scratch_dir=scratch_dir,
-            verbose=verbose,
         )
         universe = Universe(topology, trajectory) if trajectory else Universe(topology)
         return self._analyze_universe(universe, topology, trajectory, options)
@@ -535,6 +532,7 @@ class ContactAnalyzer:
                 _detect_frame_block,
                 self,
                 frame_kwargs,
+                stage="Detecting contacts",
             ):
                 presence.update(block)
             interactions = presence.interactions()

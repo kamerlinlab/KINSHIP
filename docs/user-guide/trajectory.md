@@ -80,7 +80,6 @@ how the fast path works.
 | `stride` | 1 | Analyze every Nth frame |
 | `n_jobs` | 1 | Worker processes for frames, on both paths; `-1` uses every CPU. Needs topology and trajectory files on disk |
 | `scratch_dir` | Current directory | Where each run makes its temporary folder (`kinship-…`) for hit logs and the aligned trajectory of clustered water mode. The folder is removed on success and kept, with its path printed, on failure |
-| `verbose` | `True` | Print progress |
 | `first_res`, `last_res` | Whole structure | Protein and nucleic-acid residues to analyze; see [Residue range](contacts.md#residue-range) |
 
 Several replicate runs of one system can be passed as a list of trajectory
@@ -93,7 +92,6 @@ replicas = analyzer.analyze(
     ["run1.dcd", "run2.dcd"],
     stride=10,
     n_jobs=-1,
-    verbose=False,
 )
 print(replicas.n_frames)
 ```
@@ -183,8 +181,8 @@ To compare occupancies between two systems, analyze both the same way and join
 their tables on residue names, numbers, and type:
 
 ```python
-wt = analyzer.analyze("wt.prmtop", "wt.dcd", stride=10, verbose=False).to_dataframe()
-mut = analyzer.analyze("mut.prmtop", "mut.dcd", stride=10, verbose=False).to_dataframe()
+wt = analyzer.analyze("wt.prmtop", "wt.dcd", stride=10).to_dataframe()
+mut = analyzer.analyze("mut.prmtop", "mut.dcd", stride=10).to_dataframe()
 
 columns = ["res1_name", "res1_num", "res2_name", "res2_num", "interaction_type",
            "res1_part", "res2_part"]
@@ -252,7 +250,6 @@ sites = analyzer.analyze(
     active_region="protein and resid 7-15",   # P-loop
     active_region_radius=8.0,
     water_contacts_only=True,
-    verbose=False,
 )
 site_rows = sites.to_dataframe()
 print(f"{len(sites.metadata['water_sites'])} sites, {sites.n_interactions} water contacts")

@@ -140,8 +140,8 @@ def run_frame_blocks(
     n_jobs: int,
     score_block: Callable,
     *args,
+    stage: str,
     status_dir: Optional[str] = None,
-    verbose: bool = True,
 ) -> list:
     """``score_block(universe, frames, first_position, *args)`` for every block, in frame order.
 
@@ -149,7 +149,7 @@ def run_frame_blocks(
     analyzed frames. With ``files`` (from ``worker_files``) and more than one
     block, blocks run in worker processes that each open their own Universe;
     otherwise they run here on ``universe``. ``score_block`` and ``args``
-    must be picklable.
+    must be picklable. ``stage`` names the work when workers start.
     """
     starts = np.cumsum([0] + [len(block) for block in blocks[:-1]]).tolist()
     if files is None or len(blocks) <= 1:
@@ -162,8 +162,8 @@ def run_frame_blocks(
             for block, start in zip(blocks, starts)
         ],
         n_jobs,
+        stage=stage,
         status_dir=status_dir,
-        verbose=verbose,
     )
 
 

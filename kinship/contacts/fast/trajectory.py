@@ -13,7 +13,6 @@ from kinship.core.contact_result import ContactResult
 from kinship.contacts.options import AnalysisOptions
 from kinship.chemistry.ligand import install_ligand_chemistry
 from kinship.contacts.selections import protein_selection, solute_selection
-from kinship.core.progress import progress
 from kinship.contacts.fast.active_region import solute_heavy_selection
 from kinship.water.limits import (
     abort_if_too_many_waters,
@@ -124,6 +123,10 @@ def analyze_trajectory_fast(
             score_universe = Universe(topology_path, aligned_trajectory)
             install_ligand_chemistry(score_universe, ligand_chemistry)
 
+        print(
+            f"Analyzing contacts across {trajectory_length} frames"
+            + (f" with {n_jobs} processes..." if n_jobs != 1 else "..."),
+        )
         logger.info("Running H-bond analysis on trajectory...")
         if not hbond_selection:
             hbond_selection = (
@@ -158,11 +161,6 @@ def analyze_trajectory_fast(
             ligand_chemistry=ligand_chemistry,
             run_dir=run_dir,
         )
-        progress(
-            f"Analyzing contacts across {trajectory_length} frames"
-            + (f" with {n_jobs} processes..." if n_jobs != 1 else "..."),
-            verbose=options.verbose,
-        )
         # One block per worker: each block writes its own hit log.
         chunk_results = run_frame_blocks(
             score_universe,
@@ -171,8 +169,8 @@ def analyze_trajectory_fast(
             n_jobs,
             _score_frame_block,
             config,
+            stage="Scoring contacts",
             status_dir=run_dir,
-            verbose=options.verbose,
         )
 
         traces = merge_traces(chunk["traces"] for chunk in chunk_results)
@@ -206,7 +204,6 @@ def analyze_trajectory_fast(
             pipi_detections=traces[KIND_PIPI],
             catpi_detections=traces[KIND_CATPI],
             n_jobs=n_jobs,
-            verbose=options.verbose,
             ligand_chemistry=ligands_by_resid,
             water_contacts_only=options.water_contacts_only and options.include_waters,
         )
@@ -321,9 +318,8 @@ def _score_frame_chunk(
             hits.add(KIND_CONTACT, pair, score, frame_minima.get(pair))
         recorder.record(first_position + local_index, hits)
         if (local_index + 1) % 100 == 0:
-            progress(
+            print(
                 f"  Processed {local_index + 1}/{n_local} frames...",
-                verbose=options.verbose,
             )
 
     recorder.close()

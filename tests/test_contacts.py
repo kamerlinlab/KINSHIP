@@ -856,15 +856,30 @@ class TestContactAnalyzer:
         analyzer = ContactAnalyzer(scoring="binary")
 
         monkeypatch.chdir(first)
-        expected = analyzer.analyze("mini_fast.pqr", "mini_fast.dcd", n_jobs=2, verbose=False)
+        expected = analyzer.analyze("mini_fast.pqr", "mini_fast.dcd", n_jobs=2)
         monkeypatch.chdir(second)
         shutil.rmtree(first)
-        result = analyzer.analyze("mini_fast.pqr", "mini_fast.dcd", n_jobs=2, verbose=False)
+        result = analyzer.analyze("mini_fast.pqr", "mini_fast.dcd", n_jobs=2)
 
         assert result.metadata["n_jobs"] == 2
         assert {item.key for item in result.interactions} == {
             item.key for item in expected.interactions
         }
+
+    def test_parallel_runs_name_each_stage(self, tmp_path, monkeypatch, capsys):
+        """Each parallel stage says what it is doing when its workers start."""
+        _mini_charged_trajectory(tmp_path)
+        monkeypatch.chdir(tmp_path)
+        analyzer = ContactAnalyzer(scoring="binary")
+
+        analyzer.analyze("mini_fast.pqr", "mini_fast.dcd", n_jobs=2)
+        fast = capsys.readouterr().out
+        assert "Finding hydrogen bonds: " in fast
+        assert "Scoring contacts: " in fast
+        assert fast.index("Analyzing contacts across") < fast.index("Finding hydrogen bonds")
+
+        analyzer.analyze("mini_fast.pqr", "mini_fast.dcd", n_jobs=2, fast=False)
+        assert "Detecting contacts: " in capsys.readouterr().out
 
     def test_fast_chain_prep_writes_pqr_and_keeps_charges(self, tmp_path):
         """prmtop-style charges must survive chain assignment via a prepped PQR."""
