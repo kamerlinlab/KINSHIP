@@ -58,3 +58,6 @@ density_clusters*
 /kinship-aligned-*.dcd
 /kinship-*
 tests/baseline/tmp*/
+
+# MkDocs build output
+site/

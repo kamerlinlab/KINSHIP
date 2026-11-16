@@ -276,4 +276,4 @@ for pdb in pdb_files:
 
 - [PTP Example](../examples/ptp-analysis.md) - Complete visualization workflow
 - [Contact Analysis](contacts.md) - Generate contact data
-- [Shared Network](shared-network.md) - Visualize conserved contacts
+- [Shared Network](kin.md) - Visualize conserved contacts

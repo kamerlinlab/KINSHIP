@@ -254,11 +254,11 @@ scores = kif_result.get_scores_for_contact(
 Now that you know the basics, explore:
 
 - [Trajectory Analysis](../user-guide/trajectory.md) - In-depth trajectory analysis
-- [Shared Network Analysis (KIN)](../user-guide/shared-network.md) - Finding conserved contacts
-- [Regression Analysis (KIF)](../user-guide/regression.md) - Correlating contacts with CVs
-- [Classification Analysis (KIF)](../user-guide/classification.md) - State discrimination
+- [Shared Network Analysis (KIN)](../user-guide/kin.md) - Finding conserved contacts
+- [Regression Analysis (KIF)](../user-guide/kif.md) - Correlating contacts with CVs
+- [Classification Analysis (KIF)](../user-guide/kif.md) - State discrimination
 - [Network Operations](../user-guide/network-operations.md) - Comparing networks
-- [Ligand Analysis](../user-guide/ligand.md) - Protein-ligand interactions
+- [Ligand Analysis](../user-guide/ligands.md) - Protein-ligand interactions
 - [Visualization](../user-guide/visualization.md) - Advanced visualization options
 
 ## Complete Example

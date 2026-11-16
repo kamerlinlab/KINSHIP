@@ -335,5 +335,5 @@ human_not_yeast = kin.subtract("human", "yeast")
 
 ## See Also
 
-- [Shared Network Analysis](shared-network.md) - MSA-based conservation analysis
+- [Shared Network Analysis](kin.md) - MSA-based conservation analysis
 - [API Reference: Visualization](../api/visualization.md) - Full API documentation

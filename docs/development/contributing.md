@@ -221,7 +221,7 @@ Architecture section.
 ## Adding an interaction type
 
 How contacts are detected is described in
-[Contacts module architecture](contacts_architecture.md).
+[Contacts module architecture](contacts-module.md).
 
 1. **Add the type** to `InteractionType` in
    `kinship/core/interaction_types.py`, with its aliases in `from_string`

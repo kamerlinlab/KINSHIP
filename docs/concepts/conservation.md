@@ -30,7 +30,7 @@ reliably. Each structure is aligned to the reference (the first, or
 `reference=`) with CE (Combinatorial Extension), and residues that
 superpose onto the same reference residue share a column. A residue that
 pairs with no reference residue gets a column of its own, so it is never
-counted as conserved. See [Shared networks](shared-network.md) for the
+counted as conserved. See [Shared networks](../user-guide/kin.md) for the
 alignment options.
 
 ## Spatial-site conservation

@@ -149,7 +149,7 @@ distinct:
 - `SpatialSiteConservation` superposes the structures and clusters their
   water coordinates into shared sites.
 
-See [Choosing conservation methods](user-guide/conservation.md).
+See [Choosing conservation methods](../concepts/conservation.md).
 
 ## Scoring
 

@@ -305,10 +305,10 @@ for name, r in top_contacts:
     print(f"{name}: r = {r:+.4f}")
 ```
 
-See [Regression Analysis](regression.md) for more details.
+See [Regression Analysis](kif.md) for more details.
 
 ## Next Steps
 
-- [Regression Analysis](regression.md) - Correlate contacts with CVs
+- [Regression Analysis](kif.md) - Correlate contacts with CVs
 - [Visualization](visualization.md) - Visualize trajectory contacts
 - [PTP Example](../examples/ptp-analysis.md) - Complete workflow example

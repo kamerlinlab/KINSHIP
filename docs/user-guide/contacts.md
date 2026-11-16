@@ -253,5 +253,5 @@ result = analyzer.analyze("protein.pdb", exclude_neighbors=False)
 ## Next Steps
 
 - [Trajectory Analysis](trajectory.md) - Analyze MD simulations
-- [Regression Analysis](regression.md) - Correlate contacts with CVs
+- [Regression Analysis](kif.md) - Correlate contacts with CVs
 - [Visualization](visualization.md) - Generate PyMOL scripts

@@ -471,7 +471,7 @@ Top 10 most conserved contacts:
 
 ## Protein path graphs
 
-Conserved contacts alone do not let a path walk the backbone. To rank residues by betweenness or compute CPL with peptide hops included, project a KIN network onto a topology with [`ProteinPathNetwork`](protein-path-network.md):
+Conserved contacts alone do not let a path walk the backbone. To rank residues by betweenness or compute CPL with peptide hops included, project a KIN network onto a topology with [`ProteinPathNetwork`](protein-path.md):
 
 ```python
 from kinship import ProteinPathNetwork
@@ -486,7 +486,7 @@ On an aligned KIN, `topology` must be one of the structure files the network was
 
 ## See Also
 
-- [Protein Path Network](protein-path-network.md) - Contacts plus covalent neighbors
+- [Protein Path Network](protein-path.md) - Contacts plus covalent neighbors
 - [Network Operations](network-operations.md) - Set operations on networks
 - [Visualization](visualization.md) - Visualize conserved networks
 - [PTP Example](../examples/ptp-analysis.md) - Complete conservation analysis
