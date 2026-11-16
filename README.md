@@ -20,21 +20,34 @@ ligands. It combines functionality from
 
 ## What's new
 
-- **One contact model for every analysis.** Protein, DNA and RNA, named ligands,
-  waters, and water sites are all endpoints of the same contacts, so KIN, KIF,
-  and WatCon results can be compared, combined, and subtracted.
-- **Fast, parallel trajectories.** A vectorized trajectory path scores salt
+- **All-in-one use.** Building a KIN, KIF, or WatCon network computes its
+  contacts directly; there is no contact CSV to write first. Protein, nucleic
+  acid, named ligands, waters, and water sites are endpoints of one contact
+  model, so results from every analysis can be compared, combined, and
+  subtracted.
+- **Faster contact calculation.** A vectorized trajectory mode scores salt
   bridges, hydrogen bonds, hydrophobic, π–π, and cation–π contacts on every
-  frame, across processes with `n_jobs`.
-- **Ligands and nucleic acids.** Ligand chemistry is now supported; nucleic acids add base pairing and base stacking.
-- **Waters in any contact analysis.** Individual waters, or density-grid water
-  sites on a trajectory.
+  frame, and runs across processes with `n_jobs`.
+- **Nucleic acid support.** Previously only protein (and, in WatCon, water)
+  residues were analyzed. DNA and RNA are now analyzed in contacts and in KIN,
+  KIF, and WatCon networks, with base pairing and base stacking, and their
+  contacts with protein, ligands, and waters.
+- **Ligands.** Ligand chemistry is now supported.
+- **Water sites as pseudo-residues.** Water contacts can be scored by
+  individual water molecule or by density-grid hotspot site. Sites act as
+  pseudo-residues, so they are scored, ranked, and compared like any residue.
+- **Graph metrics for every network.** WatCon's graph metrics (characteristic
+  path length, clustering coefficient, graph entropy, shortest paths) now work
+  on KIN, KIF, and WatCon networks alike.
+- **Consistent visualization.** PyMOL output uses the same format and colors
+  for every network; KIN and KIF previously colored contacts differently.
 - **Protein path communication.** Shortest-path betweenness from distal
   residues to a site, with significance against random sites, and hub and
   bottleneck roles.
 - **Alignment by sequence or structure.** Pairwise, MUSCLE, or CE structural
   alignment for comparing homologs.
-- **PyMOL output** for every network.
+- **Modularity.** KINSHIP is split into modules by task, for readability and
+  maintenance.
 
 ## Installation
 
