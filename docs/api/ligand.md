@@ -1,6 +1,12 @@
 # API Reference: Ligand Module
 
 ::: kinship.ligand
+    options:
+      members: false
+
+See [Ligands](../user-guide/ligands.md) for the workflow. Geometric ligand
+contacts come from `ContactAnalyzer.analyze(ligands=...)`; see the
+[Contacts API](contacts.md).
 
 ## LigandInteractionAnalyzer
 
@@ -8,7 +14,9 @@
     options:
       show_source: true
       members:
+        - __init__
         - analyze_pdb
+        - analyze_trajectory
 
 ## LigandInteractionResult
 
@@ -19,6 +27,8 @@
         - total_energy
         - get_interactions_by_type
         - get_top_interactions
+        - summary
+        - visualize
         - to_contact_result
 
 ## ResidueInteraction
@@ -33,6 +43,7 @@
     options:
       show_source: true
       members:
+        - __init__
         - classify_simple
 
 ## SAPTComponents
@@ -48,3 +59,18 @@
       show_source: true
       members:
         - predict_pairwise_energies
+
+## AtomPairEnergy
+
+Kept in `LigandInteractionResult.atom_pair_energies` with
+`analyze_pdb(..., keep_atom_pairs=True)`.
+
+::: kinship.ligand.apnet_predictor.AtomPairEnergy
+    options:
+      show_source: true
+
+## APNetIgnoredAtomsWarning
+
+::: kinship.ligand.apnet_predictor.APNetIgnoredAtomsWarning
+    options:
+      show_source: true

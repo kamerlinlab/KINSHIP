@@ -341,15 +341,12 @@ class InteractionNetwork:
             occupancies.update(result.get_occupancies())
         return occupancies
     
-    def to_networkx(self):
+    def to_networkx(self) -> nx.Graph:
         """
         Convert to a NetworkX graph for advanced analysis.
-        
+
         Returns:
-            NetworkX Graph object with residues as nodes and interactions as edges.
-            
-        Raises:
-            ImportError: If networkx is not installed.
+            Graph with residues as nodes and interactions as edges.
         """
         G = nx.Graph()
         

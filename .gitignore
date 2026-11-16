@@ -58,3 +58,10 @@ density_clusters*
 /kinship-aligned-*.dcd
 /kinship-*
 tests/baseline/tmp*/
+
+# MkDocs build output
+site/
+
+# Local docs example runner and its cached test data
+run_snippets.py
+.snippet_data/

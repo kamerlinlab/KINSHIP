@@ -332,7 +332,7 @@ class TestNetworkWithRealFiles:
     
     @pytest.fixture
     def example_dir(self):
-        return Path("/Users/dyehorova3/KINSHIP/kin_kif_examples")
+        return Path(__file__).resolve().parents[1] / "kin_kif_examples"
     
     def test_kin_pdb_to_kin_network(self, example_dir):
         """Test loading KIN PDB and converting to network."""

@@ -1,6 +1,8 @@
 # API Reference: Contacts Module
 
 ::: kinship.contacts
+    options:
+      members: false
 
 ## ContactAnalyzer
 

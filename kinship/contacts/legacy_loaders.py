@@ -180,10 +180,7 @@ def load_kin_pdb(filepath: Union[str, Path]) -> ContactResult:
     
     # Create binary scores DataFrame (1 frame, all contacts present)
     if interactions:
-        columns = [
-            f"{i.endpoint1.name}{i.endpoint1.number}-{i.endpoint2.name}{i.endpoint2.number}_{i.interaction_type.value}"
-            for i in interactions
-        ]
+        columns = [i.key.to_token() for i in interactions]
         scores_df = pd.DataFrame([[1.0] * len(interactions)], columns=columns)
     else:
         scores_df = pd.DataFrame()
@@ -232,10 +229,7 @@ def load_kin_md(filepath: Union[str, Path]) -> ContactResult:
     
     # Create binary scores DataFrame
     if interactions:
-        columns = [
-            f"{i.endpoint1.name}{i.endpoint1.number}-{i.endpoint2.name}{i.endpoint2.number}_{i.interaction_type.value}"
-            for i in interactions
-        ]
+        columns = [i.key.to_token() for i in interactions]
         scores_df = pd.DataFrame([[1.0] * len(interactions)], columns=columns)
     else:
         scores_df = pd.DataFrame()
@@ -304,10 +298,7 @@ def load_kif(filepath: Union[str, Path]) -> ContactResult:
     
     # Create scores DataFrame
     if interactions and score_rows:
-        columns = [
-            f"{i.endpoint1.name}{i.endpoint1.number}-{i.endpoint2.name}{i.endpoint2.number}_{i.interaction_type.value}"
-            for i in interactions
-        ]
+        columns = [i.key.to_token() for i in interactions]
         scores_df = pd.DataFrame(score_rows, columns=columns)
         
         # Calculate occupancy from mean scores

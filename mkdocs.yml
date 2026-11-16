@@ -1,6 +1,7 @@
 site_name: KINSHIP Documentation
 site_description: Unified molecular interaction-network analysis for KIN, KIF, and WatCon workflows
 site_author: KINSHIP Developers
+site_url: https://kamerlinlab.github.io/KINSHIP/
 repo_url: https://github.com/kamerlinlab/KINSHIP
 repo_name: KINSHIP
 
@@ -49,31 +50,41 @@ nav:
   - Getting Started:
     - Installation: getting-started/installation.md
     - Quick Start: getting-started/quickstart.md
+    - Preparing Your System: getting-started/preparing-inputs.md
+    - Tips and Troubleshooting: getting-started/troubleshooting.md
   - User Guide:
     - Contact Analysis: user-guide/contacts.md
     - Trajectory Analysis: user-guide/trajectory.md
-    - Shared Network Analysis (KIN): user-guide/shared-network.md
-    - Protein Path Network: user-guide/protein-path-network.md
-    - Regression Analysis (KIF): user-guide/regression.md
-    - Classification Analysis (KIF): user-guide/classification.md
-    - Network Operations: user-guide/network-operations.md
-    - Conservation Methods: user-guide/conservation.md
+    - Shared Networks (KIN): user-guide/kin.md
+    - Key Interactions (KIF): user-guide/kif.md
     - Water Networks (WatCon): user-guide/watcon.md
-    - Ligand Interactions: user-guide/ligand.md
-    - Protein-Ligand Complex Analysis: user-guide/ligand-integration.md
+    - Protein Paths: user-guide/protein-path.md
+    - Ligands: user-guide/ligands.md
+    - Network Operations: user-guide/network-operations.md
     - Visualization: user-guide/visualization.md
-  - API Reference:
-    - Contacts Module: api/contacts.md
-    - Analysis Module: api/analysis.md
-    - KIN Module: api/kin.md
-    - WatCon Module: api/watcon.md
-    - Ligand Module: api/ligand.md
-    - Visualization Module: api/visualization.md
-  - Architecture: architecture.md
-  - Migration Guide: migration-v0.2.md
+    - Saving and Loading: user-guide/saving-loading.md
+  - Concepts:
+    - Interaction Types: concepts/interaction-types.md
+    - Conservation Methods: concepts/conservation.md
   - Examples:
+    - Combined Workflows: examples/combined-workflows.md
     - PTP Phosphatase Analysis: examples/ptp-analysis.md
-  - Contributing: contributing.md
+  - API Reference:
+    - Contacts: api/contacts.md
+    - Analysis: api/analysis.md
+    - KIN: api/kin.md
+    - KIF: api/kif.md
+    - WatCon: api/watcon.md
+    - Protein Paths: api/protein-path.md
+    - Ligand: api/ligand.md
+    - Visualization: api/visualization.md
+    - Core: api/core.md
+    - Chemistry and Preparation: api/chemistry.md
+  - Development:
+    - Architecture: development/architecture.md
+    - Contacts Module: development/contacts-module.md
+    - Contributing: development/contributing.md
+    - Migration Guide (v0.2): development/migration-v0.2.md
 
 markdown_extensions:
   - pymdownx.highlight:
@@ -104,5 +115,3 @@ extra:
   social:
     - icon: fontawesome/brands/github
       link: https://github.com/kamerlinlab/KINSHIP
-  version:
-    provider: mike
