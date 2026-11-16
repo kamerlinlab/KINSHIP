@@ -105,8 +105,9 @@ It returns the conserved edges of the spatial analysis. Use
 
 **No conserved water sites.**
 A site needs at least 10 waters by default, which usually means ten or more
-structures. Lower `min_samples` with
-`watcon.analyze_spatial_conservation(min_samples=...)`.
+structures. Lower `min_samples`, for example
+`watcon.find_conserved_water_sites(min_conservation=0.75, min_samples=3)`
+or `watcon.analyze_spatial_conservation(min_samples=3)`.
 
 **The PyMOL script shows nothing, or dashes go nowhere.**
 Load the structure first, and use the `_prepped.pdb` file when KINSHIP

@@ -90,3 +90,14 @@ def test_extract_coordinates_from_water_pdb():
     assert coordinates.shape == (8, 3)
     assert set(frames) == {0}
     assert len(np.unique(water_ids)) == 8
+
+
+@pytest.mark.parametrize("method", ["hdbscan", "optics"])
+@pytest.mark.parametrize("n_waters", [1, 6])
+def test_fewer_waters_than_min_samples_gives_no_sites(method, n_waters):
+    coordinates = np.arange(n_waters * 3, dtype=float).reshape(n_waters, 3) * 0.1
+
+    result = cluster_sites(coordinates, method=method, min_samples=10)
+
+    assert result.sites == {}
+    assert result.assignments.tolist() == [-1] * n_waters

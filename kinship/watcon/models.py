@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Dict, Mapping
 
 import pandas as pd
@@ -54,15 +54,21 @@ class WaterCommonalityResult:
             "metadata": serializable(dict(self.metadata)),
         }
 
+    # Columns are named so an empty result still has them, for sorting and filtering.
+
     def sites_dataframe(self) -> pd.DataFrame:
-        return pd.DataFrame([site.to_dict() for site in self.sites.values()])
+        return pd.DataFrame(
+            [site.to_dict() for site in self.sites.values()],
+            columns=[item.name for item in fields(WaterSite)],
+        )
 
     def edges_dataframe(self) -> pd.DataFrame:
         return pd.DataFrame(
             [
                 {"edge": edge, "conservation": score}
                 for edge, score in self.edge_conservation.items()
-            ]
+            ],
+            columns=["edge", "conservation"],
         )
 
     def commonality_dataframe(self) -> pd.DataFrame:
@@ -70,5 +76,6 @@ class WaterCommonalityResult:
             [
                 {"structure": structure, "commonality": score}
                 for structure, score in self.commonality.items()
-            ]
+            ],
+            columns=["structure", "commonality"],
         )

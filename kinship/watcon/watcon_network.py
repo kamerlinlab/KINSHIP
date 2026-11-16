@@ -365,8 +365,14 @@ class WatConNetwork(InteractionNetwork):
     def find_conserved_water_sites(
         self,
         min_conservation: Optional[float] = None,
+        **options,
     ) -> Dict[int, WaterSite]:
-        result = self.analyze_spatial_conservation(min_conservation=min_conservation)
+        """Water sites with a water in at least ``min_conservation`` of the structures.
+
+        ``options`` go to :meth:`analyze_spatial_conservation`, for example
+        ``min_samples`` or ``site_cutoff``.
+        """
+        result = self.analyze_spatial_conservation(min_conservation=min_conservation, **options)
         threshold = self.conserved_threshold if min_conservation is None else min_conservation
         return {
             site_id: site
@@ -377,16 +383,24 @@ class WatConNetwork(InteractionNetwork):
     def find_conserved_water_interactions(
         self,
         min_conservation: Optional[float] = None,
+        **options,
     ) -> tuple[tuple, ...]:
+        """Residue–site and site–site edges in at least ``min_conservation`` of the structures.
+
+        ``options`` go to :meth:`analyze_spatial_conservation`, for example
+        ``min_samples`` or ``site_cutoff``.
+        """
         return self.analyze_spatial_conservation(
-            min_conservation=min_conservation
+            min_conservation=min_conservation, **options
         ).conserved_edges
 
     def find_conserved_interactions(
         self,
         min_conservation: Optional[float] = None,
+        **options,
     ) -> tuple[tuple, ...]:
-        return self.find_conserved_water_interactions(min_conservation)
+        """Same as :meth:`find_conserved_water_interactions`."""
+        return self.find_conserved_water_interactions(min_conservation, **options)
 
     def calculate_commonality(self, **kwargs) -> Dict[str, float]:
         return dict(self.analyze_spatial_conservation(**kwargs).commonality)

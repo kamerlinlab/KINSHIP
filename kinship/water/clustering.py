@@ -58,6 +58,13 @@ def cluster_sites(
         raise ValueError("min_samples must be at least 1")
     if len(coordinates) == 0:
         return WaterSiteResult({}, np.array([], dtype=int), coordinates, method=method)
+    # HDBSCAN and OPTICS raise on fewer points than the smallest cluster; no
+    # cluster can form then, so every water is noise.
+    smallest = {"hdbscan": max(min_samples, 2), "optics": min_samples}.get(method.lower())
+    if smallest is not None and len(coordinates) < smallest:
+        return WaterSiteResult(
+            {}, np.full(len(coordinates), -1, dtype=int), coordinates, method=method.lower()
+        )
 
     clusterer = _fit_clusterer(coordinates, method, min_samples, eps, n_jobs, **kwargs)
     assignments = np.asarray(clusterer.fit_predict(coordinates), dtype=int)
