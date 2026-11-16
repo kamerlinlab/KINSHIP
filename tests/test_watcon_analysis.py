@@ -96,3 +96,70 @@ def test_watcon_network_delegates_to_analysis(water_interactions):
 def test_invalid_region_selection_is_rejected(water_interactions):
     with pytest.raises(ValueError, match="selection"):
         interaction_counts(water_interactions, "binding_site")
+
+
+def _importance_network(target_values, target_type):
+    """A WatCon trajectory with one water contact and one protein contact that track the target."""
+    import numpy as np
+
+    from kinship.core.contact_result import ContactResult
+
+    water = Interaction(
+        Endpoint.from_residue("SER", 10, chain="A"),
+        Endpoint.from_residue("HOH", 500, chain="W", water_info={"water_id": 500}),
+        InteractionType.HBOND,
+    )
+    protein = Interaction(
+        Endpoint.from_residue("LYS", 20, chain="A"),
+        Endpoint.from_residue("ASP", 30, chain="A"),
+        InteractionType.SALT_BRIDGE,
+    )
+    pattern = [0.0, 0.0, 0.0, 1.0, 1.0, 1.0]
+    scores = pd.DataFrame({water.key.to_token(): pattern, protein.key.to_token(): pattern})
+    network = WatConNetwork()
+    network.add_result("trajectory", ContactResult([water, protein], scores))
+    network.trajectory_target_values = np.asarray(target_values)
+    network.trajectory_target_type = target_type
+    return network, water.key.to_token(), protein.key.to_token()
+
+
+@pytest.mark.parametrize("method", ["mutual_info", "correlation"])
+def test_water_importance_ranks_water_contacts_only(method):
+    network, water, protein = _importance_network([0.1, 0.2, 0.1, 0.9, 1.0, 0.8], "continuous")
+
+    scores = network.calculate_water_importance_scores(method=method)
+
+    assert list(scores) == [water]
+    assert protein not in scores
+    assert network.regression_analyzer is not None
+
+
+def test_water_importance_with_two_states():
+    network, water, protein = _importance_network(["open"] * 3 + ["closed"] * 3, "categorical")
+
+    scores = network.calculate_water_importance_scores()
+
+    assert list(scores) == [water]
+    assert scores[water] > 0.5          # present in one state only
+    assert network.classification_analyzer is not None
+    assert network.regression_analyzer is None
+
+
+def test_water_importance_with_three_states_is_rejected():
+    network, _, _ = _importance_network(["a", "a", "b", "b", "c", "c"], "categorical")
+
+    with pytest.raises(ValueError, match="exactly two classes"):
+        network.calculate_water_importance_scores()
+
+
+def test_water_importance_spheres_follow_water_contacts(tmp_path):
+    network, _, _ = _importance_network([0.1, 0.2, 0.1, 0.9, 1.0, 0.8], "continuous")
+    network.calculate_water_importance_scores(method="correlation")
+
+    paths = network.visualize(str(tmp_path / "waters.pml"))
+
+    names = sorted(path.name for path in paths)
+    assert names == ["waters_watcon_importance_interactions.pml", "waters_watcon_importance_residues.pml"]
+    spheres = (tmp_path / "visualization" / "waters_watcon_importance_residues.pml").read_text()
+    assert "resi 500" in spheres and "resi 10" in spheres
+    assert "resi 20" not in spheres and "resi 30" not in spheres

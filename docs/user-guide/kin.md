@@ -200,19 +200,14 @@ alignment. Its sequence names must be the structure IDs, and each sequence must
 match the residues read from that structure.
 
 ```python
-from kinship.alignment.msa import MSAAligner, find_muscle
+from kinship.alignment.msa import MSAAligner
 
 kin.alignment.msa.save("family.fasta")   # FASTA; format="clustal" also works
 
-msa = MSAAligner(muscle_path=find_muscle()).load("family.fasta")
+msa = MSAAligner().load("family.fasta")  # loading needs no MUSCLE
 kin.align(chain="A", msa=msa)
 print(kin.metadata["alignment_method"])   # 'loaded'
 ```
-
-!!! note
-    `MSAAligner()` checks for MUSCLE when it is created, even if you only load
-    a file, and by default looks for `muscle` on `PATH` only. Pass
-    `muscle_path=find_muscle()` to use the same lookup as `align()`.
 
 #### Choosing the residues to align
 

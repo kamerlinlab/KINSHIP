@@ -77,7 +77,7 @@ with charges, and it types contacts differently:
 
 | Type | Fast path |
 |---|---|
-| Hydrogen bond | MDAnalysis hydrogen-bond analysis over the whole trajectory, once |
+| Hydrogen bond | MDAnalysis hydrogen-bond analysis over the whole trajectory, once: donor–acceptor ≤ 3.0 Å and angle ≥ 150°. Donors are N, O, S with a hydrogen; acceptors are oxygens and atoms with a charge below −0.5; massless virtual sites are skipped. |
 | Salt bridge | The two residues carry opposite charges (from residue and ligand roles) |
 | Hydrophobic | Both residues are hydrophobic |
 | π–π, cation–π | The detailed detectors, on each frame, for aromatic and cationic candidate pairs |

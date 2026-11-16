@@ -89,7 +89,7 @@ unique_to_a = subtract_networks(result_a, [result_b, result_c], name_a="A")
 print(unique_to_a.operation)   # A - [2 networks]
 ```
 
-With a list, the label for B is always `[N networks]`; `name_b` is not used.
+With a list, the label for B is `[N networks]` unless you pass `name_b`.
 
 ## Union and intersection
 

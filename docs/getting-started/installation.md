@@ -26,7 +26,7 @@ scikit-learn, NetworkX, Biopython, Matplotlib, and joblib. The editable install
 
 | Package | Needed for | Install |
 |---|---|---|
-| MUSCLE | Aligning three or more structures in a [KIN network](../user-guide/kin.md), `aligner="muscle"`, or loading a FASTA alignment | `conda install -c bioconda muscle` |
+| MUSCLE | Aligning three or more structures in a [KIN network](../user-guide/kin.md), or `aligner="muscle"` | `conda install -c bioconda muscle` |
 | h5py | Saving and loading `.h5` results | `pip install h5py` |
 | TensorFlow | [AP-Net ligand energies](../user-guide/ligands.md) | `pip install tensorflow` |
 | MDAnalysisTests | Running the trajectory tests | `pip install MDAnalysisTests` |

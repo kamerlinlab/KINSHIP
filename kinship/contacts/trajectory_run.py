@@ -155,6 +155,7 @@ def run_frame_blocks(
     if files is None or len(blocks) <= 1:
         return [score_block(universe, block, start, *args) for block, start in zip(blocks, starts)]
 
+    files = _absolute_paths(*files)
     return run_parallel(
         [
             (_score_block_in_worker, (files, score_block, block, start, args))
@@ -164,6 +165,16 @@ def run_frame_blocks(
         status_dir=status_dir,
         verbose=verbose,
     )
+
+
+def _absolute_paths(topology, trajectory):
+    """Workers are reused across analyses and keep the directory they started
+    in, so a relative path would be read from there, or not found."""
+    if isinstance(trajectory, (list, tuple)):
+        trajectory = tuple(os.path.abspath(path) for path in trajectory)
+    elif trajectory is not None:
+        trajectory = os.path.abspath(trajectory)
+    return os.path.abspath(topology), trajectory
 
 
 def _score_block_in_worker(files, score_block, frames, first_position, args):

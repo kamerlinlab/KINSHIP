@@ -21,14 +21,24 @@ HbondMap = Dict[Tuple[int, int], Tuple[str, str]]
 # Frames per HydrogenBondAnalysis run. Bounds the observation table held at once.
 HBOND_BLOCK_FRAMES = 500
 
-_HYDROGEN = "(prop mass > 0.9 and prop mass < 1.1 and prop charge > 0.3)"
+# Charges alone do not separate these atoms across force fields: the backbone
+# amide H is +0.27 in AMBER ff14SB and +0.30 in OPLS-AA, and OPLS-AA gives the
+# backbone N and O the same -0.50. Element (by name) decides instead.
+# Hydrogens by name or mass; hydrogen mass repartitioning makes H about 3 u.
+_HYDROGEN = "(name H* or (prop mass > 0.9 and prop mass < 1.1))"
+# Donors are N, O, and S; a donor needs a hydrogen within 1.2 Å, so C-H never counts.
+_DONOR = "(name N* O* S* and prop mass > 0.5)"
+# Every oxygen without a positive charge accepts, as in the detailed path (a
+# TIP4P oxygen carries no charge); other atoms need a charge below -0.5.
+# Massless virtual sites (TIP4P MW, lone pairs) neither donate nor accept.
+_ACCEPTOR = "(prop mass > 0.5 and ((name O* and prop charge <= 0) or prop charge < -0.5))"
 
 
 def hbond_selections(universe, selection: str) -> Optional[Tuple[str, str, str]]:
     """Donor, hydrogen, and acceptor selections inside ``selection``.
 
-    Atoms are chosen by mass and charge, so a prepped PQR without a bond table
-    still works: passing ``donors_sel`` makes donor-hydrogen pairs
+    Atoms are chosen by name, mass, and charge, so a prepped PQR without a bond
+    table still works: passing ``donors_sel`` makes donor-hydrogen pairs
     distance-based. The selections are re-evaluated on every frame, so a
     ``sphzone`` region stays a region instead of growing to the whole box.
     Whole residues are kept, so a water whose oxygen is inside the region
@@ -38,9 +48,9 @@ def hbond_selections(universe, selection: str) -> Optional[Tuple[str, str, str]]
     if len(atoms) == 0 or not hasattr(atoms, "masses") or not hasattr(atoms, "charges"):
         return None
     region = f"(same residue as ({selection}))"
-    donors = f"{region} and not {_HYDROGEN}"
+    donors = f"{region} and {_DONOR} and not {_HYDROGEN}"
     hydrogens = f"{region} and {_HYDROGEN}"
-    acceptors = f"{region} and prop charge < -0.5"
+    acceptors = f"{region} and {_ACCEPTOR}"
     if any(len(universe.select_atoms(text)) == 0 for text in (donors, hydrogens, acceptors)):
         return None
     return donors, hydrogens, acceptors

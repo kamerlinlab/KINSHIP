@@ -81,10 +81,10 @@ build several networks with `KIFNetwork.from_result(result, target_values=...)`.
 `ClassificationAnalyzer` compares exactly two states.
 
 **`MUSCLE not found`.**
-Aligning three or more structures, `aligner="muscle"`, or loading a FASTA with
-`MSAAligner().load(...)` needs MUSCLE. Install it with
-`conda install -c bioconda muscle` in the environment you run Python from, or
-pass `muscle_exe="/path/to/muscle"`. Two structures need no MUSCLE.
+Aligning three or more structures, or `aligner="muscle"`, needs MUSCLE.
+Install it with `conda install -c bioconda muscle` in the environment you run
+Python from, or pass `muscle_exe="/path/to/muscle"`. Two structures, and
+loading a saved alignment with `MSAAligner().load(...)`, need no MUSCLE.
 
 **Conservation is low across homologs.**
 Without `align()`, contacts match only when residue names and numbers are

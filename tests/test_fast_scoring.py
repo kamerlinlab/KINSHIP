@@ -85,6 +85,64 @@ def test_hbond_pairs_without_bonds(tmp_path):
     assert (1, 5) in pairs
 
 
+@pytest.mark.parametrize(
+    "force_field, n_charge, h_charge, o_charge",
+    [
+        ("OPLS-AA", -0.5, 0.30, -0.5),       # backbone N and O share -0.50
+        ("AMBER ff14SB", -0.4157, 0.2719, -0.5679),
+        ("CHARMM36", -0.47, 0.31, -0.51),
+    ],
+)
+def test_backbone_hbond_found_for_every_force_field(tmp_path, force_field, n_charge, h_charge, o_charge):
+    """The backbone N-H donates and O accepts whatever their charges; N never accepts."""
+    from MDAnalysis import Universe
+
+    from kinship.contacts.fast.hbonds import hbond_selections, map_hbonds
+    from kinship.contacts.selections import protein_selection
+
+    pdb = tmp_path / "backbone.pdb"
+    pdb.write_text(
+        "ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N\n"
+        "ATOM      2  H   ALA A   1       1.000   0.000   0.000  1.00  0.00           H\n"
+        "ATOM      3  O   ALA A   5       2.800   0.000   0.000  1.00  0.00           O\n"
+        "ATOM      4  N   ALA A   5       8.000   0.000   0.000  1.00  0.00           N\n"
+        "END\n"
+    )
+    universe = Universe(str(pdb))
+    universe.add_TopologyAttr("charges", np.array([n_charge, h_charge, o_charge, n_charge]))
+    universe.add_TopologyAttr("masses", np.array([14.0, 1.008, 16.0, 14.0]))
+
+    _, hydrogens, acceptors = hbond_selections(universe, protein_selection())
+    assert universe.select_atoms(hydrogens).indices.tolist() == [1]
+    assert universe.select_atoms(acceptors).indices.tolist() == [2]
+    assert (1, 5) in map_hbonds(universe, protein_selection())
+
+
+def test_tip4p_oxygen_accepts_and_virtual_site_does_not(tmp_path):
+    """TIP4P puts the charge on a massless site; the oxygen is the donor and acceptor."""
+    from MDAnalysis import Universe
+
+    from kinship.contacts.fast.hbonds import hbond_selections
+
+    pdb = tmp_path / "tip4p.pdb"
+    pdb.write_text(
+        "ATOM      1  N   ALA A   1       0.000   0.000   0.000  1.00  0.00           N\n"
+        "ATOM      2  H   ALA A   1       1.000   0.000   0.000  1.00  0.00           H\n"
+        "HETATM    3  OW  SOL A   2       2.900   0.000   0.000  1.00  0.00           O\n"
+        "HETATM    4  HW1 SOL A   2       3.500   0.800   0.000  1.00  0.00           H\n"
+        "HETATM    5  HW2 SOL A   2       3.500  -0.800   0.000  1.00  0.00           H\n"
+        "HETATM    6  MW  SOL A   2       3.050   0.000   0.000  1.00  0.00           M\n"
+        "END\n"
+    )
+    universe = Universe(str(pdb))
+    universe.add_TopologyAttr("charges", np.array([-0.4157, 0.2719, 0.0, 0.52, 0.52, -1.04]))
+    universe.add_TopologyAttr("masses", np.array([14.0, 1.008, 15.999, 1.008, 1.008, 0.0]))
+
+    donors, _, acceptors = hbond_selections(universe, "all")
+    assert universe.select_atoms(acceptors).names.tolist() == ["OW"]
+    assert "MW" not in universe.select_atoms(donors).names
+
+
 def test_wrapped_water_resid_does_not_merge_with_solute(tmp_path):
     from MDAnalysis import Universe
 

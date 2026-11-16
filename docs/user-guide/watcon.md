@@ -104,8 +104,10 @@ region limits the waters only, never the other contacts. Pass
 
 `add_trajectory` also takes `target_values`, one value per analyzed frame
 (after `stride`), and prepares the
-[importance ranking](#water-importance-along-a-trajectory). A mismatch in
-length raises an error.
+[importance ranking](#water-importance-along-a-trajectory). With
+`target_type="continuous"` (the default) the values are a collective
+variable; with `target_type="categorical"` they label each frame with one of
+two states. A mismatch in length raises an error.
 
 ### Why trajectories need an active region in clustered mode
 
@@ -136,13 +138,10 @@ region limits the grid, and the waters, to the region you care about, which
 is also faster. In individual mode the 8 Å water shell applies, which keeps
 far fewer waters for most proteins (the limit is checked on every frame).
 
-!!! warning "active_region on a single structure"
-    `active_region` applies to trajectories. On a single structure it does
-    not limit the contacts (a warning says it has no effect), but WatCon still
-    stores only the water positions inside the region for
-    `analyze_spatial_conservation`. Sites then come from region waters while
-    edges come from every water. For static structures, leave
-    `active_region` out and use `water_shell_radius` or `tag_selection`.
+`active_region` applies to trajectories only. On a single structure it has
+no effect (a warning says so): contacts and the water positions used for
+conserved sites both come from the water shell. To focus static structures
+on a region, use `water_shell_radius` or `tag_selection`.
 
 A topology without charges, such as a GROMACS `.gro`, needs `fast=False`.
 The detailed path honors `active_region`, `water_mode="clustered"`, and the
@@ -382,9 +381,10 @@ print(site_net.summarize_water_network("active_region").to_dataframe().head())
 
 ## Water importance along a trajectory
 
-`calculate_water_importance_scores()` ranks the contact columns of the
+`calculate_water_importance_scores()` ranks the water contacts of the
 trajectory added with `add_trajectory` against its `target_values`, as KIF
-does for protein contacts:
+does for protein contacts. Only contacts that involve a water or water site
+are ranked; use [KIF](kif.md) for the protein contacts.
 
 ```python
 importance = md.calculate_water_importance_scores(method="mutual_info")
@@ -394,16 +394,35 @@ for contact, score in sorted(importance.items(), key=lambda item: -item[1])[:10]
 print(list(md.get_per_residue_hydration().items())[:3])
 ```
 
-| `method` | Score |
-|---|---|
-| `"mutual_info"` (also `"auto"`, `"mi"`) | Mutual information between each contact's per-frame score and the target |
-| `"correlation"` | Pearson correlation |
+| Target | `method` | Score |
+|---|---|---|
+| Continuous | `"mutual_info"` (also `"auto"`, `"mi"`) | Mutual information between each contact's per-frame score and the target |
+| Continuous | `"correlation"` | Pearson correlation |
+| Two states | `"js_distance"` (also `"auto"`, `"js"`) | Jensen–Shannon distance between the contact's scores in the two states |
+| Two states | `"mutual_info"` (also `"mi"`) | Mutual information between the contact's scores and the state |
 
 Keys are contact labels such as
-`protein|GLY|10|A|None::water_site|WCL|11398||None::vdw::sc-sc`. Every
-contact column is ranked, including protein–protein contacts, unless the
-trajectory was added with `water_contacts_only=True`. The scores are kept in
-`md.water_importance_scores`, and `visualize()` then sizes dashes by them.
+`protein|GLY|10|A|None::water_site|WCL|11398||None::vdw::sc-sc`. The scores
+are kept in `md.water_importance_scores`, and `visualize()` then sizes the
+water dashes and spheres by them. The analyzer behind the scores is
+`md.regression_analyzer` (continuous) or `md.classification_analyzer` (two
+states), with the same methods as on the [KIF page](kif.md).
+
+For two states, label every analyzed frame:
+
+```python
+labels = ["open"] * 5 + ["closed"] * 5      # one label per analyzed frame
+states = WatConNetwork("states")
+states.add_trajectory(
+    "protein.prmtop",
+    "trajectory.dcd",
+    target_values=labels,
+    target_type="categorical",
+    water_mode="individual",
+    active_region="resid 120",
+)
+by_state = states.calculate_water_importance_scores()   # Jensen–Shannon distance
+```
 
 `target_values` needs one value per analyzed frame: with `stride=10`, take
 every tenth value of the observable (`extract_rmsd(universe)[::10]`).
@@ -514,6 +533,8 @@ print(paths)
 writes dashes and spheres into `visualization/` beside `path`. Sizes follow
 water importance after `calculate_water_importance_scores()` (file names
 `*_watcon_importance_*`), and occupancy otherwise (`*_watcon_occupancy_*`).
+With importance, protein and ligand contacts without a water keep their
+occupancy for the dash width, and spheres are sized by water contacts only.
 `min_score` leaves out contacts below that score.
 
 - Water contacts are in the `Water_Interactions` group, with the site

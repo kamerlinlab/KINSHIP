@@ -46,6 +46,46 @@ def test_contact_result_exposes_canonical_observation_channel():
     )
 
 
+@pytest.mark.parametrize("scoring_type", ["binary", "sigmoid"])
+def test_interaction_occupancy_follows_the_scores(scoring_type):
+    """Each interaction carries the fraction of frames it is present on."""
+    interactions = [interaction(), interaction(3, 4), interaction(5, 6)]
+    scores = pd.DataFrame(
+        [[1.0, 0.0, 0.7], [1.0, 0.0, 0.0], [0.0, 0.4, 0.0], [1.0, 0.0, 0.0]],
+        columns=[value.key.to_token() for value in interactions],
+    )
+    result = ContactResult(interactions=interactions, scores=scores, scoring_type=scoring_type)
+
+    assert [value.occupancy for value in result.interactions] == [0.75, 0.25, 0.25]
+    assert result.get_occupancies() == dict(zip(scores.columns, [0.75, 0.25, 0.25]))
+    assert result.to_dataframe()["occupancy"].tolist() == [0.75, 0.25, 0.25]
+    assert result.filter_by_occupancy(0.5).n_interactions == 1
+
+
+def test_occupancy_of_a_shared_interaction_is_not_changed_by_another_result():
+    """KIF builds one result per state from the same interactions."""
+    shared = [interaction()]
+    token = shared[0].key.to_token()
+    full = ContactResult(shared, pd.DataFrame({token: [1.0, 1.0, 0.0, 0.0]}))
+    first_state = ContactResult(shared, pd.DataFrame({token: [1.0, 1.0]}))
+    second_state = ContactResult(shared, pd.DataFrame({token: [0.0, 0.0]}))
+
+    assert full.interactions[0].occupancy == 0.5
+    assert first_state.interactions[0].occupancy == 1.0
+    assert second_state.interactions[0].occupancy == 0.0
+    assert full.interactions[0].key == second_state.interactions[0].key
+
+
+def test_single_structure_keeps_given_occupancy():
+    value = interaction()
+    value.occupancy = 0.6
+    result = ContactResult(interactions=[value], scores=None)
+
+    assert result.interactions[0].occupancy == 0.6
+    # Keyed like a trajectory's: by interaction key token.
+    assert result.get_occupancies() == {value.key.to_token(): 0.6}
+
+
 def test_network_facades_retain_contact_results_and_delegate_analysis():
     first = ContactResult(interactions=[interaction()])
     second = ContactResult(interactions=[interaction()])

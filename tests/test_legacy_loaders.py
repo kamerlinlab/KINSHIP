@@ -213,8 +213,10 @@ class TestKifLoader:
         
         result = load_kif(filepath)
         
-        # Mean score = 10.0, occupancy = 10/(10+1) ≈ 0.909
-        assert result.interactions[0].occupancy == pytest.approx(10.0 / 11.0, rel=0.01)
+        # Continuous KIF scores: occupancy is the mean score, everywhere it is reported.
+        assert result.interactions[0].occupancy == pytest.approx(10.0)
+        assert list(result.get_occupancies().values()) == [pytest.approx(10.0)]
+        assert result.to_dataframe()["occupancy"].tolist() == [pytest.approx(10.0)]
     
     def test_kif_continuous_scores(self, tmp_path):
         """Test that continuous scores are preserved in DataFrame."""

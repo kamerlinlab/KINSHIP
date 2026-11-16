@@ -405,6 +405,33 @@ class ClassificationAnalyzer(BaseScoringAnalyzer):
 
 
 
+def split_by_labels(result: "ContactResult", labels) -> Dict[str, "ContactResult"]:
+    """One result per state from per-frame state labels, for ``ClassificationAnalyzer``.
+
+    ``labels`` has one value per analyzed frame and exactly two distinct
+    values. Keys are the labels as strings, in order of first appearance.
+    """
+    from kinship.core.contact_result import ContactResult
+
+    labels = np.asarray(labels)
+    if result.scores is None or len(labels) != len(result.scores):
+        frames = 0 if result.scores is None else len(result.scores)
+        raise ValueError(f"Number of frames ({frames}) does not match target values ({len(labels)})")
+    states = list(dict.fromkeys(labels.tolist()))
+    if len(states) != 2:
+        raise ValueError("Classification importance requires exactly two classes")
+    return {
+        str(state): ContactResult(
+            interactions=list(result.interactions),
+            scores=result.scores.loc[labels == state].reset_index(drop=True),
+            scoring_type=result.scoring_type,
+            source_file=result.source_file,
+            metadata=dict(result.metadata),
+        )
+        for state in states
+    }
+
+
 def analyze_classification(
     results: Dict[str, "ContactResult"],
     class_names: List[str],

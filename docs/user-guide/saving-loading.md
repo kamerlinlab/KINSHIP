@@ -229,7 +229,8 @@ What the loaders fill in:
 - KIN residue parts (`mc`, `sc`, `wc`) are kept. KIF files have none, so parts
   are `unknown`.
 - KIF `Other` contacts become `vdw`, and `Saltbr` becomes `saltbridge`.
-- For KIF files, the `occupancy` column of `to_dataframe()` is each contact's
+- For KIF files, a contact's occupancy (`interaction.occupancy`,
+  `get_occupancies()`, and the `occupancy` column of `to_dataframe()`) is its
   mean score, which can be above 1, not a fraction of frames.
 - `metadata["source_format"]` records the format; `load_kif` also records
   `metadata["n_frames"]`.

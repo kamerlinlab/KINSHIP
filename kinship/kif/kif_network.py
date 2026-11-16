@@ -9,7 +9,7 @@ from kinship.core.interaction_network import InteractionNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.core.contact_result import ContactResult
-from kinship.analysis.classification import ClassificationAnalyzer
+from kinship.analysis.classification import ClassificationAnalyzer, split_by_labels
 from kinship.analysis.regression import RegressionAnalyzer
 
 if TYPE_CHECKING:
@@ -258,24 +258,10 @@ class KIFNetwork(InteractionNetwork):
     def _classification_importance(
         self, result: ContactResult, method: str
     ) -> Dict[str, float]:
-        labels = np.asarray(self.target_values)
-        classes = list(dict.fromkeys(labels.tolist()))
-        if len(classes) != 2:
-            raise ValueError("Classification importance requires exactly two classes")
-        class_names = [str(value) for value in classes]
-        split_results = {}
-        for value, class_name in zip(classes, class_names):
-            mask = labels == value
-            split_results[class_name] = ContactResult(
-                interactions=list(result.interactions),
-                scores=result.scores.loc[mask].reset_index(drop=True),
-                scoring_type=result.scoring_type,
-                source_file=result.source_file,
-                metadata=dict(result.metadata),
-            )
+        split_results = split_by_labels(result, self.target_values)
         analyzer = ClassificationAnalyzer(
             results=split_results,
-            class_names=class_names,
+            class_names=list(split_results),
         )
         self.classification_analyzer = analyzer
         if method in {"chisquare", "js_distance", "js"}:
