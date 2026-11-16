@@ -1,475 +1,188 @@
-# KINSHIP Contacts Module Architecture
+# Contacts module architecture
 
-## Overview
+`kinship.contacts` turns a structure or trajectory into one
+[`ContactResult`](architecture.md#contactresult). Everything downstream (KIN,
+KIF, WatCon, ProteinPath, network operations) reads that result. This page
+describes how the module is laid out and how one `analyze()` call runs.
 
-The KINSHIP contacts module provides a unified framework for detecting and scoring molecular interactions, combining the approaches from both KIN (discrete/binary scoring) and KIF (continuous/sigmoid scoring).
-
-## Architecture Diagram
-
-```
-┌─────────────────────────────────────────────────────────────────────────────────┐
-│                              KINSHIP Contacts Module                             │
-│                         kinship/contacts/__init__.py                             │
-└─────────────────────────────────────────────────────────────────────────────────┘
-                                        │
-                                        ▼
-┌─────────────────────────────────────────────────────────────────────────────────┐
-│                              ContactAnalyzer                                     │
-│                         contact_analyzer.py                                      │
-│  ┌───────────────────────────────────────────────────────────────────────────┐  │
-│  │  Main entry point for contact analysis                                     │  │
-│  │                                                                            │  │
-│  │  • analyze(topology, trajectory=None) → ContactResult                      │  │
-│  │  • Coordinates detectors and scorers                                       │  │
-│  └───────────────────────────────────────────────────────────────────────────┘  │
-│                          │                    │                                  │
-│                          ▼                    ▼                                  │
-│  ┌────────────────────────────┐    ┌────────────────────────────┐               │
-│  │   ContactResult (core)     │    │    Scorer (Strategy)       │               │
-│  │  ────────────────────────  │    │  ────────────────────────  │               │
-│  │  • interactions: List      │    │  • BinaryScorer            │               │
-│  │  • n_interactions: int     │    │  • SigmoidScorer           │               │
-│  │  • scoring_type: str       │    │  • get_scorer() factory    │               │
-│  │  • filter_by_type()        │    └────────────────────────────┘               │
-│  │  • filter_by_occupancy()   │                                                 │
-│  │  • to_dataframe()          │                                                 │
-│  │  • save() / load()         │                                                 │
-│  └────────────────────────────┘                                                 │
-└─────────────────────────────────────────────────────────────────────────────────┘
-                                        │
-                    Uses (Composition)  │
-          ┌─────────────────────────────┼─────────────────────────────┐
-          ▼                             ▼                             ▼
-┌──────────────────────┐  ┌─────────────────────────────────────────────────────────┐
-│    Serialization     │  │                     Detectors Layer                      │
-│ core/serialization.py│  │                  detectors/__init__.py                   │
-│  ──────────────────  │  │                                                          │
-│  • save_json()       │  │  ┌─────────────────────────────────────────────────┐     │
-│  • save_pickle()     │  │  │           InteractionDetector (ABC)              │     │
-│  • save_hdf5()       │  │  │               detectors/base.py                  │     │
-│  • load()            │  │  │  ───────────────────────────────────────────────│     │
-│                      │  │  │  Abstract base class defining detector interface │     │
-│  Formats:            │  │  │                                                  │     │
-│  • .json (readable)  │  │  │  • interaction_type: InteractionType (abstract)  │     │
-│  • .pkl (fast)       │  │  │  • detect(universe) → List[DetectedInteraction]  │     │
-│  • .h5 (compressed)  │  │  │  • _get_residue_name(universe, res_num) → str    │     │
-└──────────────────────┘  │  └─────────────────────────────────────────────────┘     │
-                          │                          │                                │
-                          │          Inheritance     │                                │
-                          │     ┌────────┬───────────┼───────────┬────────┐          │
-                          │     ▼        ▼           ▼           ▼        ▼          │
-                          │  ┌──────┐ ┌──────┐ ┌─────────┐ ┌──────┐ ┌───────┐        │
-                          │  │ Salt │ │ H-   │ │ Hydro-  │ │ Pi-  │ │Cation-│        │
-                          │  │Bridge│ │ bond │ │ phobic  │ │  Pi  │ │  Pi   │        │
-                          │  └──────┘ └──────┘ └─────────┘ └──────┘ └───────┘        │
-                          │                         ▼                                 │
-                          │               ┌──────────────────┐                        │
-                          │               │  VanDerWaals     │                        │
-                          │               │   Detector       │                        │
-                          │               └──────────────────┘                        │
-                          └───────────────────────────────────────────────────────────┘
-│  │                                                                          │    │
-│  │  • interaction_type: InteractionType (abstract property)                 │    │
-│  │  • detect(universe) → List[DetectedInteraction] (abstract method)        │    │
-│  │  • _get_residue_name(universe, res_num) → str (helper)                   │    │
-│  └─────────────────────────────────────────────────────────────────────────┘    │
-│                                        │                                         │
-│                    Inheritance         │                                         │
-│           ┌────────────┬───────────────┼───────────────┬────────────┐           │
-│           ▼            ▼               ▼               ▼            ▼           │
-│  ┌──────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────┐ ┌──────────┐   │
-│  │ SaltBridge   │ │ HydrogenBond │ │ Hydrophobic  │ │  Pi-Pi   │ │ Cation-Pi│   │
-│  │  Detector    │ │  Detector    │ │  Detector    │ │ Detector │ │ Detector │   │
-│  │              │ │              │ │              │ │          │ │          │   │
-│  │ salt_bridge  │ │ hbond.py     │ │ hydrophobic  │ │ pi_pi.py │ │cation_pi │   │
-│  │    .py       │ │              │ │    .py       │ │          │ │   .py    │   │
-│  └──────────────┘ └──────────────┘ └──────────────┘ └──────────┘ └──────────┘   │
-│           │                                                            │         │
-│           └────────────────────────┬───────────────────────────────────┘         │
-│                                    ▼                                             │
-│                          ┌──────────────────┐                                    │
-│                          │  VanDerWaals     │                                    │
-│                          │   Detector       │                                    │
-│                          │    vdw.py        │                                    │
-│                          └──────────────────┘                                    │
-└─────────────────────────────────────────────────────────────────────────────────┘
-                                        │
-                    Uses                │
-                                        ▼
-┌─────────────────────────────────────────────────────────────────────────────────┐
-│                              Supporting Modules                                  │
-│                                                                                  │
-│  ┌────────────────────┐  ┌────────────────────┐  ┌─────────────────────────┐    │
-│  │  InteractionType   │  │   geometry_utils   │  │    hydrogen_utils       │    │
-│  │  ────────────────  │  │   ──────────────   │  │   ─────────────────     │    │
-│  │  Enum with 6 types │  │  angle_between_    │  │  get_hydrogens_for_     │    │
-│  │                    │  │    vectors()       │  │    donor()              │    │
-│  │  • SALT_BRIDGE     │  │                    │  │                         │    │
-│  │  • HBOND           │  │  For geometric     │  │  Distance-based H       │    │
-│  │  • HYDROPHOBIC     │  │  criteria in       │  │  detection for non-     │    │
-│  │  • PI_PI           │  │  pi-pi, cation-pi  │  │  standard naming        │    │
-│  │  • CATION_PI       │  │                    │  │                         │    │
-│  │  • VDW             │  │                    │  │                         │    │
-│  └────────────────────┘  └────────────────────┘  └─────────────────────────┘    │
-│ core/interaction_types.py   geometry_utils.py        hydrogen_utils.py          │
-└─────────────────────────────────────────────────────────────────────────────────┘
-```
-
-## Class Hierarchy
-
-### 1. Entry Point: `ContactAnalyzer`
-
-The main class users interact with. It orchestrates the entire analysis pipeline.
-
-```python
-from kinship.contacts import ContactAnalyzer
-
-# Binary scoring (KIN-style)
-analyzer = ContactAnalyzer(scoring="binary")
-
-# Sigmoid scoring (KIF-style)
-analyzer = ContactAnalyzer(scoring="sigmoid", midpoint=4.0, steepness=5.0)
-
-# Analyze a structure
-result = analyzer.analyze("protein.pdb")
-```
-
-**Responsibilities:**
-- Initialize appropriate scorer (binary or sigmoid)
-- Create and manage detector instances
-- Coordinate detection across all interaction types
-- Aggregate results into `ContactResult`
-
----
-
-### 2. Result Container: `ContactResult`
-
-Immutable container for analysis results with filtering and export capabilities.
-
-```python
-# Filter results
-hbonds = result.filter_by_type([InteractionType.HBOND])
-strong = result.filter_by_occupancy(min_occupancy=0.8)
-
-# Export for ML
-df = result.to_dataframe()
-```
-
-**Attributes:**
-- `interactions`: List of `DetectedInteraction` objects
-- `n_interactions`: Total count
-- `scoring_type`: "binary" or "sigmoid"
-
----
-
-### 3. Scoring Strategy: `Scorer` Classes
-
-Implements the Strategy pattern for interchangeable scoring methods.
-
-```
-┌─────────────────────────────────────────────────────┐
-│                 <<interface>>                        │
-│                   Scorer                             │
-│  ─────────────────────────────────────────────────  │
-│  + score(distance: float) → float                   │
-│  + score_array(distances: ndarray) → float          │
-│  + name: str                                         │
-└─────────────────────────────────────────────────────┘
-                         △
-                         │
-          ┌──────────────┴──────────────┐
-          │                             │
-┌─────────────────────┐     ┌─────────────────────┐
-│   BinaryScorer      │     │   SigmoidScorer     │
-│  ─────────────────  │     │  ─────────────────  │
-│  cutoff: 4.5Å       │     │  midpoint: 4.0Å     │
-│                     │     │  steepness: 5.0     │
-│  Returns 0 or 1     │     │  dist_cutoff: 6.0Å  │
-│  based on cutoff    │     │                     │
-│                     │     │  Returns continuous │
-│                     │     │  value via sigmoid  │
-└─────────────────────┘     └─────────────────────┘
-```
-
-**Sigmoid Formula:**
-$$\text{score}(d) = \frac{1}{1 + e^{k(d - m)}}$$
-
-Where:
-- $d$ = distance
-- $m$ = midpoint (default 4.0Å)
-- $k$ = steepness (default 5.0)
-
----
-
-### 4. Detector Hierarchy
-
-All detectors inherit from `InteractionDetector` abstract base class.
-
-```
-┌─────────────────────────────────────────────────────┐
-│              InteractionDetector (ABC)               │
-│  ─────────────────────────────────────────────────  │
-│  + interaction_type: InteractionType (abstract)     │
-│  + detect(universe) → List[DetectedInteraction]     │
-│  # _get_residue_name(universe, res_num) → str       │
-└─────────────────────────────────────────────────────┘
-                         △
-                         │
-    ┌────────┬───────────┼───────────┬────────┬───────┐
-    │        │           │           │        │       │
-┌───────┐ ┌───────┐ ┌─────────┐ ┌──────┐ ┌───────┐ ┌─────┐
-│ Salt  │ │ H-bond│ │Hydro-   │ │ Pi-Pi│ │Cation-│ │ VdW │
-│Bridge │ │       │ │phobic   │ │      │ │  Pi   │ │     │
-└───────┘ └───────┘ └─────────┘ └──────┘ └───────┘ └─────┘
-```
-
-Each detector encapsulates:
-1. **Atom selection criteria** (which atoms to consider)
-2. **Geometric criteria** (distances, angles)
-3. **Interaction-specific logic** (e.g., ring detection for pi-pi)
-
----
-
-### 5. Data Classes
-
-```python
-@dataclass
-class Interaction:
-    """An interaction between two endpoints."""
-    endpoint1: Endpoint
-    endpoint2: Endpoint
-    interaction_type: InteractionType
-    distance: float
-    occupancy: float
-```
-
----
-
-## Interaction Types
-
-| Type | Description | Key Criteria |
-|------|-------------|--------------|
-| **SALT_BRIDGE** | Ionic interaction between charged groups | Distance < 4.0Å between charged atoms |
-| **HBOND** | Hydrogen bond | D-H···A distance < 3.5Å, angle > 120° |
-| **HYDROPHOBIC** | Non-polar interaction | Distance < 4.5Å between hydrophobic residues |
-| **PI_PI** | Aromatic stacking | Ring centroid distance < 7.0Å, appropriate angles |
-| **CATION_PI** | Cation-aromatic interaction | Cation-ring distance < 6.0Å |
-| **VDW** | Van der Waals contact | Distance < sum of VdW radii + 0.5Å |
-
----
-
-## Design Patterns Used
-
-### 1. **Strategy Pattern** (Scorers)
-Allows runtime selection between binary and sigmoid scoring without changing the analyzer code.
-
-```python
-# Easy to switch scoring strategies
-analyzer_binary = ContactAnalyzer(scoring="binary")
-analyzer_sigmoid = ContactAnalyzer(scoring="sigmoid")
-```
-
-### 2. **Template Method Pattern** (Detectors)
-Base class defines the detection interface; subclasses implement specific logic.
-
-### 3. **Factory Pattern** (get_scorer)
-Creates scorer instances based on string identifier.
-
-```python
-scorer = get_scorer("sigmoid", midpoint=3.5, steepness=8.0)
-```
-
-### 4. **Composition over Inheritance** (ContactAnalyzer)
-Analyzer composes detectors and scorers rather than inheriting from them.
-
----
-
-## Data Flow
-
-```
-                    ┌─────────────┐
-                    │  PDB/DCD    │
-                    │   Files     │
-                    └──────┬──────┘
-                           │
-                           ▼
-                    ┌─────────────┐
-                    │  MDAnalysis │
-                    │  Universe   │
-                    └──────┬──────┘
-                           │
-                           ▼
-┌──────────────────────────────────────────────────────┐
-│                   ContactAnalyzer                     │
-│  ┌────────────────────────────────────────────────┐  │
-│  │           For each InteractionType:            │  │
-│  │                                                │  │
-│  │  ┌──────────────┐    ┌──────────────────────┐ │  │
-│  │  │   Detector   │───▶│ DetectedInteraction  │ │  │
-│  │  │   .detect()  │    │      (list)          │ │  │
-│  │  └──────────────┘    └──────────────────────┘ │  │
-│  │                                ↓              │  │
-│  │                      ┌──────────────────────┐ │  │
-│  │                      │   Scorer.score()     │ │  │
-│  │                      │   (occupancy calc)   │ │  │
-│  │                      └──────────────────────┘ │  │
-│  └────────────────────────────────────────────────┘  │
-└──────────────────────────────────────────────────────┘
-                           │
-                           ▼
-                    ┌─────────────┐
-                    │ContactResult│
-                    │             │
-                    │ • filter()  │
-                    │ • to_df()   │
-                    └─────────────┘
-                           │
-                           ▼
-                    ┌─────────────┐
-                    │  DataFrame  │
-                    │  (ML-ready) │
-                    └─────────────┘
-```
-
----
-
-## File Structure
+## Files
 
 ```
 kinship/contacts/
-├── __init__.py              # Public API exports
-├── contact_analyzer.py      # Main analyzer
-├── scorers.py               # Binary & Sigmoid scorers
-├── geometry_utils.py        # Vector angle calculations
-├── hydrogen_utils.py        # Distance-based H detection
-└── detectors/
-    ├── __init__.py          # Detector exports
-    ├── base.py              # InteractionDetector ABC
-    ├── salt_bridge.py       # Salt bridge detection
-    ├── hbond.py             # Hydrogen bond detection
-    ├── hydrophobic.py       # Hydrophobic contact detection
-    ├── pi_pi.py             # Pi-pi stacking detection
-    ├── cation_pi.py         # Cation-pi detection
-    └── vdw.py               # Van der Waals detection
+├── contact_analyzer.py   ContactAnalyzer: setup, mode choice, single-frame and detailed paths
+├── options.py            AnalysisOptions: every analyze() option, and warnings for unused ones
+├── selections.py         Which residues are analyzed: macromolecule, named ligands, waters
+├── trajectory_run.py     Shared by both trajectory paths: scratch folder, water density sites,
+│                         frame blocks, worker processes
+├── scorers.py            BinaryScorer, SigmoidScorer, get_scorer()
+├── hydrogen_utils.py     require_hydrogens(), hydrogens bonded to a donor
+├── geometry_utils.py     Angle helpers for the π detectors
+├── legacy_loaders.py     load_kin_pdb, load_kin_md, load_kif, load_legacy
+├── detectors/            Detailed path: one InteractionDetector per interaction type
+└── fast/                 Fast trajectory path (fast=True)
 ```
 
-`ContactResult` (`kinship/core/contact_result.py`), `InteractionType`
-(`kinship/core/interaction_types.py`), and save/load
-(`kinship/core/serialization.py`) live in `kinship.core`.
+Residue chemistry lives outside this package, in `kinship.chemistry`:
+`registry.py` holds protein, nucleic-acid, and water atom roles,
+`ligand.py` perceives roles for named ligands, and `custom_residues.py`
+adds non-standard protein residues.
 
----
+## One analyze() call
 
-## Usage Examples
-
-### Basic Analysis
-```python
-from kinship import ContactAnalyzer, InteractionType
-
-# Create analyzer
-analyzer = ContactAnalyzer(scoring="sigmoid")
-
-# Analyze structure
-result = analyzer.analyze("protein.pdb")
-
-# Get summary
-print(f"Found {result.n_interactions} interactions")
+```mermaid
+flowchart TD
+    call["analyze(topology, trajectory, ...)"] --> opts[AnalysisOptions]
+    opts --> setup["_analyze_universe: shared setup"]
+    setup --> mode{frames / fast?}
+    mode -->|1 frame| single[_analyze_single_frame]
+    mode -->|fast=False or nucleic acid| detailed[_analyze_trajectory]
+    mode -->|fast=True| fast[fast.trajectory.analyze_trajectory_fast]
+    single --> result[ContactResult]
+    detailed --> result
+    fast --> result
+    result --> mark[mark_ligand_endpoints, metadata]
 ```
 
-### Filter by Type
-```python
-# Get only hydrogen bonds
-hbonds = result.filter_by_type([InteractionType.HBOND])
-print(f"Found {hbonds.n_interactions} H-bonds")
-```
+`analyze()` packs its keyword arguments into a frozen `AnalysisOptions` and
+opens a Universe. `_analyze_universe()` then does the setup every mode
+shares:
 
-### Export for Machine Learning
-```python
-# Convert to pandas DataFrame
-df = result.to_dataframe()
+1. `require_hydrogens`: a structure without hydrogens is rejected.
+2. Chain IDs. When some are missing, `prep_topology.assign_chain_ids` labels
+   them and writes `<stem>_prepped.pdb` beside the topology, or
+   `<stem>_prepped.pqr` for a fast trajectory whose topology carries charges.
+   The Universe is reopened from that file, and its path is stored in
+   `result.metadata["prepped_pdb"]`.
+3. Ligands. `LigandSpec.parse(ligands)` reads the `ligands=` argument,
+   `perceive_ligands` assigns atom roles, and `install_ligand_chemistry`
+   attaches them to the Universe so every detector sees them. Residues that are
+   not protein, nucleic acid, water, or a named ligand are left out with a
+   warning.
+4. Mode. One frame is `single-frame`. A trajectory with `fast=False`, or one
+   that contains nucleic acid, is `detailed`. Otherwise it is fast, with
+   `individual` or `clustered` waters. `options.warn_unused(mode)` warns about
+   options the mode ignores.
 
-# Use in ML pipeline
-X = df[["distance", "occupancy"]]
-```
+After the mode returns, `mark_ligand_endpoints` sets ligand endpoints to kind
+`ligand` and adds any `ligand_label`, and the ligand names are written to
+`result.metadata["ligands"]`.
 
-### Trajectory Analysis
-```python
-# Analyze MD trajectory
-result = analyzer.analyze(
-    "protein.pdb",
-    "trajectory.dcd",
-    stride=10  # Every 10th frame
-)
+## Single frame and the detailed path
 
-# Filter by occupancy (fraction of frames)
-persistent = result.filter_by_occupancy(min_occupancy=0.5)
-```
+Both run `_contacts_on_current_frame()` on each frame:
 
-### Save and Load (HPC Workflow)
-```python
-# Save results after analysis (on HPC cluster)
-result = analyzer.analyze("protein.pdb", "traj.dcd")
-result.save("contacts.h5")  # HDF5: compressed, efficient
+1. **Candidate atoms.** `_candidate_atoms` takes CA, backbone O, C4′, or P for
+   each protein or nucleic-acid residue, every heavy atom of named ligands,
+   and the analyzed water heavy atoms.
+2. **Candidate pairs.** `_get_candidate_pairs` keeps residue pairs whose
+   candidate atoms are within `max_ca_distance` (default 20 Å). Protein pairs
+   in the same chain must be at least `min_sequence_separation` (default 3)
+   apart. Pairs with a water are labelled `WAT`, others `PROT`.
+3. **Detectors.** A `PROT` pair goes through `_detect_interactions`, which runs
+   the detectors in priority order (base pair, base stacking, salt bridge,
+   hydrogen bond, cation–π, π–π, hydrophobic) and runs van der Waals only
+   when none of them found a contact. A `WAT` pair uses only the hydrogen-bond
+   detector. Waters without hydrogens fall back to a heavy-atom distance
+   search (`_detect_all_water_contacts`).
 
-# Load results later (on local machine)
-from kinship import ContactResult
+`_annotate_interaction_endpoints` then adds chain, coordinate, and water
+identity to each endpoint.
 
-result = ContactResult.load("contacts.h5")
-# or
-from kinship.core.serialization import load
-result = load("contacts.h5")
+A single frame gives a `ContactResult` with `scores=None`; every contact has
+occupancy 1.
 
-# Continue analysis
-df = result.to_dataframe()
-```
+The detailed trajectory path (`_analyze_trajectory`) splits the strided frames
+into blocks with `trajectory_run.split_frames` and runs `_detect_frame_block`
+on each, in this process or in worker processes (`run_frame_blocks`).
+`ContactPresence` (in `fast/result_builder.py`) collects the frames each
+contact appears on. Scores are binary, 1 on frames where the contact is
+detected; a sigmoid scorer is ignored here with a warning. In clustered water
+mode, `find_density_sites` finds sites on the aligned, strided trajectory and
+`_waters_to_sites` replaces each water with its site (`WCL`).
 
----
+## Detectors
 
-## Serialization (HPC Support)
-
-For computationally expensive trajectory analyses, KINSHIP supports saving and loading results:
-
-### Supported Formats
-
-| Format | Extension | Best For | Features |
-|--------|-----------|----------|----------|
-| **JSON** | `.json` | Sharing, debugging | Human-readable, portable |
-| **Pickle** | `.pkl`, `.pickle` | Speed | Fastest, Python-native |
-| **HDF5** | `.h5`, `.hdf5` | Large trajectories | Compressed, efficient |
-
-### API
+Each detector subclasses `InteractionDetector` (`detectors/base.py`) and
+implements:
 
 ```python
-# Instance methods
-result.save("file.h5")
-loaded = ContactResult.load("file.h5")
+@property
+def interaction_type(self) -> InteractionType: ...
 
-# Module-level functions
-from kinship.core.serialization import save, load
-save(result, "file.h5")
-loaded = load("file.h5")
+@property
+def default_cutoff(self) -> float: ...
 
-# Explicit format (ignores extension)
-result.save("file.dat", format="hdf5")
+def detect(self, res1_num, res2_num, universe, chain1="", chain2="") -> Optional[List[Interaction]]: ...
 ```
 
-### Version Compatibility
+`detect` looks at one residue pair on the current frame and returns
+`Interaction` objects or `None`. Helpers in `base.py` select residue atoms
+(cached on the Universe), look up ligand or nucleic-acid chemistry
+(`self._chemistry(...)`), and label parts (`chemistry_part`). Protein atom
+roles come from the tables in `kinship.chemistry.registry`.
 
-All saved files include version information for forward compatibility:
-- Files from older versions trigger a warning but still load
-- Metadata (scoring type, source file, etc.) is preserved
+| Detector | Type | Default criterion |
+|---|---|---|
+| `SaltBridgeDetector` | `saltbridge` | Opposite charges within 4.5 Å, including the C-terminal carboxylate |
+| `HydrogenBondDetector` | `hbond` | Donor–acceptor ≤ 3.5 Å, D–H–A angle within 45° of 180° |
+| `CationPiDetector` | `cationpi` | Cation to ring center ≤ 6.0 Å, angles within 30° |
+| `PiPiDetector` | `pipi` | Ring centers ≤ 7.2 Å, stacked or T-shaped |
+| `HydrophobicDetector` | `hydrophobic` | Non-polar carbons within 4.0 Å |
+| `BasePairDetector` | `basepair` | Base polar atoms within 3.5 Å |
+| `BaseStackingDetector` | `basestacking` | Base ring centers within 5.5 Å |
+| `VanDerWaalsDetector` | `vdw` | Any atoms within 4.5 Å; fallback only |
 
----
+`ContactAnalyzer(interaction_types=[...])` builds only the listed detectors.
 
-## Comparison: KINSHIP vs KIN vs KIF
+## Fast trajectory path
 
-| Feature | KIN | KIF | KINSHIP |
-|---------|-----|-----|---------|
-| Scoring | Binary | Sigmoid | Both |
-| Interaction Types | 6 | 4 | 6 |
-| API Style | Functional | Functional | Object-Oriented |
-| Trajectory Support | ✓ | ✓ | ✓ |
-| DataFrame Export | Manual | ✓ | ✓ |
-| ML Integration | Manual | ✓ | ✓ |
-| Unified Interface | ✗ | ✗ | ✓ |
-| Serialization | ✗ | ✗ | ✓ (JSON/Pickle/HDF5) |
-| HPC Workflow | ✗ | ✗ | ✓ |
+`fast/trajectory.py:analyze_trajectory_fast` needs topology charges. It
+identifies residues by number, so a named ligand must not share a residue
+number with another residue.
+
+| Step | Module |
+|---|---|
+| Residue names, aromatic and cationic residues, π–π and cation–π candidate pairs | `frame_geometry.build_residue_context` |
+| Water density sites (clustered mode), on the aligned, strided trajectory | `trajectory_run.find_density_sites` |
+| Hydrogen bonds for the whole trajectory, once, with MDAnalysis | `hbonds.map_hbonds` |
+| Per-run settings sent to workers | `config.FastConfig` |
+| Per-frame residue-pair scores from a capped neighbor search | `pairs.py`, `frame_geometry.score_frame_pairs` |
+| π–π and cation–π on candidate pairs, with the detailed detectors | `frame_geometry.detect_frame_geometry` |
+| Running totals in memory, per-frame hits on disk | `hits.py` |
+| Water contact IDs and remapping waters to sites | `water.py`, `active_region.py` |
+| Contact type from residue roles and the H-bond index | `classification.classify_fast_pair` |
+| Build the `ContactResult` | `result_builder.build_fast_result` |
+
+`classify_fast_pair` labels a pair a salt bridge when the two residues carry
+opposite charges, a hydrogen bond when the pair is in the H-bond index,
+hydrophobic when both are hydrophobic, and `vdw` otherwise. π–π and cation–π
+are added from the detectors. `interaction_types` therefore only removes π–π
+and cation–π on the fast path.
+
+With sigmoid scoring, each residue pair's score on a frame is the sum of
+`1 / (1 + exp(steepness * (d - midpoint)))` over atom pairs within the scorer
+cutoff. Contacts whose mean score is below `MIN_MEAN_CONTACT_SCORE`
+(`core/constants.py`) are dropped.
+
+Frames are split into one block per worker. Each block writes its own hit
+log in the run's scratch folder (`trajectory_run.run_directory`), which is
+removed on success and kept, with its path printed, on failure.
+
+## Scorers
+
+`get_scorer("binary" | "sigmoid", **kwargs)` builds the scorer.
+
+| Scorer | Parameters | Score |
+|---|---|---|
+| `BinaryScorer` | `cutoff=4.5` | 1 when the closest distance ≤ cutoff, else 0 |
+| `SigmoidScorer` | `midpoint=4.0`, `steepness=5.0`, `cutoff=6.0` | Sum over atom pairs within cutoff of `1 / (1 + e^(k(d − m)))` |
+
+The sigmoid scorer applies only to the fast trajectory path. Single frames
+have no scores, and the detailed trajectory path is always binary.
+
+## Score columns
+
+Every path names score columns with `interaction.key.to_token()`, so each
+column maps to exactly one interaction. `ContactResult.validate()` rejects
+duplicate interaction identities and a column count that differs from the
+interaction count. The legacy KIN and KIF loaders follow the same rule.

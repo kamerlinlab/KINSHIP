@@ -407,7 +407,7 @@ class TestWithLegacyFiles:
     @pytest.fixture
     def kif_example_dir(self):
         """Path to KIF example files."""
-        return Path("/Users/dyehorova3/KINSHIP/kin_kif_examples")
+        return Path(__file__).resolve().parents[1] / "kin_kif_examples"
     
     def test_with_legacy_kif_files(self, kif_example_dir):
         """Test regression analysis with legacy KIF files."""

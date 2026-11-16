@@ -69,7 +69,9 @@ nav:
     - WatCon Module: api/watcon.md
     - Ligand Module: api/ligand.md
     - Visualization Module: api/visualization.md
-  - Architecture: architecture.md
+  - Architecture:
+    - Overview: architecture.md
+    - Contacts Module: contacts_architecture.md
   - Migration Guide: migration-v0.2.md
   - Examples:
     - PTP Phosphatase Analysis: examples/ptp-analysis.md

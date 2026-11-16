@@ -317,7 +317,7 @@ class TestRealFiles:
     @pytest.fixture
     def example_dir(self):
         """Return path to example files directory."""
-        return Path("/Users/dyehorova3/KINSHIP/kin_kif_examples")
+        return Path(__file__).resolve().parents[1] / "kin_kif_examples"
     
     def test_load_real_kin_pdb(self, example_dir):
         """Test loading real KIN PDB contacts file."""

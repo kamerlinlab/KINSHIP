@@ -1,131 +1,100 @@
 # Contributing to KINSHIP
 
-Thank you for your interest in contributing to KINSHIP! This document provides guidelines and instructions for contributing.
+## Development setup
 
-## Getting Started
-
-### Development Setup
-
-1. **Fork and clone the repository**
+1. Clone the repository.
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/KINSHIP.git
+git clone https://github.com/kamerlinlab/KINSHIP.git
 cd KINSHIP
 ```
 
-2. **Create a conda environment**
+2. Create a conda environment with MDAnalysis and MUSCLE.
 
 ```bash
-conda create -n kinship-dev python=3.10
-conda activate kinship-dev
+conda create -n kinship python=3.10
+conda activate kinship
 conda install -c conda-forge mdanalysis
+conda install -c bioconda muscle
 ```
 
-3. **Install in development mode**
+3. Install KINSHIP in editable mode with the development tools (pytest,
+   pytest-cov, black, flake8).
 
 ```bash
 pip install -e ".[dev]"
 ```
 
-4. **Install pre-commit hooks**
+Optional extras: `h5py` for `.h5` results, `MDAnalysisTests` for the
+trajectory and baseline tests, and TensorFlow for AP-Net ligand energies.
+
+## Running tests
 
 ```bash
-pre-commit install
+pytest                                   # every test in tests/
+pytest tests/test_contacts.py            # one file
+pytest -k "fast and water"               # tests whose names match
+pytest --cov=kinship --cov-report=html   # with coverage
 ```
 
-### Running Tests
+Some tests skip when an optional dependency is missing: MUSCLE for
+`test_alignment.py`, `MDAnalysisTests` for `test_collective_variables.py` and
+`test_baseline_equivalence.py`, and `h5py` for the HDF5 tests in
+`test_serialization.py`. Run `pytest -rs` to see why each test skipped.
+
+### Baseline equivalence
+
+`tests/test_baseline_equivalence.py` runs every analysis mode in
+`tests/baseline/modes.py` (fast and detailed, binary and sigmoid, individual
+and clustered waters, active regions, a single frame) and compares the
+contacts, distances, and scores with the recorded `tests/baseline/*.npz`
+files. A refactor must keep this test passing.
+
+When a change is meant to alter results, record new baselines on the new
+code, check the differences, and commit the `.npz` files with the change:
 
 ```bash
-# Run all tests
-pytest
-
-# Run with coverage
-pytest --cov=kinship --cov-report=html
-
-# Run specific test file
-pytest tests/test_contact_analyzer.py
-
-# Run with verbose output
-pytest -v
+python tests/baseline/record_baseline.py                 # every mode
+python tests/baseline/record_baseline.py fast_protein_sigmoid   # one mode
 ```
 
-## Code Style
+## Code style
 
-### Formatting
-
-We use `ruff` for formatting and linting:
-
-```bash
-# Format code
-ruff format .
-
-# Check linting
-ruff check .
-
-# Fix auto-fixable issues
-ruff check --fix .
-```
-
-### Type Hints
-
-Use type hints for all public functions:
+- Match the surrounding code: its naming, comment density, and idiom.
+- Use type hints on public functions and Google-style docstrings (the API
+  pages are generated from them; see [Documentation](#documentation)).
+- One implementation per job. Before 1.0, a changed API is changed
+  everywhere, with no compatibility shims.
+- Respect the package layers in [Architecture](architecture.md#package-layers):
+  a lower layer never imports a higher one at module level.
+- Constants users may tune go in `kinship/core/constants.py`; default water
+  names are `DEFAULT_WATER_NAMES` in `kinship/core/endpoints.py`.
 
 ```python
-def analyze(
-    self,
-    pdb_path: str,
-    selection: Optional[str] = None,
-    fast: bool = True,
-) -> ContactResult:
-    """
-    Analyze contacts in a structure.
-    
+def extract_distance(
+    universe: Universe,
+    selection1: str,
+    selection2: str,
+) -> np.ndarray:
+    """Distance between the centers of mass of two selections on every frame.
+
     Args:
-        pdb_path: Path to PDB file.
-        selection: MDAnalysis selection string.
-        fast: Use fast detection mode.
-    
+        universe: Universe with the trajectory loaded.
+        selection1: MDAnalysis selection for the first group.
+        selection2: MDAnalysis selection for the second group.
+
     Returns:
-        ContactResult with detected interactions.
+        One distance in Å per frame.
     """
-    ...
 ```
 
-### Docstrings
-
-Use Google-style docstrings:
-
-```python
-def calculate_distance(
-    atom1: Atom,
-    atom2: Atom,
-) -> float:
-    """
-    Calculate distance between two atoms.
-    
-    Args:
-        atom1: First atom.
-        atom2: Second atom.
-    
-    Returns:
-        Distance in Angstroms.
-    
-    Raises:
-        ValueError: If atoms are from different universes.
-    
-    Example:
-        >>> dist = calculate_distance(atom1, atom2)
-        >>> print(f"Distance: {dist:.2f} Å")
-    """
-    ...
-```
-
-## Project Structure
+## Project structure
 
 ```
 AP-Net/          # AP-Net models and inference code used by kinship.ligand
 docs/            # MkDocs sources (mkdocs.yml at the root)
 examples/        # Example scripts and the usage guide
+kin_kif_examples/ # KIN and KIF output files read by the legacy-loader tests
 tests/           # pytest suite; tests/baseline/ holds recorded outputs
 kinship/         # The package (below)
 ```
@@ -134,14 +103,15 @@ kinship/         # The package (below)
 kinship/
 ├── contacts/                      # Contact detection
 │   ├── contact_analyzer.py        # ContactAnalyzer: entry point for structures and trajectories
-│   ├── scorers.py                 # BinaryScorer, SigmoidScorer
 │   ├── options.py                 # AnalysisOptions: every analyze() option and its default
 │   ├── selections.py              # Which molecules an analysis includes
+│   ├── trajectory_run.py          # Shared by the fast and detailed trajectory paths
+│   ├── scorers.py                 # BinaryScorer, SigmoidScorer
 │   ├── geometry_utils.py          # Geometry helpers
 │   ├── hydrogen_utils.py          # Hydrogen handling
 │   ├── legacy_loaders.py          # Read KIN and KIF contact files
 │   ├── detectors/                 # Detailed path: one detector per interaction type
-│   │   ├── base.py                # InteractionDetector base class
+│   │   ├── base.py                # InteractionDetector base class and residue helpers
 │   │   ├── salt_bridge.py
 │   │   ├── hbond.py
 │   │   ├── hydrophobic.py
@@ -170,10 +140,11 @@ kinship/
 │   ├── collective_variables.py    # RMSD, distance, angle, dihedral, radius of gyration
 │   └── conservation/              # Conservation strategies
 │       ├── base.py                # Shared result types
-│       └── strategies.py          # Identity, sequence, structural, and spatial conservation
+│       └── strategies.py          # IdentityConservation, SpatialSiteConservation
 │
 ├── kin/                           # Conserved contacts across structures
 │   ├── kin_network.py             # KINNetwork, SharedContact
+│   ├── _msa_positions.py          # MSA positions of contact endpoints, ligands included
 │   └── _msa_subtract.py           # MSA-aware subtraction
 │
 ├── kif/                           # Contact importance along a trajectory
@@ -213,6 +184,7 @@ kinship/
 ├── alignment/                     # Sequence and structure alignment
 │   ├── msa.py                     # MSAAligner, MultipleSequenceAlignment
 │   ├── residue_mapping.py         # ResidueMapper
+│   ├── structure_alignment.py     # align_structures: CE structural alignment
 │   ├── superposition.py           # superpose, fit, Superposition
 │   └── sequence_utils.py          # Sequence helpers
 │
@@ -240,130 +212,127 @@ kinship/
     └── progress.py                # Progress messages
 ```
 
-Each package's `__init__.py` exports its public names, so users import from the package (for example `from kinship.analysis import RegressionAnalyzer`). The most used classes are also exported from `kinship` itself. Add a new public class to that `__init__.py` and to the table in the README's Architecture section.
+Each package's `__init__.py` exports its public names, so users import from
+the package (for example `from kinship.analysis import RegressionAnalyzer`).
+The most used classes are also exported from `kinship` itself. Add a new
+public class to that `__init__.py` and to the table in the README's
+Architecture section.
 
-## Contributing Guidelines
+## Adding an interaction type
 
-### Reporting Bugs
+How contacts are detected is described in
+[Contacts module architecture](contacts_architecture.md).
 
-1. Check existing issues to avoid duplicates
-2. Use the bug report template
-3. Include:
-   - KINSHIP version
-   - Python version
-   - Operating system
-   - Minimal reproducible example
-   - Expected vs actual behavior
+1. **Add the type** to `InteractionType` in
+   `kinship/core/interaction_types.py`, with its aliases in `from_string`
+   and its name in `to_string`.
 
-### Suggesting Features
-
-1. Check existing issues/discussions
-2. Use the feature request template
-3. Describe the use case
-4. Provide examples of desired API
-
-### Pull Requests
-
-1. **Create a branch**
-
-```bash
-git checkout -b feature/my-new-feature
-```
-
-2. **Make changes**
-   - Follow code style guidelines
-   - Add tests for new functionality
-   - Update documentation
-
-3. **Test your changes**
-
-```bash
-pytest
-ruff check .
-```
-
-4. **Commit with clear messages**
-
-```bash
-git commit -m "Add feature: describe what it does"
-```
-
-5. **Push and create PR**
-
-```bash
-git push origin feature/my-new-feature
-```
-
-6. **PR checklist**
-   - [ ] Tests pass
-   - [ ] Code is formatted
-   - [ ] Documentation updated
-   - [ ] Changelog updated (if applicable)
-
-## Adding New Interaction Types
-
-To add a new interaction detector:
-
-1. **Create detector class**
+2. **Write the detector** in `kinship/contacts/detectors/`:
 
 ```python
-# kinship/contacts/detectors/my_detector.py
+from typing import List, Optional
+
+from MDAnalysis import Universe
+
 from kinship.contacts.detectors.base import InteractionDetector
+from kinship.core.endpoints import Endpoint
+from kinship.core.interaction import Interaction
 from kinship.core.interaction_types import InteractionType
 
+
 class MyDetector(InteractionDetector):
-    """Detect my custom interaction type."""
-    
+    """Detect my interaction between two residues."""
+
+    def __init__(self, cutoff: float = 4.0):
+        self.cutoff = cutoff
+
     @property
     def interaction_type(self) -> InteractionType:
         return InteractionType.MY_TYPE
-    
-    def detect(self, universe) -> List[DetectedInteraction]:
-        # Implementation
-        pass
+
+    @property
+    def default_cutoff(self) -> float:
+        return 4.0
+
+    def detect(
+        self,
+        res1_num: int,
+        res2_num: int,
+        universe: Universe,
+        chain1: str = "",
+        chain2: str = "",
+    ) -> Optional[List[Interaction]]:
+        res1_name = self._get_residue_name(res1_num, universe, chain1)
+        res2_name = self._get_residue_name(res2_num, universe, chain2)
+        # Ligand and nucleic-acid roles; None for protein (use kinship.chemistry.registry)
+        chemistry1 = self._chemistry(universe, res1_num, chain1, res1_name)
+        ...
+        return [Interaction(
+            Endpoint.from_residue(res1_name, res1_num, chain=chain1, part="sc"),
+            Endpoint.from_residue(res2_name, res2_num, chain=chain2, part="sc"),
+            InteractionType.MY_TYPE,
+            distance=min_dist,
+        )]
 ```
 
-2. **Register in detectors/__init__.py**
+3. **Register it** in `ContactAnalyzer._init_detectors`, add it to
+   `priority_order` in `ContactAnalyzer._detect_interactions`, and export it
+   from `detectors/__init__.py`.
 
-3. **Add to InteractionType enum** (if new type)
+4. **Give it a PyMOL color** in `INTERACTION_COLORS` in
+   `kinship/visualization/pymol_export.py`.
 
-4. **Add tests**
+5. **Decide what the fast path does.** It labels contacts in
+   `fast/classification.py:classify_fast_pair` and runs only the π–π and
+   cation–π detectors per frame. Either add the type there, or document that
+   it is detected only on single frames and with `fast=False`.
 
-5. **Update documentation**
+6. **Add tests**, and record new baselines if existing results change.
+
+7. **Update the README and the user guide.**
+
+## Pull requests
+
+1. Branch from `main`:
+
+```bash
+git checkout -b IMPROV_short_description
+```
+
+2. Make the change, with tests and documentation.
+3. Run `pytest` and, if you changed docs, `mkdocs build --strict`.
+4. Push and open a pull request against `main`.
+
+Checklist:
+
+- [ ] Tests pass, including `test_baseline_equivalence.py`
+- [ ] New behavior has tests
+- [ ] README and `docs/` updated
+- [ ] `mkdocs build --strict` passes
+
+## Reporting bugs
+
+Open a GitHub issue with the KINSHIP version, Python version, operating
+system, a minimal example that reproduces the problem, and the expected and
+actual behavior.
 
 ## Documentation
 
-### Building Docs Locally
+The site is built with MkDocs and the Material theme from `docs/` and
+`mkdocs.yml`. API pages use mkdocstrings (`::: kinship.module.Class`) to
+render docstrings.
 
 ```bash
-# Install docs dependencies
-pip install mkdocs mkdocs-material mkdocstrings mkdocstrings-python
-
-# Build and serve
-mkdocs serve
-
-# Open http://localhost:8000
+pip install mkdocs mkdocs-material "mkdocstrings[python]"
+mkdocs serve            # live preview at http://127.0.0.1:8000
+mkdocs build --strict   # fail on broken links and missing pages
 ```
 
-### Writing Documentation
-
-- Use clear, concise language
-- Include code examples
-- Add cross-references to related sections
-- Use admonitions for notes/warnings
+- Add a new page to `nav` in `mkdocs.yml`.
+- Keep the README and the user guide in step.
+- Use admonitions for notes and warnings:
 
 ```markdown
-!!! note "Important"
-    This is an important note.
-
 !!! warning
-    Be careful with this setting.
+    Fix periodic boundaries before analysis.
 ```
-
-## Questions?
-
-- Open a GitHub Discussion for questions
-- Check existing documentation
-- Review closed issues
-
-Thank you for contributing!
