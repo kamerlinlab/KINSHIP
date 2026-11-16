@@ -1,126 +1,92 @@
-# Regression Analysis (KIF-style)
+# Key Interactions (KIF)
 
-Identify interactions that correlate with conformational changes using statistical methods.
+KIF ranks the contacts in an MD trajectory by how closely they follow a conformational change.
+Give it a target for every analyzed frame. A continuous target (an RMSD, a distance, a dihedral)
+is scored by Pearson correlation and mutual information. Two conformational states are scored by
+Jensen-Shannon distance and mutual information. The top-ranked contacts and residues are the
+candidates for regulating the change.
 
-## Overview
+The workflow follows the Key Interactions Finder (KIF) method. Water-site importance scored
+against a collective variable is part of the [WatCon workflow](watcon.md).
 
-The regression analysis module implements the KIF (Key Interactions Finder) approach:
-
-1. **Contact Analysis**: Detect contacts across trajectory frames
-2. **CV Extraction**: Extract collective variables (RMSD, distances, etc.)
-3. **Statistical Correlation**: Find contacts correlated with CV changes
-4. **Ranking**: Identify key interactions driving conformational changes
-
-## Basic Workflow
-
-### Complete Example
+## Minimal example
 
 ```python
-from kinship.contacts import ContactAnalyzer
-from kinship.analysis import RegressionAnalyzer
+import MDAnalysis as mda
+from kinship.kif import KIFNetwork
 from kinship.analysis.collective_variables import extract_rmsd
 
-# Step 1: Analyze trajectory contacts
-analyzer = ContactAnalyzer(scoring="sigmoid")
-result = analyzer.analyze(
-    "system.prmtop",
+universe = mda.Universe("protein.prmtop", "trajectory.dcd")
+rmsd = extract_rmsd(universe, selection="protein and name CA")
+
+kif = KIFNetwork("adk_rmsd")
+kif.add_trajectory(
+    "protein.prmtop",
     "trajectory.dcd",
+    target_values=rmsd,
+    target_type="continuous",
 )
 
-# Step 2: Extract collective variable
-rmsd = extract_rmsd(
-    analyzer.universe,
-    selection="protein and name CA",
-)
-
-# Step 3: Create regression analyzer
-reg = RegressionAnalyzer(result, target_values=rmsd)
-
-# Step 4: Calculate correlations
-correlations = reg.calc_linear_correlation()
-
-# Step 5: Get top interactions
-top_10 = reg.get_top_interactions(n=10, method="correlation")
-print("\nTop 10 interactions correlated with RMSD:")
-for name, score in top_10:
-    print(f"  {name}: r = {score:+.4f}")
+importance = kif.calculate_importance_scores(method="correlation")
+for name, score in kif.get_top_interactions(n=10):
+    print(f"{name}: {score:.3f}")
 ```
 
-## Collective Variables
+`KIFNetwork` scores protein contacts frame by frame with sigmoid scoring, then ranks every contact
+against the target. Prepare the topology and trajectory as described in
+[Preparing inputs](../getting-started/preparing-inputs.md).
 
-### Built-in CV Extractors
+## Choosing a target
 
-KINSHIP provides several CV extractors:
+### Collective variables
+
+The functions in `kinship.analysis.collective_variables` read a collective variable (CV) from an
+MDAnalysis `Universe`, one value per trajectory frame.
+
+| Function | Returns | Main arguments |
+|---|---|---|
+| `extract_rmsd` | RMSD in Å | `selection` (default `"protein and name CA"`), `reference` (Universe or AtomGroup; default first frame), `superposition` (default True) |
+| `extract_distance` | Distance in Å | `selection1`, `selection2`, `use_center_of_mass` (default True; False uses the first atom of each selection) |
+| `extract_angle` | Angle in degrees, at `selection2` | `selection1`, `selection2`, `selection3`, `use_center_of_mass` (default True) |
+| `extract_dihedral` | Dihedral in degrees, -180 to 180 | `selection1` to `selection4`, `use_center_of_mass` (default False) |
+| `extract_radius_of_gyration` | Radius of gyration in Å | `selection` (default `"protein"`) |
+| `extract_custom` | Whatever your function returns | `extractor_func`, called once per frame with the Universe |
+| `normalize_cv` | Rescaled array | `method="minmax"` (0 to 1) or `"zscore"` (mean 0, standard deviation 1) |
 
 ```python
 from kinship.analysis.collective_variables import (
-    extract_rmsd,
     extract_distance,
     extract_angle,
     extract_dihedral,
     extract_radius_of_gyration,
     extract_custom,
-)
-```
-
-### RMSD
-
-Root Mean Square Deviation from reference structure:
-
-```python
-# RMSD of CA atoms
-rmsd = extract_rmsd(
-    universe,
-    selection="protein and name CA",
-    reference=None,  # Use first frame as reference
+    normalize_cv,
 )
 
-# RMSD to external reference
-ref_universe = mda.Universe("reference.pdb")
-rmsd = extract_rmsd(
-    universe,
-    selection="protein and name CA",
-    reference=ref_universe,
-)
-```
-
-### Distance
-
-Distance between two atom selections:
-
-```python
-# Distance between domain centers
-dist = extract_distance(
+# Distance between the centers of mass of two domains
+domain_distance = extract_distance(
     universe,
     selection1="resid 1-50 and name CA",
     selection2="resid 100-150 and name CA",
 )
 
-# Distance between specific atoms
-dist = extract_distance(
+# Distance between two specific atoms
+ca_distance = extract_distance(
     universe,
     selection1="resid 50 and name CA",
     selection2="resid 150 and name CA",
+    use_center_of_mass=False,
 )
-```
 
-### Angle
-
-Angle between three points:
-
-```python
-angle = extract_angle(
+# Angle with its vertex at residue 50
+hinge_angle = extract_angle(
     universe,
-    selection1="resid 10 and name CA",  # Point A
-    selection2="resid 50 and name CA",  # Vertex
-    selection3="resid 90 and name CA",  # Point B
+    selection1="resid 10 and name CA",
+    selection2="resid 50 and name CA",
+    selection3="resid 90 and name CA",
 )
-```
 
-### Dihedral Angle
-
-```python
-# Backbone phi angle for residue 50
+# Backbone phi of residue 50
 phi = extract_dihedral(
     universe,
     selection1="resid 49 and name C",
@@ -128,507 +94,496 @@ phi = extract_dihedral(
     selection3="resid 50 and name CA",
     selection4="resid 50 and name C",
 )
+
+# Compactness
+rog = extract_radius_of_gyration(universe, selection="protein")
+
+# Any per-frame quantity: here the z coordinate of the protein center of mass
+def z_position(u):
+    return u.select_atoms("protein").center_of_mass()[2]
+
+z_com = extract_custom(universe, z_position)
+
+scaled = normalize_cv(domain_distance, method="minmax")
+standardized = normalize_cv(domain_distance, method="zscore")
 ```
 
-### Radius of Gyration
-
-Measure of protein compactness:
+To measure RMSD against a separate reference structure, pass it as `reference`. The `selection`
+is applied to both and must pick the same atoms in the same order.
 
 ```python
-rog = extract_radius_of_gyration(
-    universe,
-    selection="protein",
+reference = mda.Universe("reference.pdb")
+rmsd_to_reference = extract_rmsd(universe, reference=reference, selection="protein and name CA")
+```
+
+Correlation and mutual information do not depend on the scale of the target, so `normalize_cv` is
+only needed when you want comparable numbers across CVs (for example, to plot them together).
+
+### One target value per analyzed frame
+
+`target_values` must have one value for each frame that was analyzed. The CV functions always read
+every frame, so when you analyze with `stride`, slice the CV with the same stride:
+
+```python
+rmsd_strided = extract_rmsd(universe)[::10]
+
+kif_strided = KIFNetwork("adk_rmsd_strided")
+kif_strided.add_trajectory(
+    "protein.prmtop",
+    "trajectory.dcd",
+    target_values=rmsd_strided,
+    stride=10,
 )
 ```
 
-### Custom CV
+A length mismatch raises a `ValueError` when scores are calculated. A target computed from a
+different trajectory that happens to have the same number of frames is not detected, so compute the
+CV from the same trajectory file you analyze.
 
-Define your own CV function:
+### Two states
 
-```python
-def z_position(universe):
-    """Z coordinate of protein center of mass."""
-    return universe.select_atoms("protein").center_of_mass()[2]
-
-z_com = extract_custom(universe, z_position)
-```
-
-### CV Normalization
+For two states in one trajectory, pass one label per analyzed frame and `target_type="categorical"`.
+The labels can be numbers or strings, and there must be exactly two distinct values.
 
 ```python
-from kinship.analysis.collective_variables import normalize_cv
-
-# Min-max scaling to [0, 1]
-normalized = normalize_cv(rmsd, method="minmax")
-
-# Z-score normalization
-standardized = normalize_cv(rmsd, method="zscore")
-```
-
-## Statistical Methods
-
-### Linear Correlation (Pearson)
-
-Measures linear relationship between contact score and CV:
-
-```python
-correlations = reg.calc_linear_correlation()
-
-# Get specific contact's correlation
-contact_name = "SER-50-A_GLU-100-A_hbond"
-r = correlations.get(contact_name, 0)
-print(f"Pearson r = {r:.4f}")
-```
-
-**Interpretation:**
-
-- $r > 0$: Contact increases as CV increases
-- $r < 0$: Contact decreases as CV increases
-- $|r| > 0.7$: Strong correlation
-- $|r| > 0.4$: Moderate correlation
-
-### Mutual Information
-
-Captures non-linear relationships:
-
-```python
-mi = reg.calc_mutual_information()
-
-# MI values are always positive
-# Higher = stronger relationship (linear or non-linear)
-```
-
-**When to use MI:**
-
-- Non-linear relationships expected
-- Complex conformational changes
-- When Pearson correlation may miss patterns
-
-### Combined Ranking
-
-```python
-# Rank by absolute correlation
-by_corr = reg.get_top_interactions(n=20, method="correlation")
-
-# Rank by mutual information
-by_mi = reg.get_top_interactions(n=20, method="mutual_information")
-
-# Rank by combined score
-by_combined = reg.get_top_interactions(n=20, method="combined")
-```
-
-## Analyzing Results
-
-### Summary Statistics
-
-```python
-# Print summary
-reg.summarize()
-
-# Export to CSV
-reg.to_csv("regression_results.csv")
-```
-
-### Visualizing Correlations
-
-```python
-import matplotlib.pyplot as plt
 import numpy as np
 
-# Get all correlations
-correlations = reg.calc_linear_correlation()
+# For example, 0 = closed and 1 = open, assigned from a CV threshold
+state_labels = (domain_distance > np.median(domain_distance)).astype(int)
 
-# Plot distribution
-values = list(correlations.values())
-plt.figure(figsize=(10, 6))
-plt.hist(values, bins=50, edgecolor='black')
-plt.xlabel('Pearson Correlation')
-plt.ylabel('Count')
-plt.title('Distribution of Contact-CV Correlations')
-plt.axvline(0, color='gray', linestyle='--')
-plt.axvline(0.4, color='red', linestyle='--', alpha=0.5)
-plt.axvline(-0.4, color='red', linestyle='--', alpha=0.5)
-plt.savefig('correlation_distribution.png', dpi=150)
-plt.show()
+kif_states = KIFNetwork("adk_states")
+kif_states.add_trajectory(
+    "protein.prmtop",
+    "trajectory.dcd",
+    target_values=state_labels,
+    target_type="categorical",
+)
+
+js = kif_states.calculate_importance_scores(method="js_distance")
+for name, score in kif_states.get_top_interactions(n=15):
+    print(f"{name}: JS = {score:.3f}")
 ```
 
-### Scatter Plots for Top Contacts
+When the two states come from separate trajectories, use
+[`ClassificationAnalyzer`](#two-states-classificationanalyzer).
+
+## KIFNetwork
+
+### Adding a trajectory
+
+`add_trajectory(topology, trajectory, target_values, target_type="continuous", **analyze_kwargs)`
+analyzes the trajectory with a `ContactAnalyzer` and stores the result and the target.
+
+| Argument | Meaning |
+|---|---|
+| `topology`, `trajectory` | Files read by MDAnalysis |
+| `target_values` | One value per analyzed frame: CV values, or two state labels |
+| `target_type` | `"continuous"` (regression) or `"categorical"` (two states) |
+| `**analyze_kwargs` | Passed to `ContactAnalyzer.analyze`, for example `stride`, `first_res`, `last_res`, `ligands`, `fast`, `n_jobs`. `include_waters` defaults to False here |
+
+A `KIFNetwork` holds one trajectory. A second `add_trajectory` call replaces the first. To compare
+trajectories, use one `KIFNetwork` per trajectory (see
+[Comparing two trajectories](#comparing-two-trajectories)).
+
+The contact analyzer uses sigmoid scoring. Pass other `ContactAnalyzer` settings through
+`contact_analyzer_config`. The fast trajectory path (`fast=True`, the default) does not apply an
+`interaction_types` filter (it still reports van der Waals contacts, for example), so use
+`fast=False` together with `interaction_types` when you want to exclude types:
 
 ```python
-# Get top contact
-top_contact = reg.get_top_interactions(n=1, method="correlation")[0]
-contact_name, r = top_contact
+from kinship import InteractionType
 
-# Get contact scores per frame
-contact_scores = reg.get_contact_time_series(contact_name)
-
-# Plot
-plt.figure(figsize=(8, 6))
-plt.scatter(contact_scores, rmsd, alpha=0.5, s=10)
-plt.xlabel('Contact Score')
-plt.ylabel('RMSD (Å)')
-plt.title(f'{contact_name}\nr = {r:.4f}')
-plt.savefig('top_contact_scatter.png', dpi=150)
-plt.show()
+kif_no_vdw = KIFNetwork(
+    "adk_no_vdw",
+    contact_analyzer_config={
+        "interaction_types": [t for t in InteractionType if t != InteractionType.VDW],
+    },
+)
+kif_no_vdw.add_trajectory(
+    "protein.prmtop",
+    "trajectory.dcd",
+    target_values=rmsd,
+    fast=False,
+)
 ```
 
-## Multiple CVs
+### Scoring methods
 
-### Analyzing with Different CVs
+`calculate_importance_scores(method="auto")` scores every contact and returns a dictionary from
+contact name to score. The available methods depend on `target_type`:
+
+| `target_type` | `method` | Score |
+|---|---|---|
+| `"continuous"` | `"auto"`, `"correlation"` | Absolute Pearson correlation, \|r\| |
+| `"continuous"` | `"mutual_info"`, `"mi"` | Mutual information |
+| `"categorical"` | `"auto"`, `"js_distance"`, `"js"`, `"chisquare"` | Jensen-Shannon distance |
+| `"categorical"` | `"mutual_info"`, `"mi"` | Mutual information |
+
+`"chisquare"` is kept as a name for the categorical default; it computes the Jensen-Shannon
+distance, not a chi-square test. `KIFNetwork` reports |r| so that contacts that break and contacts
+that form during the change rank together; use [`RegressionAnalyzer`](#continuous-targets-regressionanalyzer)
+to see the sign.
+
+The calculation is done by a `RegressionAnalyzer` or `ClassificationAnalyzer`, which stays on the
+network as `kif.regression_analyzer` or `kif.classification_analyzer` for the export and statistics
+methods described below.
 
 ```python
-# RMSD analysis
-rmsd = extract_rmsd(universe, "protein and name CA")
-reg_rmsd = RegressionAnalyzer(result, target_values=rmsd)
-
-# Distance analysis
-dist = extract_distance(universe, "resid 1-50", "resid 100-150")
-reg_dist = RegressionAnalyzer(result, target_values=dist)
-
-# Compare results
-top_rmsd = set(n for n, _ in reg_rmsd.get_top_interactions(n=20))
-top_dist = set(n for n, _ in reg_dist.get_top_interactions(n=20))
-
-# Contacts important for both
-common = top_rmsd & top_dist
-print(f"Contacts important for both CVs: {len(common)}")
+mi = kif.calculate_importance_scores(method="mutual_info")
 ```
 
-## Best Practices
+### Top contacts and residues
 
-### 1. CV Selection
+`get_top_interactions(n=10)` returns the `n` highest `(name, score)` pairs from the most recent
+`calculate_importance_scores` call, and calculates scores with `method="auto"` if none exist yet.
 
-- Choose CVs that capture the conformational change of interest
-- Try multiple CVs to get a complete picture
-- Normalize CVs for fair comparison
-
-### 2. Statistical Significance
+`calculate_residue_importance()` sums the scores of every contact a residue takes part in. Keys
+are `NAME-NUMBER-CHAIN` residue labels.
 
 ```python
-# Check for sufficient sampling
-print(f"Frames analyzed: {result.n_frames}")
-# Recommend at least 100-500 frames for reliable statistics
+kif.calculate_importance_scores(method="correlation")
 
-# Check correlation significance
-from scipy import stats
-r, p_value = stats.pearsonr(contact_scores, rmsd)
-print(f"r = {r:.4f}, p-value = {p_value:.2e}")
+residues = kif.calculate_residue_importance()
+for residue, score in sorted(residues.items(), key=lambda item: item[1], reverse=True)[:5]:
+    print(f"{residue}: {score:.3f}")
 ```
 
-### 3. Multiple Testing Correction
-
-When analyzing many contacts, apply correction:
+Contact names are interaction tokens such as
+`protein|ARG|167|AKeco|None::protein|THR|163|AKeco|None::vdw::sc-sc` (molecule kind, residue name,
+number, and chain of each endpoint, then the interaction type and the main-chain/side-chain parts).
+To print a shorter label, look the token up in the result:
 
 ```python
-from statsmodels.stats.multitest import multipletests
-
-# Get all p-values
-p_values = [stats.pearsonr(reg.get_contact_time_series(n), rmsd)[1]
-            for n in correlations.keys()]
-
-# Apply Benjamini-Hochberg correction
-reject, corrected_p, _, _ = multipletests(p_values, method='fdr_bh')
+interactions = kif.contact_result.interaction_index
+for name, score in kif.get_top_interactions(n=5):
+    print(f"{interactions[name].to_string()}: {score:.3f}")
 ```
 
-## Next Steps
+`analyze()` returns the network summary together with `interaction_importance`,
+`residue_importance`, `top_interactions` (top 20), `interaction_frequencies`, `num_frames`, and
+`target_type`.
 
-- [Visualization](visualization.md) - Visualize key interactions
-- [Shared Network Analysis](kin.md) - Compare with conserved contacts
-- [PTP Example](../examples/ptp-analysis.md) - Complete analysis workflow
+```python
+summary = kif.analyze()
+print(summary["num_frames"], summary["target_type"])
+```
 
+### Visualization
 
-<!-- MERGE: content below is from classification.md; to be reworked in phase 3 -->
+`visualize(output_path, top_n=20)` writes PyMOL scripts that draw the `top_n` contacts as dashes
+and their residues as spheres sized by residue importance. `"kif_importance.pml"` writes
+`visualization/kif_importance_kif_importance_interactions.pml` and
+`visualization/kif_importance_kif_importance_residues.pml`. Dashes are colored by interaction type
+unless `color_by_type=False`. See [Visualization](visualization.md) for loading the scripts.
 
-# Classification Analysis (KIF-style)
+```python
+paths = kif.visualize("kif_importance.pml", top_n=20)
+print(paths)
+```
 
-Identify interactions that discriminate between conformational states using statistical methods.
+### From an existing contact result
 
-## Overview
-
-The classification analysis module implements the KIF (Key Interactions Finder) approach for binary state discrimination:
-
-1. **Multi-trajectory Analysis**: Analyze contacts from trajectories in different conformational states
-2. **Distribution Comparison**: Compare contact score distributions between states
-3. **Statistical Metrics**: Jensen-Shannon distance and mutual information
-4. **Ranking**: Identify contacts that best discriminate states
-
-## When to Use Classification vs Regression
-
-| Analysis | Use When | Target Variable |
-|----------|----------|-----------------|
-| **Regression** | Correlating with continuous changes (RMSD, distance) | Continuous (float) |
-| **Classification** | Discriminating between discrete states (open/closed, bound/apo) | Categorical (2 states) |
-
-## Basic Workflow
-
-### Complete Example
+`KIFNetwork.from_result(result, target_values=None, name=None)` builds a network on a
+`ContactResult` you already have, with a continuous target. Use it to avoid analyzing a trajectory
+twice, for example when the same contacts are scored against several CVs.
 
 ```python
 from kinship.contacts import ContactAnalyzer
-from kinship.analysis import ClassificationAnalyzer
 
-# Step 1: Analyze trajectories for each conformational state
 analyzer = ContactAnalyzer(scoring="sigmoid")
+result = analyzer.analyze("protein.prmtop", "trajectory.dcd")
 
-# State A trajectory (e.g., closed conformation)
-state_a_result = analyzer.analyze(
-    "closed.gro",
-    "closed.xtc",
-)
+kif_rmsd = KIFNetwork.from_result(result, target_values=rmsd, name="vs_rmsd")
+kif_rog = KIFNetwork.from_result(result, target_values=rog, name="vs_rog")
 
-# State B trajectory (e.g., open conformation)
-state_b_result = analyzer.analyze(
-    "open.gro",
-    "open.xtc",
-)
-
-# Step 2: Create classification analyzer
-classifier = ClassificationAnalyzer(
-    results={"Closed": state_a_result, "Open": state_b_result},
-    class_names=["Closed", "Open"]
-)
-
-# Step 3: Calculate Jensen-Shannon distances
-js_distances = classifier.calc_js_distances()
-
-# Step 4: Calculate mutual information
-mi_scores = classifier.calc_mutual_information()
-
-# Step 5: Get top discriminating interactions
-top_10 = classifier.get_top_interactions(n=10, method="js_distance")
-print("\nTop 10 state-discriminating interactions:")
-for name, score in top_10:
-    print(f"  {name}: JS={score:.4f}")
-
-# Step 6: Print summary
-classifier.summarize()
+print(kif_rmsd.get_top_interactions(n=5))
+print(kif_rog.get_top_interactions(n=5))
 ```
 
-## ClassificationAnalyzer
+### Contacts from another source
 
-### Initialization
+`add_frame_interactions(frame_interactions, target_value)` appends one frame: a list of
+`Interaction` objects present in that frame and the target for it. Contacts are scored 1 when
+present and 0 when absent. Set the target type with `set_target_type`. This is useful for contacts
+read from another program or for testing.
+
+```python
+from kinship import Endpoint, Interaction
+
+def contact(name1, num1, name2, num2, kind):
+    return Interaction(
+        Endpoint.from_residue(name1, num1, chain="A"),
+        Endpoint.from_residue(name2, num2, chain="A"),
+        kind,
+    )
+
+rng = np.random.default_rng(42)
+manual = KIFNetwork("manual_states")
+manual.set_target_type("categorical")
+for frame in range(100):
+    state = "closed" if frame < 40 else "open"
+    present = [contact("ALA", 10, "GLY", 15, InteractionType.HBOND)]
+    if state == "closed" and rng.random() > 0.2:
+        present.append(contact("SER", 20, "ASP", 25, InteractionType.HBOND))
+    if state == "open" and rng.random() > 0.2:
+        present.append(contact("PHE", 30, "TRP", 35, InteractionType.HYDROPHOBIC))
+    manual.add_frame_interactions(present, state)
+
+manual.calculate_importance_scores(method="js_distance")
+print(manual.get_top_interactions(n=3))
+```
+
+## Continuous targets: RegressionAnalyzer
+
+`RegressionAnalyzer` scores the contacts of one trajectory result against a continuous target and
+keeps the sign of the correlation. Use it directly when you want signed correlations, the bottom of
+the ranking, or a table of all scores.
+
+```python
+from kinship.analysis import RegressionAnalyzer
+
+reg = RegressionAnalyzer(contact_result=result, target_values=rmsd)
+correlations = reg.calc_linear_correlation()
+mutual_info = reg.calc_mutual_information()
+
+for name, r in reg.get_top_interactions(n=10, method="correlation"):
+    print(f"{name}: r = {r:+.3f}")
+```
+
+| Argument | Default | Meaning |
+|---|---|---|
+| `contact_result` | required | Trajectory `ContactResult` with per-frame scores |
+| `target_values` | required | 1D array, one value per frame of the result |
+| `out_dir` | `""` | Directory for `save_result=True` files |
+| `scale_features` | True | Min-max scale each contact's scores to 0-1 before mutual information |
+| `score_channel` | None | Score a named channel (for example `"sapt_energy"`) instead of the contact scores |
+
+### Pearson correlation
+
+`calc_linear_correlation()` returns the signed Pearson r of each contact's per-frame score against
+the target, ordered by |r|. A contact whose score never changes gets r = 0.
+
+- r > 0: the contact strengthens (or forms more often) as the target increases.
+- r < 0: the contact weakens (or breaks) as the target increases.
+
+### Mutual information
+
+`calc_mutual_information()` estimates the mutual information between each contact's scaled score
+and the target with scikit-learn's `mutual_info_regression`. It also detects non-linear
+relationships, such as a contact present only at intermediate values of the target. As in KIF, the
+reported value is exp(MI) - 1; it is 0 for no dependence and has no fixed upper bound.
+
+### Ranking and export
+
+`get_top_interactions(n, method)` and `get_bottom_interactions(n, method)` take `method="correlation"`
+(the default) or `"mutual_info"` (`"mi"`), and calculate the scores if needed. For correlation the
+ranking is by |r| and the signed r is returned. The bottom of the ranking lists contacts that do not
+follow the target, which are useful as controls.
+
+```python
+for name, r in reg.get_bottom_interactions(n=5, method="correlation"):
+    print(f"{name}: r = {r:+.3f}")
+
+df = reg.to_dataframe()
+reg.to_csv("regression_results.csv")
+reg.summarize()
+```
+
+`to_dataframe()` columns (sorted by |r| when correlations exist, otherwise by mutual information):
+
+| Column | Meaning |
+|---|---|
+| `feature` | Contact name (interaction token) |
+| `mutual_information` | Present after `calc_mutual_information` |
+| `linear_correlation` | Signed Pearson r, after `calc_linear_correlation` |
+| `abs_correlation` | \|r\| |
+| `occupancy` | Fraction of frames with a score above 0 |
+
+`to_csv` writes the same table with two decimal places. With `out_dir` set, `save_result=True` on
+`calc_linear_correlation` or `calc_mutual_information` writes
+`Linear_Correlations_Per_Feature_Scores.csv` or `Mutual_Information_Per_Feature_Scores.csv`.
+
+`analyze_regression(contact_result, target_values, methods=None, out_dir="")` builds the analyzer
+and runs both methods (or those listed in `methods`) in one call, saving files when `out_dir` is
+given:
+
+```python
+from kinship.analysis import analyze_regression
+
+reg = analyze_regression(result, rmsd, out_dir="regression_output")
+print(reg.get_top_interactions(n=5))
+```
+
+## Two states: ClassificationAnalyzer
+
+`ClassificationAnalyzer` compares the contacts of two states, each given as its own trajectory
+result, and ranks contacts by how well they tell the states apart. Use it for open versus closed
+trajectories, apo versus bound, wild type versus mutant, or two protonation states.
 
 ```python
 from kinship.analysis import ClassificationAnalyzer
 
+analyzer = ContactAnalyzer(scoring="sigmoid")
+state_a = analyzer.analyze("stateA.prmtop", "stateA.dcd")
+state_b = analyzer.analyze("stateB.prmtop", "stateB.dcd")
+
 classifier = ClassificationAnalyzer(
-    results={
-        "StateA": contact_result_a,  # ContactResult from trajectory A
-        "StateB": contact_result_b,  # ContactResult from trajectory B
-    },
+    results={"StateA": state_a, "StateB": state_b},
     class_names=["StateA", "StateB"],
-    out_dir="output/",          # Optional: save results to files
-    scale_features=True,        # MinMax scale features (recommended)
 )
+js = classifier.calc_js_distances()
+mi = classifier.calc_mutual_information()
+
+for name, score in classifier.get_top_interactions(n=10, method="js_distance"):
+    print(f"{name}: JS = {score:.3f}")
 ```
 
-### Requirements
+`class_names` must contain exactly two names, each a key of `results`. For more than two states,
+compare them in pairs. The analysis uses the union of the contacts in both results; a contact
+missing from one state's result is scored 0 in every frame of that state. A contact is matched between
+states by its residue names, numbers, and chains, its interaction type, and the main-chain or
+side-chain parts involved, so both states must use the same numbering. The analyzer also
+accepts `out_dir`, `scale_features`, and `score_channel`, as `RegressionAnalyzer` does.
 
-- Exactly **two classes** (binary classification)
-- Each ContactResult must have `scores` DataFrame (from trajectory analysis)
-- Class names in `results` dict must match `class_names` list
+### Jensen-Shannon distance
 
-## Statistical Methods
+`calc_js_distances(kde_bandwidth=0.02)` measures how different the distribution of a contact's
+score is between the two states:
 
-### Jensen-Shannon Distance
+1. Each contact's scores are min-max scaled to 0-1 across the frames of both states together.
+2. For each state, a Gaussian kernel density estimate (bandwidth 0.02) gives the distribution of the
+   scaled score on a grid from 0 to 1.
+3. The Jensen-Shannon distance (base 2) between the two distributions is the score: 0 for identical
+   distributions, 1 for distributions that do not overlap.
 
-Measures how different the probability distributions of contact scores are between the two states.
+### Contacts that never change within a state
 
-```python
-# Calculate JS distances for all contacts
-js_distances = classifier.calc_js_distances(
-    kde_bandwidth=0.02,    # Bandwidth for kernel density estimation
-    save_result=True,      # Save to CSV if out_dir is set
-)
+A contact whose score is the same in every frame of one state, most often a contact that never
+forms in that state, still gets a density estimate: a narrow peak at that value. This is how the
+original KIF treats it. As a result:
 
-# JS distance ranges from 0 to 1:
-# - 0: Identical distributions (contact behaves same in both states)
-# - 1: Completely different distributions (perfect discriminator)
-```
+- A contact that never forms in one state and is present in most frames of the other scores close
+  to 1.
+- A contact that never forms in one state and forms only in a small fraction of the other state's
+  frames scores lower, because most of the other state's distribution also sits at 0.
+- A contact with the same constant value in both states scores 0.
 
-**How it works:**
+Earlier KINSHIP versions (before November 2026) gave such contacts a flat distribution instead, which
+under-ranked contacts that are absent in one state. Rankings from those versions can differ.
 
-1. Features are scaled to [0, 1] range
-2. Kernel Density Estimation (KDE) builds probability distributions
-3. Jensen-Shannon divergence measures distribution difference
+### Mutual information
 
-### Mutual Information
+`calc_mutual_information()` estimates how much a contact's scaled score tells you about which state
+a frame belongs to, using scikit-learn's `mutual_info_classif`. The value is reported as
+exp(MI) - 1, as in KIF.
 
-Measures how much knowing the contact score tells you about which state a frame belongs to.
+### Class statistics and export
 
-```python
-# Calculate mutual information for all contacts
-mi_scores = classifier.calc_mutual_information(save_result=True)
+`get_top_interactions` and `get_bottom_interactions` take `method="js_distance"` (`"js"`, the
+default) or `"mutual_info"` (`"mi"`). The bottom of the ranking lists contacts that behave the same
+in both states.
 
-# Higher values = more informative for classification
-```
-
-## Retrieving Results
-
-### Top Discriminating Interactions
-
-```python
-# By Jensen-Shannon distance
-top_js = classifier.get_top_interactions(n=10, method="js_distance")
-# or
-top_js = classifier.get_top_interactions(n=10, method="js")
-
-# By mutual information
-top_mi = classifier.get_top_interactions(n=10, method="mutual_info")
-# or
-top_mi = classifier.get_top_interactions(n=10, method="mi")
-```
-
-### Bottom Interactions (Invariant)
-
-Find contacts that do NOT discriminate states (potential controls):
+`get_class_statistics(name)` returns, for each state, the mean, standard deviation, minimum, and
+maximum of the unscaled score, and the occupancy (fraction of frames with a score above 0).
 
 ```python
-bottom_10 = classifier.get_bottom_interactions(n=10, method="js_distance")
-print("\nContacts that behave similarly in both states:")
-for name, score in bottom_10:
-    print(f"  {name}: JS={score:.4f}")
-```
+for name, score in classifier.get_top_interactions(n=5, method="js"):
+    stats = classifier.get_class_statistics(name)
+    print(f"{name}: JS = {score:.3f}")
+    for state in classifier.class_names:
+        print(f"  {state}: mean = {stats[state]['mean']:.3f}, occupancy = {stats[state]['occupancy']:.0%}")
 
-### Per-Class Statistics
+for name, score in classifier.get_bottom_interactions(n=5, method="js"):
+    print(f"{name}: JS = {score:.3f}")
 
-Get detailed statistics for a specific contact:
-
-```python
-stats = classifier.get_class_statistics("GLU-50:LYS-100:SB")
-
-for state_name, data in stats.items():
-    print(f"\n{state_name}:")
-    print(f"  Mean score: {data['mean']:.3f}")
-    print(f"  Std: {data['std']:.3f}")
-    print(f"  Min: {data['min']:.3f}")
-    print(f"  Max: {data['max']:.3f}")
-    print(f"  Occupancy: {data['occupancy']:.1%}")
-```
-
-## Exporting Results
-
-### To DataFrame
-
-```python
 df = classifier.to_dataframe()
-print(df.head())
-
-# Columns include:
-# - feature: Contact name
-# - js_distance: Jensen-Shannon distance
-# - mutual_information: MI score
-# - occupancy_StateA: Fraction of frames with contact in State A
-# - occupancy_StateB: Fraction of frames with contact in State B
-```
-
-### To CSV
-
-```python
 classifier.to_csv("classification_results.csv")
-```
-
-### Summary Report
-
-```python
 classifier.summarize()
 ```
 
-Output:
-```
-============================================================
-Classification Analysis Summary
-============================================================
-Classes: Closed vs Open
-Frames per class: Closed=1000, Open=1000
-Total features: 245
+`to_dataframe()` columns (sorted by JS distance when calculated, otherwise by mutual information):
 
-Top 5 by Jensen-Shannon Distance:
-  ARG-45:ASP-120:SB: JS=0.8234
-    Closed: mean=0.892, occ=95.2%
-    Open: mean=0.123, occ=12.4%
-  ...
+| Column | Meaning |
+|---|---|
+| `feature` | Contact name (interaction token) |
+| `mutual_information` | Present after `calc_mutual_information` |
+| `js_distance` | Present after `calc_js_distances` |
+| `occupancy_<state>` | Fraction of that state's frames with a score above 0, one column per state |
 
-Top 5 by Mutual Information:
-  ARG-45:ASP-120:SB: MI=0.4521
-  ...
-============================================================
-```
-
-## Convenience Function
-
-For quick analysis:
+With `out_dir` set, `save_result=True` writes `Jensen_Shannon_Per_Feature_Scores.csv` or
+`Mutual_Information_Per_Feature_Scores.csv`. `analyze_classification` runs both methods in one
+call:
 
 ```python
 from kinship.analysis import analyze_classification
 
 classifier = analyze_classification(
-    results={"A": result_a, "B": result_b},
-    class_names=["A", "B"],
-    methods=["js_distance", "mutual_info"],  # Which methods to run
-    out_dir="output/",  # Optional output directory
+    results={"StateA": state_a, "StateB": state_b},
+    class_names=["StateA", "StateB"],
+    methods=["js_distance", "mutual_info"],
+    out_dir="classification_output",
 )
-
-# Results are already calculated
 print(classifier.js_distances)
 ```
 
-## Example: Protonation State Discrimination
+Use trajectories with similar sampling for the two states (comparable length and equilibration).
+A much shorter trajectory gives a noisier distribution and can inflate JS distances.
 
-Identify contacts that differ between CYM (deprotonated) and CSP (protonated) cysteine states:
+## Comparing two trajectories
+
+There are two questions you can ask of two trajectories:
+
+- **Which contacts differ between them?** Treat each trajectory as a state and use
+  [`ClassificationAnalyzer`](#two-states-classificationanalyzer).
+- **Does the same conformational change depend on different contacts?** Score each trajectory
+  against its own CV with its own `KIFNetwork`, then compare the rankings:
 
 ```python
-from kinship.contacts import ContactAnalyzer
-from kinship.analysis import ClassificationAnalyzer
+import pandas as pd
 
-# Analyze trajectories
-analyzer = ContactAnalyzer(scoring="sigmoid")
-cym_result = analyzer.analyze("cym.gro", "cym_traj.xtc")
-csp_result = analyzer.analyze("csp.gro", "csp_traj.xtc")
+rmsd_wt = extract_rmsd(mda.Universe("wt.prmtop", "wt.dcd"))
+rmsd_mut = extract_rmsd(mda.Universe("mut.prmtop", "mut.dcd"))
 
-# Classification analysis
-classifier = ClassificationAnalyzer(
-    results={"CYM": cym_result, "CSP": csp_result},
-    class_names=["CYM", "CSP"],
-    out_dir="protonation_analysis/"
-)
+kif_wt = KIFNetwork("WT")
+kif_wt.add_trajectory("wt.prmtop", "wt.dcd", target_values=rmsd_wt)
 
-# Calculate all metrics
-js = classifier.calc_js_distances(save_result=True)
-mi = classifier.calc_mutual_information(save_result=True)
+kif_mut = KIFNetwork("MUT")
+kif_mut.add_trajectory("mut.prmtop", "mut.dcd", target_values=rmsd_mut)
 
-# Get top discriminators
-print("\nContacts most affected by protonation state:")
-for name, score in classifier.get_top_interactions(10, "js"):
-    stats = classifier.get_class_statistics(name)
-    print(f"\n{name}: JS={score:.4f}")
-    print(f"  CYM: occ={stats['CYM']['occupancy']:.1%}, mean={stats['CYM']['mean']:.3f}")
-    print(f"  CSP: occ={stats['CSP']['occupancy']:.1%}, mean={stats['CSP']['mean']:.3f}")
-
-# Export full results
-classifier.to_csv("protonation_discriminators.csv")
+comparison = pd.DataFrame({
+    "WT": kif_wt.calculate_importance_scores(method="correlation"),
+    "MUT": kif_mut.calculate_importance_scores(method="correlation"),
+}).fillna(0.0)
+comparison["difference"] = (comparison["WT"] - comparison["MUT"]).abs()
+print(comparison.sort_values("difference", ascending=False).head(10))
 ```
 
-## Tips and Best Practices
+A contact found in only one trajectory is missing from the other's scores and is filled with 0.
 
-!!! tip "Ensure Comparable Trajectories"
-    Both trajectories should have similar sampling (number of frames, equilibration).
-    Large differences in trajectory length can bias results.
+## Interpreting scores
 
-!!! tip "Use Sigmoid Scoring"
-    For classification analysis, sigmoid scoring provides continuous values
-    that better capture subtle differences between states.
+- **Correlation.** |r| close to 1 means the contact score rises or falls in step with the target.
+  As a rough guide, |r| above 0.7 is strong and above 0.4 moderate, but with few frames, or with
+  consecutive frames that are not independent, large |r| values occur by chance. Analyze enough
+  frames to cover the change several times if you can.
+- **Mutual information.** Higher is more informative. Values have no fixed upper bound and depend
+  on the number of frames, so compare them within one analysis, not across analyses. The estimate
+  is noisy for short trajectories.
+- **Jensen-Shannon distance.** 0 means the contact behaves the same in both states, 1 means its
+  score distributions do not overlap.
+- **Correlation versus mutual information.** A contact high on mutual information and low on
+  correlation follows the target non-linearly. JS distance and mutual information can also rank
+  contacts differently; a contact with a high JS distance and low mutual information often reflects
+  a difference in a few frames rather than a consistent one.
+- **Residue importance.** Because it is a sum over contacts, residues with many contacts (large
+  side chains, buried residues) score higher. Check which contacts contribute before drawing
+  conclusions about a residue.
+- **Correlation is not cause.** A high-ranked contact changes with the target; whether it drives
+  the change needs other evidence, such as a mutation or a biased simulation.
 
-!!! tip "Check Both Metrics"
-    JS distance and mutual information may rank contacts differently.
-    High JS distance with low MI may indicate noisy discrimination.
+## See also
 
-!!! warning "Binary Classification Only"
-    The current implementation supports exactly 2 classes.
-    For multi-class problems, perform pairwise comparisons.
-
-## See Also
-
-- [Regression Analysis](kif.md) - For continuous target variables
-- [Trajectory Analysis](trajectory.md) - For analyzing MD trajectories
-- [API Reference: Analysis Module](../api/analysis.md) - Full API documentation
+- [Trajectory analysis](trajectory.md) for contact scoring along a trajectory
+- [WatCon](watcon.md) for water-site importance against a collective variable
+- [Visualization](visualization.md) for the PyMOL scripts
+- API reference: [KIF](../api/kif.md) and [Analysis](../api/analysis.md)

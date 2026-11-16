@@ -109,8 +109,11 @@ returns a Universe labelled the same way, for your own analysis.
 ### Ligands
 
 ```python
+from kinship import ContactAnalyzer
+
+analyzer = ContactAnalyzer()
 result = analyzer.analyze("complex.pdb", ligands=["ATP"])                       # residue names
-result = analyzer.analyze("complex.pdb", ligands="resname ATP and resid 401")   # a selection
+result = analyzer.analyze("complex.pdb", ligands="resname ATP and chainID A")    # a selection
 result = analyzer.analyze("complex.pdb", ligands={"ATP": "LIG", "ANP": "LIG"})  # compare different ligands as one
 ```
 
@@ -142,13 +145,64 @@ analysis, edit `DEFAULT_WATER_NAMES` in `kinship/core/endpoints.py`.
 
 ### Non-standard residues
 
-Add non-standard protein residues (for example acetyllysine or norleucine) to
-`kinship/chemistry/custom_residues.py`. KINSHIP then treats them as protein in
-every analysis, alignment, and PyMOL script. The file explains each field and
-has examples:
+Protonation-state names from AMBER, CHARMM, and GROMACS (`HID`/`HIE`/`HIP`,
+`HSD`/`HSE`/`HSP`, `LYSH`, `LYSN`, `CYSH`, `CYS2`, `ASPH`, `GLUH`,
+`HISA`/`HISB`/`HISD`/`HISE`/`HISH`, and others), phosphoresidues (`SEP`, `TPO`,
+`PTR`, `CSP`), and `MSE` are already recognized.
+
+To add another protein residue, such as acetyllysine or norleucine, edit one
+file: `kinship/chemistry/custom_residues.py`. Add one `CustomResidue(...)` per
+residue name to `CUSTOM_RESIDUES`:
 
 ```python
+from kinship.chemistry import CustomResidue
+
 CUSTOM_RESIDUES = [
+    # Same atom names and chemistry as a built-in residue: copy it.
     CustomResidue("NLE", one_letter="L", like="LEU"),
+
+    # New chemistry: list the atoms for each role.
+    CustomResidue(
+        "ALY",                           # N6-acetyllysine
+        one_letter="K",
+        hbond_donors={"NZ": ["HZ"]},     # donor -> its hydrogens
+        hbond_acceptors="OH",
+        hydrophobic=True,
+    ),
 ]
 ```
+
+Each listed name is then protein everywhere: contact analysis, ProteinPath,
+alignment, and sequence separation include it, sequences and alignments use
+its `one_letter`, and the detectors type its contacts from the listed atoms.
+
+| Field | Interaction |
+|---|---|
+| `salt_bridge_positive`, `salt_bridge_negative` | Salt bridge |
+| `hbond_donors`, `hbond_acceptors` | Hydrogen bond (backbone N–H and O are already included) |
+| `aromatic_rings` (three atoms per ring) | π–π, and the ring side of cation–π |
+| `cation_atom` | Cation side of cation–π |
+| `hydrophobic` | Hydrophobic (side-chain carbons) |
+
+A field left unset is copied from `like=`, and an empty value (`""`, `[]`,
+`{}`, `False`) removes that role. To change a built-in residue, for example to
+treat every `HIS` as `HIP`, add `replace=True`. The docstring at the top of
+`custom_residues.py` explains every field.
+
+Mistakes fail when KINSHIP is imported: a name listed twice, a name KINSHIP
+already defines (without `replace=True`), an unknown `like=`, or a malformed
+field. When an analysis runs, KINSHIP warns about a custom residue that lacks a
+backbone atom (`N`, `CA`, `C`, `O`) or a heavy atom named in its entry.
+
+Single structures and `fast=False` trajectories use every field. Fast
+trajectories use the same entries for salt bridges, hydrophobic contacts, π–π,
+and cation–π, but take hydrogen bonds from MDAnalysis geometry instead of
+`hbond_donors` and `hbond_acceptors`.
+
+!!! note
+    `custom_residues.py` is part of the package source, so a KINSHIP update can
+    conflict with your entries. Keep a copy of your list.
+
+A non-standard nucleotide is registered as a `ResidueChemistry` on
+`DEFAULT_CHEMISTRY` in `kinship/chemistry/registry.py`; `_nucleotide()` there
+builds one from the base donors, acceptors, and ring atoms.

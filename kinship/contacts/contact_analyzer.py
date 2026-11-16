@@ -6,7 +6,7 @@ Provides unified interface for contact analysis with both discrete and continuou
 import logging
 from contextlib import nullcontext
 
-from typing import Collection, List, Dict, Optional, Tuple, Union
+from typing import Any, Collection, List, Dict, Mapping, Optional, Sequence, Tuple, Union
 import warnings
 import numpy as np
 from MDAnalysis import Universe
@@ -110,7 +110,7 @@ class ContactAnalyzer:
         interaction_types: Optional[List[InteractionType]] = None,
         min_sequence_separation: int = MIN_SEQ_SEPARATION,
         max_ca_distance: float = MAX_CA_DIST, 
-        **scorer_kwargs,
+        **scorer_kwargs: Any,
     ):
         """
         Initialize ContactAnalyzer.
@@ -173,7 +173,7 @@ class ContactAnalyzer:
         last_res: Optional[int] = None,
         stride: int = 1,
         fast: bool = True,
-        ligands=None,
+        ligands: Union[Sequence[str], Mapping[str, str], str, None] = None,
         include_waters: bool = False,
         water_mode: str = "individual",
         water_shell_radius: Optional[float] = 8.0,
@@ -191,7 +191,7 @@ class ContactAnalyzer:
         water_model: str = "TIP3P",
         scratch_dir: Optional[str] = None,
         verbose: bool = True,
-        ca_only=None,
+        ca_only: Optional[bool] = None,
     ) -> ContactResult:
         """
         Analyze contacts in a structure or trajectory.

@@ -71,6 +71,10 @@ python tests/baseline/record_baseline.py fast_protein_sigmoid   # one mode
   names are `DEFAULT_WATER_NAMES` in `kinship/core/endpoints.py`.
 
 ```python
+import numpy as np
+from MDAnalysis import Universe
+
+
 def extract_distance(
     universe: Universe,
     selection1: str,
@@ -93,7 +97,7 @@ def extract_distance(
 ```
 AP-Net/          # AP-Net models and inference code used by kinship.ligand
 docs/            # MkDocs sources (mkdocs.yml at the root)
-examples/        # Example scripts and the usage guide
+examples/        # comprehensive_usage_guide.md: a single-file guide for readers without the site
 kin_kif_examples/ # KIN and KIF output files read by the legacy-loader tests
 tests/           # pytest suite; tests/baseline/ holds recorded outputs
 kinship/         # The package (below)
@@ -289,7 +293,8 @@ class MyDetector(InteractionDetector):
 
 6. **Add tests**, and record new baselines if existing results change.
 
-7. **Update the README and the user guide.**
+7. **Update the documentation**: `docs/concepts/interaction-types.md` and
+   `docs/development/contacts-module.md`.
 
 ## Pull requests
 
@@ -329,7 +334,14 @@ mkdocs build --strict   # fail on broken links and missing pages
 ```
 
 - Add a new page to `nav` in `mkdocs.yml`.
-- Keep the README and the user guide in step.
+- The README is a short overview with one example per analysis; detail
+  belongs on the site. Keep the README examples and the
+  [Quick start](../getting-started/quickstart.md) in step.
+- Every Python block must run. Use the placeholder file names the existing
+  pages use (`complex.pdb`, `protein.prmtop`, `trajectory.dcd`,
+  `structures/*.pdb`), and show real output, not invented numbers.
+- Don't repeat input preparation on each page; link to
+  [Preparing your system](../getting-started/preparing-inputs.md).
 - Use admonitions for notes and warnings:
 
 ```markdown

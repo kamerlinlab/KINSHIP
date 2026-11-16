@@ -5,7 +5,7 @@ Provides functions for extracting sequences from PDB files and
 converting between amino acid naming conventions.
 """
 
-from typing import Dict, List, Tuple, Optional
+from typing import Dict, List, Tuple, Optional, Union
 
 from kinship.chemistry.registry import PROTEIN_ONE_LETTER
 from kinship.contacts.selections import macromolecule_selection
@@ -42,7 +42,7 @@ def three_to_one_letter(residues: List[str]) -> str:
 def sequence_from_topology(
     path: str,
     chain: Optional[str] = None,
-    selection=None,
+    selection: Union[str, List[str], None] = None,
 ) -> Tuple[str, Dict[int, Tuple[str, int, str]]]:
     """One-letter sequence and residue map from any file MDAnalysis reads.
 

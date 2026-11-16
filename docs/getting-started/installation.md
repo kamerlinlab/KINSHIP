@@ -1,144 +1,66 @@
 # Installation
 
-## Requirements
+KINSHIP needs Python 3.10 or newer. MDAnalysis is easiest to install from
+conda-forge, so the recommended route is a conda environment with KINSHIP
+installed from source.
 
-KINSHIP requires:
-
-- **Python 3.10 or higher**
-- MDAnalysis (trajectory handling)
-- NumPy, Pandas (data manipulation)
-- SciPy, scikit-learn (statistical analysis)
-- NetworkX (graph operations)
-- BioPython (structure parsing)
-
-### Optional Dependencies
-
-For ligand analysis with AP-Net:
-
-- PyTorch
-- AP-Net models
-
-For visualization:
-
-- PyMOL (for viewing generated scripts)
-
-## Installation Methods
-
-### Install from Source (Recommended)
+## Install
 
 ```bash
-# Clone the repository
 git clone https://github.com/kamerlinlab/KINSHIP.git
 cd KINSHIP
 
-# Install in development mode
-pip install -e .
-```
-
-### Install with Conda (Recommended for Dependencies)
-
-```bash
-# Create a new conda environment
 conda create -n kinship python=3.10
 conda activate kinship
-
-# Install MDAnalysis (better with conda)
 conda install -c conda-forge mdanalysis
+conda install -c bioconda muscle
 
-# Clone and install KINSHIP
-git clone https://github.com/kamerlinlab/KINSHIP.git
-cd KINSHIP
 pip install -e .
 ```
 
-### Install with All Optional Dependencies
+`pip install -e .` installs the remaining dependencies: NumPy, pandas, SciPy,
+scikit-learn, NetworkX, Biopython, Matplotlib, and joblib. The editable install
+(`-e`) means a `git pull` updates KINSHIP without reinstalling.
 
-```bash
-pip install -e ".[all]"
-```
+## Optional dependencies
 
-Or install specific extras:
+| Package | Needed for | Install |
+|---|---|---|
+| MUSCLE | Aligning three or more structures in a [KIN network](../user-guide/kin.md), `aligner="muscle"`, or loading a FASTA alignment | `conda install -c bioconda muscle` |
+| h5py | Saving and loading `.h5` results | `pip install h5py` |
+| TensorFlow | [AP-Net ligand energies](../user-guide/ligands.md) | `pip install tensorflow` |
+| MDAnalysisTests | Running the trajectory tests | `pip install MDAnalysisTests` |
+| PyMOL | Viewing the `.pml` scripts KINSHIP writes | [pymol.org](https://pymol.org) or `conda install -c conda-forge pymol-open-source` |
 
-```bash
-# For ligand analysis
-pip install -e ".[ligand]"
+Two structures are aligned without MUSCLE. KINSHIP looks for MUSCLE as
+`muscle_exe=` (if given), then on `PATH`, then next to the running Python, so a
+conda environment's MUSCLE is found even when the environment is not activated.
 
-# For documentation building
-pip install -e ".[docs]"
+TensorFlow is imported only when `LigandInteractionAnalyzer` runs. The AP-Net
+model weights ship with KINSHIP in `AP-Net/models`, next to the `kinship`
+package.
 
-# For development
-pip install -e ".[dev]"
-```
-
-## Verifying Installation
-
-Test your installation:
+## Check the installation
 
 ```python
 import kinship
-print(f"KINSHIP version: {kinship.__version__}")
+from kinship import ContactAnalyzer
 
-# Test contact analysis
-from kinship.contacts import ContactAnalyzer
-analyzer = ContactAnalyzer()
-print("Contact analyzer ready!")
-
-# Test if MDAnalysis is available
-import MDAnalysis
-print(f"MDAnalysis version: {MDAnalysis.__version__}")
+print(kinship.__version__)
+result = ContactAnalyzer().analyze("complex.pdb")
+print(f"{result.n_interactions} contacts")
 ```
 
-## Setting Up AP-Net (Optional)
-
-For protein-ligand analysis with AP-Net energy decomposition:
-
-The weights live in `AP-Net/models` next to the `kinship` package. `LigandInteractionAnalyzer()` uses that directory, so a model path is only needed to point somewhere else.
-
-```python
-from kinship.ligand import LigandInteractionAnalyzer
-
-analyzer = LigandInteractionAnalyzer()
-print("AP-Net ready!")
-```
-
-## Troubleshooting
-
-### MDAnalysis Installation Issues
-
-If you have issues with MDAnalysis on macOS with M1/M2:
+`tests/1XTS_with_H.pdb` in the repository is a small protein with hydrogens
+that works as `complex.pdb` here. To run the test suite:
 
 ```bash
-# Use conda-forge channel
-conda install -c conda-forge mdanalysis
+pip install -e ".[dev]"
+pytest
 ```
 
-### Missing Hydrogen Atoms
+## Next steps
 
-For hydrogen bond detection, structures need hydrogen atoms:
-
-```bash
-# Add hydrogens with reduce (AmberTools)
-reduce protein.pdb > protein_H.pdb
-
-# Or use PyMOL
-# h_add all
-# save protein_H.pdb
-```
-
-### Memory Issues with Large Trajectories
-
-For large trajectories, use frame striding:
-
-```python
-result = analyzer.analyze(
-    "system.prmtop",
-    "trajectory.dcd",
-    stride=10  # Analyze every 10th frame
-)
-```
-
-## Next Steps
-
-- Follow the [Quick Start Guide](quickstart.md) to run your first analysis
-- Learn about [Contact Analysis](../user-guide/contacts.md)
-- Explore [Example Analyses](../examples/ptp-analysis.md)
+- [Quick start](quickstart.md): one example for each analysis.
+- [Preparing your system](preparing-inputs.md): what your structures and
+  trajectories need before analysis.

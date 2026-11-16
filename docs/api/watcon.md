@@ -1,5 +1,9 @@
 # API Reference: WatCon Module
 
+Water networks and conserved water sites (`kinship.watcon`), and the water
+sites, coordinates, and clustering they share with contact analysis
+(`kinship.water`). See the [WatCon user guide](../user-guide/watcon.md).
+
 ## WatConNetwork
 
 ::: kinship.watcon.watcon_network.WatConNetwork
@@ -59,3 +63,11 @@
 ::: kinship.watcon.geometry
     options:
       show_source: true
+
+## Ligand atoms of water contacts
+
+::: kinship.watcon.ligand_atoms
+    options:
+      show_source: true
+      members:
+        - assign_ligand_trajectory_atoms

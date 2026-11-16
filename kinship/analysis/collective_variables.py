@@ -214,7 +214,10 @@ def extract_dihedral(
     
     Args:
         universe: MDAnalysis Universe with trajectory loaded.
-        selection1-4: Atom selection strings for the four points.
+        selection1: Atom selection for the first point.
+        selection2: Atom selection for the second point.
+        selection3: Atom selection for the third point.
+        selection4: Atom selection for the fourth point.
         use_center_of_mass: If True, use centers of mass. 
                            Default False (usually want specific atoms).
     

@@ -4,7 +4,7 @@ import warnings
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import List, Dict, Optional, Any, Set, Tuple, Union
+from typing import TYPE_CHECKING, List, Dict, Optional, Any, Set, Tuple, Union
 import numpy as np
 import pandas as pd
 
@@ -20,6 +20,9 @@ from kinship.kin._msa_positions import StructurePositions, is_ligand_position, p
 from kinship.alignment.sequence_utils import sequence_from_topology
 from kinship.analysis.conservation import IdentityConservation, SpatialSiteConservation
 from kinship.kin._msa_subtract import subtract_aligned
+
+if TYPE_CHECKING:
+    from kinship.visualization.network_operations import NetworkOperationResult
 
 
 @dataclass
@@ -119,7 +122,7 @@ class KINNetwork(InteractionNetwork):
         name: str = "KINNetwork",
         contact_analyzer_config: Optional[Dict] = None,
         verbose: bool = False,
-        **analyze_kwargs,
+        **analyze_kwargs: Any,
     ) -> "KINNetwork":
         """
         Analyze contacts in each structure and align their sequences.
@@ -179,7 +182,7 @@ class KINNetwork(InteractionNetwork):
                       interactions: List[Interaction]=None,
                       topology: str=None,
                       trajectory: Optional[str] = None,
-                      **analyze_kwargs) -> None:
+                      **analyze_kwargs: Any) -> None:
         """
         Add interactions from a specific structure either by providing interactions directly or by analyzing a structure with ContactAnalyzer.
 
@@ -682,7 +685,7 @@ class KINNetwork(InteractionNetwork):
         match_type: bool = True,
         site_cutoff: float = 1.5,
         tolerance: Optional[float] = None,
-    ):
+    ) -> "NetworkOperationResult":
         """
         Contacts in ``network_a`` whose MSA columns are absent from ``network_b``.
 
@@ -723,9 +726,10 @@ class KINNetwork(InteractionNetwork):
                 never dropped. None keeps every contact.
 
         Returns:
-            NetworkOperationResult. ``msa_pos1`` and ``msa_pos2`` are the
-            alignment columns. ``res1`` and ``res2`` are residue numbers in
-            the structure from ``network_a`` that contributed the contact.
+            NetworkOperationResult: ``msa_pos1`` and ``msa_pos2`` are the
+                alignment columns. ``res1`` and ``res2`` are residue numbers
+                in the structure from ``network_a`` that contributed the
+                contact.
         """
         mapper = self._require_alignment("subtract()")
         cutoffs = {

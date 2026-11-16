@@ -51,6 +51,7 @@ nav:
     - Installation: getting-started/installation.md
     - Quick Start: getting-started/quickstart.md
     - Preparing Your System: getting-started/preparing-inputs.md
+    - Tips and Troubleshooting: getting-started/troubleshooting.md
   - User Guide:
     - Contact Analysis: user-guide/contacts.md
     - Trajectory Analysis: user-guide/trajectory.md
@@ -61,17 +62,24 @@ nav:
     - Ligands: user-guide/ligands.md
     - Network Operations: user-guide/network-operations.md
     - Visualization: user-guide/visualization.md
+    - Saving and Loading: user-guide/saving-loading.md
   - Concepts:
+    - Interaction Types: concepts/interaction-types.md
     - Conservation Methods: concepts/conservation.md
   - Examples:
+    - Combined Workflows: examples/combined-workflows.md
     - PTP Phosphatase Analysis: examples/ptp-analysis.md
   - API Reference:
     - Contacts: api/contacts.md
     - Analysis: api/analysis.md
     - KIN: api/kin.md
+    - KIF: api/kif.md
     - WatCon: api/watcon.md
+    - Protein Paths: api/protein-path.md
     - Ligand: api/ligand.md
     - Visualization: api/visualization.md
+    - Core: api/core.md
+    - Chemistry and Preparation: api/chemistry.md
   - Development:
     - Architecture: development/architecture.md
     - Contacts Module: development/contacts-module.md

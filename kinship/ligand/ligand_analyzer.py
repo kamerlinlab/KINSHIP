@@ -315,7 +315,7 @@ class LigandInteractionResult:
     def visualize(
         self,
         output_path: Union[str, Path],
-        components=("elst", "exch", "ind", "disp", "total"),
+        components: Sequence[str] = ("elst", "exch", "ind", "disp", "total"),
         scale: float = 5.0,
         ligand_resnum: Optional[int] = None,
         nearby: float = 5.0,
