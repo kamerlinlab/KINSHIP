@@ -286,3 +286,28 @@ def test_analyzed_structures_give_conserved_water_edges(tmp_path):
     conservation = kin.analyze_conservation("spatial", min_samples=2)
 
     assert conservation.metadata["water_result"].sites
+
+
+def test_find_conserved_water_methods_take_spatial_options(tmp_path):
+    from kinship.watcon.watcon_network import WatConNetwork
+
+    ca = np.array([[0.0, 0.0, 0.0], [3.8, 0.0, 0.0], [7.6, 1.2, 0.0]])
+    waters = np.array([[0.0, 2.0, 0.0], [0.15, 2.1, 0.0], [0.05, 1.9, 0.1]])
+    reference = tmp_path / "ref.pdb"
+    mobile = tmp_path / "mobile.pdb"
+    _ca_water_pdb(reference, ca, waters)
+    _ca_water_pdb(mobile, ca, waters + 0.05)
+    watcon = WatConNetwork("waters")
+    watcon.add_structure("ref", topology=str(reference))
+    watcon.add_structure("mobile", topology=str(mobile))
+
+    # Six waters cannot form a site of the default ten: no sites, no error.
+    assert watcon.find_conserved_water_sites(min_conservation=1.0) == {}
+    assert watcon.find_conserved_water_interactions(min_conservation=1.0) == ()
+
+    sites = watcon.find_conserved_water_sites(min_conservation=1.0, min_samples=2)
+    edges = watcon.find_conserved_water_interactions(min_conservation=1.0, min_samples=2)
+    assert sites
+    assert all(site.occupancy == 1.0 for site in sites.values())
+    assert edges
+    assert watcon.find_conserved_interactions(min_conservation=1.0, min_samples=2) == edges

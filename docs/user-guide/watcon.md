@@ -192,7 +192,8 @@ print(spatial.commonality_dataframe())
     With fewer structures no site forms and the result is empty, without an
     error. Set `min_samples` to the number of structures that must share a
     water for you to call it a site, for example `min_samples=3` for "at
-    least 3 of 4 structures".
+    least 3 of 4 structures". The `find_conserved_*` shortcuts take it too:
+    `watcon.find_conserved_water_sites(min_conservation=0.75, min_samples=3)`.
 
 !!! warning "Snapshots with a full water shell"
     HDBSCAN finds sites when waters sit at discrete places, as ordered
@@ -245,12 +246,15 @@ The network keeps the latest result: `watcon.commonality_result`,
 `watcon.water_conservation_scores`, and
 `watcon.water_conserved_interactions`.
 
-Shortcuts, each of which reruns the analysis with default options:
+Shortcuts, each of which reruns the analysis. Other keyword options
+(`min_samples`, `site_cutoff`, `match_residues`, ...) are passed to
+`analyze_spatial_conservation`:
 
 | Method | Returns |
 |---|---|
-| `find_conserved_water_sites(min_conservation=0.5)` | Sites with occupancy ≥ `min_conservation` |
-| `find_conserved_water_interactions(min_conservation=0.5)` | `conserved_edges` |
+| `find_conserved_water_sites(min_conservation=0.5, **options)` | Sites with occupancy ≥ `min_conservation` |
+| `find_conserved_water_interactions(min_conservation=0.5, **options)` | `conserved_edges` |
+| `find_conserved_interactions(min_conservation=0.5, **options)` | The same as `find_conserved_water_interactions` |
 | `calculate_commonality(**options)` | `commonality` |
 
 ### Matching residues between structures
