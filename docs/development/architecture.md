@@ -4,6 +4,7 @@ KINSHIP runs one contact model under the KIN, KIF, WatCon, and ProteinPath
 workflow classes.
 
 ```mermaid
+%%{init: {"flowchart": {"curve": "linear"}}}%%
 flowchart TD
     input[topology + trajectory] --> analyzer[ContactAnalyzer.analyze]
     analyzer --> prep[prep_topology: chain IDs, prepped PDB/PQR]
@@ -14,7 +15,7 @@ flowchart TD
     result --> watcon[WatConNetwork]
     result --> path[ProteinPathNetwork]
     kin --> conservation[ConservationStrategy]
-    kif --> scoring[RegressionOrClassification]
+    kif --> scoring[Regression/Classification]
     watcon --> conservation
     watcon --> scoring
     kin --> pymol["visualize()"]
