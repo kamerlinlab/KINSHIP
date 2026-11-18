@@ -290,6 +290,8 @@ Dash colors come from `INTERACTION_COLORS` in
 | Hydrophobic | `hydrophobic` | red |
 | π–π stacking | `pipi` | green |
 | Cation–π | `cationpi` | purple |
+| Halogen bond | `halogenbond` | orange |
+| Metal coordination | `metal` | magenta |
 | Base pair | `basepair` | cyan |
 | Base stacking | `basestacking` | forest |
 | Van der Waals | `vdw` | gray |

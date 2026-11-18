@@ -8,6 +8,7 @@ from typing import Dict, List, Optional
 import numpy as np
 
 from kinship.alignment.superposition import fit
+from kinship.chemistry.ligand import atom_element
 from kinship.contacts.selections import protein_selection
 from kinship.core.constants import DEFAULT_WATER_NAMES
 from kinship.core.endpoints import MoleculeKind
@@ -31,21 +32,13 @@ def _ligand_water_pair(interaction):
     return None
 
 
-def _atom_element(atom) -> str:
-    element = str(getattr(atom, "element", "") or "").upper()
-    if element:
-        return element
-    name = atom.name.strip().upper()
-    return "H" if name.startswith("H") else name[:1]
-
-
 def _is_hydrogen(atom) -> bool:
-    return _atom_element(atom) == "H"
+    return atom_element(atom) == "H"
 
 
 def _is_hbond_heavy(atom) -> bool:
     """Donor or acceptor heavy atom. Carbon is not one."""
-    return _atom_element(atom) in {"N", "O", "F", "S"}
+    return atom_element(atom) in {"N", "O", "F", "S"}
 
 
 def _residue_group(universe, endpoint):

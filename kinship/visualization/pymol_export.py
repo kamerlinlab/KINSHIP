@@ -27,6 +27,8 @@ INTERACTION_COLORS = {
     'pipi': 'green',
     'cation_pi': 'purple',
     'cationpi': 'purple',
+    'halogenbond': 'orange',
+    'metal': 'magenta',
     'basepair': 'cyan',
     'basestacking': 'forest',
     'vdw': 'gray',

@@ -131,7 +131,8 @@ print(subtract_networks(contacts_a, contacts_b).contacts)
 ```
 
 Type names are those of `InteractionType`: `hbond`, `saltbridge`,
-`hydrophobic`, `pipi`, `cationpi`, `vdw`, `basepair`, `basestacking`.
+`hydrophobic`, `pipi`, `cationpi`, `halogenbond`, `metal`, `vdw`, `basepair`,
+`basestacking`.
 
 ## NetworkOperationResult
 

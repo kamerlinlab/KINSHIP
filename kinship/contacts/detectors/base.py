@@ -2,6 +2,7 @@
 
 from abc import ABC, abstractmethod
 from typing import Optional, List
+import numpy as np
 from MDAnalysis import Universe
 
 from kinship.core.interaction import Interaction
@@ -95,6 +96,77 @@ def chemistry_part(chemistry, atom_name: str) -> str:
     if is_ligand(chemistry):
         return "whole"
     return "mc" if atom_name in chemistry.backbone_atoms else "sc"
+
+
+def atom_part(chemistry, atom_name: str) -> str:
+    """Part label of one atom: from the chemistry record, else protein (and water) main chain by name."""
+    if chemistry is not None:
+        return chemistry_part(chemistry, atom_name)
+    return "mc" if atom_name in ("N", "O", "OXT") else "sc"
+
+
+# A hydrogen within this distance of an N is bonded to it; heavy neighbors are
+# within the longer one.
+_NH_BOND = 1.3
+_HEAVY_BOND = 1.75
+
+
+def lone_pair_atoms(universe, res_num: int, chain: str = ""):
+    """Atoms of one residue with a free lone pair: O, S, Se, and N without hydrogen.
+
+    These accept halogen bonds and coordinate metals. An N must also have
+    fewer than three heavy neighbors in the residue, which leaves out
+    glycosidic and amide-like nitrogens; the protein backbone N is never one.
+    Works from elements and distances, so protein, nucleic acid, ligands, and
+    waters share one rule. Cached on the universe, since bonds do not change.
+    """
+    from kinship.chemistry.ligand import atom_element
+
+    cache = universe.__dict__.setdefault(_RESIDUE_CACHE, {})
+    key = ("lone_pairs", int(res_num), chain or "")
+    atoms = cache.get(key)
+    if atoms is not None:
+        return atoms
+    residue = residue_atoms(universe, res_num, chain)
+    elements = [atom_element(atom) for atom in residue]
+    hydrogens = residue[[element == "H" for element in elements]]
+    heavy = residue[[element != "H" for element in elements]]
+    is_protein = len(residue) and DEFAULT_CHEMISTRY.kind_for(
+        str(residue.residues[0].resname)
+    ) == MoleculeKind.PROTEIN
+    keep = []
+    for atom, element in zip(residue, elements):
+        if element in ("O", "S", "SE"):
+            keep.append(True)
+        elif element == "N" and not (is_protein and atom.name == "N"):
+            nearby_h = (
+                len(hydrogens)
+                and (np.linalg.norm(hydrogens.positions - atom.position, axis=1) < _NH_BOND).any()
+            )
+            heavy_neighbors = int(
+                (np.linalg.norm(heavy.positions - atom.position, axis=1) < _HEAVY_BOND).sum()
+            ) - 1
+            keep.append(not nearby_h and heavy_neighbors < 3)
+        else:
+            keep.append(False)
+    atoms = residue[np.asarray(keep, dtype=bool)] if len(residue) else residue
+    cache[key] = atoms
+    return atoms
+
+
+def bonded_heavy_atom(universe, res_num: int, chain: str, atom):
+    """The closest heavy atom of ``atom``'s residue bonded to it (within 2.0 Å), or None."""
+    from kinship.chemistry.ligand import atom_element
+
+    others = [
+        other for other in residue_atoms(universe, res_num, chain)
+        if other.index != atom.index and atom_element(other) != "H"
+    ]
+    if not others:
+        return None
+    distances = [float(np.linalg.norm(other.position - atom.position)) for other in others]
+    closest = int(np.argmin(distances))
+    return others[closest] if distances[closest] <= 2.0 else None
 
 
 def names_clause(names) -> str:

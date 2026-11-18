@@ -21,6 +21,11 @@ class FastConfig:
     catpi_candidate_pairs: tuple
     pipi_detector: object
     catpi_detector: object
+    metal_detector: object
+    halogen_detector: object
+    # Residue numbers of named ligands with metal atoms and with halogen-bond donors.
+    metal_ligands: frozenset
+    halogen_ligands: frozenset
     cluster_centers: dict
     hbond_pairs: frozenset
     # Heavy atoms of the analyzed waters (active region or shell); None without waters.

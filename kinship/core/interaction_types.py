@@ -12,6 +12,8 @@ class InteractionType(str, Enum):
     HYDROPHOBIC = "hydrophobic"
     PI_PI = "pipi"
     CATION_PI = "cationpi"
+    HALOGEN_BOND = "halogenbond"
+    METAL = "metal"
     BASE_PAIR = "basepair"
     BASE_STACKING = "basestacking"
     VDW = "vdw"
@@ -59,6 +61,17 @@ class InteractionType(str, Enum):
             "cation-pi": cls.CATION_PI,
             "cationpi": cls.CATION_PI,
             "cat_pi": cls.CATION_PI,
+            # Halogen bond aliases
+            "halogenbond": cls.HALOGEN_BOND,
+            "halogen_bond": cls.HALOGEN_BOND,
+            "halogen-bond": cls.HALOGEN_BOND,
+            "halogen": cls.HALOGEN_BOND,
+            "xbond": cls.HALOGEN_BOND,
+            # Metal coordination aliases
+            "metal": cls.METAL,
+            "metal_coordination": cls.METAL,
+            "metal-coordination": cls.METAL,
+            "metalcoordination": cls.METAL,
             "basepair": cls.BASE_PAIR,
             "base_pair": cls.BASE_PAIR,
             "base-pair": cls.BASE_PAIR,
@@ -88,6 +101,8 @@ class InteractionType(str, Enum):
             self.HYDROPHOBIC: "hydrophobic",
             self.PI_PI: "pipi",
             self.CATION_PI: "cationpi",
+            self.HALOGEN_BOND: "halogenbond",
+            self.METAL: "metal",
             self.BASE_PAIR: "basepair",
             self.BASE_STACKING: "basestacking",
             self.VDW: "vdw",

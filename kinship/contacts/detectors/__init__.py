@@ -12,6 +12,8 @@ from kinship.contacts.detectors.hbond import HydrogenBondDetector
 from kinship.contacts.detectors.hydrophobic import HydrophobicDetector
 from kinship.contacts.detectors.pi_pi import PiPiDetector
 from kinship.contacts.detectors.cation_pi import CationPiDetector
+from kinship.contacts.detectors.halogen_bond import HalogenBondDetector
+from kinship.contacts.detectors.metal import MetalCoordinationDetector
 from kinship.contacts.detectors.vdw import VanDerWaalsDetector
 
 __all__ = [
@@ -23,5 +25,7 @@ __all__ = [
     "HydrophobicDetector",
     "PiPiDetector",
     "CationPiDetector",
+    "HalogenBondDetector",
+    "MetalCoordinationDetector",
     "VanDerWaalsDetector",
 ]

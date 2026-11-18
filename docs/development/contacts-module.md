@@ -126,6 +126,8 @@ roles come from the tables in `kinship.chemistry.registry`.
 | `SaltBridgeDetector` | `saltbridge` | Opposite charges within 4.5 Å, including the C-terminal carboxylate |
 | `HydrogenBondDetector` | `hbond` | Donor–acceptor ≤ 3.5 Å, D–H–A angle within 45° of 180° |
 | `CationPiDetector` | `cationpi` | Cation to ring center ≤ 6.0 Å, angles within 30° |
+| `MetalCoordinationDetector` | `metal` | Ligand metal to an O, S, or N lone pair ≤ 3.0 Å |
+| `HalogenBondDetector` | `halogenbond` | Ligand C–X···A: X···A ≤ 4.0 Å, C–X···A 165° and X···A–Y 120°, each ± 30° |
 | `PiPiDetector` | `pipi` | Ring centers ≤ 7.2 Å, stacked or T-shaped |
 | `HydrophobicDetector` | `hydrophobic` | Non-polar carbons within 4.0 Å |
 | `BasePairDetector` | `basepair` | Base polar atoms within 3.5 Å |

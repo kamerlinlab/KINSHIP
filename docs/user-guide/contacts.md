@@ -215,7 +215,7 @@ for interaction in hbonds.interactions[:5]:
 | `interaction_key` | Unique identifier of the contact; matches the column names of `result.scores` |
 | `endpoint1_kind`, `endpoint2_kind` | `protein`, `nucleic_acid`, `ligand`, `water`, or `water_site` |
 | `res1_name`, `res1_num`, `res2_name`, `res2_num` | Residues |
-| `interaction_type` | `saltbridge`, `hbond`, `hydrophobic`, `pipi`, `cationpi`, `basepair`, `basestacking`, or `vdw` |
+| `interaction_type` | `saltbridge`, `hbond`, `metal`, `halogenbond`, `hydrophobic`, `pipi`, `cationpi`, `basepair`, `basestacking`, or `vdw` |
 | `res1_part`, `res2_part` | `mc`, `sc`, or `wc` |
 | `distance` | Distance in Å |
 | `occupancy` | 1 for a single structure; fraction of frames for a trajectory |

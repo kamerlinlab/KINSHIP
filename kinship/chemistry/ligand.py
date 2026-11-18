@@ -15,9 +15,10 @@ directly:
   least two) or a sulfonate or sulfate (at least three)
 * aromatic ring: a planar 5- or 6-membered ring of sp2 atoms
 * hydrophobic: C bonded only to C and H, and Cl, Br, and I
+* halogen-bond donor: Cl, Br, or I bonded to one carbon (F is not one)
+* metal: an atom of a metal element, such as a named Mg2+ or Zn2+ ion
 
-Pyridinium-type cations, halogen bonds, and metal coordination are not
-identified. A metal atom has no role, so its contacts are labelled vdW.
+Pyridinium-type cations are not identified.
 """
 
 from __future__ import annotations
@@ -38,21 +39,52 @@ _COVALENT_RADII = {
 _BOND_TOLERANCE = 0.4
 _PLANAR_TOLERANCE = 0.25
 _HALOGENS = frozenset({"CL", "BR", "I"})
+# Metal cations, after PLIP's list (Salentin et al. 2015).
 _METALS = frozenset({
     "LI", "NA", "K", "RB", "CS", "MG", "CA", "SR", "BA", "MN", "FE", "CO", "NI",
-    "CU", "ZN", "CD", "HG", "PT", "AU", "AG", "PB", "AL", "GA", "MO", "W", "V", "CR",
+    "CU", "ZN", "CD", "HG", "PT", "AU", "AG", "PB", "AL", "GA", "IN", "TL", "SB",
+    "MO", "W", "V", "CR", "RU", "RH", "PD", "OS", "IR",
+    "LA", "CE", "PR", "SM", "EU", "GD", "TB", "YB", "LU",
 })
+# First letters of organic atom names, where a metal symbol is ambiguous (CA, NA, HG, PB).
+_ORGANIC_INITIALS = frozenset("HCNOSPBI")
+# CHARMM ion names that do not start with their element symbol.
+_ION_NAMES = {
+    "LIT": "LI", "SOD": "NA", "POT": "K", "RUB": "RB", "CES": "CS", "CAL": "CA",
+    "BAR": "BA", "CAD": "CD", "CLA": "CL",
+}
+# Nearest-atom distance in Å beyond which an unnamed-element atom is not covalently bonded.
+_UNBONDED = 1.75
 _CACHE = "_kinship_ligand_chemistry"
 
 ChemistryMap = Dict[Tuple[int, str], ResidueChemistry]
 
 
-def _element(atom) -> str:
-    element = str(getattr(atom, "element", "") or "").strip().upper()
+def _topology_element(atom) -> str:
+    return str(getattr(atom, "element", "") or "").strip().upper()
+
+
+def atom_element(atom) -> str:
+    """Upper-case element symbol, from the topology or else the atom name.
+
+    Without a topology element, a single-atom residue is an ion: its name
+    without charge or digits (MG2+, ZN2, Na+), or a CHARMM ion name (SOD,
+    CAL). In a larger residue, a name starting with a metal symbol is that
+    metal only when no organic element shares its first letter (FE, ZN, MG,
+    MN, but not CO, CA, or NA); otherwise the first letter is the element.
+    """
+    element = _topology_element(atom)
     if element:
         return element
     name = atom.name.strip().upper().lstrip("0123456789")
+    if len(atom.residue.atoms) == 1:
+        ion = name.rstrip("0123456789+-")
+        ion = _ION_NAMES.get(ion, ion)
+        if ion in _METALS or ion in _HALOGENS or ion == "F":
+            return ion
     if name[:2] in {"CL", "BR"}:
+        return name[:2]
+    if name[:2] in _METALS and name[0] not in _ORGANIC_INITIALS:
         return name[:2]
     return name[:1]
 
@@ -70,7 +102,7 @@ def _bond_graph(residue):
                 neighbors[index_of[first]].add(index_of[second])
                 neighbors[index_of[second]].add(index_of[first])
         return neighbors
-    elements = [_element(atom) for atom in atoms]
+    elements = [atom_element(atom) for atom in atoms]
     radii = np.array([_COVALENT_RADII.get(element, 0.77) for element in elements])
     positions = atoms.positions
     distances = np.linalg.norm(positions[:, None, :] - positions[None, :, :], axis=2)
@@ -162,17 +194,9 @@ def perceive_ligand(residue) -> ResidueChemistry:
             f"Ligand {label} has duplicate atom names ({', '.join(duplicates)}). "
             "Atom roles are kept by name, so each atom in a ligand needs a unique name."
         )
-    elements = [_element(atom) for atom in atoms]
-    if len(atoms) == 1 and names[0].upper() in _METALS:
-        elements = [names[0].upper()]
+    elements = [atom_element(atom) for atom in atoms]
+    _warn_about_ambiguous_metals(atoms, label, names, elements)
     metals = sorted(names[atom] for atom in range(len(atoms)) if elements[atom] in _METALS)
-    if metals:
-        warnings.warn(
-            f"Ligand {label}: metal atom(s) {', '.join(metals)}. Metal coordination is "
-            "not detected, so their contacts are labelled vdW.",
-            UserWarning,
-            stacklevel=3,
-        )
     if "H" not in elements and len(metals) < len(atoms):
         warnings.warn(
             f"Ligand {label} has no hydrogen atoms, so its donors and charged groups "
@@ -217,14 +241,13 @@ def perceive_ligand(residue) -> ResidueChemistry:
         )
         or elements[atom] in _HALOGENS
     }
-    halogens = sorted(names[atom] for atom in range(len(atoms)) if elements[atom] in _HALOGENS)
-    if halogens:
-        warnings.warn(
-            f"Ligand {label}: {', '.join(halogens)} counted as hydrophobic; halogen bonds "
-            "are not detected.",
-            UserWarning,
-            stacklevel=3,
-        )
+    halogen_donors = tuple(
+        (names[atom], names[carbon])
+        for atom in range(len(atoms))
+        if elements[atom] in _HALOGENS
+        for carbon in neighbors[atom]
+        if elements[carbon] == "C" and len(neighbors[atom]) == 1
+    )
     chemistry = ResidueChemistry(
         kind=MoleculeKind.LIGAND,
         donors=frozenset(name for name, _ in donor_hydrogens),
@@ -234,11 +257,40 @@ def perceive_ligand(residue) -> ResidueChemistry:
         aromatic_rings=rings,
         hydrophobic_atoms=frozenset(hydrophobic),
         donor_hydrogens=donor_hydrogens,
+        halogen_donors=halogen_donors,
+        metal_atoms=frozenset(metals),
     )
     if not metals:
         # Atom roles carry no metal charge, so a metal always disagrees.
         _warn_if_charges_disagree(residue, label, chemistry, neighbors, elements, names)
     return chemistry
+
+
+def _warn_about_ambiguous_metals(atoms, label, names, elements) -> None:
+    """Warn about an atom named like a metal (CO, CA, NI) that is read as an organic element.
+
+    Only atoms without a topology element and with no other atom of the
+    residue within covalent reach are reported, so a bonded carbon named CA
+    or a heme nitrogen named NA stays quiet.
+    """
+    if len(atoms) < 2:
+        return
+    positions = atoms.positions
+    for index, atom in enumerate(atoms):
+        name = names[index].upper().lstrip("0123456789")
+        if _topology_element(atom) or elements[index] in _METALS or name[:2] not in _METALS:
+            continue
+        others = np.delete(positions, index, axis=0)
+        if np.linalg.norm(others - positions[index], axis=1).min() < _UNBONDED:
+            continue
+        warnings.warn(
+            f"Ligand {label} atom {names[index]} has no element in the topology, so it is "
+            f"read as {elements[index]}. If it is {name[:2].capitalize()}, use a topology "
+            "with elements (a PDB with an element column, prmtop, or tpr) so its metal "
+            "coordination is detected.",
+            UserWarning,
+            stacklevel=4,
+        )
 
 
 def _formal_charge(chemistry, neighbors, elements, names) -> int:
