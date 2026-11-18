@@ -5,8 +5,8 @@
 | You have | You want | Use |
 |---|---|---|
 | Static structures of related proteins | Contacts they share, or that differ | [`KINNetwork`](../user-guide/kin.md) |
-| A trajectory and a collective variable | Contacts that track it | [`KIFNetwork`](../user-guide/kif.md) |
-| Trajectories of two states | Contacts that separate them | [`ClassificationAnalyzer`](../user-guide/kif.md) |
+| A trajectory and a collective variable | Contacts that are important for that CV | [`KIFNetwork`](../user-guide/kif.md) |
+| Trajectories of two states | Contacts that distinguish them | [`ClassificationAnalyzer`](../user-guide/kif.md) |
 | Structures or a trajectory with waters | Conserved water sites, hydration | [`WatConNetwork`](../user-guide/watcon.md) |
 | A structure or trajectory and a functional site | Residues that relay communication to it | [`ProteinPathNetwork`](../user-guide/protein-path.md) |
 | A protein–ligand complex | Interaction energy per residue | [`LigandInteractionAnalyzer`](../user-guide/ligands.md) |
@@ -113,10 +113,6 @@ or `watcon.analyze_spatial_conservation(min_samples=3)`.
 Load the structure first, and use the `_prepped.pdb` file when KINSHIP
 assigned chain IDs; residue numbers and chains in the script must match the
 loaded structure.
-
-**`ca_only` raises `TypeError`.**
-It was removed. Candidate pairs always use CA/C4′/P for the macromolecule;
-include ligands with `ligands=`.
 
 **`ContactAnalyzer` rejects `distance_cutoff`.**
 It takes `scoring`, `interaction_types`, `min_sequence_separation`,

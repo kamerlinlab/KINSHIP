@@ -1,17 +1,16 @@
 # Preparing your system
 
-KINSHIP reads any structure or trajectory MDAnalysis can open. A few properties
-of the input change the results without raising an error, so check them before
-an analysis.
+KINSHIP reads any MDAnalysis-readable structure or trajectory. A few properties
+of the input change the results without raising an error, so check them in advance.
 
 ## Checklist
 
-| Requirement | Why | What happens otherwise |
+| Requirement | Why | Consequence if ignored |
 |---|---|---|
 | [Hydrogens on every structure](#hydrogens) | Hydrogen bonds use the donor–hydrogen–acceptor angle | Analysis stops with an error |
-| [One protonation tool for every structure you compare](#protonation) | Hydrogen placement sets which contacts are hydrogen bonds | The same contact differs between structures |
-| [Whole molecules on every frame](#periodic-boundaries) | Distances ignore periodic images | Wrong or missing contacts, **no error** |
-| [Charges for fast trajectory analysis](#topologies-and-charges) | The fast path types contacts from charges | Analysis stops with an error; use `fast=False` |
+| [Consistent protonation for every structure you compare](#protonation) | Hydrogen placement sets which contacts are hydrogen bonds | The same contact could differ between structures |
+| [Fixed periodic boundary conditions](#periodic-boundaries) | Distances can ignore periodic images | Wrong or missing contacts, **no error** |
+| [Charge information for fast trajectory analysis](#topologies-and-charges) | The fast path types contacts from charges | Analysis stops with an error; use `fast=False` |
 | [Ligands named with `ligands=`](#ligands) | Only named ligands are analyzed | The ligand is left out, with a warning |
 
 ## Hydrogens
@@ -24,7 +23,7 @@ is rejected. Add them with, for example, `reduce`, `pdb4amber`, `tleap`,
 
 A hydrogen bond needs a donor–hydrogen–acceptor angle within 45° of linear, so
 it depends on where the hydrogens were placed. Structures protonated with
-different tools (for example AMBER `tleap` and `reduce`) can differ by 20–30°
+different tools (for example AMBER `tleap` and `reduce`) can differ
 at the same heavy-atom geometry. The same contact is then a hydrogen bond in
 one structure and a van der Waals contact in the other, and comparisons such
 as [`KINNetwork.subtract`](../user-guide/kin.md) report it as a difference.

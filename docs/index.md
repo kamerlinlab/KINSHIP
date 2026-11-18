@@ -1,38 +1,37 @@
 # KINSHIP
 
-KINSHIP analyzes non-covalent interaction networks in proteins, and the waters,
-ligands, and nucleic acids around them. It brings
+KINSHIP analyzes non-covalent interaction networks in macromolecules, including proteins, nucleic acids, including nearby waters and
+ligands. It brings
 [KIN](https://github.com/kamerlinlab/KIN) (Key Interaction Networks),
 [KIF](https://github.com/kamerlinlab/KIF) (Key Interactions Finder), and
-[WatCon](https://doi.org/10.1021/jacsau.5c00447) together on one contact model,
-and adds new analyses built on it.
+[WatCon](https://doi.org/10.1021/jacsau.5c00447) together into one unified software for comprehensive interaction analysis.
 
 [Install](getting-started/installation.md){ .md-button .md-button--primary }
 [Quick start](getting-started/quickstart.md){ .md-button }
 
-## What it answers
+## High-level usage guide
 
 | Question | Analysis | Page |
 |---|---|---|
-| Which contacts does this structure or trajectory make? | Contact analysis | [Contacts](user-guide/contacts.md), [Trajectories](user-guide/trajectory.md) |
+| Which noncovalent interactions are present in a structure/trajectory? | Contact analysis | [Contacts](user-guide/contacts.md), [Trajectories](user-guide/trajectory.md) |
 | Which contacts are conserved across homologs, and which differ? | Shared networks (KIN) | [Shared networks](user-guide/kin.md) |
-| Which contacts track a conformational change, or separate two states? | Key interactions (KIF) | [Key interactions](user-guide/kif.md) |
-| Where are the conserved waters, and which residues are hydrated? | Water networks (WatCon) | [Water networks](user-guide/watcon.md) |
+| Which contacts guide a conformational change or separate two states? | Key interactions (KIF) | [Key interactions](user-guide/kif.md) |
+| Where are conserved water locations, and which residues interact most strongly with water molecules? | Water networks (WatCon) | [Water networks](user-guide/watcon.md) |
 | Which residues carry communication from distal sites to a functional site? | Protein paths | [Protein paths](user-guide/protein-path.md) |
-| What does a ligand contact, and how strongly does it bind each residue? | Ligand contacts and AP-Net energies | [Ligands](user-guide/ligands.md) |
-| What changed between two networks? | Network operations | [Network operations](user-guide/network-operations.md) |
+| What interactions occur involving a ligand, and how strongly does a ligand interact each residue? | Ligand contacts and AP-Net energies | [Ligands](user-guide/ligands.md) |
+| How do two networks differ? | Network operations | [Network operations](user-guide/network-operations.md) |
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
-    input["structure or<br/>trajectory"] --> analyzer["ContactAnalyzer"]
+    input["Structure or<br/>Trajectory"] --> analyzer["ContactAnalyzer"]
     analyzer --> result["ContactResult"]
     result --> kin["KINNetwork"]
     result --> kif["KIFNetwork"]
     result --> watcon["WatConNetwork"]
     result --> path["ProteinPathNetwork"]
-    kin --> out["tables, graph metrics,<br/>PyMOL scripts"]
+    kin --> out["Tables, Graph mMtrics,<br/>PyMOL Scripts"]
     kif --> out
     watcon --> out
     path --> out
@@ -40,11 +39,10 @@ flowchart LR
 
 `ContactAnalyzer` finds the contacts in a structure or trajectory and returns a
 `ContactResult`. Every network is built from those results, so a network can
-be created directly from files (it runs the analysis itself) or from contacts
-you computed and saved earlier. Every network has the same graph metrics and
+be created directly from MDAnalysis-readable inputs or from contacts computed and saved earlier. Every network has the same graph metrics and
 writes PyMOL scripts with `visualize()`.
 
-## What's new compared with KIN, KIF, and WatCon
+## What's new?
 
 | | KIN | KIF | WatCon | KINSHIP |
 |---|---|---|---|---|
@@ -61,19 +59,23 @@ writes PyMOL scripts with `visualize()`.
 | Ligand SAPT0 energies | — | — | — | AP-Net |
 
 Contacts are computed directly when a network is built, so no contact file
-needs to be written first. PyMOL output uses the same format and colors for
+needs to be written first (although contacts can be saved for faster analyses later). PyMOL output uses the same format and colors for
 every network.
 
 ## Before you start
 
-Read [Preparing your system](getting-started/preparing-inputs.md). In short:
-structures need hydrogens, trajectories need whole molecules (fix periodic
-boundaries first), ligands are analyzed only when named with `ligands=`, and
-the fast trajectory path needs a topology with charges.
+Read [Preparing your system](getting-started/preparing-inputs.md). 
+
+Non-comprehensive specifics to keep in mind:
+* Structures require hydrogens
+* Trajectories need whole molecules (fix periodic
+boundaries first)
+* Ligands are analyzed only when named with `ligands=`
+* Fast trajectory path requires a topology with charges.
 
 ## Citation
 
-If you use KINSHIP, please cite the papers for the analyses you use.
+If you use KINSHIP, please cite the relevant literature.
 
 **KIN**
 
