@@ -27,6 +27,8 @@ from kinship.contacts.detectors.hbond import HydrogenBondDetector
 from kinship.contacts.detectors.hydrophobic import HydrophobicDetector
 from kinship.contacts.detectors.pi_pi import PiPiDetector
 from kinship.contacts.detectors.cation_pi import CationPiDetector
+from kinship.contacts.detectors.halogen_bond import HalogenBondDetector
+from kinship.contacts.detectors.metal import MetalCoordinationDetector
 from kinship.contacts.detectors.vdw import VanDerWaalsDetector
 from kinship.contacts.detectors.base_pair import BasePairDetector
 from kinship.contacts.detectors.base_stacking import BaseStackingDetector
@@ -85,9 +87,10 @@ class ContactAnalyzer:
     """
     Unified contact analyzer for protein structures and trajectories.
     
-    Supports both discrete (KIN-style) and continuous (KIF-style) scoring,
-    with all 6 interaction types: salt bridges, hydrogen bonds, hydrophobic,
-    pi-pi stacking, cation-pi, and van der Waals.
+    Supports both discrete (KIN-style) and continuous (KIF-style) scoring.
+    Detects salt bridges, hydrogen bonds, metal coordination, halogen bonds,
+    cation-pi, pi-pi stacking, hydrophobic, base pairing, base stacking, and
+    van der Waals contacts.
     
     Example:
         >>> analyzer = ContactAnalyzer(scoring="binary")
@@ -151,6 +154,8 @@ class ContactAnalyzer:
             InteractionType.HYDROPHOBIC: HydrophobicDetector,
             InteractionType.PI_PI: PiPiDetector,
             InteractionType.CATION_PI: CationPiDetector,
+            InteractionType.HALOGEN_BOND: HalogenBondDetector,
+            InteractionType.METAL: MetalCoordinationDetector,
             InteractionType.BASE_PAIR: BasePairDetector,
             InteractionType.BASE_STACKING: BaseStackingDetector,
             InteractionType.VDW: VanDerWaalsDetector,
@@ -617,7 +622,11 @@ class ContactAnalyzer:
         ligand_selection: Optional[str] = None,
         cutoff: float = 3.5,
     ) -> List[Interaction]:
-        """Find water H-bonds with one neighbor search (X-ray friendly, no hydrogens)."""
+        """Find water H-bonds with one neighbor search (X-ray friendly, no hydrogens).
+
+        Waters within reach of a named ligand's metal atom are also checked
+        with the metal coordination detector.
+        """
         from scipy.spatial import cKDTree
 
         waters = universe.select_atoms(f"({water_selection}) and name O*")
@@ -677,6 +686,41 @@ class ContactAnalyzer:
                         continue
                     dist = float(np.linalg.norm(waters[first].position - waters[second].position))
                     _add(waters[first], waters[second], dist)
+        return interactions + self._metal_water_contacts(universe, waters, ligand_selection)
+
+    def _metal_water_contacts(self, universe, water_oxygens, ligand_selection) -> List[Interaction]:
+        """Coordination of named-ligand metals by the given water oxygens."""
+        from scipy.spatial import cKDTree
+
+        from kinship.chemistry.ligand import ligand_chemistry
+
+        detector = self.detectors.get(InteractionType.METAL)
+        if detector is None or not ligand_selection or len(water_oxygens) == 0:
+            return []
+        metals = [
+            atom
+            for atom in universe.select_atoms(f"({ligand_selection}) and not name H*")
+            if atom.name in getattr(
+                ligand_chemistry(universe, atom.resid, str(getattr(atom, "chainID", "") or "")),
+                "metal_atoms",
+                (),
+            )
+        ]
+        if not metals:
+            return []
+        tree = cKDTree(water_oxygens.positions)
+        pairs = set()
+        for metal in metals:
+            for index in tree.query_ball_point(metal.position, detector.cutoff):
+                water = water_oxygens[index]
+                pairs.add((
+                    int(metal.resid), str(getattr(metal, "chainID", "") or ""),
+                    int(water.resid), str(getattr(water, "chainID", "") or ""),
+                ))
+        interactions = []
+        for metal_resid, metal_chain, water_resid, water_chain in sorted(pairs):
+            found = detector.detect(metal_resid, water_resid, universe, metal_chain, water_chain)
+            interactions.extend(found or [])
         return interactions
 
     @staticmethod
@@ -796,6 +840,8 @@ class ContactAnalyzer:
             InteractionType.BASE_STACKING,
             InteractionType.SALT_BRIDGE,
             InteractionType.HBOND,
+            InteractionType.METAL,
+            InteractionType.HALOGEN_BOND,
             InteractionType.CATION_PI,
             InteractionType.PI_PI,
             InteractionType.HYDROPHOBIC,
@@ -833,29 +879,17 @@ class ContactAnalyzer:
             chain1: str = "",
             chain2: str = "",
     ) -> List[Interaction]:
-        """
-        Compute contacts between two residues across trajectory.
-        
-        Args:
-            universe: MDAnalysis Universe
-            res1_num: First residue number
-            res2_num: Second residue number
-            
-        Returns:
-            List of Contact objects (0 or 1 contact per pair)
-        """
+        """Hydrogen bonds and metal coordination of a pair with a water."""
         interactions = []
-        if InteractionType.HBOND not in self.detectors:
-            return []
-        
-        detector = self.detectors[InteractionType.HBOND]
-        result = detector.detect(
-            res1_num, res2_num, universe, chain1=chain1, chain2=chain2
-        )
-
-        if result:
-            interactions.extend(result)
-
+        for int_type in (InteractionType.HBOND, InteractionType.METAL):
+            detector = self.detectors.get(int_type)
+            if detector is None:
+                continue
+            result = detector.detect(
+                res1_num, res2_num, universe, chain1=chain1, chain2=chain2
+            )
+            if result:
+                interactions.extend(result)
         return interactions
 
     @staticmethod

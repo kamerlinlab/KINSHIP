@@ -1,7 +1,8 @@
 # Ligands
 
 KINSHIP finds protein–ligand contacts in two ways. Geometric contacts
-(hydrogen bonds, salt bridges, π stacking, van der Waals, and so on) are found
+(hydrogen bonds, salt bridges, metal coordination, halogen bonds, π stacking,
+van der Waals, and so on) are found
 by every analysis for each ligand you name with `ligands=`. AP-Net SAPT0
 interaction energies, split into electrostatics, exchange, induction, and
 dispersion, are computed only when you call `LigandInteractionAnalyzer`, and
@@ -9,7 +10,7 @@ can then be merged into a geometric result.
 
 | | Geometric (`ContactAnalyzer` and the networks) | AP-Net (`LigandInteractionAnalyzer`) |
 |---|---|---|
-| Measures | Hydrogen bonds, salt bridges, hydrophobic, π–π, cation–π, and van der Waals contacts | SAPT0 interaction energy per residue (kcal/mol) |
+| Measures | Hydrogen bonds, salt bridges, metal coordination, halogen bonds, hydrophobic, π–π, cation–π, and van der Waals contacts | SAPT0 interaction energy per residue (kcal/mol) |
 | Ligand partners | Protein, nucleic acid, other named ligands, waters, water sites | Protein residues only |
 | Elements | Any | H, C, N, O, F, and S only |
 | When it runs | Whenever the ligand is named in `ligands=` | Only when you call it |
@@ -53,18 +54,59 @@ from distances) and its explicit hydrogens:
 | Negative | Carboxylate, phosphate, sulfonate, and sulfate oxygens without a hydrogen |
 | Aromatic | Planar 5- and 6-membered rings of sp2 atoms |
 | Hydrophobic | Carbons bonded only to carbon and hydrogen; Cl, Br, and I |
+| Halogen-bond donor | Cl, Br, or I bonded to one carbon (not F) |
+| Metal | Atoms of metal elements, such as a named Mg²⁺, Zn²⁺, or Ca²⁺ ion, or the iron of a heme |
 
 Every detector, in both the detailed and fast trajectory paths, uses these
 roles. A warning appears when a ligand:
 
-- has halogens (they count as hydrophobic; halogen bonds are not detected),
 - has no hydrogens (its donors and charged groups cannot be found),
-- has a metal atom (metal coordination is not detected, so a named ion such
-  as Mg²⁺ has only vdW contacts),
 - has topology charges whose sum disagrees with its charged groups (salt
-  bridges use the atom roles).
+  bridges use the atom roles),
+- has an unbonded atom named like a metal (`CO`, `NI`, `CU`) that the topology
+  gives no element, so it is read as carbon or nitrogen (see below).
 
 Pyridinium-type cations are not identified.
+
+### Halogen bonds and metal coordination
+
+A ligand's Cl, Br, or I forms a halogen bond (`halogenbond`) with an O, S, or
+N lone pair on a protein, nucleic-acid, or other ligand residue. A ligand's
+metal atom coordinates (`metal`) an O, S, or N lone pair on any residue,
+waters included. A lone-pair N has no hydrogen, so a protonated lysine or
+histidine nitrogen never coordinates. The criteria are those of PLIP; see
+[Interaction types](../concepts/interaction-types.md).
+
+A metal ion must be named like any other ligand:
+
+```python
+result = analyzer.analyze("complex.pdb", ligands=["GTP", "MG"], include_waters=True)
+for interaction in result.interactions:
+    if interaction.interaction_type.value == "metal":
+        print(interaction.to_string(), f"{interaction.distance:.2f} Å", interaction.metadata)
+```
+
+Each contact's `metadata` names the atoms: `metal` and `partner` for
+coordination, and `halogen`, `acceptor`, `donor_angle`, and `acceptor_angle`
+for a halogen bond. The fast trajectory path does not fill in `metadata`.
+
+#### Metals and element symbols
+
+Any metal element is recognized when the topology gives elements: a PDB with
+an element column, prmtop, tpr, or mol2. A psf, gro, or pqr has no elements,
+so they are read from atom names:
+
+- A single-atom ion is its name without charge or digits (`MG2+`, `ZN2`,
+  `FE2`, `Na+`, `K+`) or a CHARMM ion name (`SOD`, `POT`, `CAL`, `CES`,
+  `LIT`, `RUB`, `BAR`, `CAD`).
+- In a larger ligand, a name starting with a metal symbol is that metal only
+  when no organic element shares its first letter. A heme's `FE` and a
+  zinc complex's `ZN` are metals, while `CO`, `CA`, `CD`, `NA`, `NI`, `CU`,
+  and `HG` are read as carbon, nitrogen, or hydrogen, since a ligand's
+  carbons, nitrogens, and hydrogens use those names too (a heme's pyrrole
+  nitrogen is `NA`). A warning appears for such an atom when no other atom
+  of the ligand is within bonding distance, as for the cobalt of a
+  cobalamin; load a topology with elements to analyze it.
 
 ### Ligand endpoints
 

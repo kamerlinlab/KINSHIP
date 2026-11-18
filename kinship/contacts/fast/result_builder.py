@@ -111,11 +111,18 @@ def build_fast_result(
     cluster_centers_dict,
     pipi_detections,
     catpi_detections,
+    metal_detections=None,
+    halogen_detections=None,
+    clustered_metal_pairs=frozenset(),
     n_jobs=1,
     ligand_chemistry=None,
     water_contacts_only=False,
 ):
     """Contacts and score columns from the per-frame traces.
+
+    A pair with a contact score takes one type: metal coordination, halogen
+    bond, π–π, or cation–π (checked in that order) when detected on any
+    frame, and otherwise a type from residue roles.
 
     Solute–solute contacts (between residues in ``protein_resids``, the
     analyzed protein, nucleic acid, and named ligands) are kept in both water
@@ -149,6 +156,10 @@ def build_fast_result(
     score_columns = []
     interactions = []
     records = _residue_table(universe, residue_names, cluster_centers_dict)
+    metal_detections = metal_detections or {}
+    halogen_detections = halogen_detections or {}
+    metal_pairs = set(metal_detections.keys())
+    halogen_pairs = set(halogen_detections.keys())
     pipi_pairs = set(pipi_detections.keys())
     catpi_pairs = set(catpi_detections.keys())
 
@@ -198,16 +209,21 @@ def build_fast_result(
         ):
             continue
 
-        if (res1, res2) in pipi_pairs:
+        if (res1, res2) in metal_pairs:
+            int_type = InteractionType.METAL
+        elif (res1, res2) in halogen_pairs:
+            int_type = InteractionType.HALOGEN_BOND
+        elif (res1, res2) in pipi_pairs:
             int_type = InteractionType.PI_PI
         elif (res1, res2) in catpi_pairs:
             int_type = InteractionType.CATION_PI
         elif is_water_cluster1 or is_water_cluster2:
-            int_type = (
-                InteractionType.HBOND
-                if (res1, res2) in clustered_hbond_pairs
-                else InteractionType.VDW
-            )
+            if (res1, res2) in clustered_metal_pairs:
+                int_type = InteractionType.METAL
+            elif (res1, res2) in clustered_hbond_pairs:
+                int_type = InteractionType.HBOND
+            else:
+                int_type = InteractionType.VDW
         else:
             int_type = classify_fast_pair(
                 res1, res2, res1_name, res2_name, hbond_map, ligand_chemistry
@@ -258,10 +274,10 @@ def build_fast_result(
         return trace is not None and trace.mean(trajectory_length) >= MIN_MEAN_CONTACT_SCORE
 
     def add_geometry_only(detections, int_type):
-        """Add aromatic contacts the loop above did not.
+        """Add geometric contacts the loop above did not.
 
-        That loop already added every aromatic pair with a strong contact
-        score. A pair detected by ring geometry alone is added here, when both
+        That loop already added every detected pair with a strong contact
+        score. A pair detected by geometry alone is added here, when both
         residues are analyzed solute residues.
         """
         for (res1, res2), detection_scores in detections.items():
@@ -299,6 +315,8 @@ def build_fast_result(
                 )
             )
 
+    add_geometry_only(metal_detections, InteractionType.METAL)
+    add_geometry_only(halogen_detections, InteractionType.HALOGEN_BOND)
     add_geometry_only(pipi_detections, InteractionType.PI_PI)
     add_geometry_only(catpi_detections, InteractionType.CATION_PI)
 
@@ -308,8 +326,11 @@ def build_fast_result(
     )
     n_pipi = sum(item.interaction_type == InteractionType.PI_PI for item in interactions)
     n_catpi = sum(item.interaction_type == InteractionType.CATION_PI for item in interactions)
+    n_metal = sum(item.interaction_type == InteractionType.METAL for item in interactions)
+    n_halogen = sum(item.interaction_type == InteractionType.HALOGEN_BOND for item in interactions)
     print(
-        f"Found {len(interactions)} contacts (including {n_pipi} pi-pi, {n_catpi} cation-pi)",
+        f"Found {len(interactions)} contacts (including {n_pipi} pi-pi, {n_catpi} cation-pi, "
+        f"{n_metal} metal, {n_halogen} halogen-bond)",
     )
 
     return ContactResult(
@@ -335,6 +356,8 @@ def build_fast_result(
             ),
             "pipi_pairs_detected": len(pipi_pairs),
             "catpi_pairs_detected": len(catpi_pairs),
+            "metal_pairs_detected": len(metal_pairs),
+            "halogen_pairs_detected": len(halogen_pairs),
             "n_jobs": n_jobs,
         },
     )

@@ -41,14 +41,16 @@ class TestInteractionType:
     """Tests for InteractionType enum."""
     
     def test_all_types(self):
-        """Test that all 6 interaction types are defined."""
+        """Test that all 10 interaction types are defined."""
         all_types = InteractionType.all_types()
-        assert len(all_types) == 8
+        assert len(all_types) == 10
         assert InteractionType.SALT_BRIDGE in all_types
         assert InteractionType.HBOND in all_types
         assert InteractionType.HYDROPHOBIC in all_types
         assert InteractionType.PI_PI in all_types
         assert InteractionType.CATION_PI in all_types
+        assert InteractionType.HALOGEN_BOND in all_types
+        assert InteractionType.METAL in all_types
         assert InteractionType.VDW in all_types
     
     def test_from_string_aliases(self):
@@ -70,6 +72,11 @@ class TestInteractionType:
         # Cation-pi aliases
         assert InteractionType.from_string("cationpi") == InteractionType.CATION_PI
         assert InteractionType.from_string("cation-pi") == InteractionType.CATION_PI
+
+        # Halogen bond and metal coordination aliases
+        assert InteractionType.from_string("halogen_bond") == InteractionType.HALOGEN_BOND
+        assert InteractionType.from_string("xbond") == InteractionType.HALOGEN_BOND
+        assert InteractionType.from_string("metal_coordination") == InteractionType.METAL
     
     def test_from_string_case_insensitive(self):
         """Test that string conversion is case-insensitive."""
@@ -89,6 +96,8 @@ class TestInteractionType:
         assert InteractionType.HYDROPHOBIC.to_string() == "hydrophobic"
         assert InteractionType.PI_PI.to_string() == "pipi"
         assert InteractionType.CATION_PI.to_string() == "cationpi"
+        assert InteractionType.HALOGEN_BOND.to_string() == "halogenbond"
+        assert InteractionType.METAL.to_string() == "metal"
         assert InteractionType.VDW.to_string() == "vdw"
 
 
@@ -578,8 +587,8 @@ class TestContactAnalyzer:
         # Default (binary scoring, all types)
         analyzer = ContactAnalyzer()
         assert isinstance(analyzer.scorer, BinaryScorer)
-        assert len(analyzer.interaction_types) == 8
-        assert len(analyzer.detectors) == 8
+        assert len(analyzer.interaction_types) == 10
+        assert len(analyzer.detectors) == 10
         
         # Sigmoid scoring
         analyzer = ContactAnalyzer(scoring="sigmoid")

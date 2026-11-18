@@ -26,8 +26,9 @@ ligands. It combines functionality from
   model, so results from every analysis can be compared, combined, and
   subtracted.
 - **Faster contact calculation.** A vectorized trajectory mode scores salt
-  bridges, hydrogen bonds, hydrophobic, π–π, and cation–π contacts on every
-  frame, and runs across processes with `n_jobs`.
+  bridges, hydrogen bonds, metal coordination, halogen bonds, hydrophobic,
+  π–π, and cation–π contacts on every frame, and runs across processes with
+  `n_jobs`.
 - **Nucleic acid support.** Previously only protein (and, in WatCon, water)
   residues were analyzed. DNA and RNA are now analyzed in contacts and in KIN,
   KIF, and WatCon networks, with base pairing and base stacking, and their

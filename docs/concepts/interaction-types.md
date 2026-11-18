@@ -1,6 +1,6 @@
 # Interaction types
 
-Every contact KINSHIP reports has one of eight types. This page gives the
+Every contact KINSHIP reports has one of ten types. This page gives the
 criteria each detector uses, how the fast trajectory path differs, and how the
 parts of a residue are labelled. How detection is organized in the code is in
 [Contacts module](../development/contacts-module.md).
@@ -14,6 +14,8 @@ and for trajectories with `fast=False`.
 |---|---|---|
 | Salt bridge | `saltbridge` | Oppositely charged atoms within 4.5 Å. Positive: Lys, Arg, protonated His (HIP/HSP), and ligand ammonium, amidinium, guanidinium, imidazolium nitrogens. Negative: Asp, Glu, deprotonated Cys, phosphoresidues, the C-terminal carboxylate, nucleic-acid phosphates, and ligand carboxylate, phosphate, sulfonate oxygens. |
 | Hydrogen bond | `hbond` | Donor–acceptor distance ≤ 3.5 Å and donor–hydrogen–acceptor angle within 45° of linear. A donor without hydrogen coordinates is skipped. |
+| Metal coordination | `metal` | A named ligand's metal atom within 3.0 Å of an O, S, or Se, or of an N without hydrogen and with fewer than three heavy neighbors, on any residue, waters included. The protein backbone N never coordinates. Coordination geometry is not checked. |
+| Halogen bond | `halogenbond` | A ligand Cl, Br, or I bonded to carbon (C–X), within 4.0 Å of an acceptor A (the same lone-pair atoms as metal coordination, on a non-water residue) bonded to a heavy atom Y, with C–X···A within 30° of 165° and X···A–Y within 30° of 120°. F is not a donor. |
 | Cation–π | `cationpi` | Cation within 6.0 Å of an aromatic ring center, above or below the ring plane (within 30°). For Arg, the guanidinium plane must also be stacked or T-shaped against the ring (within 30°). |
 | π–π stacking | `pipi` | Aromatic ring centers within 7.2 Å, unless both rings lie edge-on to the line between their centers (side by side in one plane, both within 30°). `PiPiDetector(detailed_classification=True)` labels each contact `stacked_face_to_face`, `stacked_offset`, `t_shaped`, or `intermediate` in its metadata. Aromatic: Phe, Tyr, Trp, His, phosphotyrosine, and planar 5- and 6-membered ligand rings. |
 | Hydrophobic | `hydrophobic` | Non-polar side-chain carbons of two hydrophobic residues within 4.0 Å. Hydrophobic: Ala, Val, Leu, Ile, Pro, Phe, Cys, Met, Trp, and ligand carbons bonded only to carbon and hydrogen (and Cl, Br, I). Disulfide-bonded cysteines are excluded. |
@@ -22,7 +24,7 @@ and for trajectories with `fast=False`.
 | Van der Waals | `vdw` | Any heavy atoms within 4.5 Å, when no other type was found for the pair. |
 
 The detectors run in the order base pairing, base stacking, salt bridge,
-hydrogen bond, cation–π, π–π, hydrophobic. A residue pair can have several
+hydrogen bond, metal coordination, halogen bond, cation–π, π–π, hydrophobic. A residue pair can have several
 contacts of different types, for example a salt bridge and a hydrogen bond.
 Van der Waals is a fallback: it is reported only when no other type was found.
 
@@ -40,15 +42,22 @@ the chain are not reported.
 ## Waters
 
 A water contact is a hydrogen bond between a water and a solute residue or
-another water, found with the hydrogen-bond detector. When the waters in a
-structure have no hydrogens, a heavy-atom distance search is used instead.
+another water, found with the hydrogen-bond detector, or a water coordinating
+a named ligand's metal (`metal`). When the waters in a structure have no
+hydrogens, a heavy-atom distance search finds the hydrogen bonds instead;
+metal coordination is found the same way either way.
 
 ## Ligands and nucleic acids
 
-Ligand atom roles (donor, acceptor, positive, negative, aromatic, hydrophobic)
-are worked out from the ligand's bonds and hydrogens, and every detector uses
-them. Halogen bonds and metal coordination are not detected. See
+Ligand atom roles (donor, acceptor, positive, negative, aromatic, hydrophobic,
+halogen-bond donor, metal) are worked out from the ligand's bonds and
+hydrogens, and every detector uses them. See
 [Ligands](../user-guide/ligands.md).
+
+The halogen-bond and metal criteria are PLIP's (Salentin et al., *Nucleic
+Acids Res.* 2015, 43:W443), which take the halogen-bond geometry from
+Auffinger et al. (*PNAS* 2004, 101:16789) and the metal distance from
+Harding (*Acta Cryst. D* 2001, 57:401).
 
 Nucleic-acid atom roles come from `kinship/chemistry/registry.py`.
 Protein–nucleic acid pairs can form hydrogen bonds, salt bridges with the
@@ -81,10 +90,14 @@ with charges, and it types contacts differently:
 | Salt bridge | The two residues carry opposite charges (from residue and ligand roles) |
 | Hydrophobic | Both residues are hydrophobic |
 | π–π, cation–π | The detailed detectors, on each frame, for aromatic and cationic candidate pairs |
+| Metal coordination, halogen bond | The detailed detectors, on each frame, for that frame's contacts of a ligand with metal atoms or halogen-bond donors that are within the detector cutoff. A water within 3.0 Å of a metal coordinates it. |
 | Base pairing, base stacking | Not detected; nucleic-acid trajectories always use the detailed path |
 | Van der Waals | Any other close pair (`vdw`) |
 
-On the fast path, `interaction_types` only turns π–π and cation–π off.
+On the fast path, each residue pair has one type. A pair detected on any
+frame as metal coordination, a halogen bond, π–π, or cation–π takes the first
+of these, in that order; other pairs are typed from residue roles.
+`interaction_types` only turns those four geometric types off.
 See [Trajectory analysis](../user-guide/trajectory.md) for when to use each
 path.
 
@@ -112,6 +125,8 @@ accepts these aliases:
 | `hydrophobic` | `hydro` |
 | `pipi` | `pi_pi`, `pi-pi`, `pi_stacking` |
 | `cationpi` | `cation_pi`, `cation-pi`, `cat_pi` |
+| `halogenbond` | `halogen_bond`, `halogen-bond`, `halogen`, `xbond` |
+| `metal` | `metal_coordination`, `metal-coordination`, `metalcoordination` |
 | `basepair` | `base_pair`, `base-pair` |
 | `basestacking` | `base_stacking`, `base-stacking` |
 | `vdw` | `van_der_waals`, `vanderwaals`, `other` |

@@ -24,8 +24,14 @@ def remap_frame_contacts_to_sites(
     contributing_waters,
     hbond_pairs,
     clustered_hbond_pairs,
+    metal_pairs=(),
+    clustered_metal_pairs=None,
 ):
-    """Merge this frame's water contacts into density-site contacts."""
+    """Merge this frame's water contacts into density-site contacts.
+
+    A site–metal contact is metal coordination when a water in the site
+    coordinated the metal on some frame (``metal_pairs`` holds this frame's).
+    """
     assignments, _, _ = assign_waters_to_sites(
         water_positions, site_centers, cutoff
     )
@@ -55,3 +61,5 @@ def remap_frame_contacts_to_sites(
             contributing_waters[cluster_pair].add(int(second))
         if tuple(sorted((int(first), int(second)))) in hbond_pairs:
             clustered_hbond_pairs.add(cluster_pair)
+        if clustered_metal_pairs is not None and pair in metal_pairs:
+            clustered_metal_pairs.add(cluster_pair)

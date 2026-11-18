@@ -32,6 +32,8 @@ INTERACTION_COLORS = {
     'hydrophobic': 'red',
     'pi_pi': 'green', 'pipi': 'green',
     'cation_pi': 'purple', 'cationpi': 'purple',
+    'halogenbond': 'orange',
+    'metal': 'magenta',
     'basepair': 'cyan',
     'basestacking': 'forest',
     'vdw': 'gray',

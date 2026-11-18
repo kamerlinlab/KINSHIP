@@ -1,7 +1,7 @@
 """Per-frame residue indexing, scoring, and geometric detector checks."""
 
 from kinship.chemistry.registry import AROMATIC_RESIDUES, CATIONIC_RESIDUES
-from kinship.contacts.fast.hits import KIND_CATPI, KIND_PIPI
+from kinship.contacts.fast.hits import KIND_CATPI, KIND_HALOGEN, KIND_METAL, KIND_PIPI
 from kinship.contacts.fast.pairs import score_residue_pairs
 from kinship.core.constants import WATER_CONTACT_ID_BASE
 
@@ -110,8 +110,20 @@ def detect_frame_geometry(
     catpi_candidates,
     catpi_detector,
     hits,
+    frame_minima=None,
+    metal_ligands=frozenset(),
+    metal_detector=None,
+    halogen_ligands=frozenset(),
+    halogen_detector=None,
 ):
-    """Record this frame's pi-pi and cation-pi detections."""
+    """Record this frame's pi-pi, cation-pi, metal, and halogen-bond detections.
+
+    Metal and halogen-bond detectors run only on this frame's contacts
+    (``frame_minima``, closest heavy-atom distance by pair) that involve a
+    ligand with metal atoms or halogen-bond donors and are close enough. A
+    water's only heavy atom is its oxygen, so a water within the metal cutoff
+    coordinates the metal; waters are not halogen-bond acceptors.
+    """
     if pipi_detector:
         for pair in pipi_candidates:
             if pipi_detector.detect(*pair, universe):
@@ -120,3 +132,24 @@ def detect_frame_geometry(
         for pair in catpi_candidates:
             if catpi_detector.detect(*pair, universe):
                 hits.add(KIND_CATPI, pair, 1.0)
+    if not frame_minima or not (
+        (metal_detector and metal_ligands) or (halogen_detector and halogen_ligands)
+    ):
+        return
+    for pair, minimum in frame_minima.items():
+        is_water = pair[1] >= WATER_CONTACT_ID_BASE
+        if (
+            metal_detector
+            and minimum <= metal_detector.cutoff
+            and (pair[0] in metal_ligands or pair[1] in metal_ligands)
+            and (is_water or metal_detector.detect(*pair, universe))
+        ):
+            hits.add(KIND_METAL, pair, 1.0)
+        if (
+            halogen_detector
+            and not is_water
+            and minimum <= halogen_detector.cutoff
+            and (pair[0] in halogen_ligands or pair[1] in halogen_ligands)
+            and halogen_detector.detect(*pair, universe)
+        ):
+            hits.add(KIND_HALOGEN, pair, 1.0)

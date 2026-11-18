@@ -12,7 +12,7 @@ from kinship.core.interaction_types import InteractionType
 from kinship.contacts.detectors.base import (
     InteractionDetector,
     analysis_water_names,
-    chemistry_part,
+    atom_part,
     is_nucleic,
     residue_atoms,
 )
@@ -112,9 +112,7 @@ class _HbondRoles:
     chemistry: Optional[object] = None
 
     def part(self, atom_name: str) -> str:
-        if self.chemistry is not None:
-            return chemistry_part(self.chemistry, atom_name)
-        return "mc" if atom_name in ("N", "O", "OXT") else "sc"
+        return atom_part(self.chemistry, atom_name)
 
 
 class HydrogenBondDetector(InteractionDetector):

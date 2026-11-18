@@ -30,6 +30,8 @@ from kinship.contacts.fast.hits import (
     KIND_CATPI,
     KIND_CLUSTERED,
     KIND_CONTACT,
+    KIND_HALOGEN,
+    KIND_METAL,
     KIND_PIPI,
     FrameHits,
     HitRecorder,
@@ -154,6 +156,14 @@ def analyze_trajectory_fast(
             catpi_candidate_pairs=tuple(catpi_candidate_pairs),
             pipi_detector=analyzer.detectors.get(InteractionType.PI_PI),
             catpi_detector=analyzer.detectors.get(InteractionType.CATION_PI),
+            metal_detector=analyzer.detectors.get(InteractionType.METAL),
+            halogen_detector=analyzer.detectors.get(InteractionType.HALOGEN_BOND),
+            metal_ligands=frozenset(
+                resid for resid, chemistry in ligands_by_resid.items() if chemistry.metal_atoms
+            ),
+            halogen_ligands=frozenset(
+                resid for resid, chemistry in ligands_by_resid.items() if chemistry.halogen_donors
+            ),
             cluster_centers=cluster_centers_dict,
             hbond_pairs=frozenset(hbond_map.keys()),
             water_selection=water_selection,
@@ -177,10 +187,12 @@ def analyze_trajectory_fast(
         load_kept_scores([chunk["hit_log"] for chunk in chunk_results], traces, trajectory_length)
         clustered_pair_to_water_resids: Dict[Tuple[int, int], Set[int]] = {}
         clustered_hbond_pairs: Set[Tuple[int, int]] = set()
+        clustered_metal_pairs: Set[Tuple[int, int]] = set()
         for chunk in chunk_results:
             for pair, waters in chunk["contributing_waters"].items():
                 clustered_pair_to_water_resids.setdefault(pair, set()).update(waters)
             clustered_hbond_pairs.update(chunk["clustered_hbond_pairs"])
+            clustered_metal_pairs.update(chunk["clustered_metal_pairs"])
 
         result = build_fast_result(
             analyzer=analyzer,
@@ -200,9 +212,12 @@ def analyze_trajectory_fast(
             clustered_contact_scores=traces[KIND_CLUSTERED],
             clustered_pair_to_water_resids=clustered_pair_to_water_resids,
             clustered_hbond_pairs=clustered_hbond_pairs,
+            clustered_metal_pairs=clustered_metal_pairs,
             cluster_centers_dict=cluster_centers_dict,
             pipi_detections=traces[KIND_PIPI],
             catpi_detections=traces[KIND_CATPI],
+            metal_detections=traces[KIND_METAL],
+            halogen_detections=traces[KIND_HALOGEN],
             n_jobs=n_jobs,
             ligand_chemistry=ligands_by_resid,
             water_contacts_only=options.water_contacts_only and options.include_waters,
@@ -255,6 +270,7 @@ def _score_frame_chunk(
     recorder = HitRecorder(os.path.join(config.run_dir, f"hits-{first_position}.bin"))
     contributing_waters = {}
     clustered_hbond_pairs = set()
+    clustered_metal_pairs = set()
     solute_resids = protein_heavy.resids
     sequence_resids = universe.select_atoms(protein_selection()).resids
     # Waters have contact IDs above WATER_CONTACT_ID_BASE, so they are never solute IDs.
@@ -293,6 +309,11 @@ def _score_frame_chunk(
             catpi_candidates=config.catpi_candidate_pairs,
             catpi_detector=config.catpi_detector,
             hits=hits,
+            frame_minima=frame_minima,
+            metal_ligands=config.metal_ligands,
+            metal_detector=config.metal_detector,
+            halogen_ligands=config.halogen_ligands,
+            halogen_detector=config.halogen_detector,
         )
         if options.clustered:
             remap_frame_contacts_to_sites(
@@ -306,6 +327,8 @@ def _score_frame_chunk(
                 contributing_waters=contributing_waters,
                 hbond_pairs=config.hbond_pairs,
                 clustered_hbond_pairs=clustered_hbond_pairs,
+                metal_pairs=hits.by_kind[KIND_METAL],
+                clustered_metal_pairs=clustered_metal_pairs,
             )
             kept_scores = {
                 pair: score
@@ -328,5 +351,6 @@ def _score_frame_chunk(
         "traces": recorder.traces,
         "contributing_waters": contributing_waters,
         "clustered_hbond_pairs": clustered_hbond_pairs,
+        "clustered_metal_pairs": clustered_metal_pairs,
         "hit_log": recorder.path,
     }

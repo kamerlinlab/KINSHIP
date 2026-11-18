@@ -74,7 +74,8 @@ PROTEIN_ONE_LETTER = {
 class ResidueChemistry:
     """Atom roles of one residue type, by atom name.
 
-    ``donor_hydrogens`` pairs each donor with the names of its hydrogens.
+    ``donor_hydrogens`` pairs each donor with the names of its hydrogens, and
+    ``halogen_donors`` each halogen-bond donor (Cl, Br, I) with its carbon.
     Detectors use these records for nucleic acids and named ligands; protein
     atom roles live in the detector tables.
     """
@@ -88,6 +89,8 @@ class ResidueChemistry:
     hydrophobic_atoms: frozenset[str] = field(default_factory=frozenset)
     backbone_atoms: frozenset[str] = field(default_factory=frozenset)
     donor_hydrogens: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    halogen_donors: tuple[tuple[str, str], ...] = ()
+    metal_atoms: frozenset[str] = field(default_factory=frozenset)
 
 
 class ChemistryRegistry:

@@ -119,10 +119,10 @@ result = analyzer.analyze("complex.pdb", ligands={"ATP": "LIG", "ANP": "LIG"})  
 
 A bare string is read as an MDAnalysis selection, so name a single residue as
 a list. Ligand atom roles (donor, acceptor, charged, aromatic, hydrophobic)
-come from the ligand's bonds and hydrogens. A warning appears when a ligand
-has halogens (halogen bonds are not detected), no hydrogens, a metal atom
-(metal coordination is not detected), or topology charges that disagree with
-its charged groups.
+come from the ligand's bonds and hydrogens, as do its halogen-bond donors and
+metal atoms. Name a metal ion (`ligands=["MG"]`) for its coordination to be
+found. A warning appears when a ligand has no hydrogens or topology charges
+that disagree with its charged groups.
 
 On the fast trajectory path, residues are identified by number, so a ligand
 must not share a residue number with a protein or nucleic-acid residue or with

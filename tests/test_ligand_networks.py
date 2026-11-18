@@ -669,6 +669,8 @@ def _drug_like_ligand(resid=300):
 def _drug_like_complex():
     """The ligand with one protein partner per interaction type."""
     o1 = (3.515, 1.083, 0.0)
+    # THR 25 OG1 3.0 Å from CL on the C4–CL axis; CL···OG1–CB is 120°.
+    thr25_og1 = (-6.13, 0.0, 0.0)
     lys13_nz = (6.3, 0.0, 0.0)
     asp17_od1 = _polar(7.2, 60)
     phe_ring = ["CG", "CD1", "CE1", "CZ", "CE2", "CD2"]
@@ -702,6 +704,10 @@ def _drug_like_complex():
         ("CG", "LEU", 21, (0.0, -6.0, 0.5), "C"),
         ("CD1", "LEU", 21, (0.0, -4.6, 0.0), "C"),
         ("CD2", "LEU", 21, (1.2, -6.6, 0.0), "C"),
+        ("CA", "THR", 25, (-7.6, 2.6, 0.0), "C"),
+        ("CB", "THR", 25, (-6.845, 1.238, 0.0), "C"),
+        ("OG1", "THR", 25, thr25_og1, "O"),
+        ("HG1", "THR", 25, (-6.61, -0.831, 0.0), "H"),
     ]
 
 
@@ -711,6 +717,7 @@ EXPECTED_PARTNER_TYPES = {
     ("LYS", 13): InteractionType.SALT_BRIDGE,
     ("ASP", 17): InteractionType.SALT_BRIDGE,
     ("LEU", 21): InteractionType.HYDROPHOBIC,
+    ("THR", 25): InteractionType.HALOGEN_BOND,
 }
 
 
@@ -731,7 +738,8 @@ def test_ligand_atom_roles():
     from kinship.chemistry.ligand import perceive_ligand
 
     universe = Universe(io_pdb(_drug_like_ligand()), format="PDB")
-    with pytest.warns(UserWarning, match="CL counted as hydrophobic"):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
         roles = perceive_ligand(universe.residues[0])
     assert roles.kind == MoleculeKind.LIGAND
     assert dict(roles.donor_hydrogens) == {"N1": ("HN1", "HN2", "HN3")}
@@ -740,6 +748,8 @@ def test_ligand_atom_roles():
     assert roles.negative_atoms == {"O1", "O2"}
     assert [set(ring) for ring in roles.aromatic_rings] == [{"C1", "C2", "C3", "C4", "C5", "C6"}]
     assert roles.hydrophobic_atoms == {"C1", "C2", "C3", "C5", "C6", "CL"}
+    assert roles.halogen_donors == (("CL", "C4"),)
+    assert not roles.metal_atoms
 
 
 def test_gtp_atom_roles(gtp_pdb):
@@ -1241,19 +1251,270 @@ def test_fast_trajectory_rejects_ligands_sharing_a_number():
         check_fast_ligand_numbering(universe, ligands)
 
 
-def test_metal_ion_warns_that_its_contacts_are_vdw():
+def test_metal_ion_is_a_metal_atom_without_warnings():
     from MDAnalysis import Universe
 
     from kinship.chemistry.ligand import perceive_ligand
 
     ion = Universe(io_pdb([("MG", "MG", 178, (0.0, 0.0, 0.0), "MG", "HETATM")]), format="PDB")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        chemistry = perceive_ligand(ion.residues[0])
+    assert chemistry.metal_atoms == {"MG"}
+    assert not chemistry.positive_atoms and not chemistry.donors
+
+
+
+@pytest.mark.parametrize(
+    "resname, name, element",
+    [
+        ("MG", "MG2+", "MG"),
+        ("ZN2", "ZN2", "ZN"),
+        ("FE2", "FE", "FE"),
+        ("CO", "CO", "CO"),
+        ("NA", "Na+", "NA"),
+        ("K", "K+", "K"),
+        ("SOD", "SOD", "NA"),
+        ("POT", "POT", "K"),
+        ("CAL", "CAL", "CA"),
+        ("CES", "CES", "CS"),
+    ],
+)
+def test_metal_ion_named_without_an_element(resname, name, element):
+    from MDAnalysis import Universe
+
+    from kinship.chemistry.ligand import atom_element, perceive_ligand
+
+    ion = Universe(io_pdb([(name, resname, 1, (0.0, 0.0, 0.0), "", "HETATM")]), format="PDB")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        chemistry = perceive_ligand(ion.residues[0])
+    assert atom_element(ion.atoms[0]) == element
+    assert chemistry.metal_atoms == {name}
+
+
+def _heme_core(element_column):
+    """Fe at the center of four pyrrole nitrogens (NA to ND) at 2.0 Å, each bonded to a carbon."""
+    atoms = [("FE", "HEM", 1, (0.0, 0.0, 0.0), "Fe")]
+    for name, (x, y) in zip(("NA", "NB", "NC", "ND"), ((2.0, 0), (0, 2.0), (-2.0, 0), (0, -2.0))):
+        atoms.append((name, "HEM", 1, (x, y, 0.0), "N"))
+        atoms.append((f"C{name[1]}", "HEM", 1, (1.7 * x, 1.7 * y, 0.0), "C"))
+    if not element_column:
+        atoms = [(*atom[:4], "") for atom in atoms]
+    return [(*atom, "HETATM") for atom in atoms]
+
+
+@pytest.mark.parametrize("element_column", [True, False])
+def test_metal_inside_a_ligand_is_found_by_name(element_column):
+    from MDAnalysis import Universe
+
+    from kinship.chemistry.ligand import atom_element, perceive_ligand
+
+    heme = Universe(io_pdb(_heme_core(element_column)), format="PDB")
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        chemistry = perceive_ligand(ion.residues[0])
-    messages = [str(item.message) for item in caught]
-    assert any("Metal coordination is not detected" in message for message in messages)
-    assert not any("no hydrogen atoms" in message for message in messages)
-    assert not chemistry.positive_atoms and not chemistry.donors
+        chemistry = perceive_ligand(heme.residues[0])
+    assert chemistry.metal_atoms == {"FE"}
+    assert atom_element(heme.select_atoms("name NA")[0]) == "N"
+    assert not [item for item in caught if "is read as" in str(item.message)]
+
+
+def test_ambiguous_metal_name_without_an_element_warns():
+    from MDAnalysis import Universe
+
+    from kinship.chemistry.ligand import perceive_ligand
+
+    corrin = [("CO", *atom[1:]) if atom[0] == "FE" else atom for atom in _heme_core(False)]
+    corrin = [(*atom[:2], "B12", *atom[3:]) for atom in corrin]
+    with pytest.warns(UserWarning, match="atom CO has no element in the topology, so it is read as C"):
+        chemistry = perceive_ligand(Universe(io_pdb(corrin), format="PDB").residues[0])
+    assert not chemistry.metal_atoms
+
+    corrin = [(*atom[:4], "Co" if atom[0] == "CO" else atom[4], atom[5]) for atom in _heme_core(True)]
+    corrin = [("CO" if atom[0] == "FE" else atom[0], "B12", *atom[2:]) for atom in corrin]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        chemistry = perceive_ligand(Universe(io_pdb(corrin), format="PDB").residues[0])
+    assert chemistry.metal_atoms == {"CO"}
+    assert not [item for item in caught if "is read as" in str(item.message)]
+
+def _metal_site():
+    """MG 400 with five partners: ASP 30 OD1, HIS 34 NE2 (ND1 protonated),
+    GLY 42 backbone O, and water 500, each 2.1–2.2 Å away, plus LYS 38 NZ at
+    2.6 Å, whose hydrogens leave it no lone pair.
+    """
+    return [
+        ("MG", "MG", 400, (0.0, 0.0, 0.0), "Mg", "HETATM"),
+        ("CA", "ASP", 30, (5.0, -1.0, 0.0), "C"),
+        ("CG", "ASP", 30, (3.2, 0.7, 0.0), "C"),
+        ("OD1", "ASP", 30, (2.1, 0.0, 0.0), "O"),
+        ("OD2", "ASP", 30, (3.3, 1.95, 0.0), "O"),
+        ("CA", "HIS", 34, (-1.5, 5.4, 0.0), "C"),
+        ("CG", "HIS", 34, (-0.7, 4.1, 0.0), "C"),
+        ("ND1", "HIS", 34, (0.7, 4.1, 0.0), "N"),
+        ("HD1", "HIS", 34, (1.3, 4.9, 0.0), "H"),
+        ("CD2", "HIS", 34, (-1.1, 2.9, 0.0), "C"),
+        ("CE1", "HIS", 34, (1.1, 2.9, 0.0), "C"),
+        ("NE2", "HIS", 34, (0.0, 2.2, 0.0), "N"),
+        ("CA", "LYS", 38, (0.0, -6.5, 0.0), "C"),
+        ("CE", "LYS", 38, (0.0, -4.1, 0.0), "C"),
+        ("NZ", "LYS", 38, (0.0, -2.6, 0.0), "N"),
+        ("HZ1", "LYS", 38, (0.95, -2.27, 0.0), "H"),
+        ("HZ2", "LYS", 38, (-0.48, -2.27, 0.82), "H"),
+        ("HZ3", "LYS", 38, (-0.48, -2.27, -0.82), "H"),
+        ("N", "GLY", 42, (0.0, 3.0, 4.6), "N"),
+        ("H", "GLY", 42, (0.0, 2.5, 5.4), "H"),
+        ("CA", "GLY", 42, (0.0, 2.1, 3.5), "C"),
+        ("C", "GLY", 42, (0.0, 0.7, 3.1), "C"),
+        ("O", "GLY", 42, (0.0, 0.0, 2.1), "O"),
+        ("O", "HOH", 500, (0.0, 0.0, -2.1), "O", "HETATM"),
+        ("H1", "HOH", 500, (0.76, 0.0, -2.7), "H", "HETATM"),
+        ("H2", "HOH", 500, (-0.76, 0.0, -2.7), "H", "HETATM"),
+    ]
+
+
+METAL_PARTNERS = {
+    ("ASP", 30): ({InteractionType.METAL}, "sc"),
+    ("HIS", 34): ({InteractionType.METAL}, "sc"),
+    ("GLY", 42): ({InteractionType.METAL}, "mc"),
+    ("HOH", 500): ({InteractionType.METAL}, None),
+    ("LYS", 38): ({InteractionType.VDW}, None),
+}
+
+
+@pytest.mark.parametrize("fast", [False, True])
+def test_metal_coordination_partners(tmp_path, fast):
+    from MDAnalysis import Universe, Writer
+
+    pdb = _write_pdb(tmp_path / "metal.pdb", _metal_site())
+    dcd = tmp_path / "metal.dcd"
+    universe = Universe(str(pdb))
+    with Writer(str(dcd), n_atoms=universe.atoms.n_atoms) as writer:
+        for shift in (0.0, 0.02):
+            universe.atoms.positions = universe.atoms.positions + shift
+            writer.write(universe.atoms)
+    loaded = Universe(str(pdb), str(dcd))
+    loaded.add_TopologyAttr("charges", np.zeros(loaded.atoms.n_atoms))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        result = ContactAnalyzer()._analyze_universe(
+            loaded, str(pdb), trajectory=str(dcd), fast=fast, ligands=["MG"],
+            include_waters=True, water_shell_radius=None,
+        )
+    found = _partner_types(result, ligand="MG")
+    for partner, (expected, part) in METAL_PARTNERS.items():
+        assert found.get(partner) == expected, (partner, found.get(partner))
+        if part is not None and not fast:
+            (contact,) = [
+                item for item in result.interactions
+                if item.interaction_type == InteractionType.METAL
+                and partner in {(end.name, end.number) for end in (item.endpoint1, item.endpoint2)}
+            ]
+            ends = {end.name: end.part for end in (contact.endpoint1, contact.endpoint2)}
+            assert ends == {"MG": "whole", partner[0]: part}
+
+
+
+@pytest.mark.parametrize("fast", [False, True])
+def test_charmm_calcium_without_elements(tmp_path, fast):
+    """A CHARMM-named Ca2+ (CAL) in a PDB with no element column has the Mg site's partners."""
+    from MDAnalysis import Universe, Writer
+
+    atoms = [
+        ("CAL", "CAL", *atom[2:4], "", *atom[5:]) if atom[1] == "MG" else (*atom[:4], "", *atom[5:])
+        for atom in _metal_site()
+    ]
+    pdb = _write_pdb(tmp_path / "calcium.pdb", atoms)
+    dcd = tmp_path / "calcium.dcd"
+    universe = Universe(str(pdb))
+    with Writer(str(dcd), n_atoms=universe.atoms.n_atoms) as writer:
+        for shift in (0.0, 0.02):
+            universe.atoms.positions = universe.atoms.positions + shift
+            writer.write(universe.atoms)
+    loaded = Universe(str(pdb), str(dcd))
+    loaded.add_TopologyAttr("charges", np.zeros(loaded.atoms.n_atoms))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        result = ContactAnalyzer()._analyze_universe(
+            loaded, str(pdb), trajectory=str(dcd), fast=fast, ligands=["CAL"],
+            include_waters=True, water_shell_radius=None,
+        )
+    found = _partner_types(result, ligand="CAL")
+    for partner, (expected, _) in METAL_PARTNERS.items():
+        assert found.get(partner) == expected, (partner, found.get(partner))
+
+@pytest.mark.parametrize("fast", [False, True])
+def test_water_site_coordinating_a_metal_is_metal(tmp_path, fast):
+    from MDAnalysis import Universe, Writer
+
+    pdb = _write_pdb(tmp_path / "metal.pdb", _metal_site())
+    dcd = tmp_path / "metal.dcd"
+    universe = Universe(str(pdb))
+    start = universe.atoms.positions.copy()
+    rng = np.random.default_rng(0)
+    with Writer(str(dcd), n_atoms=universe.atoms.n_atoms) as writer:
+        for _ in range(20):
+            universe.atoms.positions = start + rng.normal(0.0, 0.05, start.shape)
+            writer.write(universe.atoms)
+    loaded = Universe(str(pdb), str(dcd))
+    loaded.add_TopologyAttr("charges", np.zeros(loaded.atoms.n_atoms))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)
+        result = ContactAnalyzer()._analyze_universe(
+            loaded, str(pdb), trajectory=str(dcd), fast=fast, ligands=["MG"],
+            include_waters=True, water_mode="clustered", water_shell_radius=None,
+            site_output=None, scratch_dir=str(tmp_path),
+        )
+    site_types = {
+        types_key: types
+        for types_key, types in _partner_types(result, ligand="MG").items()
+        if types_key[0] == "WCL"
+    }
+    assert list(site_types.values()) == [{InteractionType.METAL}]
+
+
+def test_metal_coordination_with_waters_without_hydrogens(tmp_path):
+    atoms = [atom for atom in _metal_site() if atom[1] != "HOH" or atom[0] == "O"]
+    pdb = _write_pdb(tmp_path / "metal_xray_water.pdb", atoms)
+    result = _analyze_quietly(ContactAnalyzer(), str(pdb), ligands=["MG"], include_waters=True)
+    assert _partner_types(result, ligand="MG")[("HOH", 500)] == {InteractionType.METAL}
+
+
+def test_gtp_magnesium_coordination_sphere(gtp_pdb):
+    """Rheb Mg2+: Ser20 OG, Thr38 OG1, and the GTP beta/gamma phosphates (1XTS)."""
+    result = _analyze_quietly(ContactAnalyzer(), str(gtp_pdb), ligands=["GTP", "MG"])
+    coordinated = {
+        partner
+        for partner, types in _partner_types(result, ligand="MG").items()
+        if InteractionType.METAL in types
+    }
+    assert coordinated == {("SER", 20), ("THR", 38), ("GTP", 179)}
+
+
+def test_halogen_bond_in_aldose_reductase():
+    """IDD594 Br8 to Thr113 OG1 in 1US0 (2.97 Å), the paper's halogen bond."""
+    from MDAnalysis import Universe
+
+    from kinship.chemistry.ligand import install_ligand_chemistry, perceive_ligands
+    from kinship.contacts.detectors import HalogenBondDetector
+
+    universe = Universe(str(Path(__file__).resolve().parent / "1US0_LDT_site.pdb"))
+    ligand = universe.select_atoms("resname LDT").residues
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", UserWarning)  # the excerpt has no hydrogens
+        chemistry = perceive_ligands(ligand)
+    install_ligand_chemistry(universe, chemistry)
+    assert chemistry[(320, "A")].halogen_donors == (("BR8", "C25"),)  # F9 and F14 are not donors
+
+    detector = HalogenBondDetector()
+    (bond,) = detector.detect(320, 113, universe, "A", "A")
+    assert bond.interaction_type == InteractionType.HALOGEN_BOND
+    assert bond.distance == pytest.approx(2.97, abs=0.01)
+    assert bond.metadata["acceptor"] == "OG1"
+    assert (bond.endpoint1.part, bond.endpoint2.part) == ("whole", "sc")
+    # Trp111 and Cys303 sit as close to Br8, but side on.
+    assert detector.detect(320, 111, universe, "A", "A") is None
+    assert detector.detect(320, 303, universe, "A", "A") is None
 
 
 def test_prepped_pqr_keeps_four_letter_residue_names(tmp_path):
