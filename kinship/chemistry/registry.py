@@ -123,8 +123,39 @@ NUCLEIC_BACKBONE_ATOMS = frozenset({
 })
 _PHOSPHATE_OXYGENS = frozenset({"OP1", "OP2", "OP3", "O1P", "O2P", "O3P"})
 _BACKBONE_ACCEPTORS = _PHOSPHATE_OXYGENS | {"O5'", "O4'", "O3'", "O2'"}
-# RNA 2'-hydroxyl; absent from DNA.
-_BACKBONE_DONORS = (("O2'", ("HO2'", "HO'2")),)
+# RNA 2'-hydroxyl (absent from DNA) and the 5'- and 3'-terminal hydroxyls,
+# AMBER names first, then CHARMM. A linked O5' or O3' has no hydrogen and is
+# skipped. CHARMM names the RNA 2'-hydroxyl hydrogen H2', which AMBER uses for
+# a C2' hydrogen; it is found by distance instead.
+_BACKBONE_DONORS = (
+    ("O2'", ("HO2'", "HO'2")),
+    ("O5'", ("HO5'", "H5T")),
+    ("O3'", ("HO3'", "H3T")),
+)
+
+
+def _nucleotide_names(letter: str) -> frozenset[str]:
+    """Residue names of one nucleotide across force fields.
+
+    PDB (``A``, ``DA``), AMBER RNA and DNA with 5'/3'/both terminal forms
+    (``A5``, ``A3``, ``AN``, ``DA5``), GROMACS AMBER ports (``RA``, ``RA5``),
+    and CHARMM (``ADE``).
+    """
+    charmm = {"A": "ADE", "C": "CYT", "G": "GUA", "T": "THY", "U": "URA"}[letter]
+    if letter == "T":
+        stems = ("DT",)
+    elif letter == "U":
+        stems = ("U", "RU")
+    else:
+        stems = (letter, f"R{letter}", f"D{letter}")
+    terminal = {stem + end for stem in stems for end in ("", "5", "3", "N")}
+    return frozenset(terminal | {charmm, letter, f"D{letter}"})
+
+
+# Residue name -> parent base letter, for every registered nucleotide name.
+NUCLEIC_ONE_LETTER = {
+    name: letter for letter in "ACGTU" for name in _nucleotide_names(letter)
+}
 
 
 def _nucleotide(base_donors, base_acceptors, ring, hydrophobic=()) -> ResidueChemistry:
@@ -152,22 +183,22 @@ def _build_default_registry() -> ChemistryRegistry:
         ResidueChemistry(kind=MoleculeKind.PROTEIN, backbone_atoms=PROTEIN_BACKBONE_ATOMS),
     )
     registry.register(
-        {"A", "DA", "ADE"},
+        _nucleotide_names("A"),
         _nucleotide((("N6", ("H61", "H62")),), {"N1", "N3", "N7"}, _PURINE),
     )
     registry.register(
-        {"G", "DG", "GUA"},
+        _nucleotide_names("G"),
         _nucleotide(
             (("N1", ("H1",)), ("N2", ("H21", "H22"))), {"O6", "N3", "N7"}, _PURINE
         ),
     )
     registry.register(
-        {"C", "DC", "CYT"},
+        _nucleotide_names("C"),
         _nucleotide((("N4", ("H41", "H42")),), {"O2", "N3"}, _PYRIMIDINE),
     )
     # Thymine's methyl carbon is C7 (AMBER) or C5M (CHARMM); uracil has none.
     registry.register(
-        {"T", "DT", "THY", "U", "DU", "URA"},
+        _nucleotide_names("T") | _nucleotide_names("U"),
         _nucleotide((("N3", ("H3",)),), {"O2", "O4"}, _PYRIMIDINE, hydrophobic=("C7", "C5M")),
     )
     registry.register(

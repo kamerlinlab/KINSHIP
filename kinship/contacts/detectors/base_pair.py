@@ -1,22 +1,46 @@
 """Detailed nucleic-acid base-pair detector."""
 
-import numpy as np
-from MDAnalysis.lib.distances import distance_array
+import itertools
 
 from kinship.chemistry import DEFAULT_CHEMISTRY
-from kinship.contacts.detectors.base import InteractionDetector, chain_of_atoms
+from kinship.contacts.detectors.base import InteractionDetector, chain_of_atoms, is_nucleic
+from kinship.contacts.detectors.hbond import HydrogenBondDetector
 from kinship.core.interaction import Interaction
 from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
 
+# Base pairs need this many base–base hydrogen bonds.
+MIN_BASE_PAIR_HBONDS = 2
 
-def _base_polar_atoms(chemistry) -> list:
-    """Base donors and acceptors; the sugar-phosphate backbone does not base-pair."""
-    return sorted((chemistry.donors | chemistry.acceptors) - chemistry.backbone_atoms)
+
+def _base_roles(chemistry):
+    """Base donors (with hydrogen names) and acceptors; the sugar-phosphate backbone does not base-pair."""
+    donors = [
+        {donor: list(hydrogens)}
+        for donor, hydrogens in chemistry.donor_hydrogens
+        if donor not in chemistry.backbone_atoms
+    ]
+    acceptors = sorted(chemistry.acceptors - chemistry.backbone_atoms)
+    return donors, acceptors
 
 
 class BasePairDetector(InteractionDetector):
-    default_cutoff = 3.5
+    """Two nucleotides whose bases share at least two hydrogen bonds.
+
+    Each hydrogen bond needs a donor–acceptor distance of at most
+    ``default_cutoff`` (4.0 Å) and a D–H···A angle of at least 120°, as in
+    DSSR. These are looser than the hydrogen-bond detector (3.5 Å, 135°)
+    because base pairs in simulations stretch beyond 3.5 Å. Stacked
+    neighbors have no such hydrogen bonds, so they are not pairs.
+    """
+
+    default_cutoff = 4.0
+    min_angle = 120.0
+
+    def __init__(self):
+        self._hbonds = HydrogenBondDetector(
+            cutoff=self.default_cutoff, angle_tolerance=180.0 - self.min_angle
+        )
 
     @property
     def interaction_type(self) -> InteractionType:
@@ -29,26 +53,38 @@ class BasePairDetector(InteractionDetector):
             return None
         first_chem = DEFAULT_CHEMISTRY.get(first.resnames[0])
         second_chem = DEFAULT_CHEMISTRY.get(second.resnames[0])
-        if not first_chem or not second_chem:
+        if not is_nucleic(first_chem) or not is_nucleic(second_chem):
             return None
-        if first_chem.kind.value != "nucleic_acid" or second_chem.kind.value != "nucleic_acid":
-            return None
-        first_atoms = first.select_atoms("name " + " ".join(_base_polar_atoms(first_chem)))
-        second_atoms = second.select_atoms("name " + " ".join(_base_polar_atoms(second_chem)))
-        if not len(first_atoms) or not len(second_atoms):
-            return None
-        distances = distance_array(first_atoms.positions, second_atoms.positions)
-        contacts = int(np.sum(distances <= self.default_cutoff))
-        if contacts < 2:
+        first_donors, first_acceptors = _base_roles(first_chem)
+        second_donors, second_acceptors = _base_roles(second_chem)
+        found = self._hbonds._identify_hbonds(
+            list(itertools.product(first_donors, second_acceptors)),
+            res1_num, res2_num, universe, donor_chain=chain1, acceptor_chain=chain2,
+        ) + self._hbonds._identify_hbonds(
+            list(itertools.product(second_donors, first_acceptors)),
+            res2_num, res1_num, universe, donor_chain=chain2, acceptor_chain=chain1,
+        )
+        # Each donor bonds its closest acceptor; the looser tolerances would
+        # otherwise also count the bifurcated alternatives (G N1 to C O2).
+        closest = {}
+        for hbond in found:
+            donor = (hbond[0], hbond[1])
+            if donor not in closest or hbond[4] < closest[donor][4]:
+                closest[donor] = hbond
+        hbonds = list(closest.values())
+        if len(hbonds) < MIN_BASE_PAIR_HBONDS:
             return None
         return [Interaction(
             Endpoint.from_residue(
-                first.resnames[0], int(res1_num), chain=chain1 or chain_of_atoms(first), part="base"
+                first.resnames[0], int(res1_num), chain=chain1 or chain_of_atoms(first), part="sc"
             ),
             Endpoint.from_residue(
-                second.resnames[0], int(res2_num), chain=chain2 or chain_of_atoms(second), part="base"
+                second.resnames[0], int(res2_num), chain=chain2 or chain_of_atoms(second), part="sc"
             ),
             self.interaction_type,
-            distance=float(np.min(distances)),
-            metadata={"polar_contacts": contacts},
+            distance=min(distance for *_, distance in hbonds),
+            metadata={
+                "hbonds": len(hbonds),
+                "atoms": sorted(f"{donor}-{acceptor}" for _, donor, _, acceptor, _ in hbonds),
+            },
         )]

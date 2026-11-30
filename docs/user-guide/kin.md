@@ -71,7 +71,7 @@ as it goes.
 |---|---|---|
 | `topologies` | required | One structure or topology file per protein. Any format MDAnalysis reads (PDB, prmtop, psf, tpr, ...). |
 | `names` | file stems | Structure IDs, one per file. |
-| `chain` | `"A"` | Chain whose sequence is aligned. A file without that chain uses its first chain, with a warning. |
+| `chain` | `"A"` | Protein chain whose sequence is aligned. A file without that chain uses its first protein chain, with a warning. Nucleic acid is always aligned; see [Nucleic acids](#nucleic-acids). |
 | `align` | `True` | Align after contact analysis. With `False` contacts are matched by identity (see [Networks without alignment](#networks-without-alignment)). |
 | `aligner` | `"auto"` | `"auto"`, `"pairwise"`, `"muscle"`, or `"structure"`; see [Aligning](#aligning). |
 | `muscle_exe` | `"muscle"` | MUSCLE executable name or path. |
@@ -191,14 +191,36 @@ print(kin.metadata["alignment_method"])     # 'structure'
   residues with a CA atom.
 
 `kin.metadata["alignment_method"]` records what was used: `"pairwise"`,
-`"muscle"`, `"structure"`, or `"loaded"` for an alignment you supplied. The
-alignment itself is `kin.alignment.msa`.
+`"muscle"`, `"structure"`, or `"loaded"` for an alignment you supplied. With
+nucleic acid the method of each block is listed, for example
+`"pairwise; nucleic acid: pairwise"`. The alignment itself is
+`kin.alignment.msa`.
+
+#### Nucleic acids
+
+DNA and RNA are aligned as their own block, after the protein's columns, so a
+nucleotide never shares a column with an amino acid (their letters A, C, G, T
+overlap). Each structure contributes every nucleic-acid chain, joined in file
+order. Nucleotides are read under any registered name (`DA`, `DA5`, `A3`,
+`RA`, `ADE`, ...) as their parent base, so a CHARMM and an AMBER copy of the
+same duplex align.
+
+- The nucleic-acid block is always aligned by sequence: pairwise with the
+  NUC.4.4 matrix and free end gaps for two structures, MUSCLE for more. U
+  scores as T, so DNA and RNA align.
+- `aligner="structure"` applies CE to the protein block only; the nucleic-acid
+  block is aligned by sequence. Structures without protein raise an error with
+  `aligner="structure"`.
+- A structure with no nucleic acid gets gaps in that block, so its protein
+  contacts still match.
+- Nucleic-acid-only structures align the same way, with only the one block.
 
 #### A precomputed alignment
 
 Pass `msa=` to use an alignment you already have, such as a curated family
 alignment. Its sequence names must be the structure IDs, and each sequence must
-match the residues read from that structure.
+match the residues read from that structure: the protein residues, then the
+nucleic-acid residues.
 
 ```python
 from kinship.alignment.msa import MSAAligner
@@ -212,11 +234,13 @@ print(kin.metadata["alignment_method"])   # 'loaded'
 
 #### Choosing the residues to align
 
-`chain` picks the chain whose sequence is aligned; a file without chain IDs
-uses every protein residue. To align other residues, give `selections=` an
+`chain` picks the protein chain whose sequence is aligned; a file without
+chain IDs uses every protein residue. Every nucleic-acid chain is aligned
+regardless of `chain`. To align other residues, give `selections=` an
 MDAnalysis selection per structure ID, or a list of selections joined in that
-order (for example to put a dimer's ligand-bound subunit first). Structures
-not named in `selections` use `chain`.
+order (for example to put a dimer's ligand-bound subunit first). Selected
+protein and nucleic-acid residues each go to their own block, in the order
+selected. Structures not named in `selections` use `chain`.
 
 ```python
 kin.align(selections={

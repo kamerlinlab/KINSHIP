@@ -2,7 +2,7 @@
 Molecule-neutral endpoint identities used throughout KINSHIP.
 
 This is a more generic extension of the residue identities used in KIF/KIN.
-Includes default nucleic acid, protein, and water names.
+Includes default water names; protein and nucleic-acid names live in the chemistry registry.
 
 """
 
@@ -49,10 +49,6 @@ DEFAULT_WATER_NAMES = frozenset({
     "OW",
 })
 _WATER_SITE_NAMES = {"WCL"}
-_NUCLEIC_NAMES = {
-    "A", "C", "G", "T", "U", "DA", "DC", "DG", "DT", "DU",
-    "ADE", "CYT", "GUA", "THY", "URA",
-}
 
 
 class MoleculeKind(str, Enum):
@@ -79,10 +75,10 @@ class MoleculeKind(str, Enum):
             return cls.WATER_SITE
         if normalized in DEFAULT_WATER_NAMES or (water_info and "water_id" in water_info):
             return cls.WATER
-        if normalized in _NUCLEIC_NAMES:
-            return cls.NUCLEIC_ACID
-        from kinship.chemistry.registry import PROTEIN_RESIDUE_NAMES
+        from kinship.chemistry.registry import NUCLEIC_ONE_LETTER, PROTEIN_RESIDUE_NAMES
 
+        if normalized in NUCLEIC_ONE_LETTER:
+            return cls.NUCLEIC_ACID
         if normalized in PROTEIN_RESIDUE_NAMES:
             return cls.PROTEIN
         return cls.OTHER

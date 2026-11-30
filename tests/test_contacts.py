@@ -1219,16 +1219,30 @@ class TestNucleicAcidChainAwarePairs:
         )
 
     def test_base_pair_detector_does_not_mix_chains(self):
+        from MDAnalysis import Universe
         from kinship.contacts.detectors.base_pair import BasePairDetector
 
-        universe = _dna_universe()
+        # An A·T pair on opposite strands, both numbered 1.
+        names = ["N6", "H61", "N1", "O4", "N3", "H3"]
+        universe = Universe.empty(
+            6, n_residues=2, n_segments=2, atom_resindex=[0, 0, 0, 1, 1, 1],
+            residue_segindex=[0, 1], trajectory=True,
+        )
+        universe.add_TopologyAttr("names", names)
+        universe.add_TopologyAttr("resnames", ["DA", "DT"])
+        universe.add_TopologyAttr("resids", [1, 1])
+        universe.add_TopologyAttr("chainIDs", ["A"] * 3 + ["B"] * 3)
+        universe.add_TopologyAttr("segids", ["A", "B"])
+        universe.atoms.positions = np.array(
+            [(0, 0, 0), (0, 0, 1.01), (0, 1, 0), (0, 0, 3), (0, 1, 3), (0, 1, 1.99)], dtype=float
+        )
         mixed = BasePairDetector().detect(1, 1, universe)
         split = BasePairDetector().detect(1, 1, universe, chain1="A", chain2="B")
         assert split is not None
         assert split[0].endpoint1.chain == "A"
         assert split[0].endpoint2.chain == "B"
-        assert split[0].endpoint1.name == "DG"
-        assert split[0].endpoint2.name == "DC"
+        assert split[0].endpoint1.name == "DA"
+        assert split[0].endpoint2.name == "DT"
         if mixed is not None:
             assert mixed[0].endpoint1.name == mixed[0].endpoint2.name
 

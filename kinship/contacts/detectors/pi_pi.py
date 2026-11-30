@@ -167,16 +167,9 @@ class PiPiDetector(InteractionDetector):
 def aromatic_pair_allowed(chemistry1, chemistry2) -> bool:
     """Whether the protein-style aromatic detectors score this pair.
 
-    Two nucleotides are left to the base-stacking detector. Ligand–nucleobase
-    stacking is not detected yet.
+    Two nucleotides are left to the base-stacking detector.
     """
-    if is_nucleic(chemistry1) and is_nucleic(chemistry2):
-        return False
-    if (is_ligand(chemistry1) and is_nucleic(chemistry2)) or (
-        is_nucleic(chemistry1) and is_ligand(chemistry2)
-    ):
-        return False
-    return True
+    return not (is_nucleic(chemistry1) and is_nucleic(chemistry2))
 
 
 def ring_part(chemistry) -> str:

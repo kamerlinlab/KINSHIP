@@ -182,8 +182,8 @@ See [Ligand nodes](protein-path.md#ligand-nodes).
 DNA and RNA are always analyzed, with roles from
 `kinship/chemistry/registry.py`, so protein–DNA/RNA contacts include hydrogen
 bonds, phosphate salt bridges, and π stacking with bases. Their parts are
-backbone (`mc`) and base (`sc`). Ligand–nucleobase π stacking is not detected
-yet; a warning appears when ligands and nucleic acids are analyzed together.
+backbone (`mc`) and base (`sc`). A named ligand stacked on a base, such as an
+intercalator, gives π–π or cation–π contacts, as with a protein ring.
 
 ### Fast trajectory path and PyMOL
 

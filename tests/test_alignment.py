@@ -411,9 +411,9 @@ def test_mapper_from_topologies_uses_pdb_residue_numbers(tmp_path):
     }
     read = {source_id: sequence_from_topology(path, chain="A") for source_id, path in paths.items()}
     mapper = ResidueMapper(
-        align_sequences({source_id: sequence for source_id, (sequence, _) in read.items()}),
+        align_sequences({source_id: sequence.protein for source_id, sequence in read.items()}),
         reference="second",
-        pdb_residue_mappings={source_id: residues for source_id, (_, residues) in read.items()},
+        pdb_residue_mappings={source_id: sequence.residue_map for source_id, sequence in read.items()},
     )
     assert mapper.map_residue("first", "second", 110) == 10
 
@@ -449,8 +449,8 @@ def test_sequence_from_topology_warns_when_the_chain_is_missing(tmp_path):
 
     pdb = _chains_pdb(tmp_path / "b.pdb", [("B", DIMER_SEQ, 1, None)])
     with pytest.warns(UserWarning, match="chain 'A'"):
-        sequence, _ = sequence_from_topology(pdb, chain="A")
-    assert sequence == DIMER_SEQ
+        read = sequence_from_topology(pdb, chain="A")
+    assert read.protein == DIMER_SEQ
 
 
 # --- WatCon: residue-water edges matched through the superposition pairing ----
@@ -720,3 +720,113 @@ def test_muscle_next_to_python_is_found_without_path(tmp_path, monkeypatch):
     muscle.chmod(0o755)
 
     assert MSAAligner()._check_muscle() == str(muscle)
+
+
+# --- Nucleic acid: its own alignment block after the protein -----------------
+
+DNA = "GATTACAGATTACA"
+
+
+def _complex_pdb(path, protein_first, dna, dna_first, protein_xyz=None):
+    """Rob 1-60 as CAs on chain A, and ``dna`` as C4' atoms on chain B, 10 Å away."""
+    from kinship.alignment.sequence_utils import ONE_TO_THREE
+
+    lines = []
+    for k, letter in enumerate(DIMER_SEQ):
+        x, y, z = protein_xyz[k] if protein_xyz is not None else (3.8 * k, 0.0, 0.0)
+        lines.append(
+            f"ATOM  {len(lines) + 1:5d}  CA  {ONE_TO_THREE[letter]} A{protein_first + k:4d}    "
+            f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           C"
+        )
+    for k, letter in enumerate(dna):
+        lines.append(
+            f"ATOM  {len(lines) + 1:5d}  C4' {'D' + letter:>3} B{dna_first + k:4d}    "
+            f"{6.5 * k:8.3f}{10.0:8.3f}{0.0:8.3f}  1.00  0.00           C"
+        )
+    path.write_text("\n".join(lines) + "\nEND\n")
+    return str(path)
+
+
+def _residue_contact(first, second, kind=None):
+    """``first``/``second``: (residue name, number, chain); main-chain parts."""
+    from kinship import Endpoint, Interaction, InteractionType
+
+    return Interaction(
+        Endpoint.from_residue(*first[:2], chain=first[2], part="mc"),
+        Endpoint.from_residue(*second[:2], chain=second[2], part="mc"),
+        kind or InteractionType.HBOND,
+    )
+
+
+def test_sequence_from_topology_reads_protein_and_nucleic_blocks(tmp_path):
+    from kinship.alignment.sequence_utils import sequence_from_topology
+
+    pdb = _complex_pdb(tmp_path / "complex.pdb", 1, DNA, 1)
+    read = sequence_from_topology(pdb, chain="A")
+    assert (read.protein, read.nucleic) == (DIMER_SEQ, DNA)
+    assert read.residue_map[len(DIMER_SEQ) + 1] == ("DG", 1, "B")
+    assert len(read.protein_map) == len(DIMER_SEQ)
+    # Selected out of order, each kind still forms its own block.
+    selected = sequence_from_topology(pdb, selection=["chainID B and resid 8:14", "chainID A and resid 1:5"])
+    assert (selected.protein, selected.nucleic) == (DIMER_SEQ[:5], DNA[7:])
+
+
+def test_nucleic_pairwise_alignment_scores_u_as_t():
+    assert pairwise_index_pairs("GAUUACA", "GATTACA", nucleic=True) == [(k, k) for k in range(7)]
+
+
+def test_kin_aligns_protein_and_dna_in_separate_blocks(tmp_path):
+    from kinship import InteractionType
+    from kinship.kin.kin_network import KINNetwork
+
+    # y: the protein renumbered from 101, and two extra nucleotides at the DNA's 5' end.
+    kin = KINNetwork()
+    kin.add_structure("x", [
+        _residue_contact(("ASP", 10, "A"), ("DA", 5, "B")),
+        _residue_contact(("DT", 3, "B"), ("DA", 12, "B"), InteractionType.BASE_PAIR),
+    ], topology=_complex_pdb(tmp_path / "x.pdb", 1, DNA, 1))
+    kin.add_structure("y", [
+        _residue_contact(("ASP", 110, "A"), ("DA", 7, "B")),
+        _residue_contact(("DT", 5, "B"), ("DA", 14, "B"), InteractionType.BASE_PAIR),
+    ], topology=_complex_pdb(tmp_path / "y.pdb", 101, "CC" + DNA, 1))
+    kin.align()
+    assert kin.metadata["alignment_method"] == "pairwise; nucleic acid: pairwise"
+    assert kin.alignment.column("x", 1, chain="B") > len(DIMER_SEQ)
+    assert kin.alignment.column("x", 5, chain="B") == kin.alignment.column("y", 7, chain="B")
+    assert len(kin.shared_contacts(min_structures=2)) == 2
+
+
+def test_subtract_measures_a_nucleotide_in_its_own_chain(tmp_path):
+    from kinship.kin.kin_network import KINNetwork
+
+    kin = KINNetwork()
+    kin.add_structure("x", [_residue_contact(("ASP", 10, "A"), ("DA", 5, "B"))],
+                      topology=_complex_pdb(tmp_path / "x.pdb", 1, DNA, 1))
+    kin.add_structure("y", [], topology=_complex_pdb(tmp_path / "y.pdb", 1, DNA, 1))
+    kin.align()
+    contact = kin.subtract("x", "y").contacts[0]
+    # CA of A10 at (34.2, 0, 0); C4' of B5 at (26, 10, 0), not chain A's residue 5.
+    assert contact["b_distance"] == pytest.approx(np.hypot(34.2 - 26.0, 10.0), abs=1e-3)
+
+
+def test_structure_aligner_aligns_nucleic_acid_by_sequence(tmp_path):
+    from kinship.kin.kin_network import KINNetwork
+
+    xyz = _random_walk(len(DIMER_SEQ), seed=4)
+    kin = KINNetwork()
+    kin.add_structure("x", [], topology=_complex_pdb(tmp_path / "x.pdb", 1, DNA, 1, xyz))
+    kin.add_structure("y", [], topology=_complex_pdb(tmp_path / "y.pdb", 101, DNA, 1, xyz))
+    kin.align(aligner="structure")
+    assert kin.metadata["alignment_method"] == "structure; nucleic acid: pairwise"
+    assert kin.alignment.column("x", 1, chain="A") == kin.alignment.column("y", 101, chain="A")
+    assert kin.alignment.column("x", 3, chain="B") == kin.alignment.column("y", 3, chain="B")
+
+    nucleic_only = KINNetwork()
+    for name in ("x", "y"):
+        path = tmp_path / f"{name}_dna.pdb"
+        path.write_text("".join(
+            line + "\n" for line in (tmp_path / f"{name}.pdb").read_text().splitlines() if "C4'" in line
+        ) + "END\n")
+        nucleic_only.add_structure(name, [], topology=str(path))
+    with pytest.raises(ValueError, match="aligner='structure'"):
+        nucleic_only.align(aligner="structure")

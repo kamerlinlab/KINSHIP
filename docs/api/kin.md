@@ -80,6 +80,16 @@ graph methods of [`InteractionNetwork`](core.md).
     options:
       show_source: true
 
+### StructureSequence
+
+::: kinship.alignment.sequence_utils.StructureSequence
+
+### join_blocks
+
+::: kinship.alignment.msa.join_blocks
+    options:
+      show_source: true
+
 ### MSAAligner
 
 ::: kinship.alignment.msa.MSAAligner

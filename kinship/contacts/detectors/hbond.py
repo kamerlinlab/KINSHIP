@@ -160,15 +160,25 @@ class HydrogenBondDetector(InteractionDetector):
         res2_name = self._get_residue_name(res2_num, universe, chain2)
         roles1 = self._roles(universe, res1_num, chain1, res1_name)
         roles2 = self._roles(universe, res2_num, chain2, res2_name)
-        # Base pairs are found by the base-pair detector.
-        if is_nucleic(roles1.chemistry) and is_nucleic(roles2.chemistry):
-            return None
+        # Between two nucleotides, base–base hydrogen bonds belong to the
+        # base-pair detector; those involving the sugar-phosphate backbone
+        # (2'-hydroxyl, phosphate, terminal hydroxyls) are found here.
+        both_nucleic = is_nucleic(roles1.chemistry) and is_nucleic(roles2.chemistry)
+
+        def combos(donor_roles, acceptor_roles):
+            return [
+                (donor, acceptor)
+                for donor, acceptor in itertools.product(donor_roles.donors, acceptor_roles.acceptors)
+                if not both_nucleic
+                or donor_roles.part(next(iter(donor))) == "mc"
+                or acceptor_roles.part(acceptor) == "mc"
+            ]
 
         # (part on residue 1, part on residue 2, distance) for each direction.
         found = [
             (roles1.part(donor), roles2.part(acceptor), dist)
             for _, donor, _, acceptor, dist in self._identify_hbonds(
-                donor_acceptor_combos=list(itertools.product(roles1.donors, roles2.acceptors)),
+                donor_acceptor_combos=combos(roles1, roles2),
                 donor_res_num=res1_num,
                 acceptor_res_num=res2_num,
                 universe=universe,
@@ -178,7 +188,7 @@ class HydrogenBondDetector(InteractionDetector):
         ] + [
             (roles1.part(acceptor), roles2.part(donor), dist)
             for _, donor, _, acceptor, dist in self._identify_hbonds(
-                donor_acceptor_combos=list(itertools.product(roles2.donors, roles1.acceptors)),
+                donor_acceptor_combos=combos(roles2, roles1),
                 donor_res_num=res2_num,
                 acceptor_res_num=res1_num,
                 universe=universe,

@@ -234,17 +234,42 @@ def test_watcon_static_structure_uses_the_water_shell(shell_pdb):
     assert len(network.water_coordinates["s"]) == 3
 
 
-def test_ligand_with_nucleic_acid_warns_that_stacking_is_not_detected(tmp_path):
-    pdb = _write_pdb(tmp_path / "dna_ligand.pdb", [
-        ("P", "DA", 1, (0.0, 0.0, 0.0), "P"),
-        ("C4'", "DA", 1, (1.5, 0.0, 0.0), "C"),
-        ("N1", "DA", 1, (3.0, 0.0, 0.0), "N"),
-        ("C1", "LIG", 5, (3.0, 3.4, 0.0), "C", "HETATM"),
-        ("C2", "LIG", 5, (4.4, 3.4, 0.0), "C", "HETATM"),
-        ("H1", "LIG", 5, (2.5, 4.3, 0.0), "H", "HETATM"),
-    ])
-    with pytest.warns(UserWarning, match="nucleobase stacking is not detected"):
-        ContactAnalyzer().analyze(str(pdb), ligands=["LIG"])
+def _ligand_over_base(ligand):
+    """The adenosine of ``_protein_dna_complex`` (without its partners) and ``ligand`` atoms."""
+    base = [atom for atom in _expand(_protein_dna_complex()) if atom[1] == "DA"]
+    return base + [(name, "LIG", 50, xyz, element, "HETATM") for name, xyz, element in ligand]
+
+
+def _ligand_base_contacts(tmp_path, ligand):
+    pdb = _write_pdb(tmp_path / "dna_ligand.pdb", _ligand_over_base(ligand))
+    result = _analyze_quietly(ContactAnalyzer(), str(pdb), ligands=["LIG"])
+    return {
+        interaction.interaction_type: interaction
+        for interaction in result.interactions
+        if {interaction.endpoint1.name, interaction.endpoint2.name} == {"DA", "LIG"}
+    }
+
+
+def test_ligand_stacks_on_a_nucleobase(tmp_path):
+    # A benzene 3.5 Å above the adenine six-membered ring, as an intercalator stacks.
+    benzene = [(f"C{k + 1}", _polar(1.39, 60 * k, 3.5), "C") for k in range(6)]
+    benzene += [(f"H{k + 1}", _polar(2.47, 60 * k, 3.5), "H") for k in range(6)]
+    found = _ligand_base_contacts(tmp_path, benzene)
+    assert InteractionType.PI_PI in found
+    parts = {end.name: end.part for end in (found[InteractionType.PI_PI].endpoint1, found[InteractionType.PI_PI].endpoint2)}
+    assert parts == {"DA": "sc", "LIG": "whole"}
+
+
+def test_ligand_cation_over_a_nucleobase_is_cation_pi(tmp_path):
+    # An ammonium nitrogen 3.6 Å above the adenine ring.
+    nitrogen = (0.0, 0.0, 3.6)
+    tetrahedron = [(1, 1, 1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)]
+    ammonium = [("N1", nitrogen, "N")] + [
+        (f"H{k + 1}", tuple(np.asarray(nitrogen) + 1.03 * np.asarray(v) / np.sqrt(3)), "H")
+        for k, v in enumerate(tetrahedron)
+    ]
+    found = _ligand_base_contacts(tmp_path, ammonium)
+    assert InteractionType.CATION_PI in found
 
 
 def _fast_universe(tmp_path, ligand_resid=99, n_frames=2):
@@ -1682,12 +1707,12 @@ def test_sequence_from_topology_follows_selection_order(tmp_path):
     from kinship.alignment.sequence_utils import sequence_from_topology
 
     pdb = _residue_pdb(tmp_path / "dimer.pdb", [("ALA", 1), ("LYS", 2), ("GLY", 3), ("TRP", 4)])
-    sequence, residue_map = sequence_from_topology(pdb)
-    assert sequence == "AKGW"
-    sequence, residue_map = sequence_from_topology(pdb, selection=["resid 3:4", "resid 1:2"])
-    assert sequence == "GWAK"
+    assert sequence_from_topology(pdb).protein == "AKGW"
+    read = sequence_from_topology(pdb, selection=["resid 3:4", "resid 1:2"])
+    assert read.protein == "GWAK"
+    assert read.nucleic == ""
     # No chain IDs in the file: chain A, as contact analysis labels it.
-    assert residue_map == {1: ("GLY", 3, "A"), 2: ("TRP", 4, "A"), 3: ("ALA", 1, "A"), 4: ("LYS", 2, "A")}
+    assert read.residue_map == {1: ("GLY", 3, "A"), 2: ("TRP", 4, "A"), 3: ("ALA", 1, "A"), 4: ("LYS", 2, "A")}
 
 
 def _two_structure_kin(tmp_path):

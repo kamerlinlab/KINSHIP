@@ -545,18 +545,38 @@ def _atom(serial, name, residue, chain, resid, xyz):
 
 
 def test_detailed_base_pair_detection(tmp_path):
+    # Two Watson–Crick hydrogen bonds: A N6-H61···O4 T and T N3-H3···N1 A.
     pdb = tmp_path / "dna.pdb"
     pdb.write_text(
         _atom(1, "N6", "DA", "A", 1, (0, 0, 0))
-        + _atom(2, "N1", "DA", "A", 1, (0, 1, 0))
-        + _atom(3, "N3", "DT", "B", 2, (0, 0, 3))
-        + _atom(4, "O4", "DT", "B", 2, (0, 1, 3))
+        + _atom(2, "H61", "DA", "A", 1, (0, 0, 1.01))
+        + _atom(3, "N1", "DA", "A", 1, (0, 1, 0))
+        + _atom(4, "O4", "DT", "B", 2, (0, 0, 3))
+        + _atom(5, "N3", "DT", "B", 2, (0, 1, 3))
+        + _atom(6, "H3", "DT", "B", 2, (0, 1, 1.99))
         + "END\n"
     )
     from MDAnalysis import Universe
 
     detected = BasePairDetector().detect(1, 2, Universe(str(pdb)))
     assert detected and detected[0].interaction_type == InteractionType.BASE_PAIR
+    assert detected[0].metadata["atoms"] == ["N3-N1", "N6-O4"]
+    assert {detected[0].endpoint1.part, detected[0].endpoint2.part} == {"sc"}
+
+
+def test_base_pair_needs_hydrogen_bonds_not_just_close_polar_atoms(tmp_path):
+    # The same heavy atoms without hydrogens, as two stacked bases might sit.
+    pdb = tmp_path / "stack.pdb"
+    pdb.write_text(
+        _atom(1, "N6", "DA", "A", 1, (0, 0, 0))
+        + _atom(2, "N1", "DA", "A", 1, (0, 1, 0))
+        + _atom(3, "O4", "DT", "B", 2, (0, 0, 3))
+        + _atom(4, "N3", "DT", "B", 2, (0, 1, 3))
+        + "END\n"
+    )
+    from MDAnalysis import Universe
+
+    assert BasePairDetector().detect(1, 2, Universe(str(pdb))) is None
 
 
 def test_named_channels_round_trip_json(tmp_path):
