@@ -19,8 +19,8 @@ and for trajectories with `fast=False`.
 | Cation–π | `cationpi` | Cation within 6.0 Å of an aromatic ring center, above or below the ring plane (within 30°). For Arg, the guanidinium plane must also be stacked or T-shaped against the ring (within 30°). |
 | π–π stacking | `pipi` | Aromatic ring centers within 7.2 Å, unless both rings lie edge-on to the line between their centers (side by side in one plane, both within 30°). `PiPiDetector(detailed_classification=True)` labels each contact `stacked_face_to_face`, `stacked_offset`, `t_shaped`, or `intermediate` in its metadata. Aromatic: Phe, Tyr, Trp, His, phosphotyrosine, and planar 5- and 6-membered ligand rings. |
 | Hydrophobic | `hydrophobic` | Non-polar side-chain carbons of two hydrophobic residues within 4.0 Å. Hydrophobic: Ala, Val, Leu, Ile, Pro, Phe, Cys, Met, Trp, and ligand carbons bonded only to carbon and hydrogen (and Cl, Br, I). Disulfide-bonded cysteines are excluded. |
-| Base pairing | `basepair` | At least two base polar atoms of two nucleotides within 3.5 Å. |
-| Base stacking | `basestacking` | Base ring centers 3.0–5.5 Å apart with ring planes within 35° of parallel. |
+| Base pairing | `basepair` | At least two hydrogen bonds between the bases of two nucleotides: donor–acceptor within 4.0 Å and D–H···A at least 120°, each donor counted once (with its closest acceptor). These are DSSR's tolerances, looser than `hbond`'s because base pairs stretch in simulations. Stacked neighbors have no base–base hydrogen bonds, so they are not pairs. The contact's metadata lists the bonds, for example `["N1-N3", "N2-O2", "N4-O6"]` for G·C. |
+| Base stacking | `basestacking` | Base ring centers 3.0–5.5 Å apart with best-fit ring planes within 35° of parallel. Includes stacking across strands. |
 | Van der Waals | `vdw` | Any heavy atoms within 4.5 Å, when no other type was found for the pair. |
 
 The detectors run in the order base pairing, base stacking, salt bridge,
@@ -59,10 +59,21 @@ Acids Res.* 2015, 43:W443), which take the halogen-bond geometry from
 Auffinger et al. (*PNAS* 2004, 101:16789) and the metal distance from
 Harding (*Acta Cryst. D* 2001, 57:401).
 
-Nucleic-acid atom roles come from `kinship/chemistry/registry.py`.
+Nucleic-acid atom roles come from `kinship/chemistry/registry.py`, under PDB
+(`DA`, `A`), AMBER (`DA5`, `DA3`, `DAN`, `A5`, `A3`, `AN`), GROMACS (`RA`,
+`RA5`, `RA3`, `RAN`), and CHARMM (`ADE`, `CYT`, `GUA`, `THY`, `URA`) names.
+Terminal nucleotides donate hydrogen bonds from their 5′ and 3′ hydroxyls
+(`HO5'`/`H5T`, `HO3'`/`H3T`). Modified nucleotides (PSU, 5MC, ...) are not
+registered yet and are left out with a warning.
+
 Protein–nucleic acid pairs can form hydrogen bonds, salt bridges with the
-phosphates, π stacking with the bases, and hydrophobic contacts.
-Ligand–nucleobase π stacking is not detected yet.
+phosphates, π stacking with the bases, and hydrophobic contacts with the
+thymine methyl. Named ligands stack on bases (π–π, cation–π) as they do on
+protein rings. Between two nucleotides, hydrogen bonds between bases are
+reported as base pairs, and those involving the sugar-phosphate backbone
+(2′-hydroxyl, phosphate, terminal hydroxyls) as `hbond`. Salt bridges and
+hydrophobic contacts are not scored between nucleotides: they carry no
+cations, and base stacking covers the thymine methyls.
 
 ## Residue parts
 

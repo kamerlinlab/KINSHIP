@@ -27,17 +27,8 @@ _MAX_LISTED = 10
 
 
 def macromolecule_selection() -> str:
-    """Protein and nucleic-acid residues, by MDAnalysis keyword or registry name.
-
-    Read from the registry on every call, so custom residue names registered
-    in ``DEFAULT_CHEMISTRY`` are included.
-    """
-    names = sorted(
-        name
-        for name, chemistry in DEFAULT_CHEMISTRY.entries.items()
-        if chemistry.kind in (MoleculeKind.PROTEIN, MoleculeKind.NUCLEIC_ACID)
-    )
-    return f"(protein or nucleic or resname {' '.join(names)})"
+    """Protein and nucleic-acid residues: ``protein_selection()`` or ``nucleic_selection()``."""
+    return f"({protein_selection()} or {nucleic_selection()})"
 
 
 def protein_selection() -> str:
@@ -55,12 +46,18 @@ def protein_selection() -> str:
 
 
 def nucleic_selection() -> str:
+    """Nucleic-acid residues, by registry name only.
+
+    MDAnalysis's ``nucleic`` keyword is not used: a name it knows but the
+    registry does not would be analyzed without atom roles. Such a residue
+    is left out with a warning instead.
+    """
     names = sorted(
         name
         for name, chemistry in DEFAULT_CHEMISTRY.entries.items()
         if chemistry.kind == MoleculeKind.NUCLEIC_ACID
     )
-    return f"(nucleic or resname {' '.join(names)})"
+    return f"(resname {' '.join(names)})"
 
 
 def solute_selection(ligand_selection: Optional[str] = None) -> str:
@@ -280,17 +277,6 @@ def warn_custom_residue_atoms(universe) -> None:
                 UserWarning,
                 stacklevel=3,
             )
-
-
-def warn_ligands_with_nucleic_acid(universe, ligands) -> None:
-    if len(ligands) == 0 or len(universe.select_atoms(nucleic_selection())) == 0:
-        return
-    warnings.warn(
-        "Ligand–nucleobase stacking is not detected yet: π–π and cation–π "
-        "between ligands and nucleic acids are reported as other interaction types.",
-        UserWarning,
-        stacklevel=3,
-    )
 
 
 def check_fast_ligand_numbering(universe, ligands) -> None:

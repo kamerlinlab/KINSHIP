@@ -1,7 +1,8 @@
 """Superposition: the one least-squares fit used for structures and frames.
 
 :func:`fit` is the rotation and translation for two coordinate sets.
-:func:`superpose` pairs the CA atoms of two structure files and fits them.
+:func:`superpose` pairs the CA atoms (protein) and C4' atoms (nucleic acid)
+of two structure files and fits them.
 """
 
 from __future__ import annotations
@@ -11,9 +12,9 @@ from typing import Dict, Iterable, Optional, Tuple
 
 import numpy as np
 
-from kinship.alignment.sequence_utils import THREE_TO_ONE
+from kinship.alignment.sequence_utils import nucleotide_letters, three_to_one_letter
 from kinship.alignment.msa import pairwise_index_pairs
-from kinship.contacts.selections import protein_selection
+from kinship.contacts.selections import nucleic_selection, protein_selection
 from kinship.preparation.prep_topology import chain_id_of_atom, labelled_universe
 
 
@@ -62,17 +63,19 @@ def superpose(
     mobile_topology: str,
     residue_pairs: Optional[Iterable] = None,
 ) -> Superposition:
-    """Fit the CA atoms of ``mobile_topology`` onto ``reference_topology``.
+    """Fit the anchor atoms of ``mobile_topology`` onto ``reference_topology``.
 
-    Without ``residue_pairs``, residues are paired by chain and number, then
-    by number alone, when the structures share numbering (see
-    ``SAME_NUMBERING_IDENTITY``); otherwise by sequence alignment.
+    Anchors are protein CA and nucleic-acid C4' atoms. Without
+    ``residue_pairs``, protein and nucleic acid are paired separately: by
+    chain and number, then by number alone, when the structures share
+    numbering (see ``SAME_NUMBERING_IDENTITY``); otherwise by sequence
+    alignment.
 
     ``residue_pairs`` gives the pairing instead, as (reference residue,
     mobile residue), for example residues on the same MSA column. A residue
     is a (chain, number) tuple, or a number alone, which picks the first
-    chain with that number. Pairs without a CA in either structure are
-    skipped.
+    chain with that number. Pairs without an anchor atom in either
+    structure are skipped.
 
     Files without chain IDs are labelled the way contact analysis labels
     them, so residue keys match contact endpoints.
@@ -80,13 +83,13 @@ def superpose(
     reference = _labelled_universe(reference_topology)
     mobile = _labelled_universe(mobile_topology)
     if residue_pairs is None:
-        reference_ca, mobile_ca = _match_ca_atoms(reference, mobile)
+        reference_anchors, mobile_anchors = _match_anchor_atoms(reference, mobile)
     else:
-        reference_ca, mobile_ca = _ca_atoms_for_pairs(reference, mobile, residue_pairs)
-    rotation, translation = fit(reference_ca.positions, mobile_ca.positions)
+        reference_anchors, mobile_anchors = _anchor_atoms_for_pairs(reference, mobile, residue_pairs)
+    rotation, translation = fit(reference_anchors.positions, mobile_anchors.positions)
     residues = {
         (_chain(atom), int(atom.resid)): (str(partner.resname), int(partner.resid), _chain(partner))
-        for partner, atom in zip(reference_ca, mobile_ca)
+        for partner, atom in zip(reference_anchors, mobile_anchors)
     }
     return Superposition(rotation, translation, residues)
 
@@ -99,8 +102,16 @@ def _chain(atom) -> str:
     return chain_id_of_atom(atom)
 
 
-def _protein_ca(universe):
-    return universe.select_atoms(f"{protein_selection()} and name CA")
+# Anchor atom of each kind of residue, with its one-letter code and scoring.
+_ANCHORS = (
+    (lambda: f"{protein_selection()} and name CA", three_to_one_letter, False),
+    (lambda: f"{nucleic_selection()} and name C4'", nucleotide_letters, True),
+)
+
+
+def _anchor_atoms(universe):
+    """Protein CA and nucleic-acid C4' atoms."""
+    return universe.select_atoms(" or ".join(f"({selection()})" for selection, _, _ in _ANCHORS))
 
 
 def _pairs_by_number(ref_keys, ref_sequence, mobile_keys, mobile_sequence):
@@ -125,37 +136,42 @@ def _pairs_by_number(ref_keys, ref_sequence, mobile_keys, mobile_sequence):
     return pairs
 
 
-def _match_ca_atoms(reference, mobile):
-    """Equal-length CA AtomGroups of corresponding residues."""
-    ref_ca = _protein_ca(reference)
-    mobile_ca = _protein_ca(mobile)
-    if len(ref_ca) == 0 or len(mobile_ca) == 0:
-        raise ValueError("Both structures need protein CA atoms for superposition")
-
-    ref_seq = "".join(THREE_TO_ONE.get(atom.resname.upper(), "X") for atom in ref_ca)
-    mobile_seq = "".join(THREE_TO_ONE.get(atom.resname.upper(), "X") for atom in mobile_ca)
+def _match_anchor_atoms(reference, mobile):
+    """Equal-length anchor AtomGroups of corresponding residues, protein then nucleic acid."""
 
     def keys(atoms, with_chain: bool):
         return [(_chain(atom), int(atom.resid)) if with_chain else int(atom.resid) for atom in atoms]
 
-    for with_chain in (True, False):
-        pairs = _pairs_by_number(
-            keys(ref_ca, with_chain), ref_seq, keys(mobile_ca, with_chain), mobile_seq
+    ref_matched, mobile_matched = reference.atoms[[]], mobile.atoms[[]]
+    for selection, letters, nucleic in _ANCHORS:
+        ref_atoms = reference.select_atoms(selection())
+        mobile_atoms = mobile.select_atoms(selection())
+        if len(ref_atoms) == 0 or len(mobile_atoms) == 0:
+            continue
+        ref_seq = letters([str(name) for name in ref_atoms.resnames])
+        mobile_seq = letters([str(name) for name in mobile_atoms.resnames])
+        for with_chain in (True, False):
+            pairs = _pairs_by_number(
+                keys(ref_atoms, with_chain), ref_seq, keys(mobile_atoms, with_chain), mobile_seq
+            )
+            if pairs:
+                break
+        else:
+            pairs = pairwise_index_pairs(ref_seq, mobile_seq, nucleic=nucleic)
+        ref_matched += ref_atoms[[i for i, _ in pairs]]
+        mobile_matched += mobile_atoms[[j for _, j in pairs]]
+    if len(ref_matched) < 3:
+        raise ValueError(
+            "Could not match at least 3 protein CA or nucleic-acid C4' atoms between structures"
         )
-        if pairs:
-            break
-    else:
-        pairs = pairwise_index_pairs(ref_seq, mobile_seq)
-    if len(pairs) < 3:
-        raise ValueError("Could not match at least 3 CA atoms between structures")
-    return ref_ca[[i for i, _ in pairs]], mobile_ca[[j for _, j in pairs]]
+    return ref_matched, mobile_matched
 
 
-def _ca_atoms_for_pairs(reference, mobile, residue_pairs):
-    """Equal-length CA AtomGroups for the given (reference, mobile) residue pairs."""
+def _anchor_atoms_for_pairs(reference, mobile, residue_pairs):
+    """Equal-length anchor AtomGroups for the given (reference, mobile) residue pairs."""
 
     def by_residue(universe):
-        atoms = _protein_ca(universe)
+        atoms = _anchor_atoms(universe)
         found = {}
         for index, atom in enumerate(atoms):
             found.setdefault((_chain(atom), int(atom.resid)), index)
@@ -168,13 +184,15 @@ def _ca_atoms_for_pairs(reference, mobile, residue_pairs):
             return (chain or None, int(number))
         return (None, int(residue))
 
-    ref_ca, ref_index = by_residue(reference)
-    mobile_ca, mobile_index = by_residue(mobile)
+    ref_anchors, ref_index = by_residue(reference)
+    mobile_anchors, mobile_index = by_residue(mobile)
     pairs = [
         (ref_index[key(first)], mobile_index[key(second)])
         for first, second in residue_pairs
         if key(first) in ref_index and key(second) in mobile_index
     ]
     if len(pairs) < 3:
-        raise ValueError("Could not match at least 3 CA atoms between structures")
-    return ref_ca[[i for i, _ in pairs]], mobile_ca[[j for _, j in pairs]]
+        raise ValueError(
+            "Could not match at least 3 protein CA or nucleic-acid C4' atoms between structures"
+        )
+    return ref_anchors[[i for i, _ in pairs]], mobile_anchors[[j for _, j in pairs]]

@@ -11,8 +11,8 @@ Construct interactions with `Endpoint` values:
 from kinship import Endpoint, Interaction, InteractionType, MoleculeKind
 
 interaction = Interaction(
-    Endpoint(MoleculeKind.PROTEIN, "ARG", 42, "A", "sidechain"),
-    Endpoint(MoleculeKind.NUCLEIC_ACID, "DG", 8, "B", "base"),
+    Endpoint(MoleculeKind.PROTEIN, "ARG", 42, "A", "sc"),
+    Endpoint(MoleculeKind.NUCLEIC_ACID, "DG", 8, "B", "sc"),
     InteractionType.HBOND,
 )
 ```
@@ -179,3 +179,23 @@ keyword-only, and unknown ones raise `TypeError`. For a `ContactResult`, use
 - `ProteinPathNetwork.from_structure`/`from_network`/`from_kin` take
   `ligands=` to add ligand nodes, which are never ranked. Without it, contacts
   with ligands are left out with a warning.
+
+## Nucleic acids
+
+- Every MDAnalysis nucleic-acid residue name, plus the AMBER RNA terminals
+  (`A5`, `A3`, `AN`, ...), is registered with full atom roles. Names such as
+  `DA5` or `RU` used to get van der Waals contacts only. Selections use the
+  registry instead of MDAnalysis's `nucleic` keyword, so an unregistered
+  nucleotide (a modified base) is left out with a warning.
+- `basepair` needs at least two base–base hydrogen bonds (4.0 Å, 120°)
+  instead of two polar atoms within 3.5 Å, so stacked neighbors are no
+  longer reported as pairs. `basestacking` now checks the angle between the
+  base planes, which it used to skip. Both report part `sc` instead of
+  `"base"`.
+- Hydrogen bonds between nucleotides that involve the sugar-phosphate
+  backbone are reported as `hbond`; they were skipped. Ligand–nucleobase
+  π–π and cation–π are detected; the warning that they were not is gone.
+- `sequence_from_topology` returns a `StructureSequence` (`protein`,
+  `nucleic`, `residue_map`) instead of a `(sequence, residue_map)` tuple.
+  `KINNetwork.align()` aligns nucleic acid as its own block after the
+  protein. Superposition anchors are protein CA and nucleic-acid C4′ atoms.

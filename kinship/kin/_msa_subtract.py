@@ -6,7 +6,9 @@ from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.core.contact_result import ContactResult
 from kinship.kin._msa_positions import StructurePositions, is_ligand_position, position_order
 from kinship.alignment.superposition import superpose
-from kinship.contacts.detectors.base import residue_atoms
+from kinship.chemistry import DEFAULT_CHEMISTRY
+from kinship.contacts.detectors.base import names_clause, residue_atoms
+from kinship.core.endpoints import MoleculeKind
 from kinship.preparation.prep_topology import coordinate_file
 
 
@@ -214,7 +216,15 @@ _HEAVY_ATOMS = "not name H*"
 _HYDROPHOBIC_ATOMS = "name C* and not name CA C"
 
 
-def _atom_clause(contact_type: str, part: Optional[str]) -> str:
+def _atom_clause(contact_type: str, part: Optional[str], residue_name: str) -> str:
+    """Atoms of one part: protein by name, a nucleotide's backbone and base from the registry."""
+    chemistry = DEFAULT_CHEMISTRY.get(residue_name)
+    if chemistry is not None and chemistry.kind == MoleculeKind.NUCLEIC_ACID:
+        if contact_type == "hydrophobic":
+            return names_clause(chemistry.hydrophobic_atoms)
+        backbone = names_clause(chemistry.backbone_atoms)
+        parts = {"mc": f"{backbone} and not name H*", "sc": f"not name H* and not {backbone}"}
+        return parts.get(part, _HEAVY_ATOMS)
     if contact_type == "hydrophobic":
         return _HYDROPHOBIC_ATOMS
     return _PART_ATOMS.get(part, _HEAVY_ATOMS)
@@ -243,12 +253,20 @@ class _PartnerGeometry:
             self._universes[structure] = universe
         return self._universes[structure]
 
-    def _residue(self, universe, structure: str, resid: int, clause: str):
-        chain = _protein_chain(self.results[structure])
-        atoms = residue_atoms(universe, resid, chain, clause)
-        if len(atoms) == 0 and chain:
-            atoms = residue_atoms(universe, resid, "", clause)
-        return atoms
+    def _residue(self, universe, structure: str, column: int, contact_type: str, part: Optional[str]):
+        """Atoms of ``part`` of the residue on ``column``, in that residue's own chain."""
+        resid = self.mapper.residue_at(structure, column)
+        if resid is None:
+            return None
+        chain = self.mapper.chain_at(structure, column) or ""
+        residue = residue_atoms(universe, resid, chain)
+        if len(residue) == 0 and chain:
+            chain = ""
+            residue = residue_atoms(universe, resid, chain)
+        if len(residue) == 0:
+            return residue
+        clause = _atom_clause(contact_type, part, str(residue.resnames[0]))
+        return residue_atoms(universe, resid, chain, clause)
 
     def closest(self, contact: Dict) -> Tuple[Optional[float], Optional[str]]:
         """(distance in Å, structure) over ``names``, or (None, None) without coordinates."""
@@ -261,30 +279,14 @@ class _PartnerGeometry:
             universe = self._universe(structure)
             if universe is None:
                 continue
-            resid1 = self.mapper.residue_at(structure, contact["msa_pos1"])
-            resid2 = self.mapper.residue_at(structure, contact["msa_pos2"])
-            if resid1 is None or resid2 is None:
-                continue
-            first = self._residue(universe, structure, resid1, _atom_clause(contact["type"], contact.get("res1_part")))
-            second = self._residue(universe, structure, resid2, _atom_clause(contact["type"], contact.get("res2_part")))
-            if len(first) == 0 or len(second) == 0:
+            first = self._residue(universe, structure, contact["msa_pos1"], contact["type"], contact.get("res1_part"))
+            second = self._residue(universe, structure, contact["msa_pos2"], contact["type"], contact.get("res2_part"))
+            if first is None or second is None or len(first) == 0 or len(second) == 0:
                 continue
             distance = float(distance_array(first.positions, second.positions).min())
             if best[0] is None or distance < best[0]:
                 best = (distance, structure)
         return best
-
-
-def _protein_chain(result: ContactResult) -> str:
-    from collections import Counter
-
-    chains = Counter(
-        endpoint.chain
-        for interaction in result.interactions
-        for endpoint in (interaction.endpoint1, interaction.endpoint2)
-        if not endpoint.is_water
-    )
-    return chains.most_common(1)[0][0] if chains else ""
 
 
 def _within_tolerance(contact: Dict, cutoffs: Mapping[str, float], tolerance: Optional[float]) -> bool:

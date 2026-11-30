@@ -210,7 +210,9 @@ class MSAAligner:
         """
         if len(sequences) < 2:
             raise ValueError("Need at least 2 sequences to align")
-        
+        # Before the scratch folder exists, so a missing MUSCLE leaves nothing behind.
+        muscle = self._check_muscle()
+
         scratch = tempfile.mkdtemp(prefix="kinship-msa-", dir=os.getcwd())
         input_file = os.path.join(scratch, "input.fasta")
         output_file = os.path.join(scratch, "output.afa")
@@ -220,7 +222,7 @@ class MSAAligner:
         
         try:
             # Build MUSCLE command
-            cmd = [self._check_muscle()]
+            cmd = [muscle]
             
             if super5:
                 cmd.extend(["-super5", input_file, "-output", output_file])
@@ -303,8 +305,11 @@ def find_muscle(muscle_exe: str = "muscle") -> Optional[str]:
     return None
 
 
-def pairwise_index_pairs(first: str, second: str) -> List[Tuple[int, int]]:
-    """0-based (first, second) index of every residue pair in a BLOSUM62 alignment.
+def pairwise_index_pairs(first: str, second: str, nucleic: bool = False) -> List[Tuple[int, int]]:
+    """0-based (first, second) index of every residue pair in a global alignment.
+
+    Proteins are scored with BLOSUM62 and nucleic acids (``nucleic=True``)
+    with NUC.4.4, where U scores as T so DNA and RNA align.
 
     Global alignment with free end gaps: unmatched residues at either end of
     either sequence cost nothing. A short sequence aligned to a longer one
@@ -312,20 +317,22 @@ def pairwise_index_pairs(first: str, second: str) -> List[Tuple[int, int]]:
     as internal ones, the extra residues are as expensive at the end as
     anywhere else, and the short sequence's ends get scattered across them.
 
-    Letters outside BLOSUM62 are aligned as X.
+    Letters outside the matrix are aligned as X (protein) or N (nucleic acid).
     """
     from Bio.Align import PairwiseAligner, substitution_matrices
 
     aligner = PairwiseAligner()
     aligner.mode = "global"
-    aligner.substitution_matrix = substitution_matrices.load("BLOSUM62")
+    aligner.substitution_matrix = substitution_matrices.load("NUC.4.4" if nucleic else "BLOSUM62")
     aligner.open_gap_score = -10
     aligner.extend_gap_score = -0.5
     aligner.end_gap_score = 0
     alphabet = set(aligner.substitution_matrix.alphabet)
+    unknown = "N" if nucleic else "X"
 
     def known(sequence: str) -> str:
-        return "".join(c if c in alphabet else "X" for c in sequence.upper())
+        sequence = sequence.upper().replace("U", "T") if nucleic else sequence.upper()
+        return "".join(c if c in alphabet else unknown for c in sequence)
 
     alignment = next(iter(aligner.align(known(first), known(second))))
     return [
@@ -348,8 +355,8 @@ def _gapped_rows(first: str, second: str, pairs: List[Tuple[int, int]]) -> Tuple
     return "".join(rows[0]), "".join(rows[1])
 
 
-def pairwise_msa(sequences: Dict[str, str]) -> MultipleSequenceAlignment:
-    """BLOSUM62 alignment of exactly two sequences, as a two-row MSA.
+def pairwise_msa(sequences: Dict[str, str], nucleic: bool = False) -> MultipleSequenceAlignment:
+    """Alignment of exactly two sequences, as a two-row MSA.
 
     See :func:`pairwise_index_pairs` for the scoring.
     """
@@ -357,7 +364,7 @@ def pairwise_msa(sequences: Dict[str, str]) -> MultipleSequenceAlignment:
         raise ValueError("A pairwise alignment needs exactly two sequences")
     (first, first_seq), (second, second_seq) = sequences.items()
     first_row, second_row = _gapped_rows(
-        first_seq, second_seq, pairwise_index_pairs(first_seq, second_seq)
+        first_seq, second_seq, pairwise_index_pairs(first_seq, second_seq, nucleic=nucleic)
     )
     return MultipleSequenceAlignment(
         sequences={first: first_row, second: second_row},
@@ -372,8 +379,9 @@ def align_sequences(
     sequences: Dict[str, str],
     muscle_exe: str = "muscle",
     aligner: str = "auto",
+    nucleic: bool = False,
 ) -> MultipleSequenceAlignment:
-    """Align sequences with the pairwise aligner or MUSCLE.
+    """Align protein, or nucleic-acid (``nucleic=True``), sequences with the pairwise aligner or MUSCLE.
 
     ``aligner``:
 
@@ -399,7 +407,7 @@ def align_sequences(
                 f"aligner='pairwise' aligns exactly two sequences, not {len(sequences)}; "
                 "use aligner='muscle'"
             )
-        return pairwise_msa(sequences)
+        return pairwise_msa(sequences, nucleic=nucleic)
 
     muscle = find_muscle(muscle_exe)
     if muscle is None:
@@ -413,4 +421,25 @@ def align_sequences(
         f"{reason}. Aligning {len(sequences)} sequences with MUSCLE needs MUSCLE: "
         "conda install bioconda::muscle, or pass muscle_exe= or msa="
         + (", or aligner='pairwise'." if len(sequences) == 2 else ".")
+    )
+
+
+def join_blocks(
+    names: List[str],
+    blocks: List[MultipleSequenceAlignment],
+    method: str,
+) -> MultipleSequenceAlignment:
+    """One MSA whose rows are each structure's block rows side by side.
+
+    Protein and nucleic acid are aligned separately and joined, so their
+    columns never mix. A structure missing from a block gets gaps there.
+    """
+    rows = {name: [] for name in names}
+    for block in blocks:
+        width = block.alignment_length
+        for name in names:
+            rows[name].append(block.sequences.get(name, "-" * width))
+    return MultipleSequenceAlignment(
+        sequences={name: "".join(parts) for name, parts in rows.items()},
+        method=method,
     )

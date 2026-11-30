@@ -22,6 +22,12 @@ def angle_between_vectors(v1: np.ndarray, v2: np.ndarray) -> float:
     return angle * RADIANS_TO_DEGREES
 
 
+def plane_normal(positions: np.ndarray) -> np.ndarray:
+    """Unit normal of the plane that best fits ``positions`` (three or more atoms)."""
+    points = np.asarray(positions, dtype=float)
+    return np.linalg.svd(points - points.mean(axis=0))[2][-1]
+
+
 def _unit_vector(vector: np.ndarray) -> np.ndarray:
     """Return the unit vector of the input vector."""
     norm = np.linalg.norm(vector)

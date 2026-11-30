@@ -12,7 +12,7 @@ from kinship.core.interaction_network import InteractionNetwork
 from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.core.contact_result import ContactResult
-from kinship.alignment.msa import MultipleSequenceAlignment, align_sequences
+from kinship.alignment.msa import MultipleSequenceAlignment, align_sequences, join_blocks
 from kinship.alignment.structure_alignment import align_structures
 from kinship.alignment.residue_mapping import ResidueMapper
 from kinship.core.endpoints import MoleculeKind
@@ -229,11 +229,16 @@ class KINNetwork(InteractionNetwork):
         ``bin``). ``aligner="structure"`` aligns them by structure instead
         (CE on CA atoms; see :func:`~kinship.alignment.structure_alignment.align_structures`),
         for homologs whose sequences align unreliably.
-        ``metadata["alignment_method"]`` records which was used.
+
+        Nucleic acid is aligned as its own block, by sequence (NUC.4.4 with
+        U scored as T, or MUSCLE), and its columns follow the protein's.
+        Every nucleic-acid chain is read, in file order. ``aligner="structure"``
+        applies to the protein block only.
+        ``metadata["alignment_method"]`` records which aligners were used.
 
         Args:
-            chain: Chain to read sequences and residue numbers from. Files
-                without chain IDs use every protein residue.
+            chain: Protein chain to read sequences and residue numbers from.
+                Files without chain IDs use every protein residue.
             muscle_exe: MUSCLE executable name or path.
             aligner: ``"auto"`` (pairwise for two structures, MUSCLE for more),
                 ``"pairwise"`` (two structures only), ``"muscle"`` (any
@@ -242,7 +247,9 @@ class KINNetwork(InteractionNetwork):
                 reference residue share a column. Pass ``"muscle"`` to align
                 two structures with MUSCLE. A required MUSCLE that is missing
                 or fails raises an error. Ignored when ``msa`` is given.
-            msa: A precomputed alignment whose sequence names are the structure IDs.
+            msa: A precomputed alignment whose sequence names are the
+                structure IDs. Each row holds the protein residues followed
+                by the nucleic-acid residues, as ``residue_maps`` lists them.
             residue_maps: Sequence index to (resname, PDB residue number,
                 chain) per structure. Read from each structure file by
                 default. The chain may be left out when no residue number
@@ -253,7 +260,9 @@ class KINNetwork(InteractionNetwork):
             selections: Per structure ID, the residues to align in place of
                 ``chain``: an MDAnalysis selection, or a list of selections
                 joined in order (for example ``["resid 250:498", "resid 1:249"]``
-                to align a dimer's second subunit first).
+                to align a dimer's second subunit first). Selected protein
+                and nucleic-acid residues go to their own blocks, each in
+                the order selected.
 
         Returns:
             This network.
@@ -274,19 +283,13 @@ class KINNetwork(InteractionNetwork):
                     read[structure_id] = sequence_from_topology(
                         path, chain=chain, selection=selections.get(structure_id)
                     )
-        if msa is None and aligner == "structure":
-            msa = align_structures(read, paths, reference=reference)
-        elif msa is None:
-            msa = align_sequences(
-                {structure_id: sequence for structure_id, (sequence, _) in read.items()},
-                muscle_exe=muscle_exe,
-                aligner=aligner,
-            )
+        if msa is None:
+            msa = _align_blocks(read, paths, reference, aligner, muscle_exe)
         missing =[structure_id for structure_id in self.results if structure_id not in msa.names]
         if missing:
             raise ValueError(f"Structures {missing} are not in the alignment ({msa.names})")
         if residue_maps is None:
-            residue_maps = {structure_id: mapping for structure_id, (_, mapping) in read.items()}
+            residue_maps = {structure_id: sequence.residue_map for structure_id, sequence in read.items()}
         self.alignment = ResidueMapper(
             msa,
             reference=reference,
@@ -965,3 +968,43 @@ class KINNetwork(InteractionNetwork):
         return (f"KINNetwork(name='{self.name}', "
                 f"structures={len(self.structures)}, "
                 f"interactions={len(self.interactions)}{aligned})")
+
+
+def _align_blocks(read, paths, reference: str, aligner: str, muscle_exe: str) -> MultipleSequenceAlignment:
+    """Align the protein block, then the nucleic-acid block, and join them.
+
+    ``read`` maps each structure ID to its
+    :class:`~kinship.alignment.sequence_utils.StructureSequence`.
+    """
+    protein = {name: sequence.protein for name, sequence in read.items() if sequence.protein}
+    nucleic = {name: sequence.nucleic for name, sequence in read.items() if sequence.nucleic}
+    blocks, methods = [], []
+    if aligner == "structure":
+        if not protein:
+            raise ValueError(
+                "aligner='structure' aligns protein CA atoms, and no structure has protein "
+                "residues; nucleic acids are aligned by sequence, so use the default aligner"
+            )
+        blocks.append(align_structures(
+            {name: (read[name].protein, read[name].protein_map) for name in protein},
+            paths,
+            reference=reference,
+        ))
+        methods.append(blocks[-1].method)
+    elif protein:
+        blocks.append(_sequence_block(protein, aligner, muscle_exe, nucleic=False))
+        methods.append(blocks[-1].method)
+    if nucleic:
+        block = _sequence_block(
+            nucleic, "auto" if aligner == "structure" else aligner, muscle_exe, nucleic=True
+        )
+        blocks.append(block)
+        methods.append(f"nucleic acid: {block.method}")
+    return join_blocks(list(read), blocks, "; ".join(methods))
+
+
+def _sequence_block(sequences, aligner: str, muscle_exe: str, nucleic: bool) -> MultipleSequenceAlignment:
+    """One block's alignment; a block only one structure has is its own row."""
+    if len(sequences) == 1:
+        return MultipleSequenceAlignment(sequences=dict(sequences), method="unaligned")
+    return align_sequences(sequences, muscle_exe=muscle_exe, aligner=aligner, nucleic=nucleic)
