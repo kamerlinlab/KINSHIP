@@ -139,8 +139,10 @@ and OW. Pass others with `water_names=`:
 result = analyzer.analyze("system.prmtop", "traj.nc", include_waters=True, water_names=["T3P"])
 ```
 
-The water oxygen may be named O, O1, or OW. To change the defaults for every
-analysis, edit `DEFAULT_WATER_NAMES` in `kinship/core/endpoints.py`.
+The water oxygen may be named O, O1, OW, or OH2 (CHARMM TIP3P), and its
+hydrogens H1/H2 or HW1/HW2. To change the defaults for every analysis, edit
+`DEFAULT_WATER_NAMES`, `WATER_OXYGEN_NAMES`, or `WATER_HYDROGEN_NAMES` in
+`kinship/core/endpoints.py`.
 
 ### Non-standard residues
 

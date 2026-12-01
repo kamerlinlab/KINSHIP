@@ -920,16 +920,27 @@ def test_protein_nucleic_contacts_are_typed(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "water, hydrogens",
-    [("HOH", ("H1", "H2")), ("WAT", ("H1", "H2")), ("TIP4", ("HW1", "HW2")), ("SPC", ("HW1", "HW2"))],
+    "water, oxygen, hydrogens",
+    [
+        ("HOH", "O", ("H1", "H2")),
+        ("WAT", "O", ("H1", "H2")),
+        ("TIP4", "OW", ("HW1", "HW2")),
+        ("SPC", "O", ("HW1", "HW2")),
+        ("SOL", "OW", ("HW1", "HW2")),
+        ("TIP3", "OH2", ("H1", "H2")),  # CHARMM TIP3P
+    ],
 )
-def test_every_default_water_name_donates_hydrogen_bonds(tmp_path, water, hydrogens):
-    """The detailed H-bond tables used to let only WAT, SOL, and TIP3 donate."""
+def test_every_default_water_name_donates_hydrogen_bonds(tmp_path, water, oxygen, hydrogens):
+    """Every default water name and force-field oxygen name donates.
+
+    The detailed H-bond tables used to let only WAT, SOL, and TIP3 donate, and
+    CHARMM's OH2 oxygen was not a water donor or acceptor at all.
+    """
     pdb = _write_pdb(tmp_path / "water_donor.pdb", [
         ("CA", "ALA", 1, (0.0, 0.0, 0.0), "C"),
         ("C", "ALA", 1, (1.5, 0.0, 0.0), "C"),
         ("O", "ALA", 1, (2.0, 1.2, 0.0), "O"),
-        ("O", water, 10, (2.0, 4.1, 0.0), "O", "HETATM"),
+        (oxygen, water, 10, (2.0, 4.1, 0.0), "O", "HETATM"),
         (hydrogens[0], water, 10, (2.0, 3.14, 0.0), "H", "HETATM"),
         (hydrogens[1], water, 10, (2.9, 4.4, 0.0), "H", "HETATM"),
     ])

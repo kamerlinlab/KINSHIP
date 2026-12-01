@@ -16,7 +16,7 @@ from kinship.chemistry.residue_spec import (
     merge_custom_atoms,
     resolve_role_sets,
 )
-from kinship.core.endpoints import MoleculeKind
+from kinship.core.endpoints import WATER_OXYGEN_NAMES, MoleculeKind
 
 PROTEIN_BACKBONE_ATOMS = frozenset({"N", "CA", "C", "O", "OXT"})
 
@@ -203,7 +203,11 @@ def _build_default_registry() -> ChemistryRegistry:
     )
     registry.register(
         {"HOH", "WAT", "H2O", "SOL", "TIP3", "TIP4", "TIP5", "SPC", "OW"},
-        ResidueChemistry(kind=MoleculeKind.WATER, donors=frozenset({"O", "OW"}), acceptors=frozenset({"O", "OW"})),
+        ResidueChemistry(
+            kind=MoleculeKind.WATER,
+            donors=frozenset(WATER_OXYGEN_NAMES),
+            acceptors=frozenset(WATER_OXYGEN_NAMES),
+        ),
     )
     return registry
 
