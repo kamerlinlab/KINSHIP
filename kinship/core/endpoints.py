@@ -48,6 +48,10 @@ DEFAULT_WATER_NAMES = frozenset({
     "SPC",
     "OW",
 })
+# Water oxygen and hydrogen names across force fields: AMBER (O, H1/H2),
+# GROMACS (OW, HW1/HW2), and CHARMM TIP3P (OH2, H1/H2).
+WATER_OXYGEN_NAMES = ("O", "O1", "OW", "OH2")
+WATER_HYDROGEN_NAMES = ("H1", "H2", "HW1", "HW2")
 _WATER_SITE_NAMES = {"WCL"}
 
 

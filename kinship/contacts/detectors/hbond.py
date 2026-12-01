@@ -17,7 +17,7 @@ from kinship.contacts.detectors.base import (
     residue_atoms,
 )
 from kinship.core.interaction import Interaction
-from kinship.core.endpoints import Endpoint
+from kinship.core.endpoints import WATER_HYDROGEN_NAMES, WATER_OXYGEN_NAMES, Endpoint
 from kinship.contacts.geometry_utils import angle_between_vectors
 from kinship.contacts.hydrogen_utils import get_hydrogens_for_donor
 
@@ -99,10 +99,9 @@ add_custom_atoms(
 )
 
 # A water (any name in the analysis's ``water_names``) donates and accepts
-# through its oxygen. Hydrogen names differ by water model (H1/H2, HW1/HW2);
-# absent names fall back to the distance-based search.
-_WATER_OXYGENS = ("O", "O1", "OW")
-_WATER_HYDROGENS = ("H1", "H2", "HW1", "HW2")
+# through its oxygen. Absent hydrogen names fall back to the distance-based search.
+_WATER_OXYGENS = WATER_OXYGEN_NAMES
+_WATER_HYDROGENS = WATER_HYDROGEN_NAMES
 
 
 @dataclass
