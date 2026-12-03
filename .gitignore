@@ -49,6 +49,7 @@ htmlcov/
 # Output files
 output_*.py
 *.png
+!docs/images/*.png
 *.pdf
 density_clusters*
 
