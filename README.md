@@ -1,5 +1,10 @@
 # KINSHIP
 
+
+<p align="center">
+  <img src="docs/images/kinship_toc.png" alt="KINSHIP: a protein surrounded by water molecules, branching into KIF, KIN, WatCon, and PPN" width="400">
+</p>
+
 KINSHIP analyzes non-covalent interaction networks in macromolecules, including proteins, nucleic acids, including nearby waters and
 ligands. It combines functionality from
 [KIN (Key Interaction Networks)](https://github.com/kamerlinlab/KIN),
@@ -20,15 +25,13 @@ ligands. It combines functionality from
 
 ## What's new
 
-- **All-in-one use.** Building a KIN, KIF, or WatCon network computes its
-  contacts directly; there is no contact CSV to write first. Protein, nucleic
-  acid, named ligands, waters, and water sites are endpoints of one contact
+- **All-in-one use.** Protein, nucleic
+  acid, named ligands, waters, and water sites are endpoints of one unified contact
   model, so results from every analysis can be compared, combined, and
   subtracted.
 - **Faster contact calculation.** A vectorized trajectory mode scores salt
-  bridges, hydrogen bonds, metal coordination, halogen bonds, hydrophobic,
-  π–π, and cation–π contacts on every frame, and runs across processes with
-  `n_jobs`.
+  bridges, hydrogen bonds, hydrophobic, π–π, and cation–π contacts on every
+  frame, and runs across processes with `n_jobs`.
 - **Nucleic acid support.** Previously only protein (and, in WatCon, water)
   residues were analyzed. DNA and RNA are now analyzed in contacts and in KIN,
   KIF, and WatCon networks, with base pairing and base stacking, and their
