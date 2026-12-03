@@ -1,5 +1,9 @@
 # KINSHIP
 
+<p align="center">
+  <img src="images/kinship_toc.png" alt="KINSHIP: a protein surrounded by water molecules, branching into KIF, KIN, WatCon, and PPN" width="400">
+</p>
+
 KINSHIP analyzes non-covalent interaction networks in macromolecules, including proteins, nucleic acids, including nearby waters and
 ligands. It brings
 [KIN](https://github.com/kamerlinlab/KIN) (Key Interaction Networks),
