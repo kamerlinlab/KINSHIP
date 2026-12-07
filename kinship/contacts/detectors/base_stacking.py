@@ -44,10 +44,10 @@ class BaseStackingDetector(InteractionDetector):
             return None
         return [Interaction(
             Endpoint.from_residue(
-                first.resnames[0], int(res1_num), chain=chain1 or chain_of_atoms(first), part="sc"
+                first.resnames[0], int(res1_num), chain=chain1 or chain_of_atoms(first), part="bs"
             ),
             Endpoint.from_residue(
-                second.resnames[0], int(res2_num), chain=chain2 or chain_of_atoms(second), part="sc"
+                second.resnames[0], int(res2_num), chain=chain2 or chain_of_atoms(second), part="bs"
             ),
             self.interaction_type,
             distance=center_distance,

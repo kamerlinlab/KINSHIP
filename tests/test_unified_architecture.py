@@ -561,7 +561,7 @@ def test_detailed_base_pair_detection(tmp_path):
     detected = BasePairDetector().detect(1, 2, Universe(str(pdb)))
     assert detected and detected[0].interaction_type == InteractionType.BASE_PAIR
     assert detected[0].metadata["atoms"] == ["N3-N1", "N6-O4"]
-    assert {detected[0].endpoint1.part, detected[0].endpoint2.part} == {"sc"}
+    assert {detected[0].endpoint1.part, detected[0].endpoint2.part} == {"bs"}
 
 
 def test_base_pair_needs_hydrogen_bonds_not_just_close_polar_atoms(tmp_path):

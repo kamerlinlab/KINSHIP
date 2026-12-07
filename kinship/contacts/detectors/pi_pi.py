@@ -173,4 +173,7 @@ def aromatic_pair_allowed(chemistry1, chemistry2) -> bool:
 
 
 def ring_part(chemistry) -> str:
-    return "whole" if is_ligand(chemistry) else "sc"
+    """Ligand rings are ``whole``, nucleobases ``bs``, protein side chains ``sc``."""
+    if is_ligand(chemistry):
+        return "whole"
+    return "bs" if is_nucleic(chemistry) else "sc"

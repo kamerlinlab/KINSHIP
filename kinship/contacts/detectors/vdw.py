@@ -5,7 +5,12 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 
 from kinship.core.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, is_ligand, residue_atoms
+from kinship.contacts.detectors.base import (
+    InteractionDetector,
+    is_ligand,
+    nucleic_part_clauses,
+    residue_atoms,
+)
 from kinship.core.interaction import Interaction
 from kinship.core.endpoints import Endpoint
 
@@ -77,9 +82,9 @@ class VanDerWaalsDetector(InteractionDetector):
         if not res1_parts or not res2_parts:
             return None
         
-        # Combine parts (wc = whole chain if both mc and sc)
-        res1_part = "wc" if res1_parts == {"mc", "sc"} else list(res1_parts)[0]
-        res2_part = "wc" if res2_parts == {"mc", "sc"} else list(res2_parts)[0]
+        # Combine parts (wc = whole residue when more than one part touches)
+        res1_part = "wc" if len(res1_parts) > 1 else next(iter(res1_parts))
+        res2_part = "wc" if len(res2_parts) > 1 else next(iter(res2_parts))
         
         return [Interaction(
             Endpoint.from_residue(res1_name, res1_num, chain=chain1, part=res1_part),
@@ -92,17 +97,16 @@ class VanDerWaalsDetector(InteractionDetector):
         """Heavy atoms of each part of one residue.
 
         Protein: main chain ``mc`` and side chain ``sc`` (none for GLY).
-        Nucleotide: sugar-phosphate backbone ``mc`` and base ``sc``. A named
-        ligand is one ``whole`` group.
+        Nucleotide: phosphate backbone ``bb``, sugar ``su``, and base ``bs``.
+        A named ligand is one ``whole`` group.
         """
         chemistry = self._chemistry(universe, res_num, chain, res_name)
         if is_ligand(chemistry):
             return {"whole": residue_atoms(universe, res_num, chain, "not name H*")}
         if chemistry is not None:
-            backbone = " ".join(sorted(chemistry.backbone_atoms))
             return {
-                "mc": residue_atoms(universe, res_num, chain, f"name {backbone} and not name H*"),
-                "sc": residue_atoms(universe, res_num, chain, f"not name H* and not name {backbone}"),
+                part: residue_atoms(universe, res_num, chain, clause)
+                for part, clause in nucleic_part_clauses(chemistry).items()
             }
         groups = {"mc": residue_atoms(universe, res_num, chain, "name N CA C O OXT")}
         if res_name != "GLY":

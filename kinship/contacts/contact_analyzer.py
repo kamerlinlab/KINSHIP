@@ -17,6 +17,8 @@ from kinship.contacts.scorers import Scorer, get_scorer
 from kinship.contacts.detectors.base import (
     InteractionDetector,
     _RESIDUE_CACHE,
+    chemistry_part,
+    is_nucleic,
     install_water_names,
     residue_atom_selection,
 )
@@ -644,9 +646,10 @@ class ContactAnalyzer:
             return str(getattr(atom, "chainID", "") or "")
 
         def _part(atom) -> str:
-            if atom.name in {"N", "O", "OXT", "C4'", "C4*", "P"}:
-                return "mc"
-            return "sc"
+            chemistry = DEFAULT_CHEMISTRY.get(atom.resname)
+            if is_nucleic(chemistry):
+                return chemistry_part(chemistry, atom.name)
+            return "mc" if atom.name in {"N", "O", "OXT"} else "sc"
 
         def _add(atom_a, atom_b, dist: float) -> None:
             key = tuple(sorted((
