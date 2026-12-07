@@ -7,7 +7,7 @@ from kinship.core.contact_result import ContactResult
 from kinship.kin._msa_positions import StructurePositions, is_ligand_position, position_order
 from kinship.alignment.superposition import superpose
 from kinship.chemistry import DEFAULT_CHEMISTRY
-from kinship.contacts.detectors.base import names_clause, residue_atoms
+from kinship.contacts.detectors.base import names_clause, nucleic_part_clauses, residue_atoms
 from kinship.core.endpoints import MoleculeKind
 from kinship.preparation.prep_topology import coordinate_file
 
@@ -172,11 +172,11 @@ def _aligned_frame_transform(results, mapper: ResidueMapper, reference, structur
 
 
 _PACKING_TYPES = {"hydrophobic", "vdw"}
-_SIDECHAIN_PARTS = {"sc", "wc"}
+_SIDECHAIN_PARTS = {"sc", "bs", "wc"}
 
 
 def _sidechain_packing(record: Dict) -> bool:
-    """Hydrophobic contacts are side chain. Van der Waals must involve both."""
+    """Hydrophobic contacts are side chain (or base). Van der Waals must involve both."""
     if record["type"] == "hydrophobic":
         return True
     return (
@@ -217,14 +217,12 @@ _HYDROPHOBIC_ATOMS = "name C* and not name CA C"
 
 
 def _atom_clause(contact_type: str, part: Optional[str], residue_name: str) -> str:
-    """Atoms of one part: protein by name, a nucleotide's backbone and base from the registry."""
+    """Atoms of one part: protein by name, a nucleotide's backbone, sugar, and base from the registry."""
     chemistry = DEFAULT_CHEMISTRY.get(residue_name)
     if chemistry is not None and chemistry.kind == MoleculeKind.NUCLEIC_ACID:
         if contact_type == "hydrophobic":
             return names_clause(chemistry.hydrophobic_atoms)
-        backbone = names_clause(chemistry.backbone_atoms)
-        parts = {"mc": f"{backbone} and not name H*", "sc": f"not name H* and not {backbone}"}
-        return parts.get(part, _HEAVY_ATOMS)
+        return nucleic_part_clauses(chemistry).get(part, _HEAVY_ATOMS)
     if contact_type == "hydrophobic":
         return _HYDROPHOBIC_ATOMS
     return _PART_ATOMS.get(part, _HEAVY_ATOMS)

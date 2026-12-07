@@ -442,7 +442,7 @@ class ContactResult:
             - contact_id: Unique contact identifier (format: RES1NUM-RES2NUM_type)
             - res1_name, res1_num, res2_name, res2_num: Residue info
             - interaction_type: Type of interaction (hbond, hydrophobic, etc.)
-            - res1_part, res2_part: Residue parts involved (mc/sc)
+            - res1_part, res2_part: Residue parts involved (protein mc/sc, nucleotide bb/su/bs, wc, whole)
             - distance: Contact distance
             - occupancy: For binary scoring - fraction of frames present
                         For continuous scoring - mean score value

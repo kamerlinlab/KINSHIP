@@ -264,8 +264,8 @@ structure) replaces the residue numbering read from the files, and
 ### Networks without alignment
 
 Without `align()` (or with `from_structures(..., align=False)`), contacts match
-only when both endpoints (residue name, number, chain, main chain or side
-chain) and the interaction type are identical. MUSCLE is not needed. Use this
+only when both endpoints (residue name, number, chain, and part, such as main
+chain or side chain) and the interaction type are identical. MUSCLE is not needed. Use this
 for structures that already share one numbering, such as an ensemble or
 replicas of one protein.
 

@@ -88,6 +88,7 @@ class ResidueChemistry:
     aromatic_rings: tuple[tuple[str, ...], ...] = ()
     hydrophobic_atoms: frozenset[str] = field(default_factory=frozenset)
     backbone_atoms: frozenset[str] = field(default_factory=frozenset)
+    sugar_atoms: frozenset[str] = field(default_factory=frozenset)
     donor_hydrogens: tuple[tuple[str, tuple[str, ...]], ...] = ()
     halogen_donors: tuple[tuple[str, str], ...] = ()
     metal_atoms: frozenset[str] = field(default_factory=frozenset)
@@ -115,12 +116,14 @@ class ChemistryRegistry:
         return dict(self._entries)
 
 
-# Sugar-phosphate atoms. Their donors and acceptors pair with proteins but not
-# in base pairs.
+# A nucleotide's parts: phosphate backbone ``bb`` (phosphorus, its oxygens, and
+# the linking O5' and O3'), sugar ``su`` (the ribose ring, C5', and O2'), and
+# base ``bs`` (every other atom). Backbone and sugar donors and acceptors pair
+# with proteins but not in base pairs.
 NUCLEIC_BACKBONE_ATOMS = frozenset({
-    "P", "OP1", "OP2", "OP3", "O1P", "O2P", "O3P",
-    "O5'", "C5'", "C4'", "O4'", "C3'", "O3'", "C2'", "O2'", "C1'",
+    "P", "OP1", "OP2", "OP3", "O1P", "O2P", "O3P", "O5'", "O3'",
 })
+NUCLEIC_SUGAR_ATOMS = frozenset({"C5'", "C4'", "O4'", "C3'", "C2'", "O2'", "C1'"})
 _PHOSPHATE_OXYGENS = frozenset({"OP1", "OP2", "OP3", "O1P", "O2P", "O3P"})
 _BACKBONE_ACCEPTORS = _PHOSPHATE_OXYGENS | {"O5'", "O4'", "O3'", "O2'"}
 # RNA 2'-hydroxyl (absent from DNA) and the 5'- and 3'-terminal hydroxyls,
@@ -168,6 +171,7 @@ def _nucleotide(base_donors, base_acceptors, ring, hydrophobic=()) -> ResidueChe
         aromatic_rings=(ring,),
         hydrophobic_atoms=frozenset(hydrophobic),
         backbone_atoms=NUCLEIC_BACKBONE_ATOMS,
+        sugar_atoms=NUCLEIC_SUGAR_ATOMS,
         donor_hydrogens=donors,
     )
 

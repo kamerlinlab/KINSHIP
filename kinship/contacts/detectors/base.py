@@ -92,10 +92,25 @@ def is_ligand(chemistry) -> bool:
 
 
 def chemistry_part(chemistry, atom_name: str) -> str:
-    """Part label of an atom in a ligand (``whole``) or nucleotide (backbone ``mc``, base ``sc``)."""
+    """Part label of an atom in a ligand (``whole``) or nucleotide (backbone ``bb``, sugar ``su``, base ``bs``)."""
     if is_ligand(chemistry):
         return "whole"
+    if is_nucleic(chemistry):
+        if atom_name in chemistry.backbone_atoms:
+            return "bb"
+        return "su" if atom_name in chemistry.sugar_atoms else "bs"
     return "mc" if atom_name in chemistry.backbone_atoms else "sc"
+
+
+def nucleic_part_clauses(chemistry) -> dict:
+    """Heavy-atom clause of each nucleotide part: backbone ``bb``, sugar ``su``, base ``bs``."""
+    backbone = names_clause(chemistry.backbone_atoms)
+    sugar = names_clause(chemistry.sugar_atoms)
+    return {
+        "bb": f"{backbone} and not name H*",
+        "su": f"{sugar} and not name H*",
+        "bs": f"not name H* and not {backbone} and not {sugar}",
+    }
 
 
 def atom_part(chemistry, atom_name: str) -> str:

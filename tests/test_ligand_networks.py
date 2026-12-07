@@ -257,7 +257,7 @@ def test_ligand_stacks_on_a_nucleobase(tmp_path):
     found = _ligand_base_contacts(tmp_path, benzene)
     assert InteractionType.PI_PI in found
     parts = {end.name: end.part for end in (found[InteractionType.PI_PI].endpoint1, found[InteractionType.PI_PI].endpoint2)}
-    assert parts == {"DA": "sc", "LIG": "whole"}
+    assert parts == {"DA": "bs", "LIG": "whole"}
 
 
 def test_ligand_cation_over_a_nucleobase_is_cation_pi(tmp_path):
@@ -915,8 +915,8 @@ def test_protein_nucleic_contacts_are_typed(tmp_path):
     assert {InteractionType.SALT_BRIDGE, InteractionType.HBOND} <= found["LYS"]
     assert InteractionType.PI_PI in found["PHE"]
     # The phosphate is backbone; the base ring is the base.
-    assert parts[("LYS", InteractionType.SALT_BRIDGE)] == "mc"
-    assert parts[("PHE", InteractionType.PI_PI)] == "sc"
+    assert parts[("LYS", InteractionType.SALT_BRIDGE)] == "bb"
+    assert parts[("PHE", InteractionType.PI_PI)] == "bs"
 
 
 @pytest.mark.parametrize(

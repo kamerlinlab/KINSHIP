@@ -34,8 +34,12 @@ gets a `vdw` contact only when no other detector found one. One residue pair
 can have several contacts, for example a side chain–side chain hydrogen bond
 and a main chain–side chain hydrogen bond.
 
-Each contact records the part of each residue involved: `mc` (main chain), `sc`
-(side chain), or `wc` (both, for van der Waals contacts).
+Each contact records the part of each residue involved. A protein residue's
+parts are `mc` (main chain) and `sc` (side chain). A nucleotide's are `bb`
+(phosphate backbone: P, its oxygens, O5′, and O3′), `su` (sugar: C1′–C5′,
+O4′, and O2′), and `bs` (base). A van der Waals contact that touches more than
+one part of a residue records `wc` (whole residue), and a named ligand is
+always `whole`.
 
 The distance and angle criteria for each type are listed in
 [Interaction types](../concepts/interaction-types.md). How detection runs is
@@ -216,7 +220,7 @@ for interaction in hbonds.interactions[:5]:
 | `endpoint1_kind`, `endpoint2_kind` | `protein`, `nucleic_acid`, `ligand`, `water`, or `water_site` |
 | `res1_name`, `res1_num`, `res2_name`, `res2_num` | Residues |
 | `interaction_type` | `saltbridge`, `hbond`, `metal`, `halogenbond`, `hydrophobic`, `pipi`, `cationpi`, `basepair`, `basestacking`, or `vdw` |
-| `res1_part`, `res2_part` | `mc`, `sc`, or `wc` |
+| `res1_part`, `res2_part` | `mc` or `sc` (protein), `bb`, `su`, or `bs` (nucleotide), `wc`, or `whole` (ligand) |
 | `distance` | Distance in Å |
 | `occupancy` | 1 for a single structure; fraction of frames for a trajectory |
 

@@ -98,5 +98,7 @@ class HydrophobicDetector(InteractionDetector):
 
 
 def _part(chemistry) -> str:
-    """Ligands are ``whole``; protein side chains and nucleobase methyls are ``sc``."""
-    return "whole" if is_ligand(chemistry) else "sc"
+    """Ligands are ``whole``, nucleobase methyls ``bs``, protein side chains ``sc``."""
+    if is_ligand(chemistry):
+        return "whole"
+    return "bs" if is_nucleic(chemistry) else "sc"

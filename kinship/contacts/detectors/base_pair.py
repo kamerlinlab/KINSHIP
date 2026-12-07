@@ -14,13 +14,14 @@ MIN_BASE_PAIR_HBONDS = 2
 
 
 def _base_roles(chemistry):
-    """Base donors (with hydrogen names) and acceptors; the sugar-phosphate backbone does not base-pair."""
+    """Base donors (with hydrogen names) and acceptors; the sugar and backbone do not base-pair."""
+    sugar_phosphate = chemistry.backbone_atoms | chemistry.sugar_atoms
     donors = [
         {donor: list(hydrogens)}
         for donor, hydrogens in chemistry.donor_hydrogens
-        if donor not in chemistry.backbone_atoms
+        if donor not in sugar_phosphate
     ]
-    acceptors = sorted(chemistry.acceptors - chemistry.backbone_atoms)
+    acceptors = sorted(chemistry.acceptors - sugar_phosphate)
     return donors, acceptors
 
 
@@ -76,10 +77,10 @@ class BasePairDetector(InteractionDetector):
             return None
         return [Interaction(
             Endpoint.from_residue(
-                first.resnames[0], int(res1_num), chain=chain1 or chain_of_atoms(first), part="sc"
+                first.resnames[0], int(res1_num), chain=chain1 or chain_of_atoms(first), part="bs"
             ),
             Endpoint.from_residue(
-                second.resnames[0], int(res2_num), chain=chain2 or chain_of_atoms(second), part="sc"
+                second.resnames[0], int(res2_num), chain=chain2 or chain_of_atoms(second), part="bs"
             ),
             self.interaction_type,
             distance=min(distance for *_, distance in hbonds),

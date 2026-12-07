@@ -160,8 +160,8 @@ class HydrogenBondDetector(InteractionDetector):
         roles1 = self._roles(universe, res1_num, chain1, res1_name)
         roles2 = self._roles(universe, res2_num, chain2, res2_name)
         # Between two nucleotides, base–base hydrogen bonds belong to the
-        # base-pair detector; those involving the sugar-phosphate backbone
-        # (2'-hydroxyl, phosphate, terminal hydroxyls) are found here.
+        # base-pair detector; those involving the sugar (2'-hydroxyl, O4') or
+        # backbone (phosphate, terminal hydroxyls) are found here.
         both_nucleic = is_nucleic(roles1.chemistry) and is_nucleic(roles2.chemistry)
 
         def combos(donor_roles, acceptor_roles):
@@ -169,8 +169,8 @@ class HydrogenBondDetector(InteractionDetector):
                 (donor, acceptor)
                 for donor, acceptor in itertools.product(donor_roles.donors, acceptor_roles.acceptors)
                 if not both_nucleic
-                or donor_roles.part(next(iter(donor))) == "mc"
-                or acceptor_roles.part(acceptor) == "mc"
+                or donor_roles.part(next(iter(donor))) != "bs"
+                or acceptor_roles.part(acceptor) != "bs"
             ]
 
         # (part on residue 1, part on residue 2, distance) for each direction.
