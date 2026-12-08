@@ -16,6 +16,8 @@
         - set_target_type
         - calculate_importance_scores
         - get_top_interactions
+        - importance_table
+        - importance_to_csv
         - calculate_residue_importance
         - calculate_interaction_frequencies
         - get_n_frames

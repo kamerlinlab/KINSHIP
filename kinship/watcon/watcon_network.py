@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from kinship.analysis.classification import ClassificationAnalyzer, split_by_labels
+from kinship.analysis.importance_table import build_importance_table, member_tokens
 from kinship.analysis.regression import RegressionAnalyzer
 from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.core.contact_result import ContactResult
@@ -289,6 +290,37 @@ class WatConNetwork(InteractionNetwork):
             return dict(self.classification_analyzer.mutual_infos)
         raise ValueError("For a categorical target, method must be 'js_distance' or 'mutual_info'")
 
+    def importance_table(
+        self, n: Optional[int] = None, merge_overlapping: bool = True
+    ) -> pd.DataFrame:
+        """The ``n`` most important water contacts (all with ``None``) as a ranked DataFrame.
+
+        Same columns and merge rule as ``KIFNetwork.importance_table``,
+        described in :mod:`kinship.analysis.importance_table`. Rows are ranked
+        by the absolute score, and the signed Pearson r of
+        ``method="correlation"`` is the ``correlation`` column. Water contacts
+        are hydrogen bonds or metal coordination, so a residue–water pair
+        rarely has two types, and merging seldom changes this table. Scores
+        are calculated with ``method="auto"`` if none exist yet.
+        """
+        if not self.water_importance_scores:
+            self.calculate_water_importance_scores()
+        return build_importance_table(
+            self.trajectory_result.water_contacts(),
+            self.water_importance_scores,
+            self.trajectory_target_values,
+            self.trajectory_target_type,
+            n=n,
+            merge_overlapping=merge_overlapping,
+        )
+
+    def importance_to_csv(
+        self, path: str, n: Optional[int] = None, merge_overlapping: bool = True
+    ) -> None:
+        """Write :meth:`importance_table` to ``path``, values to four decimal places."""
+        table = self.importance_table(n=n, merge_overlapping=merge_overlapping)
+        table.to_csv(path, index=False, float_format="%.4f")
+
     def to_networkx(self):
         """Return an undirected water-aware graph."""
         return build_water_graph(self.interactions)
@@ -464,6 +496,8 @@ class WatConNetwork(InteractionNetwork):
         output_path: str,
         *,
         min_score: float = 0.0,
+        top_n: Optional[int] = None,
+        merge_overlapping: bool = True,
         color_by_type: bool = True,
         ligand_color_by: str = "type",
     ) -> List[Path]:
@@ -472,24 +506,33 @@ class WatConNetwork(InteractionNetwork):
         Sizes follow water importance when ``calculate_water_importance_scores``
         has run, and occupancy otherwise. ``foo.pml`` writes
         ``visualization/foo_watcon_{importance,occupancy}_{interactions,residues}.pml``.
+
+        ``top_n`` draws only the water contacts of the first ``top_n`` rows of
+        :meth:`importance_table` (with the same ``merge_overlapping``), each
+        contact as its own dash, and calculates importance first if needed.
         """
         from kinship.visualization.pymol_export import (
             residue_scores_from_interactions,
             write_dual_pymol,
         )
 
+        drawn = self.interactions
+        if top_n is not None:
+            table = self.importance_table(n=top_n, merge_overlapping=merge_overlapping)
+            tokens = set(member_tokens(table))
+            drawn = [i for i in self.interactions if i.key.to_token() in tokens]
         scores = self.water_importance_scores or None
         # With importance, spheres follow the ranked (water) contacts only, so
         # importance and occupancy are not mixed on one sphere.
         sized = (
-            [i for i in self.interactions if i.endpoint1.is_water or i.endpoint2.is_water]
+            [i for i in drawn if i.endpoint1.is_water or i.endpoint2.is_water]
             if scores
-            else self.interactions
+            else drawn
         )
         residue_scores = residue_scores_from_interactions(sized, scores)
         return write_dual_pymol(
             output_path,
-            interactions=self.interactions,
+            interactions=drawn,
             scores=scores,
             residue_scores=residue_scores,
             min_score=min_score,

@@ -408,6 +408,23 @@ water dashes and spheres by them. The analyzer behind the scores is
 `md.regression_analyzer` (continuous) or `md.classification_analyzer` (two
 states), with the same methods as on the [KIF page](kif.md).
 
+`importance_table(n=None, merge_overlapping=True)` returns the ranked water
+contacts as a DataFrame, and `importance_to_csv(path, n=None,
+merge_overlapping=True)` writes it. The columns and the merging of
+overlapping contacts are those of the
+[KIF importance table](kif.md#importance-table): residues, parts, type,
+`score`, `member_scores`, the signed `correlation` for a continuous target
+(or `occupancy_<state>` for two states), `occupancy`, and the contact key.
+Rows are ranked by the absolute score, so with `method="correlation"` waters
+that leave and waters that arrive rank together, and the sign is in
+`correlation`. Water contacts are hydrogen bonds or metal coordination, and a
+residue–water pair rarely has both, so merging seldom changes this table.
+
+```python
+md.calculate_water_importance_scores(method="correlation")
+md.importance_to_csv("water_top20.csv", n=20)
+```
+
 For two states, label every analyzed frame:
 
 ```python
@@ -529,13 +546,24 @@ print(paths)
 #  results/visualization/p_loop_watcon_importance_residues.pml]
 ```
 
-`visualize(path, min_score=0.0, color_by_type=True, ligand_color_by="type")`
-writes dashes and spheres into `visualization/` beside `path`. Sizes follow
-water importance after `calculate_water_importance_scores()` (file names
-`*_watcon_importance_*`), and occupancy otherwise (`*_watcon_occupancy_*`).
-With importance, protein and ligand contacts without a water keep their
-occupancy for the dash width, and spheres are sized by water contacts only.
-`min_score` leaves out contacts below that score.
+`visualize(path, min_score=0.0, top_n=None, merge_overlapping=True,
+color_by_type=True, ligand_color_by="type")` writes dashes and spheres into
+`visualization/` beside `path`. Sizes follow water importance after
+`calculate_water_importance_scores()` (file names `*_watcon_importance_*`),
+and occupancy otherwise (`*_watcon_occupancy_*`). With importance, protein
+and ligand contacts without a water keep their occupancy for the dash width,
+and spheres are sized by water contacts only. `min_score` leaves out contacts
+below that score.
+
+`top_n` draws only the water contacts in the first `top_n` rows of
+[`importance_table()`](#water-importance-along-a-trajectory), with the same
+`merge_overlapping`, and calculates importance first if needed. Each contact
+of a merged row is its own dash, so the script shows the same contacts as the
+table.
+
+```python
+md.visualize("results/top_waters.pml", top_n=20)
+```
 
 - Water contacts are in the `Water_Interactions` group, with the site
   spheres; protein, nucleic-acid, and ligand contacts with each other are in

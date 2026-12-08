@@ -54,6 +54,19 @@ For the workflow, see [Key Interactions (KIF)](../user-guide/kif.md) and
     options:
       show_source: true
 
+## Importance tables
+
+The ranked table behind `KIFNetwork.importance_table()` and
+`WatConNetwork.importance_table()`, and the rule for merging overlapping contacts.
+
+::: kinship.analysis.importance_table
+    options:
+      show_source: true
+      members:
+        - build_importance_table
+        - overlap_group
+        - member_tokens
+
 ## Collective variables
 
 ::: kinship.analysis.collective_variables
