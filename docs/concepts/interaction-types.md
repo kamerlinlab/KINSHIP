@@ -81,14 +81,64 @@ Each side of a contact records which part of the residue is involved:
 
 | Part | Meaning |
 |---|---|
-| `mc` | Main chain (protein backbone N, CA, C, O; nucleotide sugar-phosphate backbone) |
-| `sc` | Side chain (protein), or base (nucleotide) |
-| `wc` | Both main chain and side chain (van der Waals contacts) |
+| `mc` | Protein main chain (backbone N, CA, C, O) |
+| `sc` | Protein side chain |
+| `bb` | Nucleotide phosphate backbone (P, its oxygens, O5′, O3′) |
+| `su` | Nucleotide sugar (C1′–C5′, O4′, O2′) |
+| `bs` | Nucleotide base |
+| `wc` | More than one part of the residue (van der Waals contacts) |
 | `whole` | The whole residue (named ligands) |
 
 Parts are part of a contact's identity: a main chain–main chain hydrogen bond
 and a main chain–side chain hydrogen bond between the same two residues are
 two contacts.
+
+## Overlapping contacts
+
+A contact is identified by its two residues, its type, and the part of each
+residue involved. Because the detectors run independently, the same physical
+contact can pass more than one detector and be reported as two contacts:
+
+- **Salt bridge and hydrogen bond.** An Arg or Lys side chain hydrogen-bonded
+  to a carboxylate or phosphate is a charge-assisted hydrogen bond. When it is
+  close and well aligned, it passes both the salt-bridge test (charged atoms
+  within 4.5 Å, no angle) and the hydrogen-bond test (donor–acceptor ≤ 3.5 Å,
+  near-linear angle). The salt bridge is the looser test, so in a trajectory
+  the hydrogen-bond frames are nearly a subset of the salt-bridge frames. For
+  an Arg–phosphate pair in one protein–DNA trajectory, 43% of frames had the
+  salt bridge, 40% the hydrogen bond, and 40% both.
+- Other specific types can coincide the same way, for example a hydrogen bond
+  and cation–π between an Arg and a base.
+
+Not every pair of types between two residues overlaps. Contacts through
+**different parts** are different contacts: an Arg against a nucleotide's
+phosphate (`sc-bb`) and against its base (`sc-bs`) are two contacts. A **van
+der Waals** contact never overlaps a specific contact of the same residue
+pair. vdW is a per-frame fallback, recorded only in frames where no other
+type was found for that pair, so it marks a different state: touching, with
+no specific contact.
+
+On the fast trajectory path, each residue pair has one type, so contacts do
+not overlap there.
+
+KIF and WatCon importance tables merge overlapping contacts into one row by
+default, keeping each contact's score. See
+[Importance table](../user-guide/kif.md#importance-table).
+
+### Atoms are not part of a contact's identity
+
+Two interactions of one type between the same parts are one contact, whatever
+atoms form them. Arg NH1→OP1 and NH2→OP2 are one `hbond` contact, and in a
+trajectory the contact is present in a frame if any such pair is. Per frame,
+the hydrogen-bond detector reports one contact per pair of parts, and the
+salt-bridge detector uses the closest pair of charged atoms. Separating
+contacts by atom would split one contact into several that switch on and off
+as a side chain rotates, each correlating more weakly with a target than the
+contact as a whole. The atoms that form a contact are therefore not recorded.
+The exceptions are the ligand atom of a WatCon water–ligand contact (see
+[Ligands and waters](../user-guide/watcon.md#ligands-and-waters)) and the
+atoms of an AP-Net ligand contact, which are kept in the contact's metadata
+without changing its identity.
 
 ## The fast trajectory path
 

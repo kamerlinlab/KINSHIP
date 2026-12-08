@@ -10,6 +10,7 @@ from kinship.core.interaction_network import Interaction
 from kinship.contacts.contact_analyzer import ContactAnalyzer
 from kinship.core.contact_result import ContactResult
 from kinship.analysis.classification import ClassificationAnalyzer, split_by_labels
+from kinship.analysis.importance_table import build_importance_table, member_tokens
 from kinship.analysis.regression import RegressionAnalyzer
 
 if TYPE_CHECKING:
@@ -291,7 +292,53 @@ class KIFNetwork(InteractionNetwork):
         )
         
         return sorted_interactions[:n]
-    
+
+    def importance_table(
+        self, n: Optional[int] = None, merge_overlapping: bool = True
+    ) -> pd.DataFrame:
+        """The ``n`` most important contacts (all with ``None``) as a ranked DataFrame.
+
+        Each row gives the two residues (name, number, chain, part), the
+        interaction type, the importance ``score``, the direction of the
+        effect, and the occupancy. The direction is ``correlation``, the
+        signed Pearson r between the contact's per-frame score and a
+        continuous target (positive: the contact forms more as the target
+        grows; the ``score`` of ``method="correlation"`` is its absolute
+        value), or ``occupancy_<state>`` for each state of a categorical
+        target. Scores are calculated with ``method="auto"`` if none exist yet.
+
+        With ``merge_overlapping=True``, specific contacts that join the same
+        residues through the same parts, such as an Arg–phosphate contact
+        detected as both a salt bridge and a hydrogen bond, share one row:
+        ``interaction_type`` reads ``"saltbridge+hbond"``, ``member_scores``
+        lists both scores in that order, and the other values come from the
+        best member. Van der Waals contacts are never merged, because vdW is
+        recorded only in frames where the pair has no specific contact. The
+        rule, and every column, is described in
+        :mod:`kinship.analysis.importance_table`.
+
+        Example:
+            >>> kif.calculate_importance_scores(method="correlation")
+            >>> kif.importance_table(n=20)
+        """
+        if self.importance_scores is None:
+            self.calculate_importance_scores()
+        return build_importance_table(
+            self.contact_result,
+            self.importance_scores,
+            self.target_values,
+            self.target_type,
+            n=n,
+            merge_overlapping=merge_overlapping,
+        )
+
+    def importance_to_csv(
+        self, path: str, n: Optional[int] = None, merge_overlapping: bool = True
+    ) -> None:
+        """Write :meth:`importance_table` to ``path``, values to four decimal places."""
+        table = self.importance_table(n=n, merge_overlapping=merge_overlapping)
+        table.to_csv(path, index=False, float_format="%.4f")
+
     def calculate_residue_importance(self) -> Dict[str, float]:
         """
         Calculate per-residue importance by summing interaction scores.
@@ -359,18 +406,26 @@ class KIFNetwork(InteractionNetwork):
         output_path: str,
         top_n: int = 20,
         *,
+        merge_overlapping: bool = True,
         color_by_type: bool = True,
         ligand_color_by: str = "type",
     ) -> List[Path]:
         """Write the ``top_n`` most important contacts as dashes and residue spheres.
+
+        ``top_n`` counts the rows of :meth:`importance_table` with the same
+        ``merge_overlapping``, and every contact of those rows is drawn as its
+        own dash. With merging, the top 20 rows can therefore draw more than
+        20 dashes: a salt bridge and hydrogen bond sharing a row are both
+        drawn, so the script shows the same contacts as the table.
 
         ``foo.pml`` writes ``visualization/foo_kif_importance_{interactions,residues}.pml``.
         Residue spheres show residue importance.
         """
         if self.importance_scores is None:
             self.calculate_importance_scores()
-        
-        top_scores = dict(self.get_top_interactions(n=top_n))
+
+        table = self.importance_table(n=top_n, merge_overlapping=merge_overlapping)
+        top_scores = {token: self.importance_scores[token] for token in member_tokens(table)}
         from kinship.visualization.pymol_export import (
             residue_scores_from_interactions,
             write_dual_pymol,

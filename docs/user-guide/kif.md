@@ -221,8 +221,8 @@ contact name to score. The available methods depend on `target_type`:
 
 `"chisquare"` is kept as a name for the categorical default; it computes the Jensen-Shannon
 distance, not a chi-square test. `KIFNetwork` reports |r| so that contacts that break and contacts
-that form during the change rank together; use [`RegressionAnalyzer`](#continuous-targets-regressionanalyzer)
-to see the sign.
+that form during the change rank together; the [importance table](#importance-table) has the sign
+in its `correlation` column.
 
 The calculation is done by a `RegressionAnalyzer` or `ClassificationAnalyzer`, which stays on the
 network as `kif.regression_analyzer` or `kif.classification_analyzer` for the export and statistics
@@ -268,10 +268,84 @@ summary = kif.analyze()
 print(summary["num_frames"], summary["target_type"])
 ```
 
+### Importance table
+
+`importance_table(n=None, merge_overlapping=True)` returns the `n` most important contacts (all of
+them with `None`) as a DataFrame, one row per contact, highest score first.
+`importance_to_csv(path, n=None, merge_overlapping=True)` writes the same table to four decimal
+places. Scores are calculated with `method="auto"` if none exist yet.
+
+```python
+kif.calculate_importance_scores(method="correlation")
+kif.importance_to_csv("kif_top50.csv", n=50)
+
+table = kif.importance_table(n=20)
+print(table[["rank", "res1_name", "res1_num", "res2_name", "res2_num",
+             "interaction_type", "score", "correlation"]])
+```
+
+| Column | Meaning |
+|---|---|
+| `rank` | 1 for the highest score |
+| `res1_name`, `res1_num`, `res1_chain`, `res1_part` | First residue and the part of it in the contact (`mc`, `sc`, `bb`, `su`, `bs`, `wc`, `whole`; see [Residue parts](../concepts/interaction-types.md#residue-parts)) |
+| `res2_name`, `res2_num`, `res2_chain`, `res2_part` | Second residue |
+| `interaction_type` | Type of the contact, or of every merged contact joined by `+` in score order, for example `saltbridge+hbond` |
+| `score` | Importance score (absolute value; the best member's for a merged row) |
+| `member_scores` | The score of every contact in the row, in the order of `interaction_type`, for example `0.7981+0.7466` |
+| `correlation` | Continuous targets: signed Pearson r between the contact's per-frame score and the target. Positive means the contact forms more as the target grows. With `method="correlation"`, `score` is its absolute value |
+| `occupancy_<state>` | Categorical targets, one column per state, named after the state labels (for example `occupancy_open` and `occupancy_closed`): the contact's occupancy in that state's frames. Replaces `correlation` |
+| `occupancy` | Fraction of all frames with the contact (the mean score for continuous scoring) |
+| `interaction` | Contact key, or the keys of every merged contact joined by `;` |
+
+The direction (`correlation` or `occupancy_<state>`) and `occupancy` columns describe a merged
+row's best-scoring contact.
+
+#### Merged rows
+
+The detectors run independently (see
+[Overlapping contacts](../concepts/interaction-types.md#overlapping-contacts)), so one physical
+contact can be found as two types. An Arg side chain hydrogen-bonded to a DNA phosphate is a
+charge-assisted hydrogen bond: in most frames it passes both the salt-bridge test and the
+hydrogen-bond test, and KIF scores two contacts with nearly the same per-frame values. In one
+Rob–DNA trajectory, Arg90–DT305 had the salt bridge in 43% of frames and the hydrogen bond in
+40%, both together in 40%, and the two contacts correlated with each other at r = 0.94. Ranked
+separately, they would take two places in the table for one interaction.
+
+With `merge_overlapping=True`, contacts that join the **same two residues through the same parts**
+and are **not van der Waals** become one row:
+
+```text
+rank  res1    part  res2    part  interaction_type   score   member_scores   correlation
+1     ARG90   sc    DT305   bb    saltbridge+hbond   0.7981  0.7981+0.7466   0.7981
+2     ARG90   sc    DC307   bs    vdw                0.7112  0.7112         -0.7112
+```
+
+Rows are ranked by their best contact, and `n` counts rows, so `n=50` can hold more than 50
+contacts. Two kinds of contact are never merged:
+
+- **Van der Waals contacts.** A `vdw` contact is recorded for a residue pair only in frames where
+  no other type was found for it, so it never overlaps a specific contact of the same pair. It
+  is a different state, "touching but without a specific contact", and often moves the other
+  way. Arg90 against DG306, for instance, made a vdW contact with the base when the helix was
+  close (r = −0.62) and a salt bridge with the phosphate when it moved away (r = +0.50). Merging
+  would hide that switch.
+- **Contacts through different parts.** `sc-bb` and `sc-bs` between the same two residues are
+  different contacts and stay separate rows.
+
+Contacts on the fast trajectory path have one type per residue pair, so merging changes nothing
+there. Merging only affects the table and `visualize()`. Importance scores,
+`get_top_interactions()`, and residue importance stay per contact. Pass
+`merge_overlapping=False` for one row per contact.
+
 ### Visualization
 
-`visualize(output_path, top_n=20)` writes PyMOL scripts that draw the `top_n` contacts as dashes
-and their residues as spheres sized by residue importance. `"kif_importance.pml"` writes
+`visualize(output_path, top_n=20, merge_overlapping=True)` writes PyMOL scripts that draw the
+contacts of the first `top_n` rows of the [importance table](#importance-table) as dashes and
+their residues as spheres sized by residue importance. Each contact of a merged row is drawn as its
+own dash, so `top_n=20` can draw more than 20 dashes, and the script shows the same contacts as
+`importance_table(n=20)`. Dashes join the residues' CA atoms (or a nucleotide's C4′), so the
+contacts of a merged row sit on top of each other. They are separate objects, colored by type,
+that can be shown and hidden one at a time. `"kif_importance.pml"` writes
 `visualization/kif_importance_kif_importance_interactions.pml` and
 `visualization/kif_importance_kif_importance_residues.pml`. Dashes are colored by interaction type
 unless `color_by_type=False`. See [Visualization](visualization.md) for loading the scripts.
