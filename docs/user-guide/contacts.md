@@ -3,7 +3,7 @@
 `ContactAnalyzer` finds the non-covalent contacts in one structure: which
 residues touch, how (salt bridge, hydrogen bond, hydrophobic, π–π, cation–π,
 van der Waals, base pairing, base stacking), and through which part of each
-residue. Every other workflow in KINSHIP (KIN, KIF, WatCon, protein paths)
+residue. Every other workflow in KINSHIP (KIN, KIF, WatCon, PPN)
 starts from the `ContactResult` it returns. This page covers single
 structures; [Trajectory analysis](trajectory.md) covers MD trajectories.
 

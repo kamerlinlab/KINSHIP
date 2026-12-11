@@ -582,12 +582,12 @@ lacks are drawn on its residues at the same columns. An aligned network needs
 `color_by_type=False` draws every dash red, and `ligand_color_by` is passed to
 `export_interactions_to_pymol`. See [Visualization](visualization.md).
 
-## Protein path graphs
+## PPN graphs
 
 Conserved contacts alone do not let a path walk the backbone. To rank residues
 by betweenness or compute characteristic path length with peptide bonds
-included, project the network onto one structure with
-[`ProteinPathNetwork`](protein-path.md):
+included, project the network onto one structure as a [PPN](protein-path.md)
+(`ProteinPathNetwork`):
 
 ```python
 from kinship import ProteinPathNetwork

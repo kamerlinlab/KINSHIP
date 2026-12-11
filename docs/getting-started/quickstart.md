@@ -126,7 +126,7 @@ clustered into sites. A site needs at least 10 waters by default, so this works
 best with ten or more structures. `occupancy` is the fraction of structures
 with a water at the site. More: [Water networks](../user-guide/watcon.md).
 
-## Protein paths
+## Protein paths (PPN)
 
 ```python
 from kinship import ProteinPathNetwork

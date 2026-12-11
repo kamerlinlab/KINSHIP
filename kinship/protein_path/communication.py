@@ -12,6 +12,9 @@ from s, so B is the weighted fraction of source–sink geodesics through v.
 An optional per-step tolerance also counts near-optimal paths.
 Significance compares B against random sink sets of the same size.
 
+Paths to draw: :func:`traffic_paths` picks the geodesics that carry most of
+this traffic; :func:`distal_paths` takes one from each most-distal residue.
+
 Ligand nodes (from ``ProteinPathNetwork(ligands=...)``) carry paths and may
 be sinks, but they are not sources, are not drawn into random sink sets, and
 get no row in the profile: only protein residues are scored.
@@ -30,9 +33,11 @@ import numpy as np
 import pandas as pd
 
 from kinship.protein_path.ranking import classify_graph_nodes, is_ligand_node
-from kinship.protein_path.shortest_paths import resolve_residue_nodes
+from kinship.protein_path.representative import edge_key, pick_by_coverage
+from kinship.protein_path.residues import resolve_residue_nodes
 
 VALID_NULLS = {"random", "compact"}
+PATH_MODES = ("traffic", "every_sink", "distal")
 ROLE_COLORS = {
     "hub_bottleneck": "#e76f51",
     "bottleneck": "#6a3d9a",
@@ -155,7 +160,13 @@ class _Engine:
                 weights[finite] = distances[finite] / farthest
         return distances, weights
 
-    def betweenness(self, sinks: Sequence[int], weights: np.ndarray) -> np.ndarray:
+    def betweenness(
+        self,
+        sinks: Sequence[int],
+        weights: np.ndarray,
+        edge_traffic: Optional[Dict[frozenset, float]] = None,
+    ) -> np.ndarray:
+        """Node scores ``B(v)``; also fills ``edge_traffic`` with the same share per edge."""
         sink_set = set(sinks)
         scores = np.zeros(len(self.nodes))
         total = 0.0
@@ -172,9 +183,16 @@ class _Engine:
                 own = 1.0 if node in sink_set else 0.0
                 coeff = (delta[node] + own) / dag.sigma[node]
                 for pred in dag.preds[node]:
-                    delta[pred] += dag.sigma[pred] * coeff
+                    share = dag.sigma[pred] * coeff
+                    delta[pred] += share
+                    if edge_traffic is not None:
+                        key = edge_key(pred, node)
+                        edge_traffic[key] = edge_traffic.get(key, 0.0) + weight * share
                 if node != source:
                     scores[node] += weight * delta[node]
+        if edge_traffic is not None and total > 0:
+            for key in edge_traffic:
+                edge_traffic[key] /= total
         return scores / total if total > 0 else scores
 
     def compact_set(self, center: int, size: int) -> List[int]:
@@ -334,7 +352,82 @@ def sink_communication_profile(
     ).reset_index(drop=True)
 
 
-def representative_paths(
+def _traffic_candidates(engine: _Engine, sinks: Sequence[int], weights: np.ndarray, traffic):
+    """For each weighted source and reachable sink, the path carrying the most traffic."""
+    candidates = []
+    for source, weight in enumerate(weights):
+        if weight <= 0.0:
+            continue
+        dag = engine.dags[source]
+        best = {source: 0.0}
+        back: Dict[int, int] = {}
+        for node in dag.order[1:]:
+            value, _, pred = max(
+                (best[pred] + traffic.get(edge_key(pred, node), 0.0), engine.nodes[pred], pred)
+                for pred in dag.preds[node]
+            )
+            best[node] = value
+            back[node] = pred
+        for sink in sinks:
+            if sink == source or sink not in dag.dist:
+                continue
+            walk = [sink]
+            while walk[-1] != source:
+                walk.append(back[walk[-1]])
+            candidates.append(walk[::-1])
+    return candidates
+
+
+def traffic_paths(
+    graph: nx.Graph,
+    sinks: Sequence[Any],
+    *,
+    top_n: int = 10,
+    every_sink: bool = False,
+    weighted: bool = True,
+    tolerance: float = 0.0,
+    _engine: Optional[_Engine] = None,
+) -> List[tuple[str, List[str]]]:
+    """Source→sink geodesics that together carry the most communication traffic.
+
+    An edge's traffic is its share of the distance-weighted source→sink
+    geodesics behind ``betweenness_st`` (the same paths, sources, and
+    weights). Candidates are, for each source and sink, the geodesic with
+    the most traffic. Up to ``top_n`` are chosen greedily, each adding the
+    most traffic not yet covered; labels give the cumulative share covered.
+
+    With ``every_sink=True`` each reachable sink first gets its best path, so
+    at least one path ends at every sink (more than ``top_n`` when there are
+    more sinks). Otherwise a sink that carries little traffic may get none.
+    """
+    sink_nodes = resolve_residue_nodes(graph, sinks)
+    if not sink_nodes or top_n <= 0:
+        return []
+    engine = _engine or _Engine(graph, weighted, tolerance)
+    sink_index = sorted(engine.index[node] for node in sink_nodes)
+    _, weights = engine.source_weights(sink_index)
+    traffic: Dict[frozenset, float] = {}
+    engine.betweenness(sink_index, weights, edge_traffic=traffic)
+    candidates = _traffic_candidates(engine, sink_index, weights, traffic)
+    if not candidates:
+        return []
+
+    required = []
+    if every_sink:
+        inbound = {
+            sink: sum(value for edge, value in traffic.items() if sink in edge) for sink in sink_index
+        }
+        for sink in sorted(sink_index, key=lambda sink: (-inbound[sink], engine.nodes[sink])):
+            required.append([index for index, path in enumerate(candidates) if path[-1] == sink])
+    picked = pick_by_coverage(candidates, traffic, top_n, required=required)
+    labeled = []
+    for index, coverage in picked:
+        path = [engine.nodes[node] for node in candidates[index]]
+        labeled.append((f"traffic: {path[0]} -> {path[-1]}, covers {coverage:.0%}", path))
+    return labeled
+
+
+def distal_paths(
     graph: nx.Graph,
     profile: pd.DataFrame,
     sinks: Sequence[Any],
@@ -346,9 +439,11 @@ def representative_paths(
 ) -> List[tuple[str, List[str]]]:
     """One geodesic per most-distal source, ending at its nearest sink.
 
-    Among tied shortest paths, each step back from the sink takes the
-    predecessor with the highest ``betweenness_st`` (then node id), so the
-    drawn path follows the dominant route and is deterministic.
+    The ``top_n`` residues farthest from the sinks each give one path, so
+    sinks that are nearest to none of them get no path. Among tied shortest
+    paths, each step back from the sink takes the predecessor with the
+    highest ``betweenness_st`` (then node id), so the drawn path follows the
+    dominant route and is deterministic.
     """
     sink_nodes = resolve_residue_nodes(graph, sinks)
     if not sink_nodes or top_n <= 0:

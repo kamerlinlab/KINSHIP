@@ -1,7 +1,7 @@
 # KINSHIP architecture
 
-KINSHIP runs one contact model under the KIN, KIF, WatCon, and ProteinPath
-workflow classes.
+KINSHIP runs one contact model under the KIN, KIF, WatCon, and PPN workflow
+classes.
 
 ```mermaid
 %%{init: {"flowchart": {"curve": "linear"}}}%%
@@ -164,7 +164,7 @@ channels rather than rebuilding contact matrices in network classes.
 one coordinate set on another; `superpose()` pairs the CA atoms of two
 structures (by number when they share numbering, otherwise by sequence
 alignment, or by given residue pairs) and fits them. WatCon spatial
-conservation, network set operations, KIN MSA-column fits, and ProteinPath
+conservation, network set operations, KIN MSA-column fits, and PPN
 frame alignment all use it.
 
 ## Projection

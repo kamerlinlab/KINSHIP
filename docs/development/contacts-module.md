@@ -2,7 +2,7 @@
 
 `kinship.contacts` turns a structure or trajectory into one
 [`ContactResult`](architecture.md#contactresult). Everything downstream (KIN,
-KIF, WatCon, ProteinPath, network operations) reads that result. This page
+KIF, WatCon, PPN, network operations) reads that result. This page
 describes how the module is laid out and how one `analyze()` call runs.
 
 ## Files

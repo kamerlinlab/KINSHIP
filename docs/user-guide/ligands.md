@@ -173,7 +173,7 @@ from water–macromolecule edges (`water-ligand` in its summary). To follow the
 waters around a ligand, center the analysis on it with `active_region`; see
 [Ligands and waters](watcon.md#ligands-and-waters).
 
-**Protein paths.** `ProteinPathNetwork` adds each named ligand as a connecting
+**PPN.** A PPN adds each named ligand as a connecting
 node: paths can pass through it and it can be a sink, but it is never ranked.
 See [Ligand nodes](protein-path.md#ligand-nodes).
 
@@ -494,7 +494,7 @@ protein contacts, and WatCon centered on the ligand
 
 ## See also
 
-- [Protein paths](protein-path.md#ligand-nodes): ligands as path nodes
+- [PPN](protein-path.md#ligand-nodes): ligands as path nodes
 - [Visualization](visualization.md#sapt0-energies): SAPT0 coloring of structures and dashes
 - [PTP example](../examples/ptp-analysis.md): a full ligand workflow
 - [API reference](../api/ligand.md)

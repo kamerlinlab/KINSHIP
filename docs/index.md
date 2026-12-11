@@ -21,7 +21,7 @@ ligands. It brings
 | Which contacts are conserved across homologs, and which differ? | Shared networks (KIN) | [Shared networks](user-guide/kin.md) |
 | Which contacts guide a conformational change or separate two states? | Key interactions (KIF) | [Key interactions](user-guide/kif.md) |
 | Where are conserved water locations, and which residues interact most strongly with water molecules? | Water networks (WatCon) | [Water networks](user-guide/watcon.md) |
-| Which residues carry communication from distal sites to a functional site? | Protein paths | [Protein paths](user-guide/protein-path.md) |
+| Which residues carry communication from distal sites to a functional site? | Protein paths (PPN) | [Protein paths](user-guide/protein-path.md) |
 | What interactions occur involving a ligand, and how strongly does a ligand interact each residue? | Ligand contacts and AP-Net energies | [Ligands](user-guide/ligands.md) |
 | How do two networks differ? | Network operations | [Network operations](user-guide/network-operations.md) |
 
@@ -59,7 +59,7 @@ writes PyMOL scripts with `visualize()`.
 | Regression and classification | — | Yes | — | Yes, for contacts and water sites |
 | Graph metrics | — | — | Yes | Every network |
 | Network set operations | Manual | Manual | — | Built in, alignment-aware |
-| Protein path communication | — | — | — | Yes |
+| PPN communication | — | — | — | Yes |
 | Ligand SAPT0 energies | — | — | — | AP-Net |
 
 Contacts are computed directly when a network is built, so no contact file
@@ -95,5 +95,5 @@ If you use KINSHIP, please cite the relevant literature.
 
 > Brownless, A-L. R., Harrison-Rawn, T., & Kamerlin, S. C. L. "WatCon: A Python Tool for Analysis of Conserved Water Networks Across Protein Families." <https://doi.org/10.1021/jacsau.5c00447>
 
-The methods behind protein path communication are cited on the
-[Protein paths](user-guide/protein-path.md#references) page.
+The methods behind PPN are cited on the
+[Protein paths (PPN)](user-guide/protein-path.md#references) page.

@@ -9,8 +9,10 @@ import pytest
 
 from kinship.protein_path import (
     ProteinPathNetwork,
-    representative_paths,
+    distal_paths,
+    representative_pair_paths,
     sink_communication_profile,
+    traffic_paths,
 )
 from kinship.protein_path.communication import _Engine
 from kinship.protein_path.graph import contact_length
@@ -112,14 +114,14 @@ def test_null_is_reproducible_and_flags_site_specific_gateways():
     assert compact["p"].notna().all()
 
 
-def test_representative_paths_start_distal_and_follow_dominant_route():
+def test_distal_paths_start_distal_and_follow_dominant_route():
     # s reaches T via x or y equally; z feeds extra traffic through y,
     # so the drawn s→T path should go through y.
     graph = nx.Graph(
         [("s", "x"), ("s", "y"), ("x", "T"), ("y", "T"), ("z", "w"), ("w", "y")]
     )
     profile = sink_communication_profile(graph, ["T"], n_null=0)
-    labeled = representative_paths(graph, profile, ["T"], top_n=2)
+    labeled = distal_paths(graph, profile, ["T"], top_n=2)
     paths = [path for _, path in labeled]
     assert paths[0] == ["z", "w", "y", "T"]
     assert ["s", "y", "T"] in paths
@@ -142,7 +144,8 @@ def test_visualize_with_sinks(tmp_path):
     spheres = (viz / "site_betweenness_st_residues.pml").read_text()
     assert (viz / "site_contact_degree_residues.pml").exists()
     assert "path_0001" in paths
-    assert "source:" in paths
+    assert "traffic:" in paths
+    assert "path_mode='traffic'" in paths
     assert spheres.startswith("# Score: Protein-path source-to-sink betweenness")
     assert network.communication_paths([3])[0][-1] == "ALA-3-A"
 
@@ -281,3 +284,107 @@ def test_sinks_always_visible_and_excluded_from_scale(tmp_path):
     for name in ("site_betweenness_st_residues.pml", "site_contact_degree_residues.pml"):
         spheres = (tmp_path / "visualization" / name).read_text()
         assert f"set sphere_scale, {scale}, resi 3 and chain A" in spheres
+
+
+def test_edge_traffic_matches_node_scores_on_a_chain():
+    graph = nx.path_graph(["a", "b", "c", "T"])
+    engine = _Engine(graph, True)
+    sinks = [engine.index["T"]]
+    _, weights = engine.source_weights(sinks)
+    traffic = {}
+    scores = engine.betweenness(sinks, weights, edge_traffic=traffic)
+    key = lambda left, right: frozenset((engine.index[left], engine.index[right]))
+    # Every source enters T through c: the last edge carries all traffic.
+    assert traffic[key("c", "T")] == pytest.approx(1.0)
+    # An edge into a non-sink carries that node's score.
+    assert traffic[key("a", "b")] == pytest.approx(scores[engine.index["b"]])
+
+
+def _two_sink_graph():
+    # A long arm a-b-c-d into T1, and a short spur e into T2 off d.
+    graph = nx.Graph([("a", "b"), ("b", "c"), ("c", "d"), ("d", "T1"), ("d", "e"), ("e", "T2")])
+    graph.add_edge("T1", "x")
+    return graph
+
+
+def test_traffic_paths_cover_traffic_and_every_sink_reaches_all_sinks():
+    graph = _two_sink_graph()
+    one = traffic_paths(graph, ["T1", "T2"], top_n=1)
+    assert len(one) == 1
+    assert one[0][1][0] == "a"                      # the most distal source carries the most traffic
+    assert "covers" in one[0][0]
+    every = traffic_paths(graph, ["T1", "T2"], top_n=1, every_sink=True)
+    assert {path[-1] for _, path in every} == {"T1", "T2"}
+    coverage = [float(label.rsplit(" ", 1)[1].rstrip("%")) for label, _ in traffic_paths(graph, ["T1", "T2"], top_n=10)]
+    assert coverage == sorted(coverage) and coverage[-1] == pytest.approx(100.0)
+
+
+def test_communication_paths_modes(tmp_path):
+    network = ProteinPathNetwork.from_structure(_pdb(tmp_path), [_contact(1, 3)])
+    for mode in ("traffic", "every_sink", "distal"):
+        paths = network.communication_paths([3], path_mode=mode)
+        assert paths and all(path[-1] == "ALA-3-A" for path in paths)
+    with pytest.raises(ValueError, match="path_mode"):
+        network.communication_paths([3], path_mode="nearest")
+    network.visualize(str(tmp_path / "distal.pml"), sinks=[3], path_mode="distal")
+    text = (tmp_path / "visualization" / "distal_communication_interactions.pml").read_text()
+    assert "source:" in text
+
+
+def _square():
+    # s-x-t has length 2.0; s-y-t has length 2.1 (5% longer).
+    graph = nx.Graph()
+    graph.add_edge("s", "x", length=1.0)
+    graph.add_edge("x", "t", length=1.0)
+    graph.add_edge("s", "y", length=1.0)
+    graph.add_edge("y", "t", length=1.1)
+    return graph
+
+
+def test_pair_paths_shortest_first_and_margin():
+    graph = _square()
+    exact, _ = representative_pair_paths(graph, "s", "t", within=0.0)
+    assert exact["path"].tolist() == [["s", "x", "t"]]
+    assert exact["coverage"].iloc[-1] == pytest.approx(1.0)
+    near, usage = representative_pair_paths(graph, "s", "t", within=0.06)
+    assert near["path"].tolist() == [["s", "x", "t"], ["s", "y", "t"]]
+    assert near["excess"].tolist() == pytest.approx([0.0, 0.05])
+    assert near["coverage"].tolist() == pytest.approx([0.5, 1.0])
+    assert usage[frozenset(("s", "y"))] == pytest.approx(0.5)
+    unweighted, _ = representative_pair_paths(graph, "s", "t", within=0.0, weighted=False)
+    assert len(unweighted) == 2                     # tied at two hops
+
+
+def test_pair_paths_errors():
+    graph = _square()
+    graph.add_node("island")
+    with pytest.raises(nx.NetworkXNoPath):
+        representative_pair_paths(graph, "s", "island")
+    with pytest.raises(ValueError, match="differ"):
+        representative_pair_paths(graph, "s", "s")
+    with pytest.raises(ValueError, match="within"):
+        representative_pair_paths(graph, "s", "t", within=-0.1)
+
+
+def test_get_shortest_paths_and_visualize_pairs(tmp_path):
+    network = ProteinPathNetwork.from_structure(_pdb(tmp_path), [_contact(1, 3, occupancy=0.9)])
+    paths = network.get_shortest_paths(1, 3, within=1.0)
+    assert paths["path"].iloc[0] == ["ALA-1-A", "ALA-3-A"]
+    assert ["ALA-1-A", "ALA-2-A", "ALA-3-A"] in paths["path"].tolist()
+    with pytest.raises(ValueError, match="matches no residue"):
+        network.get_shortest_paths(1, 99)
+
+    written = network.visualize(str(tmp_path / "routes.pml"), pairs=[(1, 3)], within=1.0)
+    assert [path.name for path in written] == ["routes_pairs_interactions.pml"]
+    text = written[0].read_text()
+    assert "group pair_01_path_1," in text
+    assert "group pair_01_corridor," in text
+    assert "group pair_01, pair_01_path_1" in text
+    assert "group All_Pair_Paths, pair_01" in text
+    with pytest.raises(ValueError, match="pairs must be"):
+        network.visualize(str(tmp_path / "bad.pml"), pairs=(1, 3))
+    from itertools import combinations
+    every = network.visualize(str(tmp_path / "all.pml"), pairs=combinations([1, 2, 3], 2))[0].read_text()
+    assert "group pair_03," in every
+    with pytest.raises(TypeError, match="sinks"):
+        network.visualize(str(tmp_path / "bad.pml"), pairs=[(1, 3)], sinks=[3])

@@ -82,6 +82,9 @@ keyword-only, and unknown ones raise `TypeError`. For a `ContactResult`, use
 | Re-exports from `kinship.contacts.fast` | Import from the module that defines the name, for example `kinship.contacts.fast.trajectory` |
 | `from kinship import X` for anything other than `ContactAnalyzer`, `ContactResult`, `Endpoint`, `Interaction`, `InteractionNetwork`, `InteractionType`, `KIFNetwork`, `KINNetwork`, `MoleculeKind`, `ProteinPathNetwork`, `WatConNetwork` | The subpackage that holds it: `kinship.analysis` (`RegressionAnalyzer`, `ClassificationAnalyzer`, `analyze_regression`, `analyze_classification`), `kinship.analysis.conservation` (`IdentityConservation`, ...), `kinship.visualization` (`export_*`, `subtract_networks`, `add_networks`, `intersect_networks`, `NetworkOperationResult`), `kinship.water` (`WaterSite`, `WaterSiteResult`), `kinship.ligand` (`LigandInteractionAnalyzer`, `APNetPredictor`, `SAPTComponents`) |
 | `from kinship.watcon import WaterSite, WaterSiteResult` | `from kinship.water import WaterSite, WaterSiteResult` |
+| `ProteinPathNetwork` `residues=` and `require=` (on `to_networkx`, `rank_nodes`, `classify_nodes`, `visualize`), `focused_interactions()`, and the `visualize` options `endpoints`, `min_hops`, `maximal_only`, `exclude_seeds` | `visualize(pairs=itertools.combinations(seeds, 2))` or `get_shortest_paths(a, b)` for how residues connect; `communication_profile(sinks=seeds)` for how the protein reaches them |
+| `kinship.protein_path.shortest_paths` (`seed_pair_geodesics`, `seed_pair_shortest_paths`, `select_paths_for_pymol`, `shortest_path_via_node`, `shortest_paths_through_residues`, `shortest_path_subgraph_for_residues`) | `get_shortest_paths()` / `representative_pair_paths()`; `resolve_residue_nodes` is now in `kinship.protein_path.residues` |
+| `kinship.protein_path.representative_paths` | `distal_paths`, or `communication_paths(sinks, path_mode="distal")` |
 
 ## Moved modules
 

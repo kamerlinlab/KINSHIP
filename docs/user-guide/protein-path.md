@@ -1,6 +1,6 @@
-# Protein paths
+# Protein Paths (PPN)
 
-`ProteinPathNetwork` finds the residues that carry communication from distal
+A protein path network (PPN, `ProteinPathNetwork`) finds the residues that carry communication from distal
 parts of a protein to a functional site, such as an active site or a ligand
 pocket. It joins non-covalent contacts and peptide bonds into one residue
 graph, so a path can follow the chain as well as cross through space. You name
@@ -43,23 +43,85 @@ On a single structure every contact has occupancy 1, so every edge has length
 1 and the weighted scores count steps. Occupancy only varies the edge lengths
 with a trajectory or a KIN network.
 
-## A site (`sinks`) or seeds (`residues`)
+## A site (`sinks`) or residue pairs (`pairs`)
 
-There are two ways to name the residues you care about, and they run
-different analyses:
+There are two ways to name the residues you care about, and they answer
+different questions:
 
-| | `sinks=[...]` | `residues=[...]` with `require=` |
+| | `sinks=[...]` | `pairs=[(a, b), ...]` |
 |---|---|---|
-| Methods | `communication_profile`, `communication_paths`, `visualize(sinks=...)` | `to_networkx`, `rank_nodes`, `classify_nodes`, `focused_interactions`, `visualize(residues=...)` |
-| Graph | The full graph | Only the shortest paths through the seeds |
-| Edge lengths | Occupancy, plus motion correlation if added | Not used; every step counts 1 |
-| Output | `betweenness_st`, p-values, and hub/bottleneck roles | Degree, betweenness, and edge-kind classes on that subgraph |
-| Use for | Which residues carry communication into a functional site | How a few residues connect to each other and the rest of the protein |
+| Methods | `communication_profile`, `communication_paths`, `visualize(sinks=...)` | `get_shortest_paths(a, b)`, `visualize(pairs=...)` |
+| What you name | The destination: the residues, ligands, or other nodes that paths lead **to**, such as an active site, a ligand, or a binding pocket | Two endpoints, each one residue or ligand |
+| Where paths start | Every other protein residue, weighted by its distance from the sinks | The first residue of each pair |
+| Question | Which residues carry communication from the rest of the protein into this site? | How do these two residues connect? |
+| Output | `betweenness_st`, p-values, hub/bottleneck roles, and the paths carrying the most traffic | The shortest path and representative alternatives for each pair |
 
-Hub and bottleneck roles come only from `communication_profile` (and
-`visualize(sinks=...)`). For a binding or active site, use `sinks`. See
-[Focus on residues](#focus-on-residues-shortest-paths-through-seeds) for
-`residues` and `require`.
+**Sinks are where paths end.** List only the functional site itself, the
+residues and ligands that communication arrives at. Do not add residues you
+suspect are on the pathway: a sink is never a source, so listing a pathway
+residue removes the paths that start there, and it is scored as a sink
+instead of a possible bottleneck. Several sinks are fine; see
+[Several sinks](#several-sinks) for how they are combined.
+
+**Pairs draw the shortest paths between any residues you choose.** Each pair
+is drawn separately, so build the pairs for the comparison you want:
+
+```python
+from itertools import combinations, product
+
+network.visualize("within", pairs=combinations([16, 60, 122], 2))       # every pair inside one set
+network.visualize("between", pairs=product(["DHA", 99], [348, 415]))     # every residue of one set to every residue of another
+network.visualize("one", pairs=[("DHA", 348)])                           # specific pairs
+```
+
+Both analyses use the full graph and its edge lengths (occupancy, plus motion
+correlation if added). Hub and bottleneck roles come only from
+`communication_profile` (and `visualize(sinks=...)`). See
+[Paths between residues](#paths-between-residues).
+
+## Paths between residues
+
+To see how two residues connect, ask for the shortest path between them and
+representative alternatives:
+
+```python
+routes = network.get_shortest_paths("DHA", 348, within=0.1, n_paths=5)
+print(routes[["path", "hops", "length", "excess", "coverage"]])
+
+network.visualize("routes", pairs=[("DHA", 348), (99, 415)], within=0.1, n_paths=5)
+# visualization/routes_pairs_interactions.pml
+```
+
+Each residue may be a number, a node id, a `(chain, number)` pair, or a ligand
+name, but it must name exactly one node. Path length is the sum of edge
+lengths, so occupancy and motion correlation count (`weighted=False` counts
+steps).
+
+On a weighted graph the shortest path is almost always unique, and there are
+usually hundreds to thousands of paths only slightly longer. Drawing them all
+is not practical, so a few are chosen to represent them:
+
+1. **Candidates.** For every edge that fits on a path at most `within` longer
+   than the shortest (`within=0.1`: 10% longer), the shortest path through
+   that edge. Two Dijkstra searches, one from each residue, find them all.
+2. **Selection.** The first path is the shortest. Each next one is the
+   candidate that adds the most edge usage not yet covered, where an edge's
+   usage is the share of candidates that use it. This favors distinct routes
+   over near-copies of one route.
+3. **Coverage.** The `coverage` column is the share of all candidate edge
+   usage on the paths so far; `excess` is how much longer each path is than
+   the shortest.
+
+On the TPI dimer, five paths per pair covered 83–100% of the candidates at
+`within=0.1`. `within=0` keeps only tied shortest paths.
+
+`visualize(pairs=...)` writes one group per pair: `pair_01` contains the paths
+`pair_01_path_1` (the shortest) onward and `pair_01_corridor`, gray dashes on
+every candidate edge, thicker where more candidates use it. The corridor shows
+the whole set of near-shortest routes at once; the paths show representative
+members of it. Everything loads hidden; show a pair with
+`enable pair_01_*`. A pair with no connecting path is skipped with a warning.
+No sphere file is written in this mode.
 
 ## What is on the graph
 
@@ -85,8 +147,9 @@ correlation is added to them only when you call `add_motion_correlation` (or
 add it. Save the correlation matrix so later runs skip that step.
 
 Edge lengths are read only by `communication_profile`, `communication_paths`,
-and `visualize(sinks=...)`. `rank_nodes` and the `residues=` focused graph
-count steps, so neither occupancy nor motion correlation changes them.
+`get_shortest_paths`, and `visualize(sinks=...)` or `visualize(pairs=...)`.
+`rank_nodes` counts steps, so neither occupancy nor motion correlation
+changes it.
 
 ```python
 import pandas as pd
@@ -220,16 +283,26 @@ are passed, since no contacts are computed.
 | `z`, `p` | Comparison with random sink sets (NaN when `n_null=0`) |
 | `role` | `hub_bottleneck`, `bottleneck`, `hub`, `sink`, or `other` |
 
-`communication_paths(site, top_n=5)` returns one shortest path from each of
-the `top_n` most distal residues to its nearest sink, as lists of node ids.
-Among tied paths it follows the residues with the highest `betweenness_st`.
+`communication_paths(site, top_n=5)` returns source-to-sink shortest paths as
+lists of node ids. `path_mode` chooses which:
+
+| `path_mode` | Paths |
+|---|---|
+| `"traffic"` (default) | The paths carrying the most traffic. Each edge's traffic is its share of the source-to-sink paths behind `betweenness_st`; paths are picked one at a time, each adding the most traffic not yet covered. The labels give the cumulative share covered. A sink that carries little traffic may get no path. |
+| `"every_sink"` | As `"traffic"`, but every reachable sink first gets its highest-traffic path, so at least one path ends at each sink (more than `top_n` when there are more sinks). |
+| `"distal"` | One path from each of the `top_n` residues farthest from the site to its nearest sink. Among tied paths it follows the residues with the highest `betweenness_st`. Sinks nearest to none of those residues get no path. |
+
+Traffic into a whole site is usually spread over many routes, so coverage
+grows slowly: on a 499-residue TPI dimer with six sinks, 10 paths covered 48%
+of the traffic, 30 covered 67%, and 100 covered 85%. The coverage in the labels
+says how much the drawn paths stand for.
 
 `visualize("site", sinks=...)` writes three PyMOL scripts into
 `visualization/`:
 
 | File | Contents |
 |---|---|
-| `site_communication_interactions.pml` | One group per path, `path_0001` onward, from the most distal residues to their nearest sink. Paths load hidden; show one with `enable path_0001`. Peptide steps are black dashes and contacts keep their type color. |
+| `site_communication_interactions.pml` | One group per path, `path_0001` onward, chosen by `path_mode` (see above). The header names the mode and any sink on no drawn path. Paths load hidden; show one with `enable path_0001`. Peptide steps are black dashes and contacts keep their type color. |
 | `site_betweenness_st_residues.pml` | Spheres sized by `betweenness_st` |
 | `site_contact_degree_residues.pml` | Spheres sized by contact degree |
 
@@ -238,6 +311,54 @@ teal, sink black, and other gray. Sinks always have a fixed size and are left
 out of the size scale. Each role has a PyMOL selection, such as
 `bottleneck_residues` and `sink_residues`. Without `profile=`, `visualize`
 computes roles with `n_null=0`.
+
+### Several sinks
+
+A sink set can hold any number of residues and ligands. The score is
+computed for the set as a whole, and four details decide what that means:
+
+- **Every source sends paths to every sink**, not only to its nearest one.
+  `betweenness_st` sums, over all sources and all sinks they can reach, the
+  share of each source→sink shortest path that passes through a residue.
+- **A source's weight comes from its nearest sink.** `dist_to_sink` and
+  `source_weight` use the closest sink, so a residue next to any sink has a
+  small weight, even for its paths to sinks far away.
+- **Each sink counts once.** A site listed with four residues draws about
+  twice the traffic of a site listed with two, because every source sends
+  one share of paths to each sink. A ligand is one sink however many
+  residues it touches.
+- **The null model uses the same number of sinks.** Random sets (`null="random"`)
+  are scattered; `null="compact"` sets are clustered around one center,
+  closer to a single site.
+
+For one site (an active site, a ligand pocket), list its residues and
+ligands; this is the intended use. When sinks lie in **separate sites**,
+such as the two active sites of a homodimer, the profile blends the
+communication into each site, and the site with more listed sinks
+dominates. On the TPI dimer, the six sinks were DHA plus residues 348, 415,
+and 421 in one active site and 99 and 166 in the other. Each sink received
+17–21% of the traffic, so the first site, with four sinks, received about
+two-thirds. The 15 top-scoring residues shared 8 with a run on the second
+site alone and 9 with a run on the first site alone; the two single-site runs
+shared only 5. Listing seven residues instead of three at one site changed 6
+of the top 15.
+
+So for separate sites:
+
+- Run one profile per site and compare them, or
+- List the same number of sinks at each site, if you want one combined
+  profile, and use `null="random"`.
+
+Also check that each sink resolves to the node you mean: a bare residue
+number matches that residue in **every chain**, so `sinks=[99]` on a
+homodimer with chains A and B names two sinks. Use `("A", 99)` or a node id
+for one.
+
+`communication_paths` and `visualize(sinks=...)` handle several sinks
+according to `path_mode`: `"traffic"` follows the traffic, so a sink with
+little traffic may get no path; `"every_sink"` gives each sink at least one
+path; `"distal"` draws paths only to the sink nearest each distal residue.
+The PyMOL script names any sink that no drawn path reaches.
 
 ### Interpreting the results
 
@@ -289,8 +410,9 @@ Each named ligand is one node (kind `ligand`), joined by its contacts with
 protein residues and with other named ligands. A ligand is a connecting node:
 
 - Shortest paths, betweenness, and communication paths may pass through it.
-- It can be a sink or a seed, by node id (`"GTP-179-A"`) or residue name
-  (`"GTP"`, which selects every copy).
+- It can be a sink, by node id (`"GTP-179-A"`) or residue name (`"GTP"`,
+  which selects every copy), or one end of a pair (by a name that matches
+  one node).
 - It is never ranked. `rank_nodes()` and `communication_profile()` have no
   ligand rows, the PyMOL sphere scripts have no ligand spheres, and ranks and
   role cut-offs are computed over protein residues only. Path dashes to a
@@ -307,7 +429,7 @@ Contacts with ligands that are not named are left out with a warning.
 
 ## Graph measures, classes, and ranks
 
-`ProteinPathNetwork` has the graph methods of every KINSHIP network, run on the
+A PPN has the graph methods of every KINSHIP network, run on the
 graph with peptide bonds:
 
 ```python
@@ -327,85 +449,12 @@ count equally. For scores directed at a site on the full graph, use
 has `edge_kind` (`{"contact"}`, `{"covalent"}`, or both), `occupancy`, and
 `length`.
 
-`visualize("network.pml")` with no `sinks` or `residues` writes every graph
+`visualize("network.pml")` with no `sinks` or `pairs` writes every graph
 contact as dashes, plus residue spheres sized by betweenness and by degree.
 
-## Focus on residues (shortest paths through seeds)
-
-To study how a few residues connect to each other and to the rest of the
-protein, give them as seeds. `residues=` is passed to the analysis methods,
-not to `from_structure`; the graph itself is always the whole structure. The
-focused graph is the union of unweighted shortest paths, between every pair
-of nodes, that contain the seeds:
-
-- `require="any"` keeps a shortest path if it contains at least one seed.
-- `require="all"` keeps a shortest path only if every seed lies on that same
-  path.
-
-A seed counts when it is a path's first or last node. So with `"any"`, the
-shortest path from a seed to any residue it can reach is kept, and **every
-reachable residue stays in the focused graph**; only edges off those shortest
-paths are dropped. With `"all"`, the seeds must line up on one shortest path,
-which scattered seeds rarely do. For example, on a 172-residue GTPase:
-
-| Seeds | `"any"`: nodes / edges | `"all"`: nodes / edges |
-|---|---|---|
-| none (full graph) | 172 / 659 | 172 / 659 |
-| 1 | 172 / 383 | 172 / 383 |
-| 2 | 172 / 500 | 45 / 80 |
-| 4 | 172 / 586 | 0 / 0 |
-| 6 | 172 / 634 | 0 / 0 |
-
-An empty focused graph gives a warning naming the cause: seeds that match no
-residue, or no shortest path through every seed.
-
-| Seeds | Choice |
-|---|---|
-| One residue | Either; both give every shortest path from that residue |
-| Two residues: what connects A and B | `require="all"`, the corridor of shortest paths through both |
-| Three or more along a suspected pathway | `require="all"`; if it warns that the graph is empty, the seeds are not on one shortest path |
-| Three or more forming a site | Neither narrows the graph. Use `communication_profile(sinks=...)`, or draw paths between seed pairs with `visualize(residues=..., endpoints="seeds")` |
-
-`rank_nodes(residues=...)`, `classify_nodes(residues=...)`,
-`to_networkx(residues=...)`, and `focused_interactions(residues=...)` work on
-that focused graph.
-
-```python
-seeds = [16, 60]
-
-ranked = paths.rank_nodes(residues=seeds, require="all")
-paths.visualize(
-    "seed_shortest_paths.pml",
-    residues=seeds,
-    require="all",
-    top_n=10,
-    disable_paths=True,  # enable path_0001 in PyMOL
-)
-# visualization/seed_shortest_paths_paths_interactions.pml
-# visualization/seed_shortest_paths_betweenness_residues.pml
-# visualization/seed_shortest_paths_degree_residues.pml
-```
-
-The interactions script draws one group per top-ranked residue or edge on the
-focused graph (default `top_n=10`):
-
-- the shortest seed-connecting path through each top-degree residue (seeds
-  excluded; `exclude_seeds=False` includes them),
-- the shortest seed-connecting path through each top-betweenness residue,
-- the shortest seed-connecting path that uses each top edge-betweenness edge.
-
-Each `path_0001` group contains every step of that path: black dashes for
-peptide bonds, type colors for contacts. There is no separate covalent object.
-To draw paths chosen another way, pass `endpoints="seeds"` (the shortest
-paths between pairs of seeds) or `endpoints="any"` (every shortest path that
-contains the seeds). With `endpoints`, `n_paths` (default: all), `min_hops`
-(default 1), and `maximal_only=True` (drop paths contained in a longer one)
-limit how many are drawn; `top_n` and `exclude_seeds` apply only without
-`endpoints`.
-
 `visualize` raises a `TypeError` for an option its mode does not use, such as
-`residues=` together with `sinks=`, `n_paths` without `endpoints`, or
-`n_null` together with `profile=`.
+`pairs=` together with `sinks=`, `within` without `pairs`, or `n_null`
+together with `profile=`.
 
 ## References
 
