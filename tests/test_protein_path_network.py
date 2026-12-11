@@ -305,8 +305,6 @@ def test_visualize_focused_shortest_path_contacts(tmp_path):
         str(output),
         residues=[1, 3],
         require="all",
-        maximal_only=True,
-        min_hops=1,
     )
     viz = tmp_path / "visualization"
     text = (viz / "focus_paths_interactions.pml").read_text()
@@ -391,3 +389,39 @@ def test_visualize_caps_n_paths(tmp_path):
     text = (tmp_path / "visualization" / "capped_paths_interactions.pml").read_text()
     assert "path_0001" in text
     assert "path_0002" not in text
+
+@pytest.mark.parametrize(
+    "options, message",
+    [
+        ({"sinks": [3], "residues": [1]}, "residues"),
+        ({"sinks": [3], "require": "all"}, "require"),
+        ({"residues": [1, 3], "n_paths": 2}, "n_paths"),
+        ({"residues": [1, 3], "endpoints": "seeds", "top_n": 2}, "top_n"),
+        ({"require": "all"}, "require"),
+    ],
+)
+def test_visualize_rejects_options_the_mode_does_not_use(tmp_path, options, message):
+    network = ProteinPathNetwork.from_structure(_pdb(tmp_path), [_contact(1, 3)])
+    with pytest.raises(TypeError, match=message):
+        network.visualize(str(tmp_path / "bad.pml"), **options)
+    assert not (tmp_path / "visualization").exists()
+
+
+def test_visualize_rejects_null_options_with_profile(tmp_path):
+    network = ProteinPathNetwork.from_structure(_pdb(tmp_path), [_contact(1, 3)])
+    profile = network.communication_profile([3], n_null=0)
+    with pytest.raises(TypeError, match="n_null"):
+        network.visualize(str(tmp_path / "bad.pml"), sinks=[3], profile=profile, n_null=10)
+
+
+def test_from_structure_rejects_analyze_options_with_contacts(tmp_path):
+    with pytest.raises(TypeError, match="stride"):
+        ProteinPathNetwork.from_structure(_pdb(tmp_path), [_contact(1, 3)], stride=10)
+
+
+def test_empty_focused_graph_warns(tmp_path):
+    network = ProteinPathNetwork.from_structure(_pdb(tmp_path), [_contact(1, 3)])
+    with pytest.warns(UserWarning, match="no single shortest path"):
+        assert network.to_networkx(residues=[1, 10], require="all").number_of_nodes() == 0
+    with pytest.warns(UserWarning, match=r"\[99\]"):
+        assert network.rank_nodes(residues=[1, 99], require="all").empty

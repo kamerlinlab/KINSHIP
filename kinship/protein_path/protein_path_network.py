@@ -52,6 +52,61 @@ from kinship.protein_path.topology import (
 from kinship.preparation.prep_topology import labelled_universe
 
 
+COMMUNICATION_VIEW_OPTIONS = {
+    "weighted", "tolerance", "profile", "n_null", "null", "seed", "top_n", "disable_paths",
+}
+PROFILE_OPTIONS = {"n_null", "null", "seed"}
+TOP_RANKED_VIEW_OPTIONS = {"require", "endpoints", "top_n", "exclude_seeds", "disable_paths"}
+ENDPOINT_VIEW_OPTIONS = {
+    "require", "endpoints", "n_paths", "min_hops", "maximal_only", "disable_paths",
+}
+
+
+def _reject_unused(options, allowed, mode: str) -> None:
+    unused = sorted(set(options) - set(allowed))
+    if unused:
+        raise TypeError(f"visualize({mode}) does not use: {', '.join(unused)}")
+
+
+def _check_visualize_options(options) -> None:
+    """Raise for options the chosen ``visualize`` mode would silently ignore."""
+    if "sinks" in options:
+        rest = {key: value for key, value in options.items() if key != "sinks"}
+        _reject_unused(rest, COMMUNICATION_VIEW_OPTIONS, "sinks=...")
+        if rest.get("profile") is not None and PROFILE_OPTIONS & set(rest):
+            raise TypeError(
+                "visualize(sinks=..., profile=...) does not use "
+                f"{', '.join(sorted(PROFILE_OPTIONS & set(rest)))}: "
+                "they were set when the profile was computed"
+            )
+    elif "residues" in options:
+        rest = {key: value for key, value in options.items() if key != "residues"}
+        if rest.get("endpoints") is None:
+            _reject_unused(rest, TOP_RANKED_VIEW_OPTIONS, "residues=...")
+        else:
+            _reject_unused(rest, ENDPOINT_VIEW_OPTIONS, "residues=..., endpoints=...")
+    else:
+        _reject_unused(options, (), "")
+
+
+def _warn_empty_focus(graph: nx.Graph, residues) -> None:
+    missing = [
+        spec for spec in residues
+        if spec is not None and not resolve_residue_nodes(graph, [spec])
+    ]
+    if missing:
+        reason = f"residues {missing} match no graph node"
+    else:
+        reason = "no single shortest path contains every seed (require='all')"
+    warnings.warn(
+        f"The focused graph is empty: {reason}. With three or more scattered "
+        "seeds require='all' is usually empty; to score a site use "
+        "communication_profile(sinks=...).",
+        UserWarning,
+        stacklevel=3,
+    )
+
+
 def _residue_scores_by_metric(ranked) -> dict:
     """Separate sphere scores so betweenness and degree are not mixed."""
     scores = {"betweenness": {}, "degree": {}}
@@ -76,6 +131,22 @@ class ProteinPathNetwork(InteractionNetwork):
     be a sink or seed, but only protein residues are ranked: ligand nodes get
     no row in :meth:`rank_nodes` or :meth:`communication_profile` and no
     sphere in :meth:`visualize`.
+
+    Residues of interest are given in one of two ways:
+
+    - ``sinks=`` (:meth:`communication_profile`, :meth:`communication_paths`,
+      ``visualize(sinks=...)``) names a functional site. Scores use weighted
+      edge lengths on the full graph, and each residue gets a hub/bottleneck
+      ``role``. Roles exist only here.
+    - ``residues=`` with ``require=`` (:meth:`to_networkx`, :meth:`rank_nodes`,
+      :meth:`classify_nodes`, :meth:`focused_interactions`,
+      ``visualize(residues=...)``) restricts the graph to unweighted shortest
+      paths through seed residues. See :meth:`to_networkx`.
+
+    Edge lengths are ``1 - ln(occupancy)`` (1 for peptide bonds) and are used
+    only by the ``sinks=`` methods. Motion correlation is added to them only
+    by :meth:`add_motion_correlation` or :meth:`set_motion_correlation`;
+    passing a trajectory to :meth:`from_structure` does not add it.
     """
 
     def __init__(
@@ -138,10 +209,22 @@ class ProteinPathNetwork(InteractionNetwork):
         topology (and ``trajectory``, if given) with binary scoring, passing
         ``ligands`` and ``analyze_kwargs`` such as ``stride`` or ``n_jobs`` to
         :meth:`ContactAnalyzer.analyze`. Pass ``[]`` for peptide bonds only.
+        When ``interactions`` is given, ``analyze_kwargs`` would have no effect
+        and raise a ``TypeError``.
+
+        ``trajectory`` is used to compute contacts (when none are passed) and is
+        kept as the default for :meth:`add_motion_correlation`. It does not add
+        motion correlation to the edge lengths by itself. For a single
+        structure every contact has occupancy 1, so every edge has length 1.
 
         ``ligands`` makes each named ligand a node (see the class docstring).
         Contacts with any other ligand are left out with a warning.
         """
+        if interactions is not None and analyze_kwargs:
+            raise TypeError(
+                f"from_structure() got {', '.join(sorted(analyze_kwargs))}, which go to "
+                "ContactAnalyzer.analyze and are unused when contacts are passed"
+            )
         if interactions is None:
             interactions = ContactAnalyzer(scoring="binary").analyze(
                 str(topology), trajectory, ligands=ligands, **analyze_kwargs
@@ -296,7 +379,12 @@ class ProteinPathNetwork(InteractionNetwork):
         node moves with the center of its heavy atoms. Returns the
         correlation matrix so it can be saved and reused with
         :meth:`set_motion_correlation`. The trajectory defaults to the one
-        the contacts were computed from.
+        passed to :meth:`from_structure`; a network from :meth:`from_kin` or
+        :meth:`from_network` needs ``trajectory=``.
+
+        Only :meth:`communication_profile`, :meth:`communication_paths`, and
+        ``visualize(sinks=...)`` read edge lengths. :meth:`rank_nodes` and the
+        ``residues=`` focused graph count steps, so this has no effect on them.
         """
         topology = topology or self.topology
         trajectory = trajectory or self.trajectory
@@ -336,7 +424,21 @@ class ProteinPathNetwork(InteractionNetwork):
         require: str = "any",
     ) -> nx.Graph:
         """Return the full graph or its seed-focused shortest-path union.
-        We overwrite the parent here to properly include the additional covalent edges.
+
+        With ``residues`` (seeds: residue numbers, node ids, ``(chain, number)``
+        pairs, or ligand names), the result is the union of every unweighted
+        shortest path, between any two nodes, that contains:
+
+        - ``require="any"``: at least one seed. A seed counts as a path end,
+          so every node a seed can reach stays in; only edges off those
+          shortest paths are dropped.
+        - ``require="all"``: every seed, on the same path. With two seeds this
+          is the corridor of shortest paths through both. With three or more
+          scattered seeds it is usually empty, and a warning says so.
+
+        One seed gives the same graph for both. To score residues against a
+        site of several residues, use :meth:`communication_profile` with the
+        site as ``sinks`` instead.
         """
         graph = build_residue_graph(
             self._protein_nodes,
@@ -347,9 +449,12 @@ class ProteinPathNetwork(InteractionNetwork):
         if self._motion_correlation is not None:
             apply_motion_correlation(graph, self._motion_correlation)
         if residues is not None:
-            return shortest_path_subgraph_for_residues(
+            focused = shortest_path_subgraph_for_residues(
                 graph, residues, require=require
             )
+            if focused.number_of_nodes() == 0:
+                _warn_empty_focus(graph, residues)
+            return focused
         return graph
 
     def focused_interactions(
@@ -357,7 +462,11 @@ class ProteinPathNetwork(InteractionNetwork):
         residues: Optional[Sequence[Any]] = None,
         require: str = "any",
     ) -> List[Interaction]:
-        """Graph contacts whose endpoints both lie on the focused paths."""
+        """Graph contacts whose endpoints both lie on the focused paths.
+
+        ``residues`` and ``require`` select the focused graph as in
+        :meth:`to_networkx`; without ``residues`` every graph contact is returned.
+        """
         if residues is None:
             return [
                 item for item in self.interactions if is_path_contact(item, self._ligand_nodes)
@@ -396,6 +505,22 @@ class ProteinPathNetwork(InteractionNetwork):
         ``tolerance`` > 0 also credits near-optimal paths (per step, in edge
         length units, below 1).
         See :mod:`kinship.protein_path.communication` for the definition.
+
+        This is the only method that assigns hub/bottleneck roles. One row per
+        protein residue, with columns ``node_id``, ``class`` (edge kinds, as in
+        :meth:`classify_nodes`), ``degree``, ``contact_degree``,
+        ``dist_to_sink``, ``source_weight``, ``betweenness_st``, ``z``, ``p``,
+        and ``role``:
+
+        - ``hub``: ``contact_degree`` (peptide bonds excluded) in the top
+          ``1 - hub_quantile`` fraction.
+        - ``bottleneck``: ``p < alpha`` against ``n_null`` random sink sets;
+          with ``n_null=0``, ``betweenness_st`` in the top ``1 - hub_quantile``
+          fraction of non-sink residues instead.
+        - ``hub_bottleneck``: both; ``sink``: a sink; ``other``: neither.
+
+        Edge lengths come from occupancy, plus motion correlation after
+        :meth:`add_motion_correlation`; ``weighted=False`` counts steps.
         """
         return sink_communication_profile(
             self.to_networkx(),
@@ -486,19 +611,33 @@ class ProteinPathNetwork(InteractionNetwork):
         sphere size and are left out of the size scale. Pass ``profile=`` (a result of
         :meth:`communication_profile`) so roles use its p-values; otherwise
         ``n_null`` defaults to 0 and bottlenecks are the top 20% of scores.
+        Options: ``profile``, ``n_null``, ``null``, ``seed`` (the last three
+        only without ``profile``), ``weighted``, ``tolerance``, ``top_n``,
+        ``disable_paths``.
+
+        With ``residues=[...]`` (and ``require``, see :meth:`to_networkx`) the
+        spheres are ranks on the focused graph and the dashes are
+        seed-connecting paths through its top-ranked residues and edges
+        (``top_n``, ``exclude_seeds``). With ``endpoints="seeds"`` or ``"any"``
+        the dashes are raw shortest paths instead, limited by ``n_paths``,
+        ``min_hops``, and ``maximal_only``.
+
+        With neither, the dashes are every graph contact and there are no
+        options. An option the chosen mode does not use raises ``TypeError``,
+        including ``residues`` together with ``sinks``.
         """
         from kinship.visualization.pymol_export import export_graph_paths_to_pymol, write_dual_pymol
 
+        _check_visualize_options(kwargs)
         sinks = kwargs.pop("sinks", None)
         if sinks is not None:
             return self._visualize_communication(output_path, sinks, kwargs)
 
         residues = kwargs.pop("residues", None)
-        require = kwargs.get("require", "any")
         graph = (
             self.to_networkx()
             if residues is None
-            else self.to_networkx(residues=residues, require=require)
+            else self.to_networkx(residues=residues, require=kwargs.get("require", "any"))
         )
         residue_score_files = _residue_scores_by_metric(rank_graph_nodes(graph))
 
@@ -570,7 +709,12 @@ class ProteinPathNetwork(InteractionNetwork):
         residues: Optional[Sequence[Any]] = None,
         require: str = "any",
     ) -> Dict[str, str]:
-        """Classify nodes by whether their edges are contacts or covalent."""
+        """Classify nodes by edge kind: isolated, covalent_only, contact_only, or both.
+
+        These are not hub/bottleneck roles, which only
+        :meth:`communication_profile` assigns. ``residues`` and ``require``
+        select the focused graph as in :meth:`to_networkx`.
+        """
         graph = self.to_networkx(residues=residues, require=require)
         return classify_graph_nodes(graph)
 
@@ -582,8 +726,10 @@ class ProteinPathNetwork(InteractionNetwork):
     ) -> pd.DataFrame:
         """Rank protein residues by unweighted degree and/or betweenness.
 
-        With ``residues`` the ranking is over the seed-focused subgraph. For
-        site-directed scores on the full graph use :meth:`communication_profile`.
+        With ``residues`` the ranking is over the seed-focused subgraph (see
+        :meth:`to_networkx` for ``require``). Edge lengths, and so occupancy and
+        motion correlation, are not used. For site-directed scores on the full
+        graph, and for hub/bottleneck roles, use :meth:`communication_profile`.
         Ligand nodes count toward betweenness as intermediates but are not ranked.
         """
         graph = self.to_networkx(residues=residues, require=require)
