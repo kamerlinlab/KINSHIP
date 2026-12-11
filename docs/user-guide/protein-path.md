@@ -39,6 +39,28 @@ trajectory, if given). Extra keyword arguments such as `stride`, `n_jobs`, or
 `first_res` go to that analysis. Pass `[]` as the contacts for a graph of
 peptide bonds only.
 
+On a single structure every contact has occupancy 1, so every edge has length
+1 and the weighted scores count steps. Occupancy only varies the edge lengths
+with a trajectory or a KIN network.
+
+## A site (`sinks`) or seeds (`residues`)
+
+There are two ways to name the residues you care about, and they run
+different analyses:
+
+| | `sinks=[...]` | `residues=[...]` with `require=` |
+|---|---|---|
+| Methods | `communication_profile`, `communication_paths`, `visualize(sinks=...)` | `to_networkx`, `rank_nodes`, `classify_nodes`, `focused_interactions`, `visualize(residues=...)` |
+| Graph | The full graph | Only the shortest paths through the seeds |
+| Edge lengths | Occupancy, plus motion correlation if added | Not used; every step counts 1 |
+| Output | `betweenness_st`, p-values, and hub/bottleneck roles | Degree, betweenness, and edge-kind classes on that subgraph |
+| Use for | Which residues carry communication into a functional site | How a few residues connect to each other and the rest of the protein |
+
+Hub and bottleneck roles come only from `communication_profile` (and
+`visualize(sinks=...)`). For a binding or active site, use `sinks`. See
+[Focus on residues](#focus-on-residues-shortest-paths-through-seeds) for
+`residues` and `require`.
+
 ## What is on the graph
 
 | Piece | Source |
@@ -57,8 +79,14 @@ every other analysis; see
 
 ## From a trajectory
 
-On a trajectory, contact occupancy and, optionally, residue motion correlation
-set the edge lengths. Save the correlation matrix so later runs skip that step.
+On a trajectory, contact occupancy sets the edge lengths. Residue motion
+correlation is added to them only when you call `add_motion_correlation` (or
+`set_motion_correlation`); passing `trajectory=` to `from_structure` does not
+add it. Save the correlation matrix so later runs skip that step.
+
+Edge lengths are read only by `communication_profile`, `communication_paths`,
+and `visualize(sinks=...)`. `rank_nodes` and the `residues=` focused graph
+count steps, so neither occupancy nor motion correlation changes them.
 
 ```python
 import pandas as pd
@@ -96,8 +124,10 @@ network.set_motion_correlation(pd.read_csv("correlation.csv", index_col=0))
 
 `set_motion_correlation(None)` goes back to occupancy-only edge lengths.
 `add_motion_correlation` tracks one atom per residue (`selection="name CA"`)
-and accepts `start`, `stop`, and `stride`; the trajectory defaults to the one
-the contacts came from.
+and accepts `start`, `stop`, and `stride`. The trajectory defaults to the one
+passed to `from_structure`. A network built with `from_kin` or
+`from_network`, or from saved contacts without `trajectory=`, needs
+`add_motion_correlation(trajectory=...)`.
 
 Pass the same `tolerance` and `weighted` values to `communication_profile`,
 `communication_paths`, and `visualize`. Passing `profile=` to `visualize` lets
@@ -124,6 +154,8 @@ network = ProteinPathNetwork.from_structure(
 
 Use binary scoring for these contacts, so that occupancy is the fraction of
 frames with the contact. With sigmoid scoring it is the mean score instead.
+Contact options such as `stride` or `n_jobs` raise a `TypeError` when contacts
+are passed, since no contacts are computed.
 
 ## How the score works
 
@@ -168,7 +200,9 @@ frames with the contact. With sigmoid scoring it is the mean score instead.
   bonds excluded) in the top 20% (`hub_quantile=0.8`). A bottleneck has
   `p < alpha` (default 0.05); with `n_null=0` it is in the top 20% of
   non-sink scores instead. Roles are `hub_bottleneck`, `bottleneck`, `hub`,
-  `sink`, and `other`.
+  `sink`, and `other`. Only `communication_profile` and
+  `visualize(sinks=...)` assign roles; `classify_nodes` and `rank_nodes` do
+  not.
 
 ## Output
 
@@ -281,7 +315,7 @@ print(gtpase.get_CPL(calculate_path="largest"))
 print(gtpase.get_shortest_path("SER-16-A", "ASP-122-A"))
 
 classes = gtpase.classify_nodes()
-# isolated | covalent_only | contact_only | both
+# isolated | covalent_only | contact_only | both  (edge kinds, not hub/bottleneck roles)
 
 ranked = gtpase.rank_nodes(metrics=("degree", "betweenness"))
 print(ranked.head())
@@ -298,26 +332,52 @@ contact as dashes, plus residue spheres sized by betweenness and by degree.
 
 ## Focus on residues (shortest paths through seeds)
 
-To study how a set of residues connects to the rest of the protein, give them
-as seeds. The focused graph is the union of all-pairs shortest paths
-(unweighted) that contain the seeds:
+To study how a few residues connect to each other and to the rest of the
+protein, give them as seeds. `residues=` is passed to the analysis methods,
+not to `from_structure`; the graph itself is always the whole structure. The
+focused graph is the union of unweighted shortest paths, between every pair
+of nodes, that contain the seeds:
 
 - `require="any"` keeps a shortest path if it contains at least one seed.
 - `require="all"` keeps a shortest path only if every seed lies on that same
   path.
+
+A seed counts when it is a path's first or last node. So with `"any"`, the
+shortest path from a seed to any residue it can reach is kept, and **every
+reachable residue stays in the focused graph**; only edges off those shortest
+paths are dropped. With `"all"`, the seeds must line up on one shortest path,
+which scattered seeds rarely do. For example, on a 172-residue GTPase:
+
+| Seeds | `"any"`: nodes / edges | `"all"`: nodes / edges |
+|---|---|---|
+| none (full graph) | 172 / 659 | 172 / 659 |
+| 1 | 172 / 383 | 172 / 383 |
+| 2 | 172 / 500 | 45 / 80 |
+| 4 | 172 / 586 | 0 / 0 |
+| 6 | 172 / 634 | 0 / 0 |
+
+An empty focused graph gives a warning naming the cause: seeds that match no
+residue, or no shortest path through every seed.
+
+| Seeds | Choice |
+|---|---|
+| One residue | Either; both give every shortest path from that residue |
+| Two residues: what connects A and B | `require="all"`, the corridor of shortest paths through both |
+| Three or more along a suspected pathway | `require="all"`; if it warns that the graph is empty, the seeds are not on one shortest path |
+| Three or more forming a site | Neither narrows the graph. Use `communication_profile(sinks=...)`, or draw paths between seed pairs with `visualize(residues=..., endpoints="seeds")` |
 
 `rank_nodes(residues=...)`, `classify_nodes(residues=...)`,
 `to_networkx(residues=...)`, and `focused_interactions(residues=...)` work on
 that focused graph.
 
 ```python
-seeds = [11, 19, 109, 130, 144, 145, 175]
+seeds = [16, 60]
 
-ranked = paths.rank_nodes(residues=seeds, require="any")
+ranked = paths.rank_nodes(residues=seeds, require="all")
 paths.visualize(
     "seed_shortest_paths.pml",
     residues=seeds,
-    require="any",
+    require="all",
     top_n=10,
     disable_paths=True,  # enable path_0001 in PyMOL
 )
@@ -340,7 +400,12 @@ To draw paths chosen another way, pass `endpoints="seeds"` (the shortest
 paths between pairs of seeds) or `endpoints="any"` (every shortest path that
 contains the seeds). With `endpoints`, `n_paths` (default: all), `min_hops`
 (default 1), and `maximal_only=True` (drop paths contained in a longer one)
-limit how many are drawn.
+limit how many are drawn; `top_n` and `exclude_seeds` apply only without
+`endpoints`.
+
+`visualize` raises a `TypeError` for an option its mode does not use, such as
+`residues=` together with `sinks=`, `n_paths` without `endpoints`, or
+`n_null` together with `profile=`.
 
 ## References
 
