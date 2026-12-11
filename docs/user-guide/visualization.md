@@ -64,7 +64,7 @@ different networks do not overwrite each other.
 | `KINNetwork.visualize(path, min_conservation=None, structure=None)` | `foo_kin_conservation_interactions.pml`, `foo_kin_conservation_residues.pml` | Fraction of structures with the contact |
 | `KIFNetwork.visualize(path, top_n=20)` | `foo_kif_importance_interactions.pml`, `foo_kif_importance_residues.pml` | Contact importance; spheres show residue importance |
 | `WatConNetwork.visualize(path, min_score=0.0)` | `foo_watcon_importance_*.pml` after `calculate_water_importance_scores()`, else `foo_watcon_occupancy_*.pml` | Importance, or occupancy |
-| `ProteinPathNetwork.visualize(path, ...)` | `foo_occupancy_interactions.pml` (or `_paths_` with `residues=`, `_communication_` with `sinks=`) and one residues file per metric | Betweenness and degree; see [Protein path](protein-path.md) |
+| `ProteinPathNetwork.visualize(path, ...)` | `foo_occupancy_interactions.pml` (or `_communication_` with `sinks=`, `_pairs_` with `pairs=`) and one residues file per metric | Betweenness and degree; see [PPN](protein-path.md) |
 | `LigandInteractionResult.visualize(path)` | `foo_sapt_elst.pml`, `_exch`, `_ind`, `_disp`, `_total` | SAPT0 energy colors |
 | `NetworkOperationResult.visualize(path)` | the one file `path`, as given | Occupancy |
 
@@ -224,12 +224,12 @@ path = network.get_shortest_path(hub, other)
 export_graph_paths_to_pymol(graph, [path], "paths.pml", path_labels=["hub to neighbor"])
 ```
 
-Each path is a group `path_0001`, `path_0002`, ... inside `All_Seed_Paths`.
+Each path is a group `path_0001`, `path_0002`, ... inside `All_Paths`.
 Contact hops keep their type color; covalent (peptide-bond) hops are black;
 a hop that is neither is gray. Paths start disabled (`disable_paths=True`);
 in PyMOL, `enable path_0001` shows one. The comment above each group lists
 its residues and hop count. `ProteinPathNetwork.visualize` uses this for its
-communication paths.
+communication and residue-pair paths.
 
 ## Water networks
 

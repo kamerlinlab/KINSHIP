@@ -173,7 +173,7 @@ CUSTOM_RESIDUES = [
 ]
 ```
 
-Each listed name is then protein everywhere: contact analysis, ProteinPath,
+Each listed name is then protein everywhere: contact analysis, PPN,
 alignment, and sequence separation include it, sequences and alignments use
 its `one_letter`, and the detectors type its contacts from the listed atoms.
 

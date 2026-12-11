@@ -1,10 +1,10 @@
-# API Reference: Protein Path Module
+# API Reference: PPN Module
 
 ::: kinship.protein_path
     options:
       members: false
 
-See [Protein paths](../user-guide/protein-path.md) for the workflow.
+See [Protein paths (PPN)](../user-guide/protein-path.md) for the workflow.
 
 ## ProteinPathNetwork
 
@@ -23,11 +23,11 @@ and `without_ligands`.
         - set_motion_correlation
         - communication_profile
         - communication_paths
+        - get_shortest_paths
         - visualize
         - classify_nodes
         - rank_nodes
         - to_networkx
-        - focused_interactions
         - get_residues
 
 ## Communication scores
@@ -43,9 +43,34 @@ and `without_ligands`.
     options:
       show_source: true
 
-### representative_paths
+### traffic_paths
 
-::: kinship.protein_path.communication.representative_paths
+::: kinship.protein_path.communication.traffic_paths
+    options:
+      show_source: true
+
+### distal_paths
+
+::: kinship.protein_path.communication.distal_paths
+    options:
+      show_source: true
+
+## Representative paths
+
+::: kinship.protein_path.representative
+    options:
+      show_source: false
+      members: false
+
+### representative_pair_paths
+
+::: kinship.protein_path.representative.representative_pair_paths
+    options:
+      show_source: true
+
+### pick_by_coverage
+
+::: kinship.protein_path.representative.pick_by_coverage
     options:
       show_source: true
 
@@ -65,27 +90,5 @@ and `without_ligands`.
 ### correlation_from_positions
 
 ::: kinship.protein_path.correlation.correlation_from_positions
-    options:
-      show_source: true
-
-## Shortest paths through seeds
-
-### seed_pair_shortest_paths
-
-`seed_pair_geodesics` is the same function under another name.
-
-::: kinship.protein_path.shortest_paths.seed_pair_shortest_paths
-    options:
-      show_source: true
-
-### shortest_path_via_node
-
-::: kinship.protein_path.shortest_paths.shortest_path_via_node
-    options:
-      show_source: true
-
-### select_paths_for_pymol
-
-::: kinship.protein_path.shortest_paths.select_paths_for_pymol
     options:
       show_source: true

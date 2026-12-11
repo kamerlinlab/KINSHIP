@@ -58,7 +58,7 @@ nav:
     - Shared Networks (KIN): user-guide/kin.md
     - Key Interactions (KIF): user-guide/kif.md
     - Water Networks (WatCon): user-guide/watcon.md
-    - Protein Paths: user-guide/protein-path.md
+    - Protein Paths (PPN): user-guide/protein-path.md
     - Ligands: user-guide/ligands.md
     - Network Operations: user-guide/network-operations.md
     - Visualization: user-guide/visualization.md
@@ -75,7 +75,7 @@ nav:
     - KIN: api/kin.md
     - KIF: api/kif.md
     - WatCon: api/watcon.md
-    - Protein Paths: api/protein-path.md
+    - PPN: api/protein-path.md
     - Ligand: api/ligand.md
     - Visualization: api/visualization.md
     - Core: api/core.md

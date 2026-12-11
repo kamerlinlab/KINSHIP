@@ -11,7 +11,7 @@ into endpoints), so one selection and scoring code path serves all networks:
 """
 
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from kinship.core.endpoints import Endpoint, MoleculeKind
 
@@ -120,6 +120,10 @@ _SCORE_NOTES = {
     "contact_degree": "Protein-path contact degree of each residue (covalent edges excluded).",
     "paths": "Protein-path dashes. Contact hops keep their type color; covalent hops are black.",
     "communication": "Protein-path communication to the sinks.",
+    "pairs": (
+        "Protein-path routes between residue pairs: representative near-shortest "
+        "paths, and a gray corridor of every candidate edge (thicker = more used)."
+    ),
 }
 
 
@@ -312,27 +316,39 @@ def export_graph_paths_to_pymol(
     disable_paths: bool = True,
     path_labels: Optional[List[str]] = None,
     score_name: str = "paths",
+    path_names: Optional[List[str]] = None,
+    corridors: Optional[List[Tuple[str, Dict[frozenset, float]]]] = None,
+    parents: Optional[Dict[str, List[str]]] = None,
+    collection: str = "All_Paths",
+    notes: Sequence[str] = (),
 ) -> None:
     """Write each residue path as one togglable PyMOL group.
 
     Every hop of the path is in that group: contacts keep type colors;
     covalent/peptide hops are black. If a hop is both, both dashes are members
-    of the same group.
+    of the same group. Groups are ``path_0001`` onward unless ``path_names``
+    are given.
+
+    ``corridors`` are ``(name, {frozenset((u, v)): usage})`` pairs, each
+    drawn as one group of gray dashes whose radius follows usage. ``parents``
+    groups path and corridor groups (``{parent: [members]}``), and
+    ``collection`` groups everything. ``notes`` are written as comments.
     """
+    corridors = list(corridors or [])
     script = _generate_pymol_header(score_name)
-    script += "# Each path_* group contains all hops of that path (covalent + contacts).\n"
+    for note in notes:
+        script += f"# {note}\n"
+    script += "# Each path group contains all hops of that path (covalent + contacts).\n"
     script += f"# {len(paths)} path(s) in this file.\n\n"
-    endpoints = {
-        node: _node_endpoint(node, graph.nodes.get(node))
-        for path in paths
-        for node in path
-    }
+    nodes = {node for path in paths for node in path}
+    nodes.update(node for _, usage in corridors for edge in usage for node in edge)
+    endpoints = {node: _node_endpoint(node, graph.nodes.get(node)) for node in nodes}
     script += _ligand_pseudoatoms(endpoints[node] for node in sorted(endpoints))
     group_names = []
     for index, path in enumerate(paths, start=1):
         if len(path) < 2:
             continue
-        group = f"path_{index:04d}"
+        group = path_names[index - 1] if path_names else f"path_{index:04d}"
         group_names.append(group)
         label = ""
         if path_labels and index - 1 < len(path_labels) and path_labels[index - 1]:
@@ -366,11 +382,42 @@ def export_graph_paths_to_pymol(
             if disable_paths:
                 script += f"disable {group}\n"
             script += "\n"
+    for name, usage in corridors:
+        if not usage:
+            continue
+        top = max(usage.values())
+        script += f"# {name}: {len(usage)} edges; radius follows the share of candidate paths using each\n"
+        members = []
+        for edge_index, edge in enumerate(sorted(usage, key=lambda key: sorted(key)), start=1):
+            left, right = sorted(edge)
+            dash = f"{name}_e{edge_index:03d}"
+            radius = 0.03 + 0.17 * usage[edge] / top
+            script += _dash(
+                dash,
+                _endpoint_selection(endpoints[left]),
+                _endpoint_selection(endpoints[right]),
+                "grey50",
+                round(radius, 4),
+            )
+            members.append(dash)
+        script += f"group {name}, {' '.join(members)}\n"
+        if disable_paths:
+            script += f"disable {name}\n"
+        script += "\n"
+        group_names.append(name)
+    top_level = group_names
+    if parents:
+        for parent, members in parents.items():
+            present = [member for member in members if member in group_names]
+            if present:
+                script += f"group {parent}, {' '.join(present)}\n"
+        nested = {member for members in parents.values() for member in members}
+        top_level = [name for name in group_names if name not in nested] + list(parents)
     if group_names:
-        script += f"group All_Seed_Paths, {' '.join(group_names)}\n"
-        script += "set dash_gap, 0.00, All_Seed_Paths\n"
+        script += f"group {collection}, {' '.join(top_level)}\n"
+        script += f"set dash_gap, 0.00, {collection}\n"
         script += "hide labels\n"
-        script += f"# {len(group_names)} paths. Enable one with: enable path_0001\n"
+        script += f"# {len(group_names)} groups. Enable one with: enable {group_names[0]}\n"
     _write_script(output_path, script)
 
 

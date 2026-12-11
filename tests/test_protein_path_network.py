@@ -7,12 +7,7 @@ from kinship.core.contact_result import ContactResult
 from kinship.core.interaction import Interaction
 from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
-from kinship.protein_path import (
-    ProteinPathNetwork,
-    seed_pair_geodesics,
-    select_paths_for_pymol,
-    shortest_path_via_node,
-)
+from kinship.protein_path import ProteinPathNetwork
 from kinship.core.interaction_network import InteractionNetwork
 from kinship.kin.kin_network import KINNetwork
 
@@ -266,137 +261,13 @@ def test_unchained_dimer_assigns_a_and_b(tmp_path):
     assert "contact" in graph["ALA-1-A"]["ALA-1-B"]["edge_kind"]
 
 
-def test_residue_focus_uses_shortest_paths_not_components(tmp_path):
-    topology = _pdb(tmp_path)
-    with_contact = ProteinPathNetwork.from_structure(topology, [_contact(1, 3)])
-    # require=all: only geodesics that contain both 1 and 3 (the 1–3 contact)
-    shortcut = with_contact.to_networkx(residues=[1, 3], require="all")
-    assert set(shortcut.nodes) == {"ALA-1-A", "ALA-3-A"}
-    assert shortcut.has_edge("ALA-1-A", "ALA-3-A")
-    assert "ALA-2-A" not in shortcut
-
-    # require=any: every geodesic that touches 1 or 3, including 1–2 and 2–3
-    any_touch = with_contact.to_networkx(residues=[1, 3], require="any")
-    assert "ALA-2-A" in any_touch
-
-    backbone = ProteinPathNetwork.from_structure(topology, interactions=[])
-    via_chain = backbone.to_networkx(residues=[1, 3], require="all")
-    assert set(via_chain.nodes) == {"ALA-1-A", "ALA-2-A", "ALA-3-A"}
-    assert via_chain.has_edge("ALA-1-A", "ALA-2-A")
-
-    disconnected = backbone.to_networkx(residues=[1, 10], require="all")
-    assert set(disconnected.nodes) == set()
-
-    any_partial = backbone.to_networkx(residues=[1, 10], require="any")
-    assert "ALA-1-A" in any_partial
-    assert "ALA-2-A" in any_partial
-    assert "ALA-3-A" in any_partial
-    assert "ALA-10-A" in any_partial
-
-    ranked = with_contact.rank_nodes(residues=[1, 3], require="all")
-    assert set(ranked["node_id"]) == {"ALA-1-A", "ALA-3-A"}
-
-
-def test_visualize_focused_shortest_path_contacts(tmp_path):
-    topology = _pdb(tmp_path)
-    network = ProteinPathNetwork.from_structure(topology, [_contact(1, 3)])
-    output = tmp_path / "focus.pml"
-    network.visualize(
-        str(output),
-        residues=[1, 3],
-        require="all",
-    )
-    viz = tmp_path / "visualization"
-    text = (viz / "focus_paths_interactions.pml").read_text()
-    betweenness = (viz / "focus_betweenness_residues.pml").read_text()
-    degree = (viz / "focus_degree_residues.pml").read_text()
-    assert not (viz / "focus_residues.pml").exists()
-    assert text.startswith("# Score: Protein-path dashes.")
-    assert betweenness.startswith("# Score: Protein-path betweenness")
-    assert degree.startswith("# Score: Protein-path degree")
-    assert "sphere_scale" in betweenness
-    assert "sphere_scale" in degree
-    assert "# score:" in betweenness
-    assert betweenness != degree
-    assert "path_0001" in text
-    assert "resi 1" in text
-    assert "resi 3" in text
-    assert "dash_color, red" in text
-    assert "resi 10" not in text
-
-    backbone = ProteinPathNetwork.from_structure(topology, interactions=[])
-    peptide = tmp_path / "peptide.pml"
-    backbone.visualize(str(peptide), residues=[1, 3], require="all", disable_paths=False)
-    peptide_text = (tmp_path / "visualization" / "peptide_paths_interactions.pml").read_text()
-    assert "dash_color, black" in peptide_text
-    assert "group path_0001" in peptide_text
-    assert "All_Seed_Paths" in peptide_text
-    assert "Seed_Path_Covalent" not in peptide_text
-    assert "resi 2" in peptide_text
-    assert "_covalent" in peptide_text
-    group_line = next(line for line in peptide_text.splitlines() if line.startswith("group path_0001,"))
-    assert "_covalent" in group_line
-
-
-def test_shortest_path_via_node_uses_hub_even_with_contact_shortcut(tmp_path):
-    topology = _pdb(tmp_path)
-    network = ProteinPathNetwork.from_structure(topology, [_contact(1, 3)])
-    path = shortest_path_via_node(
-        network.to_networkx(), "ALA-2-A", ["ALA-1-A", "ALA-3-A"]
-    )
-    assert path == ["ALA-1-A", "ALA-2-A", "ALA-3-A"]
-
-
-def test_seed_pair_geodesics_uses_every_listed_residue(tmp_path):
-    topology = _pdb(tmp_path)
-    network = ProteinPathNetwork.from_structure(topology, interactions=[])
-    graph = network.to_networkx()
-    paths = seed_pair_geodesics(graph, [1, 3])
-    assert paths == [["ALA-1-A", "ALA-2-A", "ALA-3-A"]]
-    assert seed_pair_geodesics(graph, [1, 10]) == []
-
-    with_contact = ProteinPathNetwork.from_structure(topology, [_contact(1, 3)])
-    contact_paths = seed_pair_geodesics(with_contact.to_networkx(), [1, 3])
-    assert contact_paths == [["ALA-1-A", "ALA-3-A"]]
-
-
-def test_select_paths_for_pymol_shortest_n():
-    paths = [
-        ["ALA-1-A", "ALA-2-A"],
-        ["ALA-1-A", "ALA-2-A", "ALA-3-A"],
-        ["ALA-1-A", "ALA-2-A", "ALA-3-A", "ALA-10-A"],
-        ["ALA-3-A", "ALA-10-A"],
-    ]
-    seeds = {"ALA-1-A", "ALA-3-A"}
-    shortest = select_paths_for_pymol(paths, n_paths=2, min_hops=2, seed_ids=seeds)
-    assert shortest == [
-        ["ALA-1-A", "ALA-2-A", "ALA-3-A"],
-        ["ALA-1-A", "ALA-2-A", "ALA-3-A", "ALA-10-A"],
-    ]
-    seed_to_seed = select_paths_for_pymol(
-        paths, n_paths=10, min_hops=2, seed_ids=seeds, endpoints="seeds"
-    )
-    assert seed_to_seed == [["ALA-1-A", "ALA-2-A", "ALA-3-A"]]
-
-
-def test_visualize_caps_n_paths(tmp_path):
-    topology = _pdb(tmp_path)
-    network = ProteinPathNetwork.from_structure(topology, interactions=[])
-    output = tmp_path / "capped.pml"
-    network.visualize(
-        str(output), residues=[1], require="any", n_paths=1, min_hops=2, endpoints="any"
-    )
-    text = (tmp_path / "visualization" / "capped_paths_interactions.pml").read_text()
-    assert "path_0001" in text
-    assert "path_0002" not in text
-
 @pytest.mark.parametrize(
     "options, message",
     [
         ({"sinks": [3], "residues": [1]}, "residues"),
-        ({"sinks": [3], "require": "all"}, "require"),
-        ({"residues": [1, 3], "n_paths": 2}, "n_paths"),
-        ({"residues": [1, 3], "endpoints": "seeds", "top_n": 2}, "top_n"),
+        ({"sinks": [3], "within": 0.1}, "within"),
+        ({"pairs": [(1, 3)], "top_n": 2}, "top_n"),
+        ({"residues": [1, 3]}, "residues"),
         ({"require": "all"}, "require"),
     ],
 )
@@ -417,11 +288,3 @@ def test_visualize_rejects_null_options_with_profile(tmp_path):
 def test_from_structure_rejects_analyze_options_with_contacts(tmp_path):
     with pytest.raises(TypeError, match="stride"):
         ProteinPathNetwork.from_structure(_pdb(tmp_path), [_contact(1, 3)], stride=10)
-
-
-def test_empty_focused_graph_warns(tmp_path):
-    network = ProteinPathNetwork.from_structure(_pdb(tmp_path), [_contact(1, 3)])
-    with pytest.warns(UserWarning, match="no single shortest path"):
-        assert network.to_networkx(residues=[1, 10], require="all").number_of_nodes() == 0
-    with pytest.warns(UserWarning, match=r"\[99\]"):
-        assert network.rank_nodes(residues=[1, 99], require="all").empty

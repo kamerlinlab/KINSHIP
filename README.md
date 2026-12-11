@@ -19,7 +19,7 @@ ligands. It combines functionality from
 | Shared networks | Contacts conserved across homologs, matched by alignment column | KIN |
 | Key interactions | Contacts that track a collective variable, or separate two states | KIF |
 | Water networks | Water contacts, hydration, and water sites conserved across structures | WatCon |
-| Protein paths | Residues that relay communication from distal sites to a functional site | New |
+| Protein paths (PPN) | Residues that relay communication from distal sites to a functional site | New |
 | Ligand energies | Protein–ligand contacts split into SAPT0 energy components with AP-Net | New |
 | Network operations | Union, intersection, and difference of networks, alignment-aware | New |
 
@@ -45,7 +45,7 @@ ligands. It combines functionality from
   on KIN, KIF, and WatCon networks alike.
 - **Consistent visualization.** PyMOL output uses the same format and colors
   for every network; KIN and KIF previously colored contacts differently.
-- **Protein path communication.** Shortest-path betweenness from distal
+- **Protein path networks (PPN).** Shortest-path betweenness from distal
   residues to a site, with significance against random sites, and hub and
   bottleneck roles.
 - **Alignment by sequence or structure.** Pairwise, MUSCLE, or CE structural
@@ -161,7 +161,7 @@ watcon.visualize("water_network.pml")
 
 [Water networks](https://kamerlinlab.github.io/KINSHIP/user-guide/watcon/)
 
-### Protein paths
+### Protein paths (PPN)
 
 ```python
 from kinship import ProteinPathNetwork
@@ -207,5 +207,5 @@ If you use KINSHIP, please cite the papers for the analyses you use.
 
 > Brownless, A-L. R., Harrison-Rawn, T., & Kamerlin, S. C. L. "WatCon: A Python Tool for Analysis of Conserved Water Networks Across Protein Families." <https://doi.org/10.1021/jacsau.5c00447>
 
-The methods behind protein path communication are cited on its
+The methods behind PPN are cited on its
 [documentation page](https://kamerlinlab.github.io/KINSHIP/user-guide/protein-path/).

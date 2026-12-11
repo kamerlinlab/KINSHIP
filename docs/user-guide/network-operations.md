@@ -272,7 +272,7 @@ Details:
   `WatConNetwork.analyze()` adds water counts, graph density, and water
   conservation (see [WatCon](watcon.md#hydration-summaries)).
 - `ProteinPathNetwork.to_networkx()` also has peptide-bond edges, so its
-  paths can run along the backbone; see [Protein path](protein-path.md) for
+  paths can run along the backbone; see [PPN](protein-path.md) for
   distance-weighted paths and communication scores.
 
 Any NetworkX algorithm runs on the returned graph:
