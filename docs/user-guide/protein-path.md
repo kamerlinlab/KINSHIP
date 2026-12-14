@@ -115,9 +115,10 @@ is not practical, so a few are chosen to represent them:
 On the TPI dimer, five paths per pair covered 83–100% of the candidates at
 `within=0.1`. `within=0` keeps only tied shortest paths.
 
-`visualize(pairs=...)` writes one group per pair: `pair_01` contains the paths
-`pair_01_path_1` (the shortest) onward and `pair_01_corridor`, gray dashes on
-every candidate edge, thicker where more candidates use it. The corridor shows
+`visualize(pairs=...)` writes, for each pair, the path groups `pair_01_path_1`
+(the shortest) onward and `pair_01_corridor`, gray dashes on every candidate
+edge, thicker where more candidates use it. All of them sit directly under
+`All_Pair_Paths`. The corridor shows
 the whole set of near-shortest routes at once; the paths show representative
 members of it. Everything loads hidden; show a pair with
 `enable pair_01_*`. A pair with no connecting path is skipped with a warning.

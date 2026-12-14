@@ -379,12 +379,13 @@ def test_get_shortest_paths_and_visualize_pairs(tmp_path):
     text = written[0].read_text()
     assert "group pair_01_path_1," in text
     assert "group pair_01_corridor," in text
-    assert "group pair_01, pair_01_path_1" in text
-    assert "group All_Pair_Paths, pair_01" in text
+    assert "group pair_01," not in text
+    assert "group All_Pair_Paths, pair_01_path_1" in text
+    assert not any(";" in line for line in text.splitlines() if line.startswith("#"))
     with pytest.raises(ValueError, match="pairs must be"):
         network.visualize(str(tmp_path / "bad.pml"), pairs=(1, 3))
     from itertools import combinations
     every = network.visualize(str(tmp_path / "all.pml"), pairs=combinations([1, 2, 3], 2))[0].read_text()
-    assert "group pair_03," in every
+    assert "group pair_03_corridor," in every
     with pytest.raises(TypeError, match="sinks"):
         network.visualize(str(tmp_path / "bad.pml"), pairs=[(1, 3)], sinks=[3])
