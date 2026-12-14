@@ -619,7 +619,7 @@ class ProteinPathNetwork(InteractionNetwork):
             "weighted": options.pop("weighted", True),
         }
         disable_paths = options.pop("disable_paths", True)
-        paths, labels, names, corridors, parents = [], [], [], [], {}
+        paths, labels, names, corridors = [], [], [], []
         for number, (first, second) in enumerate(_pair_list(pairs), start=1):
             source, target = _single_node(graph, first), _single_node(graph, second)
             try:
@@ -628,20 +628,16 @@ class ProteinPathNetwork(InteractionNetwork):
                 warnings.warn(f"No path between {source} and {target}; pair skipped", UserWarning, stacklevel=3)
                 continue
             prefix = f"pair_{number:02d}"
-            members = []
             for rank, row in enumerate(frame.itertuples(), start=1):
-                name = f"{prefix}_path_{rank}"
                 paths.append(row.path)
-                names.append(name)
-                members.append(name)
+                names.append(f"{prefix}_path_{rank}")
                 labels.append(
                     f"{source} -> {target}: length {row.length:.2f} (+{row.excess:.0%}), "
                     f"covers {row.coverage:.0%}"
                 )
             corridors.append((f"{prefix}_corridor", usage))
-            parents[prefix] = members + [f"{prefix}_corridor"]
         notes = [
-            f"Paths up to {settings['within']:.0%} longer than the shortest; "
+            f"Paths up to {settings['within']:.0%} longer than the shortest, "
             f"up to {settings['n_paths']} per pair, the first is the shortest."
         ]
         return write_dual_pymol(
@@ -657,7 +653,6 @@ class ProteinPathNetwork(InteractionNetwork):
                 score_name="pairs",
                 path_names=names,
                 corridors=corridors,
-                parents=parents,
                 collection="All_Pair_Paths",
                 notes=notes,
             ),
@@ -670,7 +665,8 @@ class ProteinPathNetwork(InteractionNetwork):
         the representative paths of :meth:`get_shortest_paths` (groups
         ``pair_01_path_1`` onward; the first is the shortest) and a gray
         ``pair_01_corridor`` of every edge on a candidate path, thicker where
-        more candidates use it. Options: ``within``, ``n_paths``,
+        more candidates use it, all directly under ``All_Pair_Paths``
+        (show one pair with ``enable pair_01_*``). Options: ``within``, ``n_paths``,
         ``weighted``, ``disable_paths``. No sphere file is written.
 
         With ``sinks=[...]`` the spheres show distance-weighted source→sink

@@ -150,9 +150,12 @@ def _generate_pymol_header(score_name: Optional[str] = None) -> str:
 
 
 def _write_script(output_path, script: str) -> Path:
+    # PyMOL splits lines on ";" before it skips comments, so text after a ";"
+    # in a comment would run as a command.
+    lines = [line.replace(";", ",") if line.lstrip().startswith("#") else line for line in script.split("\n")]
     path = Path(output_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(script)
+    path.write_text("\n".join(lines))
     return path
 
 
@@ -318,7 +321,6 @@ def export_graph_paths_to_pymol(
     score_name: str = "paths",
     path_names: Optional[List[str]] = None,
     corridors: Optional[List[Tuple[str, Dict[frozenset, float]]]] = None,
-    parents: Optional[Dict[str, List[str]]] = None,
     collection: str = "All_Paths",
     notes: Sequence[str] = (),
 ) -> None:
@@ -330,9 +332,9 @@ def export_graph_paths_to_pymol(
     are given.
 
     ``corridors`` are ``(name, {frozenset((u, v)): usage})`` pairs, each
-    drawn as one group of gray dashes whose radius follows usage. ``parents``
-    groups path and corridor groups (``{parent: [members]}``), and
-    ``collection`` groups everything. ``notes`` are written as comments.
+    drawn as one group of gray dashes whose radius follows usage.
+    ``collection`` groups all path and corridor groups directly.
+    ``notes`` are written as comments.
     """
     corridors = list(corridors or [])
     script = _generate_pymol_header(score_name)
@@ -405,16 +407,8 @@ def export_graph_paths_to_pymol(
             script += f"disable {name}\n"
         script += "\n"
         group_names.append(name)
-    top_level = group_names
-    if parents:
-        for parent, members in parents.items():
-            present = [member for member in members if member in group_names]
-            if present:
-                script += f"group {parent}, {' '.join(present)}\n"
-        nested = {member for members in parents.values() for member in members}
-        top_level = [name for name in group_names if name not in nested] + list(parents)
     if group_names:
-        script += f"group {collection}, {' '.join(top_level)}\n"
+        script += f"group {collection}, {' '.join(group_names)}\n"
         script += f"set dash_gap, 0.00, {collection}\n"
         script += "hide labels\n"
         script += f"# {len(group_names)} groups. Enable one with: enable {group_names[0]}\n"
