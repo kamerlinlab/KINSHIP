@@ -117,6 +117,10 @@ _SCORE_NOTES = {
         "Protein-path source-to-sink betweenness of each residue, "
         "with sources weighted by distance to the sinks."
     ),
+    "excess": (
+        "Protein-path source-to-sink betweenness minus its median over random "
+        "sink sets of the same size (negative excess drawn as 0)."
+    ),
     "contact_degree": "Protein-path contact degree of each residue (covalent edges excluded).",
     "paths": "Protein-path dashes. Contact hops keep their type color; covalent hops are black.",
     "communication": "Protein-path communication to the sinks.",

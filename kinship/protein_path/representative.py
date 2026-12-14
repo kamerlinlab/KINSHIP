@@ -96,7 +96,7 @@ def representative_pair_paths(
     where an edge's usage is the fraction of candidates that use it.
 
     Returns a frame with one row per path (``path``, ``hops``, ``length``,
-    ``excess`` over the shortest as a fraction, cumulative ``coverage``) and
+    ``length_excess`` over the shortest as a fraction, cumulative ``coverage``) and
     the usage of every candidate edge, keyed by ``frozenset((u, v))``.
     Raises ``networkx.NetworkXNoPath`` when the two nodes are not connected.
     """
@@ -141,9 +141,9 @@ def representative_pair_paths(
             "path": list(candidates[index]),
             "hops": len(candidates[index]) - 1,
             "length": found[candidates[index]],
-            "excess": found[candidates[index]] / shortest - 1.0 if shortest > 0 else 0.0,
+            "length_excess": found[candidates[index]] / shortest - 1.0 if shortest > 0 else 0.0,
             "coverage": coverage,
         }
         for index, coverage in picked
     ]
-    return pd.DataFrame(rows, columns=["path", "hops", "length", "excess", "coverage"]), usage
+    return pd.DataFrame(rows, columns=["path", "hops", "length", "length_excess", "coverage"]), usage
