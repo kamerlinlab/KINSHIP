@@ -14,7 +14,7 @@ from kinship.protein_path import (
     sink_communication_profile,
     traffic_paths,
 )
-from kinship.protein_path.communication import _Engine
+from kinship.protein_path.communication import _Engine, _null_sink_sets
 from kinship.protein_path.graph import contact_length
 
 from test_protein_path_network import _contact, _pdb
@@ -100,18 +100,65 @@ def test_null_is_reproducible_and_flags_site_specific_gateways():
     first = sink_communication_profile(graph, ["0_0"], n_null=100, seed=7)
     second = sink_communication_profile(graph, ["0_0"], n_null=100, seed=7)
     assert first["p"].tolist() == second["p"].tolist()
+    assert first["excess"].tolist() == second["excess"].tolist()
     assert ((first["p"] > 0) & (first["p"] <= 1)).all()
+    assert "z" not in first.columns
     for gateway in ("0_1", "1_0"):
         # Just under 1/2: the gateway's own traffic does not pass through itself.
         assert _score(first, gateway) == pytest.approx(0.5, abs=0.01)
         assert _score(first, gateway, "p") < 0.05
+        assert _score(first, gateway, "excess") > 0.3
         assert _score(first, gateway, "role") == "bottleneck"
     assert _score(first, "6_6", "role") == "other"
+    assert np.allclose(first["null_median"] + first["excess"], first["betweenness_st"])
 
     compact = sink_communication_profile(
         graph, ["0_0"], n_null=20, null="compact", seed=7
     )
     assert compact["p"].notna().all()
+
+
+def test_null_median_is_median_over_the_same_random_sink_sets():
+    graph = nx.relabel_nodes(
+        nx.grid_2d_graph(5, 5), lambda node: f"{node[0]}_{node[1]}"
+    )
+    profile = sink_communication_profile(graph, ["0_0", "0_1"], n_null=30, seed=3)
+    engine = _Engine(graph, True)
+    sinks = sorted(engine.index[node] for node in ("0_0", "0_1"))
+    null_sets = _null_sink_sets(engine, sinks, 30, "random", random.Random(3))
+    samples = np.vstack(
+        [engine.betweenness(subset, engine.source_weights(subset)[1]) for subset in null_sets]
+    )
+    observed = engine.betweenness(sinks, engine.source_weights(sinks)[1])
+    for node, index in engine.index.items():
+        assert _score(profile, node, "null_median") == pytest.approx(np.median(samples[:, index]))
+        assert _score(profile, node, "excess") == pytest.approx(
+            observed[index] - np.median(samples[:, index])
+        )
+
+
+def test_excess_separates_site_gateway_from_generic_conduit():
+    # Two cliques joined through bridge C; the sink T hangs off one clique
+    # through G. C carries much of the traffic to T but as much to any site;
+    # G carries almost all of it and little to random sites.
+    graph = nx.Graph()
+    for prefix in "ab":
+        graph.add_edges_from(nx.complete_graph([f"{prefix}{i}" for i in range(5)]).edges)
+    graph.add_edges_from([("a0", "C"), ("C", "b0"), ("a1", "G"), ("G", "T")])
+    profile = sink_communication_profile(graph, ["T"], n_null=200, seed=0)
+
+    assert _score(profile, "C") > 0.5
+    assert _score(profile, "C", "null_median") > 0.5
+    assert abs(_score(profile, "C", "excess")) < 0.15
+    assert _score(profile, "C", "role") == "other"
+    assert _score(profile, "G", "excess") > 0.7
+    assert _score(profile, "G", "role") == "bottleneck"
+
+
+def test_null_columns_are_nan_without_null():
+    profile = sink_communication_profile(nx.path_graph(["a", "b", "T"]), ["T"], n_null=0)
+    for column in ("null_median", "excess", "p"):
+        assert profile[column].isna().all()
 
 
 def test_distal_paths_start_distal_and_follow_dominant_route():
@@ -143,11 +190,21 @@ def test_visualize_with_sinks(tmp_path):
     paths = (viz / "site_communication_interactions.pml").read_text()
     spheres = (viz / "site_betweenness_st_residues.pml").read_text()
     assert (viz / "site_contact_degree_residues.pml").exists()
+    assert not (viz / "site_excess_residues.pml").exists()
     assert "path_0001" in paths
     assert "traffic:" in paths
     assert "path_mode='traffic'" in paths
     assert spheres.startswith("# Score: Protein-path source-to-sink betweenness")
     assert network.communication_paths([3])[0][-1] == "ALA-3-A"
+
+
+def test_visualize_writes_excess_spheres_with_null_profile(tmp_path):
+    network = ProteinPathNetwork.from_structure(_pdb(tmp_path), [_contact(1, 3)])
+    profile = network.communication_profile([3], n_null=20, seed=0)
+    network.visualize(str(tmp_path / "site.pml"), sinks=[3], profile=profile)
+    spheres = (tmp_path / "visualization" / "site_excess_residues.pml").read_text()
+    assert spheres.startswith("# Score: Protein-path source-to-sink betweenness minus")
+    assert "set sphere_scale" in spheres
 
 
 def _near_tie_graph():
@@ -348,7 +405,7 @@ def test_pair_paths_shortest_first_and_margin():
     assert exact["coverage"].iloc[-1] == pytest.approx(1.0)
     near, usage = representative_pair_paths(graph, "s", "t", within=0.06)
     assert near["path"].tolist() == [["s", "x", "t"], ["s", "y", "t"]]
-    assert near["excess"].tolist() == pytest.approx([0.0, 0.05])
+    assert near["length_excess"].tolist() == pytest.approx([0.0, 0.05])
     assert near["coverage"].tolist() == pytest.approx([0.5, 1.0])
     assert usage[frozenset(("s", "y"))] == pytest.approx(0.5)
     unweighted, _ = representative_pair_paths(graph, "s", "t", within=0.0, weighted=False)

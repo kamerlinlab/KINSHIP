@@ -54,7 +54,7 @@ different questions:
 | What you name | The destination: the residues, ligands, or other nodes that paths lead **to**, such as an active site, a ligand, or a binding pocket | Two endpoints, each one residue or ligand |
 | Where paths start | Every other protein residue, weighted by its distance from the sinks | The first residue of each pair |
 | Question | Which residues carry communication from the rest of the protein into this site? | How do these two residues connect? |
-| Output | `betweenness_st`, p-values, hub/bottleneck roles, and the paths carrying the most traffic | The shortest path and representative alternatives for each pair |
+| Output | `betweenness_st`, its excess over random sites, p-values, hub/bottleneck roles, and the paths carrying the most traffic | The shortest path and representative alternatives for each pair |
 
 **Sinks are where paths end.** List only the functional site itself, the
 residues and ligands that communication arrives at. Do not add residues you
@@ -86,7 +86,7 @@ representative alternatives:
 
 ```python
 routes = network.get_shortest_paths("DHA", 348, within=0.1, n_paths=5)
-print(routes[["path", "hops", "length", "excess", "coverage"]])
+print(routes[["path", "hops", "length", "length_excess", "coverage"]])
 
 network.visualize("routes", pairs=[("DHA", 348), (99, 415)], within=0.1, n_paths=5)
 # visualization/routes_pairs_interactions.pml
@@ -109,7 +109,7 @@ is not practical, so a few are chosen to represent them:
    usage is the share of candidates that use it. This favors distinct routes
    over near-copies of one route.
 3. **Coverage.** The `coverage` column is the share of all candidate edge
-   usage on the paths so far; `excess` is how much longer each path is than
+   usage on the paths so far; `length_excess` is how much longer each path is than
    the shortest.
 
 On the TPI dimer, five paths per pair covered 83–100% of the candidates at
@@ -195,7 +195,8 @@ passed to `from_structure`. A network built with `from_kin` or
 
 Pass the same `tolerance` and `weighted` values to `communication_profile`,
 `communication_paths`, and `visualize`. Passing `profile=` to `visualize` lets
-the PyMOL roles use the same p-values as the table.
+the PyMOL roles use the same p-values as the table, and adds a
+`site_excess_residues.pml` sphere script sized by `excess`.
 
 ### Reusing saved contacts
 
@@ -254,12 +255,25 @@ are passed, since no contacts are computed.
   treats a step as tied when its occupancy (times coupling) is at least
   `e^-0.1 ≈ 0.90` of the best step's. It must be below 1 (the shortest
   possible edge), and it has no effect with `weighted=False`.
-- **Significance.** `z` and `p` compare each score with scores for `n_null`
-  random sink sets of the same size, drawn from the residues connected to the
-  site. `null="random"` draws them uniformly; `null="compact"` takes the
-  residues nearest to a random center, which is closer to the shape of a real
-  site. The smallest possible `p` is `1 / (n_null + 1)`. With `n_null=0` no
-  p-values are computed.
+- **Null model.** Each residue is also scored against `n_null` random sink
+  sets of the same size, drawn from the residues connected to the site.
+  `null="random"` draws them uniformly; `null="compact"` takes the residues
+  nearest to a random center, which is closer to the shape of a real site.
+  With `n_null=0` the three columns below are NaN.
+- **Baseline and excess.** `null_median` is the residue's median score over
+  the random sets: the traffic it would carry to a site somewhere else.
+  `excess = betweenness_st - null_median` is the traffic it carries because
+  the sinks are these residues. Excess is in the same units as
+  `betweenness_st` (fraction of source-to-sink paths), so it measures how
+  large the effect is. The median is used rather than the mean because many
+  residues score 0 for most random sets and a few nearby sets would pull the
+  mean up.
+- **Significance.** `p` is the fraction of random sets, counting the observed
+  one, in which the residue scores at least `betweenness_st`. It is a rank
+  count, not derived from `null_median`, so it says whether the score stands
+  out, not by how much. The smallest possible `p` is `1 / (n_null + 1)`, so
+  with `n_null=100` every strong residue shares `p ≈ 0.0099`; `excess` still
+  tells them apart.
 - **Roles.** Following Yu et al. (2007), a hub has contact degree (peptide
   bonds excluded) in the top 20% (`hub_quantile=0.8`). A bottleneck has
   `p < alpha` (default 0.05); with `n_null=0` it is in the top 20% of
@@ -281,8 +295,34 @@ are passed, since no contacts are computed.
 | `dist_to_sink` | Weighted distance to the nearest sink; `inf` when the site cannot be reached |
 | `source_weight` | Weight of the residue as a source, from 0 to 1 |
 | `betweenness_st` | Weighted fraction of source-to-sink paths through the residue |
-| `z`, `p` | Comparison with random sink sets (NaN when `n_null=0`) |
+| `null_median` | Median `betweenness_st` of the residue over random sink sets (NaN when `n_null=0`) |
+| `excess` | `betweenness_st - null_median`; negative when the residue carries less traffic to this site than to random ones (NaN when `n_null=0`) |
+| `p` | Fraction of random sink sets, counting the observed one, scoring at least `betweenness_st` (NaN when `n_null=0`) |
 | `role` | `hub_bottleneck`, `bottleneck`, `hub`, `sink`, or `other` |
+
+### Reading the profile
+
+`betweenness_st = null_median + excess` splits each score into a part any
+site would give the residue and a part specific to these sinks. With a null
+model and any `alpha` up to 0.5, a bottleneck (`p < alpha`) always has
+positive excess; among residues with the same role, rank by `excess`.
+
+| | Small `excess` | Large `excess` |
+|---|---|---|
+| **High `null_median`** | Generic conduit: central to communication in the protein, not to this site | Central and site-specific, such as a core residue that also feeds the site |
+| **Low `null_median`** | Not involved | Site-specific gateway: unremarkable in general, but channels traffic into this site |
+
+Negative excess marks a residue that carries less traffic to this site than
+to random ones: important in general but routed away from these sinks.
+
+What counts as generic depends on the null. Under `null="random"`,
+`null_median` is centrality toward scattered residues; under
+`null="compact"`, toward a typical site-shaped patch, which is stricter, so
+excess is usually smaller. Record the null with the results and compare
+excess only between runs that used the same one. Within one protein, excess
+can be compared across sites and across conditions such as apo and holo.
+Between proteins of very different size, `betweenness_st` itself scales
+with path length, so compare ranks rather than raw excess.
 
 `communication_paths(site, top_n=5)` returns source-to-sink shortest paths as
 lists of node ids. `path_mode` chooses which:

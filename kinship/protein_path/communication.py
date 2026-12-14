@@ -10,7 +10,9 @@ weighted by its graph distance to T, so distal residues dominate:
 (Brandes 2008, subset betweenness); ``|T_s|`` is the number of sinks reachable
 from s, so B is the weighted fraction of source–sink geodesics through v.
 An optional per-step tolerance also counts near-optimal paths.
-Significance compares B against random sink sets of the same size.
+Random sink sets of the same size give each residue a baseline, the median
+of its scores over those sets; the excess over it is the site-specific part
+of B, and an empirical p-value says whether B stands out from them.
 
 Paths to draw: :func:`traffic_paths` picks the geodesics that carry most of
 this traffic; :func:`distal_paths` takes one from each most-distal residue.
@@ -293,9 +295,13 @@ def sink_communication_profile(
     path-graph edges) and has no effect on unweighted graphs.
     ``null`` draws ``n_null`` sink sets of the same size either uniformly
     (``"random"``) or as the nearest nodes around a random center
-    (``"compact"``, closer to the shape of a real binding site). With
-    ``n_null=0`` no p-values are computed and bottlenecks are the top
-    ``1 - hub_quantile`` fraction of non-sink scores.
+    (``"compact"``, closer to the shape of a real binding site). Each residue
+    gets ``null_median``, its median score over those sets (the traffic it
+    would carry to a site elsewhere), ``excess = betweenness_st -
+    null_median`` (the traffic it carries because the sinks are these), and
+    ``p``, the fraction of sets, counting the observed one, scoring at least
+    ``betweenness_st``. With ``n_null=0`` these are NaN and bottlenecks are
+    the top ``1 - hub_quantile`` fraction of non-sink scores.
 
     Roles follow the hub/bottleneck split of Yu et al. (2007): hubs have
     contact-only degree in the top ``1 - hub_quantile`` fraction; bottlenecks
@@ -320,13 +326,10 @@ def sink_communication_profile(
         samples = np.vstack(
             [engine.betweenness(subset, engine.source_weights(subset)[1]) for subset in null_sets]
         )
-        mean = samples.mean(axis=0)
-        std = samples.std(axis=0)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            z = np.where(std > 0, (observed - mean) / std, np.nan)
+        null_median = np.median(samples, axis=0)
         p = (1 + (samples >= observed - TIE_TOLERANCE).sum(axis=0)) / (len(null_sets) + 1)
     else:
-        z = np.full(len(engine.nodes), np.nan)
+        null_median = np.full(len(engine.nodes), np.nan)
         p = np.full(len(engine.nodes), np.nan)
 
     classes = classify_graph_nodes(graph)
@@ -341,7 +344,8 @@ def sink_communication_profile(
             "dist_to_sink": distances,
             "source_weight": weights,
             "betweenness_st": observed,
-            "z": z,
+            "null_median": null_median,
+            "excess": observed - null_median,
             "p": p,
         }
     )

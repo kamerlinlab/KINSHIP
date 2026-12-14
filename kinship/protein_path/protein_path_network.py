@@ -457,8 +457,14 @@ class ProteinPathNetwork(InteractionNetwork):
         This is the only method that assigns hub/bottleneck roles. One row per
         protein residue, with columns ``node_id``, ``class`` (edge kinds, as in
         :meth:`classify_nodes`), ``degree``, ``contact_degree``,
-        ``dist_to_sink``, ``source_weight``, ``betweenness_st``, ``z``, ``p``,
-        and ``role``:
+        ``dist_to_sink``, ``source_weight``, ``betweenness_st``,
+        ``null_median``, ``excess``, ``p``, and ``role``. ``null_median`` is
+        the residue's median score over ``n_null`` random sink sets of the
+        same size (traffic it would carry to a site elsewhere), ``excess`` is
+        ``betweenness_st - null_median`` (traffic it carries because the sinks
+        are these), and ``p`` is the fraction of sets, counting the observed
+        one, scoring at least ``betweenness_st``; all three are NaN with
+        ``n_null=0``. Roles:
 
         - ``hub``: ``contact_degree`` (peptide bonds excluded) in the top
           ``1 - hub_quantile`` fraction.
@@ -504,7 +510,7 @@ class ProteinPathNetwork(InteractionNetwork):
         covered, so together they show the distinct routes rather than small
         variations of one. ``within=0`` keeps only shortest paths.
 
-        Columns: ``path`` (node ids), ``hops``, ``length``, ``excess`` (fraction
+        Columns: ``path`` (node ids), ``hops``, ``length``, ``length_excess`` (fraction
         longer than the shortest), and ``coverage`` (cumulative share of edge
         usage across the candidate paths covered by the paths so far).
         Raises ``networkx.NetworkXNoPath`` when the residues are not connected.
@@ -591,6 +597,12 @@ class ProteinPathNetwork(InteractionNetwork):
                 for node, value in zip(profile["node_id"], profile["contact_degree"])
             },
         }
+        if profile["excess"].notna().any():
+            # Spheres cannot be negative: residues below their baseline get none.
+            scores["excess"] = {
+                node: max(float(value), 0.0)
+                for node, value in zip(profile["node_id"], profile["excess"])
+            }
         disable_paths = options.pop("disable_paths", True)
         return write_dual_pymol(
             output_path,
@@ -632,7 +644,7 @@ class ProteinPathNetwork(InteractionNetwork):
                 paths.append(row.path)
                 names.append(f"{prefix}_path_{rank}")
                 labels.append(
-                    f"{source} -> {target}: length {row.length:.2f} (+{row.excess:.0%}), "
+                    f"{source} -> {target}: length {row.length:.2f} (+{row.length_excess:.0%}), "
                     f"covers {row.coverage:.0%}"
                 )
             corridors.append((f"{prefix}_corridor", usage))
@@ -670,7 +682,9 @@ class ProteinPathNetwork(InteractionNetwork):
         ``weighted``, ``disable_paths``. No sphere file is written.
 
         With ``sinks=[...]`` the spheres show distance-weighted source→sink
-        betweenness and contact degree, and the dashes show source→sink paths
+        betweenness and contact degree, plus its ``excess`` over random sink
+        sets (negative excess drawn as 0) when the profile has a null model
+        (``profile=`` or ``n_null`` > 0), and the dashes show source→sink paths
         chosen by ``path_mode`` (``"traffic"``, ``"every_sink"``, or
         ``"distal"``; see :meth:`communication_paths`). The script names any
         sink that no drawn path reaches.
