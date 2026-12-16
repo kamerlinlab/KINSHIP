@@ -6,9 +6,10 @@ interaction energies with SAPT0 decomposition (Elst, Exch, Ind, Disp).
 """
 
 import os
+import warnings
 import numpy as np
 from typing import Dict, List, Tuple, Optional, Union
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 # Suppress TensorFlow warnings
@@ -34,6 +35,14 @@ class AtomPairEnergy:
         return self.elst + self.exch + self.ind + self.disp
 
 
+class APNetIgnoredAtomsWarning(UserWarning):
+    """Atoms AP-Net cannot model were left out of the SAPT0 energies."""
+
+
+# Shown every time, not once per call site: each structure needs its own warning.
+warnings.filterwarnings("always", category=APNetIgnoredAtomsWarning)
+
+
 @dataclass 
 class MoleculeData:
     """Data for a molecule (ligand or protein fragment)."""
@@ -41,6 +50,13 @@ class MoleculeData:
     atomic_numbers: np.ndarray  # Shape: (N_atoms,)
     atom_names: Optional[List[str]] = None
     residue_ids: Optional[List[str]] = None  # For protein: "ResName-ResNum-Chain"
+    ignored_atoms: List[str] = field(default_factory=list)  # Left out: element AP-Net cannot model
+    excluded_residues: List[str] = field(default_factory=list)  # Nearby non-protein residues left out
+
+
+def default_apnet_model_dir() -> Path:
+    """Weights shipped next to the kinship package: ``<install>/AP-Net/models``."""
+    return Path(__file__).resolve().parents[2] / "AP-Net" / "models"
 
 
 class APNetPredictor:
@@ -69,7 +85,7 @@ class APNetPredictor:
     
     def __init__(
         self,
-        model_dir: Union[str, Path],
+        model_dir: Optional[Union[str, Path]] = None,
         n_ensemble: int = 8,
         cutoff: float = 8.0,
         acsf_nmu: int = 43,
@@ -81,7 +97,8 @@ class APNetPredictor:
         Initialize AP-Net predictor.
         
         Args:
-            model_dir: Path to AP-Net models directory (containing Elst_paper1/, etc.)
+            model_dir: Path to AP-Net models (``Elst_paper1/`` and the rest).
+                Defaults to ``AP-Net/models`` next to the kinship package.
             n_ensemble: Number of ensemble members per component (default 8)
             cutoff: Distance cutoff in Angstroms (default 8.0)
             acsf_nmu: ACSF hyperparameter (number of radial gaussians)
@@ -89,7 +106,12 @@ class APNetPredictor:
             acsf_eta: ACSF hyperparameter (gaussian width)
             apsf_eta: APSF hyperparameter (gaussian width)
         """
-        self.model_dir = Path(model_dir)
+        self.model_dir = Path(model_dir) if model_dir is not None else default_apnet_model_dir()
+        if not self.model_dir.is_dir():
+            raise FileNotFoundError(
+                f"AP-Net models not found at {self.model_dir}. "
+                "They belong in AP-Net/models next to the kinship package."
+            )
         self.n_ensemble = n_ensemble
         self.cutoff = cutoff
         self.acsf_nmu = acsf_nmu
@@ -316,26 +338,3 @@ class APNetPredictor:
             results.append(pair_energy)
             
         return results
-    
-    def predict_total_energy(
-        self,
-        ligand: MoleculeData,
-        protein: MoleculeData,
-    ) -> Dict[str, float]:
-        """
-        Predict total interaction energy between ligand and protein.
-        
-        Returns:
-            Dictionary with Elst, Exch, Ind, Disp, and Total energies in kcal/mol
-        """
-        pair_energies = self.predict_pairwise_energies(ligand, protein)
-        
-        totals = {
-            'Elst': sum(p.elst for p in pair_energies),
-            'Exch': sum(p.exch for p in pair_energies),
-            'Ind': sum(p.ind for p in pair_energies),
-            'Disp': sum(p.disp for p in pair_energies),
-        }
-        totals['Total'] = sum(totals.values())
-        
-        return totals

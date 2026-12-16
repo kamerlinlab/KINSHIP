@@ -7,6 +7,7 @@ import numpy as np
 from numpy.testing import assert_array_almost_equal
 
 from MDAnalysis import Universe
+pytest.importorskip("MDAnalysisTests", reason="MDAnalysis test data is optional")
 from MDAnalysis.tests.datafiles import PSF, DCD
 
 from kinship.analysis.collective_variables import (

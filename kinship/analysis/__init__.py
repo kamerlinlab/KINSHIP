@@ -1,51 +1,21 @@
 """
-KINSHIP Analysis Module.
+Rank contacts against a collective variable (regression) or between states (classification).
 
-Provides statistical and machine learning analysis for interaction networks.
-
-Submodules:
-- regression: Statistical regression analysis (correlation, mutual information)
-- classification: Statistical classification analysis (JS distance, mutual information)
-- collective_variables: CV extraction utilities for MD trajectories
+Collective variables come from ``kinship.analysis.collective_variables``
+(``extract_rmsd``, ``extract_distance``, ...). Conservation methods are in
+``kinship.analysis.conservation``.
 
 Usage:
     >>> from kinship.analysis import RegressionAnalyzer, ClassificationAnalyzer
     >>> from kinship.analysis.collective_variables import extract_rmsd, extract_distance
 """
 
-from kinship.analysis.regression import (
-    RegressionAnalyzer,
-    analyze_regression,
-)
-
-from kinship.analysis.classification import (
-    ClassificationAnalyzer,
-    analyze_classification,
-)
-
-from kinship.analysis.collective_variables import (
-    extract_rmsd,
-    extract_distance,
-    extract_angle,
-    extract_dihedral,
-    extract_radius_of_gyration,
-    extract_custom,
-    normalize_cv,
-)
+from kinship.analysis.classification import ClassificationAnalyzer, analyze_classification
+from kinship.analysis.regression import RegressionAnalyzer, analyze_regression
 
 __all__ = [
-    # Regression analysis
     "RegressionAnalyzer",
     "analyze_regression",
-    # Classification analysis
     "ClassificationAnalyzer",
     "analyze_classification",
-    # Collective variable extraction
-    "extract_rmsd",
-    "extract_distance", 
-    "extract_angle",
-    "extract_dihedral",
-    "extract_radius_of_gyration",
-    "extract_custom",
-    "normalize_cv",
 ]

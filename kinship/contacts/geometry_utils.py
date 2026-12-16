@@ -22,6 +22,12 @@ def angle_between_vectors(v1: np.ndarray, v2: np.ndarray) -> float:
     return angle * RADIANS_TO_DEGREES
 
 
+def plane_normal(positions: np.ndarray) -> np.ndarray:
+    """Unit normal of the plane that best fits ``positions`` (three or more atoms)."""
+    points = np.asarray(positions, dtype=float)
+    return np.linalg.svd(points - points.mean(axis=0))[2][-1]
+
+
 def _unit_vector(vector: np.ndarray) -> np.ndarray:
     """Return the unit vector of the input vector."""
     norm = np.linalg.norm(vector)
@@ -46,20 +52,3 @@ def normal_vector_from_3_atoms(atom_positions: np.ndarray) -> np.ndarray:
     v1 = atom_positions[2] - atom_positions[0]
     v2 = atom_positions[1] - atom_positions[0]
     return np.cross(v1, v2)
-
-
-def center_of_mass(positions: np.ndarray, masses: np.ndarray = None) -> np.ndarray:
-    """
-    Calculate center of mass (or geometric center if masses not provided).
-    
-    Args:
-        positions: Nx3 array of atom positions.
-        masses: Optional array of atom masses.
-        
-    Returns:
-        3D coordinates of the center of mass.
-    """
-    if masses is None:
-        return np.mean(positions, axis=0)
-    total_mass = np.sum(masses)
-    return np.sum(positions * masses[:, np.newaxis], axis=0) / total_mass

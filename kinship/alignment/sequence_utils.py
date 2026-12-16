@@ -5,8 +5,12 @@ Provides functions for extracting sequences from PDB files and
 converting between amino acid naming conventions.
 """
 
-from typing import Dict, List, Tuple, Optional
-from pathlib import Path
+from dataclasses import dataclass
+from typing import Dict, List, Tuple, Optional, Union
+
+from kinship.chemistry.registry import NUCLEIC_ONE_LETTER, PROTEIN_ONE_LETTER
+from kinship.contacts.selections import nucleic_selection, protein_selection
+from kinship.preparation.prep_topology import labelled_universe
 
 # Amino acid conversion dictionaries
 ONE_TO_THREE = {
@@ -18,29 +22,9 @@ ONE_TO_THREE = {
 }
 
 THREE_TO_ONE = {
-    'ALA': 'A', 'ARG': 'R', 'ASN': 'N', 'ASP': 'D', 'CYS': 'C',
-    'GLU': 'E', 'GLN': 'Q', 'GLY': 'G', 'HIS': 'H', 'ILE': 'I',
-    'LEU': 'L', 'LYS': 'K', 'MET': 'M', 'PHE': 'F', 'PRO': 'P',
-    'SER': 'S', 'THR': 'T', 'TRP': 'W', 'TYR': 'Y', 'VAL': 'V',
-    # Non-standard residues
-    'HIE': 'H', 'HID': 'H', 'HIP': 'H', 'HSD': 'H', 'HSE': 'H', 'HSP': 'H',
-    'CYX': 'C', 'CYM': 'C', 'CSS': 'C',
-    'MSE': 'M',  # Selenomethionine
-    'UNK': 'X', 'ACE': 'X', 'NME': 'X',  # Caps
+    **PROTEIN_ONE_LETTER,
+    'UNK': 'X', 'ACE': 'X', 'NME': 'X',
 }
-
-
-def one_to_three_letter(sequence: str) -> List[str]:
-    """
-    Convert one-letter amino acid sequence to three-letter codes.
-    
-    Args:
-        sequence: One-letter amino acid sequence (e.g., "MKFLI")
-    
-    Returns:
-        List of three-letter codes (e.g., ["MET", "LYS", "PHE", "LEU", "ILE"])
-    """
-    return [ONE_TO_THREE.get(aa.upper(), 'UNK') for aa in sequence]
 
 
 def three_to_one_letter(residues: List[str]) -> str:
@@ -56,133 +40,107 @@ def three_to_one_letter(residues: List[str]) -> str:
     return ''.join(THREE_TO_ONE.get(res.upper(), 'X') for res in residues)
 
 
-def extract_sequence_from_pdb(
-    pdb_file: str,
-    chain_id: Optional[str] = None,
-    include_residue_numbers: bool = False,
-) -> Dict[str, any]:
+def nucleotide_letters(residues: List[str]) -> str:
+    """Parent-base letters (A, C, G, T, U) of nucleotide residue names; N when unknown."""
+    return ''.join(NUCLEIC_ONE_LETTER.get(res.upper(), 'N') for res in residues)
+
+
+@dataclass(frozen=True)
+class StructureSequence:
+    """The sequences one structure contributes to an alignment.
+
+    Protein and nucleic acid are separate blocks, because their letters
+    overlap (A, C, G, T). ``residue_map`` is sequence index (1-based) →
+    (residue name, residue number, chain) over the protein block followed by
+    the nucleic-acid block, which is the order of the rows' letters in an MSA.
     """
-    Extract protein sequence from a PDB file.
-    
+
+    protein: str
+    nucleic: str
+    residue_map: Dict[int, Tuple[str, int, str]]
+
+    @property
+    def protein_map(self) -> Dict[int, Tuple[str, int, str]]:
+        """``residue_map`` restricted to the protein block."""
+        return {index: entry for index, entry in self.residue_map.items() if index <= len(self.protein)}
+
+
+def sequence_from_topology(
+    path: str,
+    chain: Optional[str] = None,
+    selection: Union[str, List[str], None] = None,
+) -> StructureSequence:
+    """Protein and nucleic-acid sequences and residue map from any file MDAnalysis reads.
+
+    Works for PDB, PQR, GRO, prmtop, psf, tpr, and other topologies. The
+    residue map is sequence index (1-based) → (residue name, residue number,
+    chain), as :class:`ResidueMapper` expects, over the protein residues
+    followed by the nucleic-acid residues.
+
+    A file without chain IDs gets them the way contact analysis assigns
+    them (the first residue with each number is chain A, the next B, ...),
+    so the residue map matches the chains on its contacts.
+
     Args:
-        pdb_file: Path to PDB file.
-        chain_id: Specific chain to extract (default: first chain).
-        include_residue_numbers: If True, also return residue numbers.
-    
-    Returns:
-        Dictionary with:
-            - 'sequence': One-letter amino acid sequence
-            - 'residues': List of (resname, resid) tuples (if include_residue_numbers)
-            - 'chain': Chain ID used
-            - 'name': Structure name (from filename)
+        path: Structure or topology file.
+        chain: Protein chain ID to read. When the file has no such protein
+            chain, the first protein chain is used, with a warning. Every
+            nucleic-acid residue is read, in file order.
+        selection: Residues to read instead: an MDAnalysis selection, or a
+            list of selections joined in that order (for example to put one
+            subunit first). Protein and nucleic-acid residues are kept, each
+            in its own block in the order selected.
     """
-    from Bio.PDB import PDBParser
-    
-    parser = PDBParser(QUIET=True)
-    name = Path(pdb_file).stem
-    structure = parser.get_structure(name, pdb_file)
-    
-    # Get first model
-    model = structure[0]
-    
-    # Get chain
-    chains = list(model.get_chains())
-    if not chains:
-        raise ValueError(f"No chains found in {pdb_file}")
-    
-    if chain_id:
-        # Try to get specified chain, fall back to first chain
-        try:
-            chain = model[chain_id]
-        except KeyError:
-            # Chain not found, use first chain
-            chain = chains[0]
-            chain_id = chain.id
+    import warnings
+
+    universe = labelled_universe(path)
+    protein = universe.select_atoms(protein_selection())
+    nucleic = universe.select_atoms(nucleic_selection())
+    nucleic_indices = set(nucleic.residues.resindices.tolist())
+    if selection is not None:
+        parts = [selection] if isinstance(selection, str) else list(selection)
+        residues, seen = [], set()
+        for part in parts:
+            for residue in (universe.select_atoms(part) & (protein | nucleic)).residues:
+                if residue.resindex not in seen:
+                    seen.add(residue.resindex)
+                    residues.append(residue)
+        if not residues:
+            raise ValueError(
+                f"Selection {selection!r} matched no protein or nucleic-acid residues in {path}"
+            )
+        nucleic_residues = [residue for residue in residues if residue.resindex in nucleic_indices]
+        protein_residues = [residue for residue in residues if residue.resindex not in nucleic_indices]
     else:
-        chain = chains[0]
-        chain_id = chain.id
-    
-    # Extract residues (skip non-amino acids like water, ions)
-    residues = []
-    sequence = []
-    
-    for residue in chain.get_residues():
-        resname = residue.get_resname()
-        resid = residue.get_id()[1]
-        
-        # Skip heteroatoms (water, ligands) unless they're modified residues
-        if residue.get_id()[0] != ' ' and resname not in THREE_TO_ONE:
-            continue
-        
-        one_letter = THREE_TO_ONE.get(resname.upper(), 'X')
-        if one_letter == 'X' and resname not in ['UNK', 'ACE', 'NME']:
-            continue  # Skip unknown residues
-        
-        sequence.append(one_letter)
-        residues.append((resname, resid))
-    
-    result = {
-        'sequence': ''.join(sequence),
-        'chain': chain_id,
-        'name': name,
+        nucleic_residues = list(nucleic.residues)
+        protein_residues = [
+            residue for residue in protein.residues if residue.resindex not in nucleic_indices
+        ]
+        chains = [_residue_chain(residue) for residue in protein_residues]
+        if any(chains):
+            if chain in chains:
+                wanted = chain
+            else:
+                wanted = next(c for c in chains if c)
+                if chain is not None:
+                    warnings.warn(
+                        f"{path} has no protein chain {chain!r}; reading chain {wanted!r}",
+                        UserWarning,
+                        stacklevel=2,
+                    )
+            protein_residues = [
+                residue for residue, value in zip(protein_residues, chains) if value == wanted
+            ]
+    residue_map = {
+        index: (str(residue.resname), int(residue.resid), _residue_chain(residue))
+        for index, residue in enumerate(protein_residues + nucleic_residues, start=1)
     }
-    
-    if include_residue_numbers:
-        result['residues'] = residues
-    
-    return result
+    return StructureSequence(
+        protein=three_to_one_letter([str(residue.resname) for residue in protein_residues]),
+        nucleic=nucleotide_letters([str(residue.resname) for residue in nucleic_residues]),
+        residue_map=residue_map,
+    )
 
 
-def extract_sequences_from_pdbs(
-    pdb_files: List[str],
-    chain_ids: Optional[Dict[str, str]] = None,
-) -> Dict[str, str]:
-    """
-    Extract sequences from multiple PDB files.
-    
-    Args:
-        pdb_files: List of paths to PDB files.
-        chain_ids: Optional dict mapping filename to chain ID.
-    
-    Returns:
-        Dictionary mapping structure names to sequences.
-    """
-    sequences = {}
-    
-    for pdb_file in pdb_files:
-        name = Path(pdb_file).stem
-        chain_id = chain_ids.get(name) if chain_ids else None
-        
-        try:
-            result = extract_sequence_from_pdb(pdb_file, chain_id)
-            sequences[result['name']] = result['sequence']
-        except Exception as e:
-            print(f"Warning: Could not extract sequence from {pdb_file}: {e}")
-    
-    return sequences
-
-
-def get_residue_mapping_from_pdb(
-    pdb_file: str,
-    chain_id: Optional[str] = None,
-) -> Dict[int, Tuple[str, int]]:
-    """
-    Get mapping from sequence position (1-indexed) to (resname, PDB resid).
-    
-    This handles gaps in PDB numbering by providing a mapping from
-    continuous sequence indices to actual PDB residue numbers.
-    
-    Args:
-        pdb_file: Path to PDB file.
-        chain_id: Specific chain to use.
-    
-    Returns:
-        Dict mapping sequence position (1,2,3...) to (resname, pdb_resid).
-    """
-    result = extract_sequence_from_pdb(pdb_file, chain_id, include_residue_numbers=True)
-    
-    mapping = {}
-    for i, (resname, resid) in enumerate(result['residues'], start=1):
-        mapping[i] = (resname, resid)
-    
-    return mapping
+def _residue_chain(residue) -> str:
+    return str(getattr(residue.atoms[0], "chainID", "") or "").strip()

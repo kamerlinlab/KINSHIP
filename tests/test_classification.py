@@ -9,9 +9,10 @@ from pathlib import Path
 import tempfile
 
 from kinship.analysis.classification import ClassificationAnalyzer, analyze_classification
-from kinship.contacts.contact_analyzer import ContactResult
-from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import DetectedInteraction
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction_types import InteractionType
+from kinship.core.interaction import Interaction
+from kinship.core.endpoints import Endpoint
 
 
 def create_mock_contact_result(
@@ -25,16 +26,12 @@ def create_mock_contact_result(
     # Create mock interactions
     interactions = []
     for i in range(n_contacts):
-        interaction = DetectedInteraction(
-            res1_name="ALA",
-            res1_num=i + 1,
-            res2_name="GLY",
-            res2_num=i + 10,
-            interaction_type=InteractionType.HBOND,
-            res1_part="mc",
-            res2_part="mc",
-            distance=3.0,
-        )
+        interaction = Interaction(
+                          Endpoint.from_residue('ALA', i + 1, part='mc'),
+                          Endpoint.from_residue('GLY', i + 10, part='mc'),
+                          InteractionType.HBOND,
+                          distance=3.0,
+                      )
         interactions.append(interaction)
     
     # Create scores DataFrame
@@ -65,16 +62,12 @@ def create_differentiating_results() -> tuple:
     # Create interactions
     interactions = []
     for i in range(n_contacts):
-        interaction = DetectedInteraction(
-            res1_name="ALA",
-            res1_num=i + 1,
-            res2_name="GLY",
-            res2_num=i + 10,
-            interaction_type=InteractionType.HBOND,
-            res1_part="mc",
-            res2_part="mc",
-            distance=3.0,
-        )
+        interaction = Interaction(
+                          Endpoint.from_residue('ALA', i + 1, part='mc'),
+                          Endpoint.from_residue('GLY', i + 10, part='mc'),
+                          InteractionType.HBOND,
+                          distance=3.0,
+                      )
         interactions.append(interaction)
     
     columns = [i.to_string() for i in interactions]
@@ -227,7 +220,49 @@ class TestJSDistance:
         
         # Differentiating contacts should have higher JS
         assert min(top_2) > max(bottom_3)
-    
+
+    def test_calc_js_distances_constant_in_one_class(self):
+        """A contact constant within a class is a spike, not a flat distribution."""
+        interactions = [
+            Interaction(
+                Endpoint.from_residue('ALA', i + 1, part='mc'),
+                Endpoint.from_residue('GLY', i + 10, part='mc'),
+                InteractionType.HBOND,
+                distance=3.0,
+            )
+            for i in range(3)
+        ]
+        columns = [i.to_string() for i in interactions]
+        rng = np.random.default_rng(0)
+        n = 200
+        # 0: never forms in A, always fully formed in B
+        # 1: never forms in A, forms in B
+        # 2: never forms in A, forms in 10% of B frames
+        scores_a = np.zeros((n, 3))
+        scores_b = np.column_stack([
+            np.ones(n),
+            rng.uniform(0.6, 1.0, n),
+            np.r_[np.zeros(n - n // 10), rng.uniform(0.5, 1.0, n // 10)],
+        ])
+
+        def result(scores):
+            return ContactResult(
+                interactions=interactions,
+                scores=pd.DataFrame(scores, columns=columns),
+                scoring_type="sigmoid",
+                source_file="test.pdb",
+            )
+
+        js = ClassificationAnalyzer(
+            results={"A": result(scores_a), "B": result(scores_b)},
+            class_names=["A", "B"],
+        ).calc_js_distances()
+
+        always, forms, rare = (i.key.to_token() for i in interactions)
+        assert js[always] == pytest.approx(1.0, abs=1e-3)
+        assert js[forms] == pytest.approx(1.0, abs=1e-3)
+        assert js[rare] < 0.5
+
     def test_calc_js_distances_save(self):
         """Test saving JS distance results."""
         result1 = create_mock_contact_result(100, 5)

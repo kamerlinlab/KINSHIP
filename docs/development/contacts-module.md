@@ -1,0 +1,191 @@
+# Contacts module architecture
+
+`kinship.contacts` turns a structure or trajectory into one
+[`ContactResult`](architecture.md#contactresult). Everything downstream (KIN,
+KIF, WatCon, PPN, network operations) reads that result. This page
+describes how the module is laid out and how one `analyze()` call runs.
+
+## Files
+
+```
+kinship/contacts/
+├── contact_analyzer.py   ContactAnalyzer: setup, mode choice, single-frame and detailed paths
+├── options.py            AnalysisOptions: every analyze() option, and warnings for unused ones
+├── selections.py         Which residues are analyzed: macromolecule, named ligands, waters
+├── trajectory_run.py     Shared by both trajectory paths: scratch folder, water density sites,
+│                         frame blocks, worker processes
+├── scorers.py            BinaryScorer, SigmoidScorer, get_scorer()
+├── hydrogen_utils.py     require_hydrogens(), hydrogens bonded to a donor
+├── geometry_utils.py     Angle helpers for the π detectors
+├── legacy_loaders.py     load_kin_pdb, load_kin_md, load_kif, load_legacy
+├── detectors/            Detailed path: one InteractionDetector per interaction type
+└── fast/                 Fast trajectory path (fast=True)
+```
+
+Residue chemistry lives outside this package, in `kinship.chemistry`:
+`registry.py` holds protein, nucleic-acid, and water atom roles,
+`ligand.py` perceives roles for named ligands, and `custom_residues.py`
+adds non-standard protein residues.
+
+## One analyze() call
+
+```mermaid
+flowchart TD
+    call["analyze(topology, trajectory, ...)"] --> opts[AnalysisOptions]
+    opts --> setup["_analyze_universe: shared setup"]
+    setup --> mode{frames / fast?}
+    mode -->|1 frame| single[_analyze_single_frame]
+    mode -->|fast=False or nucleic acid| detailed[_analyze_trajectory]
+    mode -->|fast=True| fast[fast.trajectory.analyze_trajectory_fast]
+    single --> result[ContactResult]
+    detailed --> result
+    fast --> result
+    result --> mark[mark_ligand_endpoints, metadata]
+```
+
+`analyze()` packs its keyword arguments into a frozen `AnalysisOptions` and
+opens a Universe. `_analyze_universe()` then does the setup every mode
+shares:
+
+1. `require_hydrogens`: a structure without hydrogens is rejected.
+2. Chain IDs. When some are missing, `prep_topology.assign_chain_ids` labels
+   them and writes `<stem>_prepped.pdb` beside the topology, or
+   `<stem>_prepped.pqr` for a fast trajectory whose topology carries charges.
+   The Universe is reopened from that file, and its path is stored in
+   `result.metadata["prepped_pdb"]`.
+3. Ligands. `LigandSpec.parse(ligands)` reads the `ligands=` argument,
+   `perceive_ligands` assigns atom roles, and `install_ligand_chemistry`
+   attaches them to the Universe so every detector sees them. Residues that are
+   not protein, nucleic acid, water, or a named ligand are left out with a
+   warning.
+4. Mode. One frame is `single-frame`. A trajectory with `fast=False`, or one
+   that contains nucleic acid, is `detailed`. Otherwise it is fast, with
+   `individual` or `clustered` waters. `options.warn_unused(mode)` warns about
+   options the mode ignores.
+
+After the mode returns, `mark_ligand_endpoints` sets ligand endpoints to kind
+`ligand` and adds any `ligand_label`, and the ligand names are written to
+`result.metadata["ligands"]`.
+
+## Single frame and the detailed path
+
+Both run `_contacts_on_current_frame()` on each frame:
+
+1. **Candidate atoms.** `_candidate_atoms` takes CA, backbone O, C4′, or P for
+   each protein or nucleic-acid residue, every heavy atom of named ligands,
+   and the analyzed water heavy atoms.
+2. **Candidate pairs.** `_get_candidate_pairs` keeps residue pairs whose
+   candidate atoms are within `max_ca_distance` (default 20 Å). Protein pairs
+   in the same chain must be at least `min_sequence_separation` (default 3)
+   apart. Pairs with a water are labelled `WAT`, others `PROT`.
+3. **Detectors.** A `PROT` pair goes through `_detect_interactions`, which runs
+   the detectors in priority order (base pair, base stacking, salt bridge,
+   hydrogen bond, metal coordination, halogen bond, cation–π, π–π,
+   hydrophobic) and runs van der Waals only when none of them found a
+   contact. A `WAT` pair uses only the hydrogen-bond and metal-coordination
+   detectors. Waters without hydrogens fall back to a heavy-atom distance
+   search (`_detect_all_water_contacts`).
+
+`_annotate_interaction_endpoints` then adds chain, coordinate, and water
+identity to each endpoint.
+
+A single frame gives a `ContactResult` with `scores=None`; every contact has
+occupancy 1.
+
+The detailed trajectory path (`_analyze_trajectory`) splits the strided frames
+into blocks with `trajectory_run.split_frames` and runs `_detect_frame_block`
+on each, in this process or in worker processes (`run_frame_blocks`).
+`ContactPresence` (in `fast/result_builder.py`) collects the frames each
+contact appears on. Scores are binary, 1 on frames where the contact is
+detected; a sigmoid scorer is ignored here with a warning. In clustered water
+mode, `find_density_sites` finds sites on the aligned, strided trajectory and
+`_waters_to_sites` replaces each water with its site (`WCL`).
+
+## Detectors
+
+Each detector subclasses `InteractionDetector` (`detectors/base.py`) and
+implements:
+
+```python
+@property
+def interaction_type(self) -> InteractionType: ...
+
+@property
+def default_cutoff(self) -> float: ...
+
+def detect(self, res1_num, res2_num, universe, chain1="", chain2="") -> Optional[List[Interaction]]: ...
+```
+
+`detect` looks at one residue pair on the current frame and returns
+`Interaction` objects or `None`. Helpers in `base.py` select residue atoms
+(cached on the Universe), look up ligand or nucleic-acid chemistry
+(`self._chemistry(...)`), and label parts (`chemistry_part`). Protein atom
+roles come from the tables in `kinship.chemistry.registry`.
+
+| Detector | Type | Default criterion |
+|---|---|---|
+| `SaltBridgeDetector` | `saltbridge` | Opposite charges within 4.5 Å, including the C-terminal carboxylate |
+| `HydrogenBondDetector` | `hbond` | Donor–acceptor ≤ 3.5 Å, D–H–A angle within 45° of 180° |
+| `CationPiDetector` | `cationpi` | Cation to ring center ≤ 6.0 Å, angles within 30° |
+| `MetalCoordinationDetector` | `metal` | Ligand metal to an O, S, or N lone pair ≤ 3.0 Å |
+| `HalogenBondDetector` | `halogenbond` | Ligand C–X···A: X···A ≤ 4.0 Å, C–X···A 165° and X···A–Y 120°, each ± 30° |
+| `PiPiDetector` | `pipi` | Ring centers ≤ 7.2 Å, stacked or T-shaped |
+| `HydrophobicDetector` | `hydrophobic` | Non-polar carbons within 4.0 Å |
+| `BasePairDetector` | `basepair` | Base polar atoms within 3.5 Å |
+| `BaseStackingDetector` | `basestacking` | Base ring centers within 5.5 Å |
+| `VanDerWaalsDetector` | `vdw` | Any atoms within 4.5 Å; fallback only |
+
+`ContactAnalyzer(interaction_types=[...])` builds only the listed detectors.
+
+## Fast trajectory path
+
+`fast/trajectory.py:analyze_trajectory_fast` needs topology charges. It
+identifies residues by number, so a named ligand must not share a residue
+number with another residue.
+
+| Step | Module |
+|---|---|
+| Residue names, aromatic and cationic residues, π–π and cation–π candidate pairs | `frame_geometry.build_residue_context` |
+| Water density sites (clustered mode), on the aligned, strided trajectory | `trajectory_run.find_density_sites` |
+| Hydrogen bonds for the whole trajectory, once, with MDAnalysis | `hbonds.map_hbonds` |
+| Per-run settings sent to workers | `config.FastConfig` |
+| Per-frame residue-pair scores from a capped neighbor search | `pairs.py`, `frame_geometry.score_frame_pairs` |
+| π–π and cation–π on candidate pairs, with the detailed detectors | `frame_geometry.detect_frame_geometry` |
+| Running totals in memory, per-frame hits on disk | `hits.py` |
+| Water contact IDs and remapping waters to sites | `water.py`, `active_region.py` |
+| Contact type from residue roles and the H-bond index | `classification.classify_fast_pair` |
+| Build the `ContactResult` | `result_builder.build_fast_result` |
+
+`classify_fast_pair` labels a pair a salt bridge when the two residues carry
+opposite charges, a hydrogen bond when the pair is in the H-bond index,
+hydrophobic when both are hydrophobic, and `vdw` otherwise. π–π and cation–π
+are added from the detectors. `interaction_types` therefore only removes π–π
+and cation–π on the fast path.
+
+With sigmoid scoring, each residue pair's score on a frame is the sum of
+`1 / (1 + exp(steepness * (d - midpoint)))` over atom pairs within the scorer
+cutoff. Contacts whose mean score is below `MIN_MEAN_CONTACT_SCORE`
+(`core/constants.py`) are dropped.
+
+Frames are split into one block per worker. Each block writes its own hit
+log in the run's scratch folder (`trajectory_run.run_directory`), which is
+removed on success and kept, with its path printed, on failure.
+
+## Scorers
+
+`get_scorer("binary" | "sigmoid", **kwargs)` builds the scorer.
+
+| Scorer | Parameters | Score |
+|---|---|---|
+| `BinaryScorer` | `cutoff=4.5` | 1 when the closest distance ≤ cutoff, else 0 |
+| `SigmoidScorer` | `midpoint=4.0`, `steepness=5.0`, `cutoff=6.0` | Sum over atom pairs within cutoff of `1 / (1 + e^(k(d − m)))` |
+
+The sigmoid scorer applies only to the fast trajectory path. Single frames
+have no scores, and the detailed trajectory path is always binary.
+
+## Score columns
+
+Every path names score columns with `interaction.key.to_token()`, so each
+column maps to exactly one interaction. `ContactResult.validate()` rejects
+duplicate interaction identities and a column count that differs from the
+interaction count. The legacy KIN and KIF loaders follow the same rule.

@@ -11,6 +11,7 @@ dist/
 downloads/
 eggs/
 .eggs/
+.scratch/
 lib/
 lib64/
 parts/
@@ -43,12 +44,25 @@ env/
 .coverage
 htmlcov/
 .tox/
+.testdeps/
 
 # Output files
 output_*.py
 *.png
+!docs/images/*.png
 *.pdf
+density_clusters*
 
 # Temporary files
 /tmp/
 *.tmp
+/kinship-aligned-*.dcd
+/kinship-*
+tests/baseline/tmp*/
+
+# MkDocs build output
+site/
+
+# Local docs example runner and its cached test data
+run_snippets.py
+.snippet_data/

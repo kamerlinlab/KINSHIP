@@ -1,21 +1,24 @@
-# PTP Phosphatase Analysis Example
+# PTP phosphatase analysis
 
-This example demonstrates a complete KINSHIP workflow analyzing three PTP (Protein Tyrosine Phosphatase) structures with a phosphotyrosine (PTR) ligand.
+A complete workflow on three protein tyrosine phosphatases (PTPs), each with
+phosphotyrosine (`PTR`) bound in the active site:
 
-## Overview
+- **SsoPTP**, from *Sulfolobus solfataricus*
+- **TkPTP**, from *Thermococcus kodakarensis*
+- **VHZ**, human VH1-related phosphatase
 
-We'll analyze:
+The steps are: contacts in each structure, protein–ligand interaction energies
+with AP-Net, contacts conserved across the three, and PyMOL scripts. The
+structures are prepared as in [Preparing your system](../getting-started/preparing-inputs.md):
+hydrogens added with one tool, chain A for the protein.
 
-- **SsoPTP**: PTP from *Sulfolobus solfataricus*
-- **TkPTP**: PTP from *Thermococcus kodakarensis*
-- **VHZ**: Human VH1-related phosphatase
-
-Goals:
-
-1. Detect protein-protein contacts in each structure
-2. Analyze protein-ligand interactions using AP-Net
-3. Find evolutionarily conserved contacts using MSA alignment
-4. Generate PyMOL visualizations
+!!! warning "PTR is a protein residue name"
+    KINSHIP registers `PTR` as phosphotyrosine, a protein residue (like `SEP`
+    and `TPO`). A free `PTR` ligand is therefore analyzed as part of the
+    protein: its contacts are found without `ligands=`, its endpoints have kind
+    `protein`, and it is read into the chain's sequence when aligning. To treat
+    it as a ligand, give it a residue name KINSHIP does not know (for example
+    `PTL`) and name that in `ligands=`.
 
 ## Setup
 
@@ -23,331 +26,118 @@ Goals:
 from pathlib import Path
 import pandas as pd
 
-from kinship.contacts import ContactAnalyzer, InteractionType
+from kinship import ContactAnalyzer, InteractionType, KINNetwork
 from kinship.ligand import LigandInteractionAnalyzer
-from kinship.kin import SharedNetworkAnalyzer
-from kinship.visualization import export_contact_result_to_pymol
-```
 
-## Step 1: Analyze Individual Structures
-
-### Contact Analysis
-
-```python
-# Define structures
-pdb_files = [
-    Path("SsoPTP_PTR.pdb"),
-    Path("TkPTP_PTR.pdb"),
-    Path("VHZ_PTR.pdb"),
+Path("ptp").mkdir(exist_ok=True)
+structures = {
+    "SsoPTP": "SsoPTP_PTR.pdb",
+    "TkPTP": "TkPTP_PTR.pdb",
+    "VHZ": "VHZ_PTR.pdb",
+}
+specific_types = [
+    InteractionType.SALT_BRIDGE,
+    InteractionType.HBOND,
+    InteractionType.HYDROPHOBIC,
+    InteractionType.PI_PI,
+    InteractionType.CATION_PI,
 ]
+```
 
-# Create contact analyzer (exclude VDW for cleaner results)
-contact_analyzer = ContactAnalyzer(
-    scoring="binary",
-    interaction_types=[
-        InteractionType.SALT_BRIDGE,
-        InteractionType.HBOND,
-        InteractionType.HYDROPHOBIC,
-        InteractionType.PI_PI,
-        InteractionType.CATION_PI,
-    ],
-)
+Leaving `InteractionType.VDW` out of `specific_types` keeps only the specific
+contact types.
 
-# Analyze each structure
+## Step 1: contacts in each structure
+
+```python
+analyzer = ContactAnalyzer(scoring="binary", interaction_types=specific_types)
+
 results = {}
-for pdb in pdb_files:
-    result = contact_analyzer.analyze(str(pdb), fast=False)
-    results[pdb.stem] = result
-    
-    # Print summary
-    print(f"\n{pdb.stem}:")
-    print(f"  Total contacts: {result.n_interactions}")
-    
-    from collections import Counter
-    types = Counter(i.interaction_type.to_string() for i in result.interactions)
-    for t, c in types.most_common():
-        print(f"    {t}: {c}")
+for name, pdb in structures.items():
+    result = analyzer.analyze(pdb)
+    results[name] = result
+    counts = result.to_dataframe()["interaction_type"].value_counts()
+    print(f"{name}: {result.n_interactions} contacts")
+    print(counts.to_string())
 ```
 
-**Output:**
-```
-SsoPTP_PTR:
-  Total contacts: 192
-    hbond: 121
-    hydrophobic: 60
-    saltbridge: 8
-    pipi: 3
+A structure with far fewer hydrogen bonds than the others usually lacks
+hydrogens on part of the chain, or was protonated with a different tool.
 
-TkPTP_PTR:
-  Total contacts: 198
-    hbond: 115
-    hydrophobic: 70
-    saltbridge: 11
-    pipi: 2
-
-VHZ_PTR:
-  Total contacts: 67
-    hydrophobic: 56
-    saltbridge: 8
-    pipi: 3
-```
-
-## Step 2: Ligand Interaction Analysis
+## Step 2: protein–ligand energies with AP-Net
 
 ```python
-# Initialize AP-Net analyzer
-apnet_models = Path("kinship/ligand/apnet_models")
-ligand_analyzer = LigandInteractionAnalyzer(apnet_model_dir=apnet_models)
+ligand_analyzer = LigandInteractionAnalyzer()   # loads the AP-Net models
 
-# Analyze protein-ligand interactions
 ligand_results = {}
-for pdb in pdb_files:
-    pl_result = ligand_analyzer.analyze_pdb(
-        str(pdb),
-        ligand_resname="PTR",
-        protein_chain="A",
-        binding_site_radius=6.0,
-    )
-    ligand_results[pdb.stem] = pl_result
-    
-    # Filter close contacts
-    close = [ri for ri in pl_result.residue_interactions if ri.distance <= 5.0]
-    
-    print(f"\n{pdb.stem} Ligand Interactions:")
-    print(f"  Close contacts (≤5Å): {len(close)}")
-    print(f"  Total energy: {pl_result.total_energy:.2f} kcal/mol")
-    
-    # Top interactions
-    print("  Top 5 by energy:")
-    for ri in sorted(close, key=lambda x: x.total_energy)[:5]:
-        res_num = ri.residue_id.split('-')[1]
-        print(f"    Res {res_num}: {ri.total_energy:.2f} kcal/mol "
-              f"(Elst:{ri.elst:.1f}, Disp:{ri.disp:.1f})")
+for name, pdb in structures.items():
+    energies = ligand_analyzer.analyze_pdb(pdb, ligand_resname="PTR", protein_chain="A")
+    ligand_results[name] = energies
+    print(f"\n{name}: total {energies.total_energy:.2f} kcal/mol")
+    for contact in energies.get_top_interactions(n=5):
+        print(f"  {contact.residue_id}: {contact.total_energy:.2f} kcal/mol "
+              f"(elst {contact.elst:.2f}, disp {contact.disp:.2f})")
 ```
 
-**Output:**
-```
-SsoPTP_PTR Ligand Interactions:
-  Close contacts (≤5Å): 11
-  Total energy: -18.79 kcal/mol
-  Top 5 by energy:
-    Res 102: -5.23 kcal/mol (Elst:-3.8, Disp:-1.2)
-    Res 97: -4.15 kcal/mol (Elst:-1.2, Disp:-2.8)
-    Res 99: -2.67 kcal/mol (Elst:-1.9, Disp:-0.6)
-    Res 100: -2.34 kcal/mol (Elst:-1.5, Disp:-0.7)
-    Res 70: -1.89 kcal/mol (Elst:-1.1, Disp:-0.6)
-```
+`get_top_interactions` sorts by total energy, most attractive first. AP-Net
+models H, C, N, O, F, and S only, so the phosphorus of PTR is left out of the
+energies, with a warning. See [Ligands](../user-guide/ligands.md).
 
-## Step 3: Conservation Analysis with MSA
+## Step 3: conserved contacts
 
 ```python
-# Create shared network analyzer
-shared_analyzer = SharedNetworkAnalyzer(
-    interaction_types=[
-        InteractionType.SALT_BRIDGE,
-        InteractionType.HBOND,
-        InteractionType.HYDROPHOBIC,
-        InteractionType.PI_PI,
-        InteractionType.CATION_PI,
-    ],
-    scoring="binary",
-)
-
-# Run MSA-based analysis
-shared_result = shared_analyzer.analyze(
-    pdb_files=pdb_files,
-    min_structures=2,  # Contact in ≥2 structures = "shared"
+kin = KINNetwork.from_structures(
+    list(structures.values()),
+    names=list(structures),
     chain="A",
-    verbose=True,
+    contact_analyzer_config={"scoring": "binary", "interaction_types": specific_types},
 )
+print(kin.summary(min_structures=2))
+print(kin.metadata["alignment_method"])     # MUSCLE, for three structures
 
-# Print summary
-print(shared_result.summary())
+conserved = kin.find_conserved_interactions(1.0, structure="SsoPTP")   # in all three, SsoPTP numbering
+for contact in kin.shared_contacts(min_structures=3)[:5]:
+    print(f"MSA({contact.msa_pos1}, {contact.msa_pos2}) {contact.get_dominant_type()}: "
+          f"{contact.pdb_positions}")
 ```
 
-**Output:**
-```
-Shared Network Analysis Summary
-========================================
-Structures analyzed: 3
-  - SsoPTP_PTR: 192 contacts
-  - TkPTP_PTR: 198 contacts
-  - VHZ_PTR: 67 contacts
+`pdb_positions` gives each structure's residue numbers for the same two
+alignment columns, so the conserved contacts can be located in every
+structure.
 
-Conservation threshold: 2 structures
-Shared contacts found: 100
-  - Present in ≥80% of structures: 14
-  - Present in ≥50% of structures: 100
-
-Top 10 most conserved contacts:
-  1. MSA(34, 39) - hydrophobic (3/3 structures)
-  2. MSA(42, 70) - hydrophobic (3/3 structures)
-  3. MSA(43, 91) - hydrophobic (3/3 structures)
-  ...
-```
-
-### Getting Conserved Contacts
+## Step 4: PyMOL scripts
 
 ```python
-# Get contacts in all 3 structures
-conserved = shared_result.get_highly_conserved(min_fraction=0.99)
-print(f"\nContacts conserved in all 3 structures: {len(conserved)}")
-
-for contact in conserved[:5]:
-    print(f"  MSA({contact.msa_pos1}, {contact.msa_pos2}): "
-          f"{contact.get_dominant_type()}")
-    print(f"    PDB positions: {contact.pdb_positions}")
+kin.visualize("ptp/SsoPTP_conserved.pml", structure="SsoPTP", min_conservation=1.0)
+ligand_results["SsoPTP"].visualize("ptp/SsoPTP.pml")
 ```
 
-## Step 4: Visualization
+The first call writes the conserved contacts as dashes and the residues as
+spheres; the second writes one script per SAPT0 component that colors residues
+and ligand atoms by energy. Both go into `ptp/visualization/`:
 
-### Export Conserved Network
-
-```python
-# Export conserved contacts to PyMOL
-shared_result.to_pymol(
-    structure="SsoPTP_PTR",
-    output_path="SsoPTP_conserved.pml",
-    mode="conserved",
-    min_conservation=0.99,
-)
-print("Exported: SsoPTP_conserved.pml")
-```
-
-### Export Full Network with Ligand
-
-```python
-def export_full_network_with_ligand(pp_result, pl_result, output_path,
-                                     ligand_resname="PTR", 
-                                     binding_site_only=True):
-    """Export combined PP + ligand network."""
-    
-    # Identify binding site residues
-    binding_site = set()
-    for ri in pl_result.residue_interactions:
-        if ri.distance <= 5.0:
-            res_num = int(ri.residue_id.split('-')[1])
-            binding_site.add(res_num)
-    
-    lines = [
-        "# KINSHIP Full Network",
-        f"# Binding site residues: {sorted(binding_site)}",
-        "",
-    ]
-    
-    # PP contacts (filtered to binding site)
-    pp_idx = 1
-    for interaction in pp_result.interactions:
-        if binding_site_only:
-            if (interaction.res1_num not in binding_site and
-                interaction.res2_num not in binding_site):
-                continue
-        
-        # Color by type
-        colors = {
-            'hbond': 'blue', 'saltbridge': 'yellow',
-            'hydrophobic': 'red', 'pipi': 'green',
-        }
-        int_type = interaction.interaction_type.to_string()
-        color = colors.get(int_type, 'gray')
-        
-        lines.append(f"distance pp_{pp_idx}, "
-                    f"resi {interaction.res1_num} and name CA, "
-                    f"resi {interaction.res2_num} and name CA")
-        lines.append(f"set dash_color, {color}, pp_{pp_idx}")
-        pp_idx += 1
-    
-    # Ligand contacts
-    lines.append("\n# Ligand contacts")
-    lig_idx = 1
-    for ri in pl_result.residue_interactions:
-        if ri.distance > 5.0:
-            continue
-        
-        # Color by SAPT component
-        if abs(ri.elst) > abs(ri.disp) and ri.elst < -0.5:
-            color = "blue"
-        elif abs(ri.disp) > abs(ri.elst):
-            color = "orange"
-        else:
-            color = "cyan"
-        
-        res_num = ri.residue_id.split('-')[1]
-        lines.append(f"distance lig_{lig_idx}, "
-                    f"resn {ligand_resname} and name CZ, "
-                    f"resi {res_num} and name CA")
-        lines.append(f"set dash_color, {color}, lig_{lig_idx}")
-        lig_idx += 1
-    
-    # Finalize
-    lines.extend([
-        "",
-        "group PP_Contacts, pp_*",
-        "group Ligand_Contacts, lig_*",
-        "hide labels",
-        f"show sticks, resn {ligand_resname}",
-        f"color yellow, resn {ligand_resname}",
-    ])
-    
-    with open(output_path, 'w') as f:
-        f.write('\n'.join(lines))
-
-# Export
-export_full_network_with_ligand(
-    results["SsoPTP_PTR"],
-    ligand_results["SsoPTP_PTR"],
-    "SsoPTP_full_network.pml",
-)
-print("Exported: SsoPTP_full_network.pml")
-```
-
-## Step 5: Save Results
-
-### CSV Export
-
-```python
-# Combine all PP contacts
-all_contacts = []
-for name, result in results.items():
-    df = result.to_dataframe()
-    df['structure'] = name
-    all_contacts.append(df)
-
-pp_df = pd.concat(all_contacts, ignore_index=True)
-pp_df.to_csv("ptp_protein_contacts.csv", index=False)
-print(f"Saved: ptp_protein_contacts.csv ({len(pp_df)} rows)")
-
-# Save shared network
-shared_df = shared_result.to_dataframe()
-shared_df.to_csv("ptp_conserved_contacts.csv", index=False)
-print(f"Saved: ptp_conserved_contacts.csv ({len(shared_df)} rows)")
-```
-
-## Summary
-
-This analysis identified:
-
-- **14 contacts conserved across all 3 PTPs** (using MSA alignment)
-- **100 contacts shared by at least 2 structures**
-- Key binding site residues interacting with PTR ligand
-- Energy decomposition showing electrostatic vs hydrophobic contributions
-
-The results can be visualized in PyMOL:
-
-```bash
-# In PyMOL
+```text
 load SsoPTP_PTR.pdb
-@SsoPTP_conserved.pml     # Conserved contacts only
-@SsoPTP_full_network.pml  # Full network with ligand
+@ptp/visualization/SsoPTP_conserved_kin_conservation_interactions.pml
+@ptp/visualization/SsoPTP_sapt_elst.pml
 ```
 
-## Complete Script
+See [Visualization](../user-guide/visualization.md) for the files each call
+writes.
 
-The full analysis script is available at:
-`kinship/kin_kif_examples/analyze_ptp_interactions.py`
+## Step 5: save the tables
 
-Run with:
-```bash
-cd KINSHIP
-python kin_kif_examples/analyze_ptp_interactions.py
+```python
+tables = []
+for name, result in results.items():
+    table = result.to_dataframe()
+    table["structure"] = name
+    tables.append(table)
+pd.concat(tables, ignore_index=True).to_csv("ptp/ptp_contacts.csv", index=False)
+
+kin.to_dataframe(min_structures=2).to_csv("ptp/ptp_shared_contacts.csv", index=False)
+kin.compare().to_csv("ptp/ptp_compare.csv", index=False)
 ```
+
+`kin.compare()` gives one row per aligned contact with its type and occupancy
+in each structure. See [Shared networks](../user-guide/kin.md).

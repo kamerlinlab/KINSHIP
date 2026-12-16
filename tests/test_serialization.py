@@ -11,14 +11,11 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from kinship.contacts import (
-    ContactAnalyzer,
-    ContactResult,
-    InteractionType,
-    save,
-    load,
-)
-from kinship.contacts.detectors.base import DetectedInteraction
+from kinship.contacts import ContactAnalyzer
+from kinship.core.serialization import save, load
+from kinship.core import ContactResult, InteractionType
+from kinship.core.interaction import Interaction
+from kinship.core.endpoints import Endpoint
 
 
 # Test data path
@@ -30,36 +27,24 @@ TEST_PDB_WITH_H = TEST_DATA_DIR / "1XTS_with_H.pdb"
 def sample_result():
     """Create a sample ContactResult for testing."""
     interactions = [
-        DetectedInteraction(
-            res1_name="ARG",
-            res1_num=45,
-            res2_name="GLU",
-            res2_num=78,
-            interaction_type=InteractionType.SALT_BRIDGE,
-            res1_part="sc",
-            res2_part="sc",
+                Interaction(
+            Endpoint.from_residue('ARG', 45, part='sc'),
+            Endpoint.from_residue('GLU', 78, part='sc'),
+            InteractionType.SALT_BRIDGE,
             distance=3.2,
             occupancy=0.85,
         ),
-        DetectedInteraction(
-            res1_name="SER",
-            res1_num=12,
-            res2_name="ASN",
-            res2_num=34,
-            interaction_type=InteractionType.HBOND,
-            res1_part="sc",
-            res2_part="sc",
+                Interaction(
+            Endpoint.from_residue('SER', 12, part='sc'),
+            Endpoint.from_residue('ASN', 34, part='sc'),
+            InteractionType.HBOND,
             distance=2.9,
             occupancy=0.92,
         ),
-        DetectedInteraction(
-            res1_name="LEU",
-            res1_num=5,
-            res2_name="VAL",
-            res2_num=89,
-            interaction_type=InteractionType.HYDROPHOBIC,
-            res1_part="sc",
-            res2_part="sc",
+                Interaction(
+            Endpoint.from_residue('LEU', 5, part='sc'),
+            Endpoint.from_residue('VAL', 89, part='sc'),
+            InteractionType.HYDROPHOBIC,
             distance=4.1,
             occupancy=0.75,
         ),
@@ -114,6 +99,26 @@ class TestJSONSerialization:
             
         finally:
             filepath.unlink()
+
+    def test_water_endpoint_metadata_preserved(self, tmp_path):
+        interaction = Interaction(
+                          Endpoint.from_residue('SER', 10, part='sc', water_info={'coordinate': [1.0, 0.0, 0.0]}),
+                          Endpoint.from_residue('WCL', 1001, part='sc', water_info={'site_id': 1001, 'center': [0.0, 0.0, 0.0], 'contributing_waters': [501, 502]}),
+                          InteractionType.HBOND,
+                          metadata={'active_region': True},
+                      )
+        result = ContactResult(interactions=[interaction])
+        filepath = tmp_path / "water.json"
+
+        result.save(filepath)
+        loaded = ContactResult.load(filepath).interactions[0]
+
+        assert loaded.metadata == {"active_region": True}
+        assert loaded.endpoint1.kind.value == "protein"
+        assert loaded.endpoint1.coordinate == (1.0, 0.0, 0.0)
+        assert loaded.endpoint1.water_info == {}
+        assert loaded.endpoint2.water_info["site_id"] == 1001
+        assert loaded.endpoint2.water_info["contributing_waters"] == [501, 502]
     
     def test_json_interactions_preserved(self, sample_result):
         """Test that interactions are preserved in JSON."""
@@ -126,10 +131,10 @@ class TestJSONSerialization:
             
             # Check interaction details
             for orig, loaded_int in zip(sample_result.interactions, loaded.interactions):
-                assert loaded_int.res1_name == orig.res1_name
-                assert loaded_int.res1_num == orig.res1_num
-                assert loaded_int.res2_name == orig.res2_name
-                assert loaded_int.res2_num == orig.res2_num
+                assert loaded_int.endpoint1.name == orig.endpoint1.name
+                assert loaded_int.endpoint1.number == orig.endpoint1.number
+                assert loaded_int.endpoint2.name == orig.endpoint2.name
+                assert loaded_int.endpoint2.number == orig.endpoint2.number
                 assert loaded_int.interaction_type == orig.interaction_type
                 assert abs(loaded_int.distance - orig.distance) < 0.001
                 assert abs(loaded_int.occupancy - orig.occupancy) < 0.001
@@ -296,13 +301,47 @@ class TestHDF5Serialization:
             loaded = ContactResult.load(filepath)
             
             for orig, loaded_int in zip(sample_result.interactions, loaded.interactions):
-                assert loaded_int.res1_name == orig.res1_name
-                assert loaded_int.res1_num == orig.res1_num
+                assert loaded_int.endpoint1.name == orig.endpoint1.name
+                assert loaded_int.endpoint1.number == orig.endpoint1.number
                 assert loaded_int.interaction_type == orig.interaction_type
                 
         finally:
             filepath.unlink()
     
+    def test_hdf5_numpy_int64_residue_numbers(self):
+        """Fast-path residue IDs are NumPy int64 and must round-trip through HDF5."""
+        result = ContactResult(
+            interactions=[
+                Interaction(
+                    Endpoint.from_residue("ARG", np.int64(90), part="sc"),
+                    Endpoint.from_residue(
+                        "HOH",
+                        np.int64(501),
+                        part="sc",
+                        water_info={
+                            "water_id": np.int64(501),
+                            "contributing_waters": [np.int64(501), np.int64(502)],
+                        },
+                    ),
+                    InteractionType.HBOND,
+                    distance=float(np.float64(2.8)),
+                )
+            ],
+            scores=None,
+            scoring_type="sigmoid",
+            source_file="traj.nc",
+            metadata={"n_frames": np.int64(10)},
+        )
+        with tempfile.NamedTemporaryFile(suffix=".h5", delete=False) as f:
+            filepath = Path(f.name)
+        try:
+            result.save(filepath)
+            loaded = ContactResult.load(filepath)
+            assert loaded.interactions[0].endpoint1.number == 90
+            assert loaded.interactions[0].endpoint2.number == 501
+        finally:
+            filepath.unlink()
+
     def test_hdf5_scores_preserved(self, sample_result):
         """Test that scores DataFrame is preserved in HDF5."""
         with tempfile.NamedTemporaryFile(suffix=".h5", delete=False) as f:

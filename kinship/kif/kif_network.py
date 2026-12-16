@@ -1,19 +1,27 @@
 """KIF-specific network analysis for conformational changes."""
 
-from typing import List, Dict, Optional, Any, Tuple, Set
+from pathlib import Path
+from typing import List, Dict, Optional, Any, Tuple, Set, TYPE_CHECKING
 import numpy as np
 import pandas as pd
-from scipy import stats
 
-from kinship.core.kinship_network import KINSHIPNetwork
+from kinship.core.interaction_network import InteractionNetwork
 from kinship.core.interaction_network import Interaction
+from kinship.contacts.contact_analyzer import ContactAnalyzer
+from kinship.core.contact_result import ContactResult
+from kinship.analysis.classification import ClassificationAnalyzer, split_by_labels
+from kinship.analysis.importance_table import build_importance_table, member_tokens
+from kinship.analysis.regression import RegressionAnalyzer
 
+if TYPE_CHECKING:
+    from kinship.analysis.classification import ClassificationAnalyzer
+    from kinship.analysis.regression import RegressionAnalyzer
 
-class KIFNetwork(KINSHIPNetwork):
+class KIFNetwork(InteractionNetwork):
     """
     Network for analyzing interactions associated with conformational changes (KIF).
     
-    This class extends KINSHIPNetwork with the Key Interactions Finder (KIF) 
+    This class extends InteractionNetwork with the Key Interactions Finder (KIF) 
     approach for identifying molecular interactions that regulate conformational
     changes during MD simulations.
     
@@ -23,8 +31,7 @@ class KIFNetwork(KINSHIPNetwork):
     - Support for continuous (regression) and categorical (classification) targets
     - Calculate per-residue importance scores
     
-    Inherits from KINSHIPNetwork:
-    - Visualization (PyMOL, ChimeraX)
+    Inherits from InteractionNetwork:
     - Network comparison and merging
     - Scoring capabilities
     
@@ -36,7 +43,7 @@ class KIFNetwork(KINSHIPNetwork):
         >>> importance = kif.calculate_importance_scores()
     """
     
-    def __init__(self, name: str = "KIFNetwork"):
+    def __init__(self, name: str = "KIFNetwork", contact_analyzer_config: Dict=None):
         """
         Initialize a KIFNetwork.
         
@@ -46,9 +53,71 @@ class KIFNetwork(KINSHIPNetwork):
         super().__init__(name)
         self.target_values: Optional[np.ndarray] = None
         self.target_type: Optional[str] = None  # 'continuous' or 'categorical'
-        self.frame_interactions: List[List[Interaction]] = []
         self.importance_scores: Optional[Dict[str, float]] = None
+        analyzer_config = {"scoring": "sigmoid", **(contact_analyzer_config or {})}
+        self.contact_analyzer = ContactAnalyzer(**analyzer_config)
+        self.regression_analyzer: Optional['RegressionAnalyzer'] = None
+        self.classification_analyzer: Optional['ClassificationAnalyzer'] = None
+
+    def _clear_derived(self) -> None:
+        self.importance_scores = None
+        self.regression_analyzer = None
+        self.classification_analyzer = None
+
+    @classmethod
+    def from_result(
+        cls,
+        result: ContactResult,
+        target_values: Optional[np.ndarray] = None,
+        name: Optional[str] = None,
+    ) -> "KIFNetwork":
+        """A KIF network on one trajectory result, with continuous ``target_values`` when given."""
+        kif = super().from_result(result, name=name)
+        if target_values is not None:
+            kif.target_values = np.array(target_values)
+            kif.target_type = "continuous"
+        return kif
+
+    def _add_source(self, source_id: str, result: ContactResult) -> None:
+        self.add_result("trajectory", result)
+
+    @property
+    def contact_result(self) -> Optional[ContactResult]:
+        """Primary trajectory result retained for compatibility."""
+        return next(iter(self.results.values()), None)
+
+    @property
+    def frame_interactions(self) -> List[List[Interaction]]:
+        """Derive legacy frame contact lists from the canonical observations."""
+        result = self.contact_result
+        if result is None:
+            return []
+        scores = result.canonical_scores
+        if scores is None:
+            return [list(result.interactions)]
+        interactions = list(result.interactions)
+        return [
+            [
+                interactions[index]
+                for index, value in enumerate(row)
+                if value > 0
+            ]
+            for row in scores.to_numpy()
+        ]
     
+    def add_trajectory(self, topology: str, trajectory: str,
+                       target_values: np.ndarray, target_type: str = "continuous",
+                       **analyze_kwargs) -> None:
+        """
+        Add interactions directly from a trajectory with associated target variable values."""
+
+        options = {"include_waters": False, **analyze_kwargs}
+        result = self.contact_analyzer.analyze(topology, trajectory, **options)
+        self.add_result("trajectory", result, replace="trajectory" in self.results)
+        self.target_values = np.asarray(target_values)
+        self.target_type = target_type
+        
+
     def add_frame_interactions(
         self, 
         frame_interactions: List[Interaction],
@@ -61,16 +130,36 @@ class KIFNetwork(KINSHIPNetwork):
             frame_interactions: List of interactions in this frame
             target_value: Target variable value for this frame (e.g., RMSD, state label)
         """
-        self.frame_interactions.append(frame_interactions)
-        
-        # Initialize or append target values
-        if self.target_values is None:
-            self.target_values = np.array([target_value])
-        else:
-            self.target_values = np.append(self.target_values, target_value)
-        
-        # Add to global interaction list
-        self.add_interactions(frame_interactions)
+        existing_frames = self.frame_interactions
+        existing_frames.append(list(frame_interactions))
+        interactions_by_key = {
+            interaction.key: interaction
+            for frame in existing_frames
+            for interaction in frame
+        }
+        interactions = list(interactions_by_key.values())
+        columns = [interaction.key.to_token() for interaction in interactions]
+        scores = pd.DataFrame(
+            [
+                [float(interaction.key in {item.key for item in frame}) for interaction in interactions]
+                for frame in existing_frames
+            ],
+            columns=columns,
+        )
+        result = ContactResult(
+            interactions=interactions,
+            scores=scores,
+            scoring_type="binary",
+            source_file=self.name,
+            metadata={"source_id": "trajectory"},
+        )
+        self.add_result("trajectory", result, replace="trajectory" in self.results)
+
+        self.target_values = (
+            np.array([target_value])
+            if self.target_values is None
+            else np.append(self.target_values, target_value)
+        )
         
         # Invalidate cached scores
         self.importance_scores = None
@@ -87,7 +176,7 @@ class KIFNetwork(KINSHIPNetwork):
             raise ValueError("target_type must be 'continuous' or 'categorical'")
         self.target_type = target_type
     
-    def calculate_interaction_frequencies(self) -> Dict[Tuple[str, str, str], float]:
+    def calculate_interaction_frequencies(self) -> Dict[Any, float]:
         """
         Calculate the frequency of each interaction across frames.
         
@@ -97,13 +186,13 @@ class KIFNetwork(KINSHIPNetwork):
         if not self.frame_interactions:
             return {}
         
-        interaction_counts: Dict[Tuple[str, str, str], int] = {}
+        interaction_counts: Dict[Any, int] = {}
         total_frames = len(self.frame_interactions)
         
         for frame_ints in self.frame_interactions:
-            seen: Set[Tuple[str, str, str]] = set()
+            seen: Set[Any] = set()
             for interaction in frame_ints:
-                key = interaction.to_key()
+                key = interaction.key
                 if key not in seen:
                     interaction_counts[key] = interaction_counts.get(key, 0) + 1
                     seen.add(key)
@@ -113,31 +202,6 @@ class KIFNetwork(KINSHIPNetwork):
                       for key, count in interaction_counts.items()}
         
         return frequencies
-    
-    def _build_interaction_matrix(self) -> Tuple[np.ndarray, List[Tuple[str, str, str]]]:
-        """
-        Build binary interaction matrix (frames x interactions).
-        
-        Returns:
-            Tuple of (interaction_matrix, unique_interaction_keys)
-        """
-        unique_interactions = list(set(
-            interaction.to_key()
-            for frame in self.frame_interactions
-            for interaction in frame
-        ))
-        
-        n_frames = len(self.frame_interactions)
-        interaction_matrix = np.zeros((n_frames, len(unique_interactions)))
-        
-        for frame_idx, frame_ints in enumerate(self.frame_interactions):
-            for interaction in frame_ints:
-                key = interaction.to_key()
-                if key in unique_interactions:
-                    int_idx = unique_interactions.index(key)
-                    interaction_matrix[frame_idx, int_idx] = 1
-        
-        return interaction_matrix, unique_interactions
     
     def calculate_importance_scores(self, method: str = "auto") -> Dict[str, float]:
         """
@@ -163,110 +227,50 @@ class KIFNetwork(KINSHIPNetwork):
             else:
                 method = "correlation"
         
-        interaction_matrix, unique_interactions = self._build_interaction_matrix()
-        
-        scores: Dict[str, float] = {}
-        
-        if method == "correlation":
-            scores = self._calculate_correlation_scores(
-                interaction_matrix, unique_interactions
-            )
-        elif method == "chisquare":
-            scores = self._calculate_chisquare_scores(
-                interaction_matrix, unique_interactions
-            )
-        elif method == "mutual_info":
-            scores = self._calculate_mutual_info_scores(
-                interaction_matrix, unique_interactions
-            )
+        result = self.contact_result
+        if result is None or result.scores is None:
+            raise ValueError("Canonical trajectory result has no observations")
+
+        if self.target_type == "categorical":
+            scores = self._classification_importance(result, method)
         else:
-            raise ValueError(f"Unknown method: {method}")
+            scores = self._regression_importance(result, method)
         
         self.importance_scores = scores
         return scores
-    
-    def _calculate_correlation_scores(
-        self,
-        interaction_matrix: np.ndarray,
-        unique_interactions: List[Tuple[str, str, str]]
+
+    def _regression_importance(
+        self, result: ContactResult, method: str
     ) -> Dict[str, float]:
-        """Calculate point-biserial correlation scores."""
-        scores: Dict[str, float] = {}
-        
-        try:
-            target_numeric = np.array(self.target_values, dtype=float)
-        except (ValueError, TypeError):
-            raise ValueError("Target values must be numeric for correlation method")
-        
-        for int_idx, int_key in enumerate(unique_interactions):
-            interaction_present = interaction_matrix[:, int_idx]
-            
-            if np.std(interaction_present) > 0:
-                corr, _ = stats.pointbiserialr(interaction_present, target_numeric)
-                score = abs(corr)
-            else:
-                score = 0.0
-            
-            int_id = f"{int_key[0]}-{int_key[1]}-{int_key[2]}"
-            scores[int_id] = score
-        
-        return scores
-    
-    def _calculate_chisquare_scores(
-        self,
-        interaction_matrix: np.ndarray,
-        unique_interactions: List[Tuple[str, str, str]]
+        analyzer = RegressionAnalyzer(
+            contact_result=result,
+            target_values=np.asarray(self.target_values),
+            scale_features=True,
+        )
+        self.regression_analyzer = analyzer
+        if method == "correlation":
+            values = analyzer.calc_linear_correlation()
+            return {name: abs(value) for name, value in values.items()}
+        if method in {"mutual_info", "mi"}:
+            analyzer.calc_mutual_information()
+            return dict(analyzer.mutual_infos)
+        raise ValueError(f"Unknown regression method: {method}")
+
+    def _classification_importance(
+        self, result: ContactResult, method: str
     ) -> Dict[str, float]:
-        """Calculate chi-square scores for categorical targets."""
-        scores: Dict[str, float] = {}
-        
-        unique_targets = np.unique(self.target_values)
-        
-        for int_idx, int_key in enumerate(unique_interactions):
-            interaction_present = interaction_matrix[:, int_idx]
-            
-            try:
-                contingency = []
-                for target in unique_targets:
-                    target_mask = self.target_values == target
-                    present_and_target = np.sum(
-                        interaction_present.astype(bool) & target_mask
-                    )
-                    absent_and_target = np.sum(
-                        ~interaction_present.astype(bool) & target_mask
-                    )
-                    contingency.append([present_and_target, absent_and_target])
-                
-                chi2, _ = stats.chi2_contingency(np.array(contingency))[:2]
-                score = float(chi2)
-            except Exception:
-                score = 0.0
-            
-            int_id = f"{int_key[0]}-{int_key[1]}-{int_key[2]}"
-            scores[int_id] = score
-        
-        return scores
-    
-    def _calculate_mutual_info_scores(
-        self,
-        interaction_matrix: np.ndarray,
-        unique_interactions: List[Tuple[str, str, str]]
-    ) -> Dict[str, float]:
-        """Calculate mutual information scores."""
-        from sklearn.feature_selection import mutual_info_regression, mutual_info_classif
-        
-        scores: Dict[str, float] = {}
-        
-        if self.target_type == "categorical":
-            mi_scores = mutual_info_classif(interaction_matrix, self.target_values)
-        else:
-            mi_scores = mutual_info_regression(interaction_matrix, self.target_values)
-        
-        for int_idx, int_key in enumerate(unique_interactions):
-            int_id = f"{int_key[0]}-{int_key[1]}-{int_key[2]}"
-            scores[int_id] = float(mi_scores[int_idx])
-        
-        return scores
+        split_results = split_by_labels(result, self.target_values)
+        analyzer = ClassificationAnalyzer(
+            results=split_results,
+            class_names=list(split_results),
+        )
+        self.classification_analyzer = analyzer
+        if method in {"chisquare", "js_distance", "js"}:
+            return dict(analyzer.calc_js_distances())
+        if method in {"mutual_info", "mi"}:
+            analyzer.calc_mutual_information()
+            return dict(analyzer.mutual_infos)
+        raise ValueError(f"Unknown classification method: {method}")
     
     def get_top_interactions(self, n: int = 10) -> List[Tuple[str, float]]:
         """
@@ -288,7 +292,53 @@ class KIFNetwork(KINSHIPNetwork):
         )
         
         return sorted_interactions[:n]
-    
+
+    def importance_table(
+        self, n: Optional[int] = None, merge_overlapping: bool = True
+    ) -> pd.DataFrame:
+        """The ``n`` most important contacts (all with ``None``) as a ranked DataFrame.
+
+        Each row gives the two residues (name, number, chain, part), the
+        interaction type, the importance ``score``, the direction of the
+        effect, and the occupancy. The direction is ``correlation``, the
+        signed Pearson r between the contact's per-frame score and a
+        continuous target (positive: the contact forms more as the target
+        grows; the ``score`` of ``method="correlation"`` is its absolute
+        value), or ``occupancy_<state>`` for each state of a categorical
+        target. Scores are calculated with ``method="auto"`` if none exist yet.
+
+        With ``merge_overlapping=True``, specific contacts that join the same
+        residues through the same parts, such as an Arg–phosphate contact
+        detected as both a salt bridge and a hydrogen bond, share one row:
+        ``interaction_type`` reads ``"saltbridge+hbond"``, ``member_scores``
+        lists both scores in that order, and the other values come from the
+        best member. Van der Waals contacts are never merged, because vdW is
+        recorded only in frames where the pair has no specific contact. The
+        rule, and every column, is described in
+        :mod:`kinship.analysis.importance_table`.
+
+        Example:
+            >>> kif.calculate_importance_scores(method="correlation")
+            >>> kif.importance_table(n=20)
+        """
+        if self.importance_scores is None:
+            self.calculate_importance_scores()
+        return build_importance_table(
+            self.contact_result,
+            self.importance_scores,
+            self.target_values,
+            self.target_type,
+            n=n,
+            merge_overlapping=merge_overlapping,
+        )
+
+    def importance_to_csv(
+        self, path: str, n: Optional[int] = None, merge_overlapping: bool = True
+    ) -> None:
+        """Write :meth:`importance_table` to ``path``, values to four decimal places."""
+        table = self.importance_table(n=n, merge_overlapping=merge_overlapping)
+        table.to_csv(path, index=False, float_format="%.4f")
+
     def calculate_residue_importance(self) -> Dict[str, float]:
         """
         Calculate per-residue importance by summing interaction scores.
@@ -300,16 +350,16 @@ class KIFNetwork(KINSHIPNetwork):
             self.calculate_importance_scores()
         
         residue_scores: Dict[str, float] = {}
-        
+        # Importance is keyed by interaction token; each endpoint is NAME-NUM-CHAIN.
+        interactions = self.contact_result.interaction_index if self.contact_result else {}
         for int_id, score in self.importance_scores.items():
-            parts = int_id.split('-')
-            if len(parts) >= 6:
-                res1 = '-'.join(parts[:3])
-                res2 = '-'.join(parts[3:6])
-                
-                residue_scores[res1] = residue_scores.get(res1, 0.0) + score
-                residue_scores[res2] = residue_scores.get(res2, 0.0) + score
-        
+            interaction = interactions.get(int_id)
+            if interaction is None:
+                continue
+            for endpoint in (interaction.endpoint1, interaction.endpoint2):
+                residue = endpoint.node_id()
+                residue_scores[residue] = residue_scores.get(residue, 0.0) + score
+
         return residue_scores
     
     def get_n_frames(self) -> int:
@@ -352,52 +402,60 @@ class KIFNetwork(KINSHIPNetwork):
         return results
     
     def visualize(
-        self, 
-        output_path: str, 
-        format: str = "pymol",
-        top_n: int = 20, 
-        **kwargs
-    ) -> None:
-        """
-        Generate visualization script highlighting important interactions.
-        
-        Args:
-            output_path: Path to save visualization script
-            format: Output format ('pymol' or 'chimerax')
-            top_n: Number of top interactions to visualize
-            **kwargs: Additional visualization parameters
+        self,
+        output_path: str,
+        top_n: int = 20,
+        *,
+        merge_overlapping: bool = True,
+        color_by_type: bool = True,
+        ligand_color_by: str = "type",
+    ) -> List[Path]:
+        """Write the ``top_n`` most important contacts as dashes and residue spheres.
+
+        ``top_n`` counts the rows of :meth:`importance_table` with the same
+        ``merge_overlapping``, and every contact of those rows is drawn as its
+        own dash. With merging, the top 20 rows can therefore draw more than
+        20 dashes: a salt bridge and hydrogen bond sharing a row are both
+        drawn, so the script shows the same contacts as the table.
+
+        ``foo.pml`` writes ``visualization/foo_kif_importance_{interactions,residues}.pml``.
+        Residue spheres show residue importance.
         """
         if self.importance_scores is None:
             self.calculate_importance_scores()
-        
-        # Get top interactions as Interaction objects
-        top_ids = {int_id for int_id, _ in self.get_top_interactions(n=top_n)}
-        
-        # Filter interactions to top ones
-        top_interactions = []
-        for interaction in self.interactions:
-            int_id = f"{interaction.residue1}-{interaction.residue2}-{interaction.interaction_type}"
-            if int_id in top_ids:
-                # Update frequency with importance score
-                importance = self.importance_scores.get(int_id, 0.0)
-                top_interaction = Interaction(
-                    residue1=interaction.residue1,
-                    residue2=interaction.residue2,
-                    interaction_type=interaction.interaction_type,
-                    distance=interaction.distance,
-                    frequency=importance,  # Use importance as "frequency" for coloring
-                    metadata={**interaction.metadata, 'importance': importance}
-                )
-                top_interactions.append(top_interaction)
-        
-        # Temporarily set interactions to top set
-        original_interactions = self.interactions
-        self.interactions = top_interactions
-        
-        try:
-            super().visualize(output_path, format=format, **kwargs)
-        finally:
-            self.interactions = original_interactions
+
+        table = self.importance_table(n=top_n, merge_overlapping=merge_overlapping)
+        top_scores = {token: self.importance_scores[token] for token in member_tokens(table)}
+        from kinship.visualization.pymol_export import (
+            residue_scores_from_interactions,
+            write_dual_pymol,
+        )
+
+        selected = [
+            interaction
+            for interaction in self.interactions
+            if interaction.key.to_token() in top_scores
+            or interaction.to_string() in top_scores
+        ]
+        residue_importance = self.calculate_residue_importance()
+        residue_scores = {}
+        for interaction in selected:
+            for endpoint in (interaction.endpoint1, interaction.endpoint2):
+                score = residue_importance.get(endpoint.node_id())
+                if score is not None:
+                    residue_scores[endpoint] = max(
+                        residue_scores.get(endpoint, score), score
+                    )
+        return write_dual_pymol(
+            output_path,
+            interactions=selected,
+            scores=top_scores,
+            residue_scores=residue_scores
+            or residue_scores_from_interactions(selected, top_scores),
+            color_by_type=color_by_type,
+            score_name="kif_importance",
+            ligand_color_by=ligand_color_by,
+        )
     
     def __repr__(self) -> str:
         """String representation of the network."""

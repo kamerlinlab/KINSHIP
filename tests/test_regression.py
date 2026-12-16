@@ -9,9 +9,10 @@ from pathlib import Path
 import tempfile
 
 from kinship.analysis.regression import RegressionAnalyzer, analyze_regression
-from kinship.contacts.contact_analyzer import ContactResult
-from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import DetectedInteraction
+from kinship.core.contact_result import ContactResult
+from kinship.core.interaction_types import InteractionType
+from kinship.core.interaction import Interaction
+from kinship.core.endpoints import Endpoint
 
 
 def create_mock_contact_result(n_frames: int, n_contacts: int) -> ContactResult:
@@ -19,16 +20,12 @@ def create_mock_contact_result(n_frames: int, n_contacts: int) -> ContactResult:
     # Create mock interactions
     interactions = []
     for i in range(n_contacts):
-        interaction = DetectedInteraction(
-            res1_name="ALA",
-            res1_num=i + 1,
-            res2_name="GLY",
-            res2_num=i + 10,
-            interaction_type=InteractionType.HBOND,
-            res1_part="mc",
-            res2_part="mc",
-            distance=3.0,
-        )
+        interaction = Interaction(
+                          Endpoint.from_residue('ALA', i + 1, part='mc'),
+                          Endpoint.from_residue('GLY', i + 10, part='mc'),
+                          InteractionType.HBOND,
+                          distance=3.0,
+                      )
         interactions.append(interaction)
     
     # Create scores DataFrame
@@ -56,16 +53,12 @@ def create_correlated_contact_result(n_frames: int) -> tuple:
     # Create 5 contacts with different correlation patterns
     interactions = []
     for i in range(5):
-        interaction = DetectedInteraction(
-            res1_name="ALA",
-            res1_num=i + 1,
-            res2_name="GLY",
-            res2_num=i + 10,
-            interaction_type=InteractionType.HBOND,
-            res1_part="mc",
-            res2_part="mc",
-            distance=3.0,
-        )
+        interaction = Interaction(
+                          Endpoint.from_residue('ALA', i + 1, part='mc'),
+                          Endpoint.from_residue('GLY', i + 10, part='mc'),
+                          InteractionType.HBOND,
+                          distance=3.0,
+                      )
         interactions.append(interaction)
     
     # Create target values (linear ramp)
@@ -414,7 +407,7 @@ class TestWithLegacyFiles:
     @pytest.fixture
     def kif_example_dir(self):
         """Path to KIF example files."""
-        return Path("/Users/dyehorova3/KINSHIP/kin_kif_examples")
+        return Path(__file__).resolve().parents[1] / "kin_kif_examples"
     
     def test_with_legacy_kif_files(self, kif_example_dir):
         """Test regression analysis with legacy KIF files."""

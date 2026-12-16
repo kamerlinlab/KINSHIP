@@ -6,13 +6,8 @@ import pytest
 import tempfile
 from pathlib import Path
 
-from kinship.contacts import (
-    load_kin_pdb,
-    load_kin_md,
-    load_kif,
-    load_legacy,
-    InteractionType,
-)
+from kinship.contacts import load_kin_pdb, load_kin_md, load_kif, load_legacy
+from kinship.core import InteractionType
 
 
 class TestKinPdbLoader:
@@ -49,15 +44,15 @@ GLY100 PHE200 hydrophobic sc-sc
         
         result = load_kin_pdb(filepath)
         
-        assert result.interactions[0].res1_name == "SER"
-        assert result.interactions[0].res1_num == 1
-        assert result.interactions[0].res2_name == "ARG"
-        assert result.interactions[0].res2_num == 261
+        assert result.interactions[0].endpoint1.name == "SER"
+        assert result.interactions[0].endpoint1.number == 1
+        assert result.interactions[0].endpoint2.name == "ARG"
+        assert result.interactions[0].endpoint2.number == 261
         
-        assert result.interactions[1].res1_name == "GLY"
-        assert result.interactions[1].res1_num == 100
-        assert result.interactions[1].res2_name == "PHE"
-        assert result.interactions[1].res2_num == 200
+        assert result.interactions[1].endpoint1.name == "GLY"
+        assert result.interactions[1].endpoint1.number == 100
+        assert result.interactions[1].endpoint2.name == "PHE"
+        assert result.interactions[1].endpoint2.number == 200
     
     def test_interaction_type_mapping(self, tmp_path):
         """Test all interaction types are correctly mapped."""
@@ -91,10 +86,10 @@ LEU7 VAL20 hydrophobic sc-sc
         
         result = load_kin_pdb(filepath)
         
-        assert result.interactions[0].res1_part == "mc"
-        assert result.interactions[0].res2_part == "mc"
-        assert result.interactions[1].res1_part == "sc"
-        assert result.interactions[1].res2_part == "mc"
+        assert result.interactions[0].endpoint1.part == "mc"
+        assert result.interactions[0].endpoint2.part == "mc"
+        assert result.interactions[1].endpoint1.part == "sc"
+        assert result.interactions[1].endpoint2.part == "mc"
     
     def test_empty_file(self, tmp_path):
         """Test handling of empty file."""
@@ -117,7 +112,7 @@ SER1 ARG5 hbond mc-mc
         result = load_kin_pdb(filepath)
         
         assert len(result.interactions) == 1
-        assert result.interactions[0].res1_name == "SER"
+        assert result.interactions[0].endpoint1.name == "SER"
 
 
 class TestKinMdLoader:
@@ -180,16 +175,16 @@ class TestKifLoader:
         result = load_kif(filepath)
         
         # First contact: 3Trp - 6Arg
-        assert result.interactions[0].res1_name == "TRP"
-        assert result.interactions[0].res1_num == 3
-        assert result.interactions[0].res2_name == "ARG"
-        assert result.interactions[0].res2_num == 6
+        assert result.interactions[0].endpoint1.name == "TRP"
+        assert result.interactions[0].endpoint1.number == 3
+        assert result.interactions[0].endpoint2.name == "ARG"
+        assert result.interactions[0].endpoint2.number == 6
         
         # Second contact: 100Gly - 200Phe
-        assert result.interactions[1].res1_name == "GLY"
-        assert result.interactions[1].res1_num == 100
-        assert result.interactions[1].res2_name == "PHE"
-        assert result.interactions[1].res2_num == 200
+        assert result.interactions[1].endpoint1.name == "GLY"
+        assert result.interactions[1].endpoint1.number == 100
+        assert result.interactions[1].endpoint2.name == "PHE"
+        assert result.interactions[1].endpoint2.number == 200
     
     def test_kif_interaction_type_mapping(self, tmp_path):
         """Test KIF interaction type mapping including 'Other' -> VDW."""
@@ -218,8 +213,10 @@ class TestKifLoader:
         
         result = load_kif(filepath)
         
-        # Mean score = 10.0, occupancy = 10/(10+1) ≈ 0.909
-        assert result.interactions[0].occupancy == pytest.approx(10.0 / 11.0, rel=0.01)
+        # Continuous KIF scores: occupancy is the mean score, everywhere it is reported.
+        assert result.interactions[0].occupancy == pytest.approx(10.0)
+        assert list(result.get_occupancies().values()) == [pytest.approx(10.0)]
+        assert result.to_dataframe()["occupancy"].tolist() == [pytest.approx(10.0)]
     
     def test_kif_continuous_scores(self, tmp_path):
         """Test that continuous scores are preserved in DataFrame."""
@@ -322,7 +319,7 @@ class TestRealFiles:
     @pytest.fixture
     def example_dir(self):
         """Return path to example files directory."""
-        return Path("/Users/dyehorova3/KINSHIP/kin_kif_examples")
+        return Path(__file__).resolve().parents[1] / "kin_kif_examples"
     
     def test_load_real_kin_pdb(self, example_dir):
         """Test loading real KIN PDB contacts file."""

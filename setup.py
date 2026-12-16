@@ -1,6 +1,6 @@
 """Setup script for KINSHIP package."""
 
-from setuptools import setup, find_packages
+from setuptools import find_packages, setup
 
 with open("README.md", "r", encoding="utf-8") as fh:
     long_description = fh.read()
@@ -8,18 +8,18 @@ with open("README.md", "r", encoding="utf-8") as fh:
 setup(
     name="kinship",
     version="0.1.0",
-    author="Dariia Yehorova, Rory M. Crean",
+    author="Dariia Yehorova, Alfie-Louise R. Brownless, Rory M. Crean",
     author_email="dyehorova3@gatech.edu",
     description="A unified package for analyzing protein interaction networks (KIN and KIF)",
     long_description=long_description,
     long_description_content_type="text/markdown",
-    url="https://github.com/DYehorova/KINSHIP",
+    url="https://github.com/abrownless1/KINSHIP",
     packages=find_packages(),
     classifiers=[
         "Development Status :: 3 - Alpha",
         "Intended Audience :: Science/Research",
         "Topic :: Scientific/Engineering :: Bio-Informatics",
-        "License :: OSI Approved :: GNU General Public License v2 (GPLv2)",
+        "License :: OSI Approved :: GNU General Public License v3 (GPLv3)",
         "Programming Language :: Python :: 3",
         "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
@@ -31,6 +31,10 @@ setup(
         "scipy>=1.7.0",
         "matplotlib>=3.4.0",
         "networkx>=2.6.0",
+        "MDAnalysis>=2.4.0",
+        "biopython>=1.79",
+        "scikit-learn>=1.3.0",
+        "joblib>=1.2.0",
     ],
     extras_require={
         "dev": [

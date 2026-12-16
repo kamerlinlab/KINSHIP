@@ -23,9 +23,11 @@ from sklearn.preprocessing import MinMaxScaler
 from sklearn.feature_selection import mutual_info_classif
 from sklearn.neighbors import KernelDensity
 
+from kinship.analysis.base_analyzer import BaseScoringAnalyzer
+
 
 @dataclass
-class ClassificationAnalyzer:
+class ClassificationAnalyzer(BaseScoringAnalyzer):
     """
     Statistical classification analysis between two conformational states.
     
@@ -51,8 +53,8 @@ class ClassificationAnalyzer:
         >>> 
         >>> # Analyze contacts for each class
         >>> analyzer = ContactAnalyzer(scoring="sigmoid")
-        >>> cym_result = analyzer.analyze_trajectory("cym.gro", "cym.xtc")
-        >>> csp_result = analyzer.analyze_trajectory("csp.gro", "csp.xtc")
+        >>> cym_result = analyzer.analyze("cym.gro", "cym.xtc")
+        >>> csp_result = analyzer.analyze("csp.gro", "csp.xtc")
         >>> 
         >>> # Classification analysis
         >>> classifier = ClassificationAnalyzer(
@@ -63,27 +65,29 @@ class ClassificationAnalyzer:
         >>> top_10 = classifier.get_top_interactions(n=10, method="js_distance")
     """
     
-    # Required inputs
-    results: Dict[str, "ContactResult"]  # class_name → ContactResult
-    class_names: List[str]
-    
-    # Optional parameters
-    out_dir: str = ""
-    scale_features: bool = True
+    # Required inputs (use None defaults to satisfy dataclass field ordering)
+    results: Optional[Dict[str, "ContactResult"]] = None
+    class_names: List[str] = field(default_factory=list)
+    score_channel: Optional[str] = None
     
     # Generated during initialization
-    feature_names: List[str] = field(init=False)
     _combined_df: pd.DataFrame = field(init=False)
     _scaled_df: pd.DataFrame = field(init=False)
     
     # Results (populated by calculation methods)
     js_distances: Dict[str, float] = field(default_factory=dict)
-    mutual_infos: Dict[str, float] = field(default_factory=dict)
     kdes: Dict[str, Dict[str, np.ndarray]] = field(default_factory=dict)
     x_values: np.ndarray = field(init=False)
     
     def __post_init__(self):
         """Validate inputs and prepare combined feature matrix."""
+        # Validate results is provided
+        if self.results is None:
+            raise TypeError(
+                "ClassificationAnalyzer requires 'results' parameter. "
+                "Pass a dict mapping class names to ContactResult objects."
+            )
+        
         # Validate we have exactly 2 classes
         if len(self.class_names) != 2:
             raise ValueError(
@@ -101,9 +105,9 @@ class ClassificationAnalyzer:
         
         # Validate each result has scores
         for class_name, result in self.results.items():
-            if result.scores is None:
+            if result.get_score_channel(self.score_channel) is None:
                 raise ValueError(
-                    f"ContactResult for class '{class_name}' must have scores DataFrame. "
+                    f"ContactResult for class '{class_name}' must have scores for the requested channel. "
                     "Ensure you analyzed a trajectory with multiple frames."
                 )
         
@@ -113,21 +117,27 @@ class ClassificationAnalyzer:
         
         # Scale features if requested
         if self.scale_features:
-            self._scaled_df = self._scale_features()
+            scaled_features = self._scale_features()
+            self._scaled_df = scaled_features.assign(
+                Target=self._combined_df["Target"].to_numpy()
+            )
         else:
             self._scaled_df = self._combined_df.copy()
         
         # Initialize x_values for KDE
         self.x_values = np.array([])
         
-        # Prepare output directory
-        if self.out_dir:
-            Path(self.out_dir).mkdir(parents=True, exist_ok=True)
+        # Call parent __post_init__ to set up output directory
+        super().__post_init__()
         
         print(f"Classification analysis prepared:")
         print(f"  Classes: {self.class_names}")
-        print(f"  Frames per class: {[len(self.results[c].scores) for c in self.class_names]}")
+        print(
+            "  Frames per class: "
+            f"{[len(self.results[c].get_score_channel(self.score_channel)) for c in self.class_names]}"
+        )
         print(f"  Total features: {len(self.feature_names)}")
+
     
     def _combine_results(self) -> pd.DataFrame:
         """
@@ -142,14 +152,14 @@ class ClassificationAnalyzer:
         # Get all unique feature names across all results
         all_features = set()
         for result in self.results.values():
-            all_features.update(result.scores.columns)
+            all_features.update(result.get_score_channel(self.score_channel).columns)
         all_features = sorted(list(all_features))
         
         # Combine data from each class
         dfs = []
         for class_name in self.class_names:
             result = self.results[class_name]
-            df = result.scores.copy()
+            df = result.get_score_channel(self.score_channel).copy()
             
             # Add missing columns with zeros
             for feature in all_features:
@@ -171,30 +181,69 @@ class ClassificationAnalyzer:
         
         return combined
     
-    def _scale_features(self) -> pd.DataFrame:
-        """
-        Scale features with MinMaxScaler to [0, 1] range.
-        
-        This is important for KDE as we use the same bandwidth throughout.
-        
-        Returns:
-            DataFrame with scaled features and original Target column.
-        """
-        scaler = MinMaxScaler()
-        feature_cols = [c for c in self._combined_df.columns if c != "Target"]
-        feature_values = self._combined_df[feature_cols].to_numpy()
-        
-        # Handle edge case of constant features
-        with np.errstate(divide='ignore', invalid='ignore'):
-            scaled_values = scaler.fit_transform(feature_values)
-            # Replace NaN with 0 (from constant features)
-            scaled_values = np.nan_to_num(scaled_values, nan=0.0)
-        
-        scaled_df = pd.DataFrame(scaled_values, columns=feature_cols)
-        scaled_df.insert(0, "Target", self._combined_df["Target"].values)
-        
-        return scaled_df
+    def _get_raw_features(self) -> pd.DataFrame:
+        """Get the raw (unscaled) feature DataFrame."""
+        return self._combined_df.drop("Target", axis=1)
     
+    def _get_data_for_mutual_info(self) -> Tuple[np.ndarray, np.ndarray]:
+        """Prepare features and labels for mutual information calculation."""
+        features_df = self._scaled_df.drop("Target", axis=1)
+        features_array = features_df.to_numpy()
+        
+        # Encode class labels as integers
+        label_map = {name: i for i, name in enumerate(self.class_names)}
+        labels = self._scaled_df["Target"].map(label_map).to_numpy()
+        
+        return features_array, labels
+    
+    def _compute_mutual_info(
+        self, 
+        features_array: np.ndarray, 
+        labels_or_target: np.ndarray
+    ) -> np.ndarray:
+        """Compute mutual information using mutual_info_classif."""
+        return mutual_info_classif(features_array, labels_or_target)
+    
+    def _get_score_dict(self, method: str) -> Dict[str, float]:
+        """Get the score dictionary for a given method."""
+        if method in ("js_distance", "js"):
+            return self.js_distances
+        elif method in ("mutual_info", "mi"):
+            return self.mutual_infos
+        else:
+            raise ValueError(f"Unknown method: {method}. Use 'js_distance' or 'mutual_info'")
+    
+    def _get_default_method(self) -> str:
+        """Get the default scoring method for ClassificationAnalyzer."""
+        return "js_distance"
+    
+    def _add_extra_columns_to_dataframe(self, data: Dict[str, List]) -> None:
+        """Add JS distance and per-class occupancy columns."""
+        if self.js_distances:
+            data['js_distance'] = [
+                self.js_distances.get(f, np.nan) 
+                for f in self.feature_names
+            ]
+        
+        # Add per-class occupancies
+        for class_name in self.class_names:
+            class_data = self._combined_df[self._combined_df["Target"] == class_name]
+            occupancies = []
+            for f in self.feature_names:
+                if f in class_data.columns:
+                    occ = (class_data[f] > 0).mean()
+                else:
+                    occ = 0.0
+                occupancies.append(occ)
+            data[f'occupancy_{class_name}'] = occupancies
+    
+    def _get_sort_column(self, df: pd.DataFrame) -> Optional[str]:
+        """Sort by JS distance if available, otherwise mutual information."""
+        if 'js_distance' in df.columns:
+            return 'js_distance'
+        return super()._get_sort_column(df)
+    
+
     def _gen_kdes(
         self, 
         input_features: pd.DataFrame, 
@@ -219,14 +268,10 @@ class ClassificationAnalyzer:
                 kdes[feature] = np.ones(len(x_values)) / len(x_values)
                 continue
             
+            # A feature constant within this class (e.g. a contact that never
+            # forms in it) still gets a KDE: a spike at that value, as in KIF.
             feature_values = input_features[feature].to_numpy().reshape(-1, 1)
-            
-            # Handle constant features
-            if np.std(feature_values) == 0:
-                # All same value - create delta-like distribution
-                kdes[feature] = np.ones(len(x_values)) / len(x_values)
-                continue
-            
+
             model = KernelDensity(bandwidth=kde_bandwidth, kernel="gaussian")
             model.fit(feature_values)
             
@@ -298,117 +343,6 @@ class ClassificationAnalyzer:
         
         return self.js_distances
     
-    def calc_mutual_information(self, save_result: bool = False) -> Dict[str, float]:
-        """
-        Calculate mutual information between each feature and class labels.
-        
-        Uses sklearn's mutual_info_classif to measure how much knowing the
-        contact score tells you about which class a frame belongs to.
-        
-        Results are rescaled from log to linear scale (following KIF).
-        
-        Args:
-            save_result: If True and out_dir is set, save to CSV file.
-        
-        Returns:
-            Dictionary mapping feature names to mutual information scores,
-            sorted by value (highest first).
-        """
-        # Prepare features and labels
-        features_df = self._scaled_df.drop("Target", axis=1)
-        features_array = features_df.to_numpy()
-        
-        # Encode class labels as integers
-        label_map = {name: i for i, name in enumerate(self.class_names)}
-        labels = self._scaled_df["Target"].map(label_map).to_numpy()
-        
-        # Calculate mutual information
-        mi_raw = mutual_info_classif(features_array, labels)
-        
-        # Rescale from log to linear (following KIF)
-        mi_rescaled = np.around(np.exp(mi_raw) - 1, 5)
-        
-        # Create dictionary
-        mutual_infos = dict(zip(self.feature_names, mi_rescaled))
-        
-        # Sort by value (highest first)
-        self.mutual_infos = dict(
-            sorted(mutual_infos.items(), key=lambda x: x[1], reverse=True)
-        )
-        
-        print("Mutual information scores calculated.")
-        
-        if save_result and self.out_dir:
-            out_file = Path(self.out_dir) / "Mutual_Information_Per_Feature_Scores.csv"
-            self._write_scores_to_file(self.mutual_infos, out_file)
-            print(f"Results saved to: {out_file}")
-        
-        return self.mutual_infos
-    
-    def get_top_interactions(
-        self, 
-        n: int = 10, 
-        method: str = "js_distance"
-    ) -> List[Tuple[str, float]]:
-        """
-        Get top N interactions by importance score.
-        
-        Args:
-            n: Number of top interactions to return.
-            method: Scoring method to use.
-                   - "js_distance" or "js": Jensen-Shannon distance (default)
-                   - "mutual_info" or "mi": Mutual information
-        
-        Returns:
-            List of (interaction_name, score) tuples.
-        """
-        if method in ("js_distance", "js"):
-            if not self.js_distances:
-                self.calc_js_distances()
-            scores = self.js_distances
-        elif method in ("mutual_info", "mi"):
-            if not self.mutual_infos:
-                self.calc_mutual_information()
-            scores = self.mutual_infos
-        else:
-            raise ValueError(
-                f"Unknown method: {method}. Use 'js_distance' or 'mutual_info'"
-            )
-        
-        return list(scores.items())[:n]
-    
-    def get_bottom_interactions(
-        self, 
-        n: int = 10, 
-        method: str = "js_distance"
-    ) -> List[Tuple[str, float]]:
-        """
-        Get bottom N interactions by importance score.
-        
-        Useful for finding interactions that do NOT differentiate classes
-        (potential controls or invariant interactions).
-        
-        Args:
-            n: Number of bottom interactions to return.
-            method: Scoring method to use.
-        
-        Returns:
-            List of (interaction_name, score) tuples.
-        """
-        if method in ("js_distance", "js"):
-            if not self.js_distances:
-                self.calc_js_distances()
-            scores = self.js_distances
-        elif method in ("mutual_info", "mi"):
-            if not self.mutual_infos:
-                self.calc_mutual_information()
-            scores = self.mutual_infos
-        else:
-            raise ValueError(f"Unknown method: {method}")
-        
-        sorted_items = list(scores.items())
-        return sorted_items[-n:][::-1]
-    
     def get_class_statistics(self, feature: str) -> Dict[str, Dict[str, float]]:
         """
         Get per-class statistics for a specific feature.
@@ -440,74 +374,18 @@ class ClassificationAnalyzer:
                 }
         return stats
     
-    def to_dataframe(self) -> pd.DataFrame:
-        """
-        Create summary DataFrame with all calculated scores.
-        
-        Returns:
-            DataFrame with columns for each calculated metric.
-        """
-        data = {'feature': self.feature_names}
-        
-        if self.js_distances:
-            data['js_distance'] = [
-                self.js_distances.get(f, np.nan) 
-                for f in self.feature_names
-            ]
-        
-        if self.mutual_infos:
-            data['mutual_information'] = [
-                self.mutual_infos.get(f, np.nan)
-                for f in self.feature_names
-            ]
-        
-        # Add per-class occupancies
-        for class_name in self.class_names:
-            class_data = self._combined_df[self._combined_df["Target"] == class_name]
-            occupancies = []
-            for f in self.feature_names:
-                if f in class_data.columns:
-                    occ = (class_data[f] > 0).mean()
-                else:
-                    occ = 0.0
-                occupancies.append(occ)
-            data[f'occupancy_{class_name}'] = occupancies
-        
-        df = pd.DataFrame(data)
-        
-        # Sort by JS distance if available
-        if 'js_distance' in df.columns:
-            df = df.sort_values('js_distance', ascending=False)
-        
-        return df
-    
-    def to_csv(self, filepath: str) -> None:
-        """
-        Export results to CSV file.
-        
-        Args:
-            filepath: Path to output CSV file.
-        """
-        df = self.to_dataframe()
-        df.to_csv(filepath, index=False)
-        print(f"Results saved to: {filepath}")
-    
-    @staticmethod
-    def _write_scores_to_file(scores: Dict[str, float], filepath: Path) -> None:
-        """Write per-feature scores to CSV file."""
-        with open(filepath, 'w', newline='', encoding='utf-8') as f:
-            writer = csv.writer(f)
-            writer.writerow(['Feature', 'Score'])
-            writer.writerows(scores.items())
-    
     def summarize(self) -> None:
         """Print a summary of the analysis."""
         print("\n" + "=" * 60)
         print("Classification Analysis Summary")
         print("=" * 60)
         print(f"Classes: {self.class_names[0]} vs {self.class_names[1]}")
-        print(f"Frames per class: {self.class_names[0]}={len(self.results[self.class_names[0]].scores)}, "
-              f"{self.class_names[1]}={len(self.results[self.class_names[1]].scores)}")
+        print(
+            f"Frames per class: {self.class_names[0]}="
+            f"{len(self.results[self.class_names[0]].get_score_channel(self.score_channel))}, "
+            f"{self.class_names[1]}="
+            f"{len(self.results[self.class_names[1]].get_score_channel(self.score_channel))}"
+        )
         print(f"Total features: {len(self.feature_names)}")
         
         if self.js_distances:
@@ -524,6 +402,34 @@ class ClassificationAnalyzer:
                 print(f"  {name}: MI={score:.4f}")
         
         print("=" * 60 + "\n")
+
+
+
+def split_by_labels(result: "ContactResult", labels) -> Dict[str, "ContactResult"]:
+    """One result per state from per-frame state labels, for ``ClassificationAnalyzer``.
+
+    ``labels`` has one value per analyzed frame and exactly two distinct
+    values. Keys are the labels as strings, in order of first appearance.
+    """
+    from kinship.core.contact_result import ContactResult
+
+    labels = np.asarray(labels)
+    if result.scores is None or len(labels) != len(result.scores):
+        frames = 0 if result.scores is None else len(result.scores)
+        raise ValueError(f"Number of frames ({frames}) does not match target values ({len(labels)})")
+    states = list(dict.fromkeys(labels.tolist()))
+    if len(states) != 2:
+        raise ValueError("Classification importance requires exactly two classes")
+    return {
+        str(state): ContactResult(
+            interactions=list(result.interactions),
+            scores=result.scores.loc[labels == state].reset_index(drop=True),
+            scoring_type=result.scoring_type,
+            source_file=result.source_file,
+            metadata=dict(result.metadata),
+        )
+        for state in states
+    }
 
 
 def analyze_classification(

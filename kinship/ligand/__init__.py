@@ -10,7 +10,6 @@ from kinship.ligand.ligand_analyzer import LigandInteractionAnalyzer, LigandInte
 from kinship.ligand.interaction_classifier import (
     InteractionClassifier,
     SAPTComponents,
-    classify_interaction,
 )
 
 __all__ = [
@@ -19,5 +18,4 @@ __all__ = [
     "LigandInteractionResult",
     "InteractionClassifier",
     "SAPTComponents",
-    "classify_interaction",
 ]

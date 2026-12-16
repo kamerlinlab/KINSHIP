@@ -82,16 +82,16 @@ class SigmoidScorer(Scorer):
     Attributes:
         midpoint: Distance at which score = 0.5 (default: 4.0 Å).
         steepness: Controls how sharp the sigmoid transition is (default: 5.0).
-        dist_cutoff: Maximum distance to consider (default: 6.0 Å).
+        cutoff: Maximum distance to consider (default: 6.0 Å).
     """
     
     midpoint: float = 4.0
     steepness: float = 5.0
-    dist_cutoff: float = 6.0
+    cutoff: float = 6.0
     
     def score(self, distance: float) -> float:
         """Calculate sigmoid score for a single distance."""
-        if distance > self.dist_cutoff:
+        if distance > self.cutoff:
             return 0.0
         return 1.0 / (1.0 + np.exp(self.steepness * (distance - self.midpoint)))
     
@@ -100,8 +100,7 @@ class SigmoidScorer(Scorer):
         if distances.size == 0:
             return 0.0
         
-        # Filter by cutoff
-        valid_distances = distances[distances <= self.dist_cutoff]
+        valid_distances = distances[distances <= self.cutoff]
         if valid_distances.size == 0:
             return 0.0
         

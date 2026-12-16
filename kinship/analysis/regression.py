@@ -22,9 +22,11 @@ import pandas as pd
 from sklearn.preprocessing import MinMaxScaler
 from sklearn.feature_selection import mutual_info_regression
 
+from kinship.analysis.base_analyzer import BaseScoringAnalyzer
 
-@dataclass
-class RegressionAnalyzer:
+
+@dataclass(init=False)
+class RegressionAnalyzer(BaseScoringAnalyzer):
     """
     Statistical regression analysis for contact-target relationships.
     
@@ -49,7 +51,7 @@ class RegressionAnalyzer:
         >>> 
         >>> # Analyze contacts
         >>> analyzer = ContactAnalyzer(scoring="sigmoid")
-        >>> result = analyzer.analyze_trajectory("prot.prmtop", "traj.dcd")
+        >>> result = analyzer.analyze("prot.prmtop", "traj.dcd")
         >>> 
         >>> # Extract CV from the same trajectory
         >>> rmsd = extract_rmsd(analyzer.universe)
@@ -60,34 +62,64 @@ class RegressionAnalyzer:
         >>> top_10 = reg.get_top_interactions(n=10, method="correlation")
     """
     
-    # Required inputs
-    contact_result: "ContactResult"  # Forward reference
-    target_values: np.ndarray
-    
-    # Optional parameters
-    out_dir: str = ""
-    scale_features: bool = True
+    # Required inputs (use None defaults to satisfy dataclass field ordering)
+    contact_result: Optional["ContactResult"] = None
+    target_values: Optional[np.ndarray] = None
     
     # Generated during initialization
-    feature_names: List[str] = field(init=False)
     _features_df: pd.DataFrame = field(init=False)
-    _scaled_features_df: pd.DataFrame = field(init=False)
     
     # Results (populated by calculation methods)
     linear_correlations: Dict[str, float] = field(default_factory=dict)
-    mutual_infos: Dict[str, float] = field(default_factory=dict)
+
+    def __init__(
+        self,
+        contact_result: Optional["ContactResult"] = None,
+        target_values: Optional[np.ndarray] = None,
+        out_dir: str = "",
+        scale_features: bool = True,
+        score_channel: Optional[str] = None,
+    ):
+        self.contact_result = contact_result
+        self.target_values = target_values
+        self.out_dir = out_dir
+        self.scale_features = scale_features
+        self.score_channel = score_channel
+        self.feature_names = []
+        self._scaled_features_df = pd.DataFrame()
+        self.linear_correlations = {}
+        self.mutual_infos = {}
+        self.__post_init__()
     
     def __post_init__(self):
         """Validate inputs and prepare feature matrix."""
+        # Validate required parameters are provided
+        if self.contact_result is None:
+            raise TypeError(
+                "RegressionAnalyzer requires 'contact_result' parameter. "
+                "Pass a ContactResult object with frame-by-frame scores."
+            )
+        
+        if self.target_values is None:
+            raise TypeError(
+                "RegressionAnalyzer requires 'target_values' parameter. "
+                "Pass a 1D numpy array with target values for each frame."
+            )
+
+        self.target_values = np.asarray(self.target_values)
+        if self.target_values.ndim != 1:
+            raise ValueError("target_values must be a 1D array")
+        
         # Validate contact_result has scores
-        if self.contact_result.scores is None:
+        observations = self.contact_result.get_score_channel(self.score_channel)
+        if observations is None:
             raise ValueError(
-                "ContactResult must have scores DataFrame. "
+                "ContactResult must have scores for the requested channel. "
                 "Ensure you analyzed a trajectory with multiple frames."
             )
         
         # Validate frame count matches
-        n_frames = len(self.contact_result.scores)
+        n_frames = len(observations)
         n_targets = len(self.target_values)
         
         if n_frames != n_targets:
@@ -98,8 +130,8 @@ class RegressionAnalyzer:
             )
         
         # Extract feature names and DataFrame
-        self.feature_names = list(self.contact_result.scores.columns)
-        self._features_df = self.contact_result.scores.copy()
+        self.feature_names = list(observations.columns)
+        self._features_df = observations.copy()
         
         # Scale features if requested (like KIF does)
         if self.scale_features:
@@ -107,33 +139,70 @@ class RegressionAnalyzer:
         else:
             self._scaled_features_df = self._features_df.copy()
         
-        # Prepare output directory
-        if self.out_dir:
-            Path(self.out_dir).mkdir(parents=True, exist_ok=True)
+        # Call parent __post_init__ to set up output directory
+        super().__post_init__()
+        
+        print(f"Regression analysis prepared:")
+        print(f"  Frames: {len(self.target_values)}")
+        print(f"  Total features: {len(self.feature_names)}")
+        print(f"  Target value range: {self.target_values.min():.3f} - {self.target_values.max():.3f}")
     
-    def _scale_features(self) -> pd.DataFrame:
-        """
-        Scale features with MinMaxScaler to [0, 1] range.
+    def _get_raw_features(self) -> pd.DataFrame:
+        """Get the raw (unscaled) feature DataFrame."""
+        return self._features_df
+    
+    def _get_data_for_mutual_info(self) -> Tuple[np.ndarray, np.ndarray]:
+        """Prepare features and target for mutual information calculation."""
+        features_array = self._scaled_features_df.to_numpy()
+        return features_array, self.target_values
+    
+    def _compute_mutual_info(
+        self, 
+        features_array: np.ndarray, 
+        labels_or_target: np.ndarray
+    ) -> np.ndarray:
+        """Compute mutual information using mutual_info_regression."""
+        return mutual_info_regression(features_array, labels_or_target)
+    
+    def _get_score_dict(self, method: str) -> Dict[str, float]:
+        """Get the score dictionary for a given method."""
+        if method == "correlation":
+            return self.linear_correlations
+        elif method in ("mutual_info", "mi"):
+            return self.mutual_infos
+        else:
+            raise ValueError(f"Unknown method: {method}. Use 'correlation' or 'mutual_info'")
+    
+    def _get_default_method(self) -> str:
+        """Get the default scoring method for RegressionAnalyzer."""
+        return "correlation"
+    
+    def _add_extra_columns_to_dataframe(self, data: Dict[str, List]) -> None:
+        """Add linear correlation and occupancy columns."""
+        if self.linear_correlations:
+            data['linear_correlation'] = [
+                self.linear_correlations.get(f, np.nan) 
+                for f in self.feature_names
+            ]
+            data['abs_correlation'] = [
+                abs(self.linear_correlations.get(f, np.nan))
+                for f in self.feature_names
+            ]
         
-        This is important for consistent bandwidth in KDE calculations
-        and for fair comparison across features.
-        
-        Returns:
-            DataFrame with scaled features.
-        """
-        scaler = MinMaxScaler()
-        feature_values = self._features_df.to_numpy()
-        
-        # Handle edge case of constant features
-        with np.errstate(divide='ignore', invalid='ignore'):
-            scaled_values = scaler.fit_transform(feature_values)
-            # Replace NaN with 0 (from constant features)
-            scaled_values = np.nan_to_num(scaled_values, nan=0.0)
-        
-        return pd.DataFrame(
-            scaled_values, 
-            columns=self.feature_names
-        )
+        # Add occupancy from contact result
+        occupancies = self.contact_result.get_occupancies()
+        data['occupancy'] = [
+            occupancies.get(f, np.nan)
+            for f in self.feature_names
+        ]
+    
+    def _get_sort_column(self, df: pd.DataFrame) -> Optional[str]:
+        """Sort by linear correlation if available, otherwise mutual information."""
+        if 'abs_correlation' in df.columns:
+            return 'abs_correlation'
+        return super()._get_sort_column(df)
+    
+
     
     def calc_linear_correlation(self, save_result: bool = False) -> Dict[str, float]:
         """
@@ -185,173 +254,6 @@ class RegressionAnalyzer:
         
         return self.linear_correlations
     
-    def calc_mutual_information(self, save_result: bool = False) -> Dict[str, float]:
-        """
-        Calculate mutual information between each feature and target.
-        
-        Captures both linear and non-linear relationships between contact
-        scores and target variable. Uses sklearn's mutual_info_regression.
-        
-        Results are rescaled from log to linear scale (following KIF).
-        
-        Args:
-            save_result: If True and out_dir is set, save to CSV file.
-        
-        Returns:
-            Dictionary mapping feature names to mutual information scores,
-            sorted by value (highest first).
-        """
-        # Use scaled features for MI (as KIF does)
-        features_array = self._scaled_features_df.to_numpy()
-        target = self.target_values
-        
-        # Calculate mutual information
-        mi_raw = mutual_info_regression(features_array, target)
-        
-        # Rescale from log to linear (following KIF)
-        mi_rescaled = np.around(np.exp(mi_raw) - 1, 5)
-        
-        # Create dictionary
-        mutual_infos = dict(zip(self.feature_names, mi_rescaled))
-        
-        # Sort by value
-        self.mutual_infos = dict(
-            sorted(mutual_infos.items(),
-                   key=lambda x: x[1],
-                   reverse=True)
-        )
-        
-        print("Mutual information scores calculated.")
-        
-        if save_result and self.out_dir:
-            out_file = Path(self.out_dir) / "Mutual_Information_Per_Feature_Scores.csv"
-            self._write_scores_to_file(self.mutual_infos, out_file)
-            print(f"Results saved to: {out_file}")
-        
-        return self.mutual_infos
-    
-    def get_top_interactions(
-        self, 
-        n: int = 10, 
-        method: str = "correlation"
-    ) -> List[Tuple[str, float]]:
-        """
-        Get top N interactions by importance score.
-        
-        Args:
-            n: Number of top interactions to return.
-            method: Scoring method to use.
-                   - "correlation": Linear correlation (default)
-                   - "mutual_info": Mutual information
-        
-        Returns:
-            List of (interaction_name, score) tuples.
-        """
-        if method == "correlation":
-            if not self.linear_correlations:
-                self.calc_linear_correlation()
-            scores = self.linear_correlations
-        elif method in ("mutual_info", "mi"):
-            if not self.mutual_infos:
-                self.calc_mutual_information()
-            scores = self.mutual_infos
-        else:
-            raise ValueError(f"Unknown method: {method}. Use 'correlation' or 'mutual_info'")
-        
-        return list(scores.items())[:n]
-    
-    def get_bottom_interactions(
-        self, 
-        n: int = 10, 
-        method: str = "correlation"
-    ) -> List[Tuple[str, float]]:
-        """
-        Get bottom N interactions by importance score.
-        
-        Useful for finding interactions that are NOT correlated with
-        the target (potential control/reference interactions).
-        
-        Args:
-            n: Number of bottom interactions to return.
-            method: Scoring method to use.
-        
-        Returns:
-            List of (interaction_name, score) tuples.
-        """
-        if method == "correlation":
-            if not self.linear_correlations:
-                self.calc_linear_correlation()
-            scores = self.linear_correlations
-        elif method in ("mutual_info", "mi"):
-            if not self.mutual_infos:
-                self.calc_mutual_information()
-            scores = self.mutual_infos
-        else:
-            raise ValueError(f"Unknown method: {method}")
-        
-        # Return last n items (sorted are already high→low)
-        sorted_items = list(scores.items())
-        return sorted_items[-n:][::-1]  # Reverse to show lowest first
-    
-    def to_dataframe(self) -> pd.DataFrame:
-        """
-        Create summary DataFrame with all calculated scores.
-        
-        Returns:
-            DataFrame with columns for each calculated metric.
-        """
-        data = {'feature': self.feature_names}
-        
-        if self.linear_correlations:
-            data['linear_correlation'] = [
-                self.linear_correlations.get(f, np.nan) 
-                for f in self.feature_names
-            ]
-            data['abs_correlation'] = [
-                abs(self.linear_correlations.get(f, np.nan))
-                for f in self.feature_names
-            ]
-        
-        if self.mutual_infos:
-            data['mutual_information'] = [
-                self.mutual_infos.get(f, np.nan)
-                for f in self.feature_names
-            ]
-        
-        # Add occupancy from contact result
-        occupancies = self.contact_result.get_occupancies()
-        data['occupancy'] = [
-            occupancies.get(f, np.nan)
-            for f in self.feature_names
-        ]
-        
-        df = pd.DataFrame(data)
-        
-        # Sort by absolute correlation if available
-        if 'abs_correlation' in df.columns:
-            df = df.sort_values('abs_correlation', ascending=False)
-        
-        return df
-    
-    def to_csv(self, filepath: str) -> None:
-        """
-        Export results to CSV file.
-        
-        Args:
-            filepath: Path to output CSV file.
-        """
-        df = self.to_dataframe()
-        df.to_csv(filepath, index=False)
-        print(f"Results saved to: {filepath}")
-    
-    @staticmethod
-    def _write_scores_to_file(scores: Dict[str, float], filepath: Path) -> None:
-        """Write per-feature scores to CSV file."""
-        with open(filepath, 'w', newline='', encoding='utf-8') as f:
-            writer = csv.writer(f)
-            writer.writerow(['Feature', 'Score'])
-            writer.writerows(scores.items())
-    
     def summarize(self) -> None:
         """Print a summary of the analysis."""
         print("\n" + "=" * 60)
@@ -373,6 +275,7 @@ class RegressionAnalyzer:
                 print(f"  {name}: {score:.4f}")
         
         print("=" * 60 + "\n")
+
 
 
 def analyze_regression(

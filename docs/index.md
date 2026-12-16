@@ -1,169 +1,99 @@
-# KINSHIP - Unified Protein Interaction Network Analysis
+# KINSHIP
 
-<div align="center">
-  <p><strong>Combining KIN and KIF for comprehensive protein interaction network analysis</strong></p>
-</div>
+<p align="center">
+  <img src="images/kinship_toc.png" alt="KINSHIP: a protein surrounded by water molecules, branching into KIF, KIN, WatCon, and PPN" width="400">
+</p>
 
----
+KINSHIP analyzes non-covalent interaction networks in macromolecules, including proteins, nucleic acids, including nearby waters and
+ligands. It brings
+[KIN](https://github.com/kamerlinlab/KIN) (Key Interaction Networks),
+[KIF](https://github.com/kamerlinlab/KIF) (Key Interactions Finder), and
+[WatCon](https://doi.org/10.1021/jacsau.5c00447) together into one unified software for comprehensive interaction analysis.
 
-KINSHIP is a unified Python package that combines the capabilities of [KIN (Key Interaction Networks)](https://github.com/kamerlinlab/KIN) and [KIF (Key Interactions Finder)](https://github.com/kamerlinlab/KIF) in an object-oriented framework for analyzing protein interaction networks.
+[Install](getting-started/installation.md){ .md-button .md-button--primary }
+[Quick start](getting-started/quickstart.md){ .md-button }
 
-## Overview
+## High-level usage guide
 
-KINSHIP provides a comprehensive system for analyzing non-covalent interaction networks in proteins:
+| Question | Analysis | Page |
+|---|---|---|
+| Which noncovalent interactions are present in a structure/trajectory? | Contact analysis | [Contacts](user-guide/contacts.md), [Trajectories](user-guide/trajectory.md) |
+| Which contacts are conserved across homologs, and which differ? | Shared networks (KIN) | [Shared networks](user-guide/kin.md) |
+| Which contacts guide a conformational change or separate two states? | Key interactions (KIF) | [Key interactions](user-guide/kif.md) |
+| Where are conserved water locations, and which residues interact most strongly with water molecules? | Water networks (WatCon) | [Water networks](user-guide/watcon.md) |
+| Which residues carry communication from distal sites to a functional site? | Protein paths (PPN) | [Protein paths](user-guide/protein-path.md) |
+| What interactions occur involving a ligand, and how strongly does a ligand interact each residue? | Ligand contacts and AP-Net energies | [Ligands](user-guide/ligands.md) |
+| How do two networks differ? | Network operations | [Network operations](user-guide/network-operations.md) |
 
-| Analysis Type | Description | Origin |
-|--------------|-------------|--------|
-| **Contact Analysis** | Detect 6 types of molecular interactions with binary or continuous scoring | Core |
-| **Shared Network (KIN)** | Identify evolutionarily conserved interactions across protein families using MSA-based alignment | KIN |
-| **Regression Analysis (KIF)** | Identify key interactions correlated with continuous collective variables | KIF |
-| **Classification Analysis (KIF)** | Identify interactions that discriminate between conformational states | KIF |
-| **Ligand Analysis** | Protein-ligand interactions with AP-Net SAPT0 energy decomposition | Extended |
-| **Network Operations** | Set operations (union, intersection, difference) on contact networks | Extended |
+## How it fits together
 
-## Key Features
-
-### :material-molecule: Comprehensive Contact Detection
-
-- **6 interaction types**: salt bridges, hydrogen bonds, hydrophobic, π-π stacking, cation-π, van der Waals
-- **Binary scoring**: Presence/absence (KIN-style)
-- **Sigmoid scoring**: Distance-based continuous (KIF-style)
-- **Full trajectory support** with MDAnalysis
-
-### :material-dna: KIN-style Conservation Analysis
-
-- **MSA-based alignment**: MUSCLE integration for sequence alignment across homologs
-- **Multi-structure comparison**: Analyze contacts across protein families
-- **Conservation metrics**: Quantify interaction conservation (0-100%)
-- **Network categories**:
-    - **Conserved network**: Contacts present in all/most structures
-    - **Shared contacts**: Contacts in ≥N structures
-    - **Unique contacts**: Structure-specific interactions
-    - **Missing contacts**: Contacts absent from specific structures
-
-### :material-chart-line: KIF-style Statistical Analysis
-
-#### Regression Analysis
-Identify interactions correlated with conformational changes:
-
-- **Linear (Pearson) correlation**: Between contact scores and collective variables
-- **Mutual information**: Capture non-linear relationships
-- **Built-in CV extraction**: RMSD, distances, angles, dihedrals, radius of gyration
-
-#### Classification Analysis
-Identify interactions that discriminate between conformational states:
-
-- **Jensen-Shannon distance**: Measure distribution divergence between states
-- **Mutual information**: Quantify state-discriminating power
-- **Per-class statistics**: Mean, std, occupancy for each state
-
-### :material-set-center: Network Operations
-
-Perform set-like operations on contact networks:
-
-- **Subtraction (A - B)**: Find contacts unique to network A
-- **Union (A ∪ B)**: Combine all contacts from multiple networks
-- **Intersection (A ∩ B)**: Find contacts common to all networks
-- **Symmetric Difference**: Contacts unique to either network
-
-### :material-flask: Ligand Interaction Analysis
-
-- **AP-Net SAPT0 energy decomposition** for protein-ligand contacts
-- **Energy components**: Electrostatic, exchange, induction, dispersion
-- **Automatic classification**: Hydrogen bonds, π-stacking, hydrophobic, etc.
-- **SAPT-based visualization**: Color contacts by dominant energy component
-
-### :material-eye: Visualization
-
-- **PyMOL script generation** with interaction-type coloring
-- **Conservation-weighted edges** for shared network visualization
-- **Customizable representations** for publication-ready figures
-
-## Quick Example
-
-```python
-from kinship.contacts import ContactAnalyzer
-from kinship.kin import SharedNetworkAnalyzer
-from kinship.analysis import ClassificationAnalyzer
-
-# 1. Basic contact analysis
-analyzer = ContactAnalyzer(scoring="binary")
-result = analyzer.analyze("protein.pdb")
-print(f"Detected {result.n_interactions} interactions")
-
-# 2. Conservation analysis (KIN-style)
-shared_analyzer = SharedNetworkAnalyzer()
-shared_result = shared_analyzer.analyze(
-    pdb_files=["prot1.pdb", "prot2.pdb", "prot3.pdb"],
-    min_structures=2,
-)
-conserved = shared_result.get_highly_conserved(min_fraction=1.0)
-print(f"Fully conserved: {len(conserved)} contacts")
-
-# 3. Classification analysis (KIF-style)
-classifier = ClassificationAnalyzer(
-    results={"StateA": traj_a_result, "StateB": traj_b_result},
-    class_names=["StateA", "StateB"]
-)
-js = classifier.calc_js_distances()
-top_discriminating = classifier.get_top_interactions(n=10)
+```mermaid
+flowchart LR
+    input["Structure or<br/>Trajectory"] --> analyzer["ContactAnalyzer"]
+    analyzer --> result["ContactResult"]
+    result --> kin["KINNetwork"]
+    result --> kif["KIFNetwork"]
+    result --> watcon["WatConNetwork"]
+    result --> path["ProteinPathNetwork"]
+    kin --> out["Tables, Graph mMtrics,<br/>PyMOL Scripts"]
+    kif --> out
+    watcon --> out
+    path --> out
 ```
 
-## When to Use What?
+`ContactAnalyzer` finds the contacts in a structure or trajectory and returns a
+`ContactResult`. Every network is built from those results, so a network can
+be created directly from MDAnalysis-readable inputs or from contacts computed and saved earlier. Every network has the same graph metrics and
+writes PyMOL scripts with `visualize()`.
 
-| Analysis Type | Use Case |
-|---------------|----------|
-| **Contact Analysis** | Single structure analysis, contact detection |
-| **Trajectory Analysis** | MD simulations, dynamic contacts, occupancy |
-| **Shared Network (KIN)** | Finding conserved contacts across homologs |
-| **Regression (KIF)** | Correlating contacts with conformational changes |
-| **Classification (KIF)** | Identifying state-discriminating contacts |
-| **Network Operations** | Comparing networks, finding unique/common contacts |
-| **Ligand Analysis** | Protein-ligand binding site characterization |
+## What's new?
 
-## Architecture
+| | KIN | KIF | WatCon | KINSHIP |
+|---|---|---|---|---|
+| Contact detection | MDAnalysis | PyContact | Water hydrogen bonds | Built in, fast or detailed |
+| Interaction types | 6 | 4 | Water contacts | 6, plus base pairing and base stacking |
+| Molecules | Protein | Protein | Protein, water | Protein, DNA/RNA, named ligands, water, water sites |
+| Scoring | Binary | Continuous | Continuous | Binary or continuous |
+| Conservation across homologs | Sequence alignment | — | — | Sequence or structural alignment |
+| Conserved water sites | — | — | Yes | Yes |
+| Regression and classification | — | Yes | — | Yes, for contacts and water sites |
+| Graph metrics | — | — | Yes | Every network |
+| Network set operations | Manual | Manual | — | Built in, alignment-aware |
+| PPN communication | — | — | — | Yes |
+| Ligand SAPT0 energies | — | — | — | AP-Net |
 
-```
-kinship/
-├── contacts/              # Contact detection and analysis
-│   ├── ContactAnalyzer    # Main analyzer class
-│   ├── ContactResult      # Results container
-│   ├── InteractionType    # 6 interaction types
-│   ├── Scorers            # BinaryScorer, SigmoidScorer
-│   └── Detectors          # Specialized detectors
-│
-├── analysis/              # Statistical analysis (KIF-style)
-│   ├── RegressionAnalyzer # Correlation with CVs
-│   ├── ClassificationAnalyzer # State discrimination
-│   └── collective_variables # CV extraction
-│
-├── kin/                   # Conservation analysis (KIN-style)
-│   ├── SharedNetworkAnalyzer # MSA-based analysis
-│   └── SharedNetworkResult   # Results with mapping
-│
-├── alignment/             # Sequence alignment
-│   ├── MSAAligner         # MUSCLE interface
-│   └── ResidueMapper      # MSA position mapping
-│
-├── ligand/                # Ligand interaction analysis
-│   ├── APNetPredictor     # SAPT0 predictions
-│   └── LigandInteractionAnalyzer
-│
-└── visualization/         # Output generation
-    ├── pymol_export       # PyMOL scripts
-    └── network_operations # Set operations
-```
+Contacts are computed directly when a network is built, so no contact file
+needs to be written first (although contacts can be saved for faster analyses later). PyMOL output uses the same format and colors for
+every network.
 
-## Getting Started
+## Before you start
 
-Ready to start using KINSHIP? Check out the [Installation Guide](getting-started/installation.md) and [Quick Start Tutorial](getting-started/quickstart.md).
+Read [Preparing your system](getting-started/preparing-inputs.md). 
+
+Non-comprehensive specifics to keep in mind:
+* Structures require hydrogens
+* Trajectories need whole molecules (fix periodic
+boundaries first)
+* Ligands are analyzed only when named with `ligands=`
+* Fast trajectory path requires a topology with charges.
 
 ## Citation
 
-If you use KINSHIP in your research, please cite:
+If you use KINSHIP, please cite the relevant literature.
 
-**For KIN functionality:**
-> Yehorova, D., Crean, R. M., Kasson, P. M., & Kamerlin, S. C. L. (2024). "Friends and relatives: insight into conformational regulation from orthologues and evolutionary lineages using KIF and KIN." *Faraday Discussions*, 252, 341-353.
+**KIN**
 
-**For KIF functionality:**
-> Crean, R. M., et al. "Key Interactions Finder (KIF): A program to identify the key molecular interactions that regulate protein conformational changes"
+> Yehorova, D., Crean, R. M., Kasson, P. M., & Kamerlin, S. C. L. "Key Interaction Networks: Identifying Evolutionarily Conserved Non-Covalent Interaction Networks Across Protein Families."
+
+> Yehorova, D., Crean, R. M., Kasson, P. M., & Kamerlin, S. C. L. (2024). "Friends and relatives: insight into conformational regulation from orthologues and evolutionary lineages using KIF and KIN." *Faraday Discussions*, 252, 341–353.
+
+**KIF**
+
+> Crean, R. M., et al. "Key Interactions Finder (KIF): A program to identify the key molecular interactions that regulate protein conformational changes."
+
+**WatCon**
+
+> Brownless, A-L. R., Harrison-Rawn, T., & Kamerlin, S. C. L. "WatCon: A Python Tool for Analysis of Conserved Water Networks Across Protein Families." <https://doi.org/10.1021/jacsau.5c00447>
+
+The methods behind PPN are cited on the
+[Protein paths (PPN)](user-guide/protein-path.md#references) page.

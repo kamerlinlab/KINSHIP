@@ -1,54 +1,19 @@
-"""
-Contact analysis module for KINSHIP.
+"""Contact detection in structures and trajectories, and readers for KIN and KIF files.
 
-This module provides unified contact detection functionality supporting both
-discrete (KIN-style) and continuous (KIF-style) scoring approaches.
+Results are ``kinship.core.ContactResult`` objects.
 """
 
-from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.scorers import Scorer, BinaryScorer, SigmoidScorer
-from kinship.contacts.contact_analyzer import ContactAnalyzer, ContactResult
-from kinship.contacts.serialization import save, load
-from kinship.contacts.legacy_loaders import (
-    load_kin_pdb,
-    load_kin_md,
-    load_kif,
-    load_legacy,
-)
-from kinship.contacts.detectors import (
-    InteractionDetector,
-    SaltBridgeDetector,
-    HydrogenBondDetector,
-    HydrophobicDetector,
-    PiPiDetector,
-    CationPiDetector,
-    VanDerWaalsDetector,
-)
+from kinship.contacts.contact_analyzer import ContactAnalyzer
+from kinship.contacts.legacy_loaders import load_kif, load_kin_md, load_kin_pdb, load_legacy
+from kinship.contacts.scorers import BinaryScorer, Scorer, SigmoidScorer
 
 __all__ = [
-    # Interaction types
-    "InteractionType",
-    # Scorers
+    "ContactAnalyzer",
     "Scorer",
     "BinaryScorer",
     "SigmoidScorer",
-    # Analyzers
-    "ContactAnalyzer",
-    "ContactResult",
-    # Serialization
-    "save",
-    "load",
-    # Legacy format loaders
+    "load_legacy",
     "load_kin_pdb",
     "load_kin_md",
     "load_kif",
-    "load_legacy",
-    # Detectors
-    "InteractionDetector",
-    "SaltBridgeDetector",
-    "HydrogenBondDetector",
-    "HydrophobicDetector",
-    "PiPiDetector",
-    "CationPiDetector",
-    "VanDerWaalsDetector",
 ]

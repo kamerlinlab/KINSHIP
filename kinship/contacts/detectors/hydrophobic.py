@@ -4,15 +4,19 @@ from typing import Optional, List
 from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 
-from kinship.contacts.interaction_types import InteractionType
-from kinship.contacts.detectors.base import InteractionDetector, DetectedInteraction
-
-
-# Hydrophobic residues
-HYDROPHOBIC_RESIDUES = (
-    "ALA", "VAL", "LEU", "ILE", "PRO", "TRP", "PHE",
-    "CYS", "CYX", "MET",
+from kinship.core.interaction_types import InteractionType
+from kinship.contacts.detectors.base import (
+    InteractionDetector,
+    is_ligand,
+    is_nucleic,
+    names_clause,
+    residue_atoms,
 )
+from kinship.core.interaction import Interaction
+from kinship.core.endpoints import Endpoint
+
+
+from kinship.chemistry.registry import DISULFIDE_CYSTEINES, HYDROPHOBIC_RESIDUES
 
 
 class HydrophobicDetector(InteractionDetector):
@@ -42,27 +46,25 @@ class HydrophobicDetector(InteractionDetector):
         res1_num: int,
         res2_num: int,
         universe: Universe,
-    ) -> Optional[List[DetectedInteraction]]:
+        chain1: str = "",
+        chain2: str = "",
+    ) -> Optional[List[Interaction]]:
         """Detect hydrophobic interaction between two residues."""
-        res1_name = self._get_residue_name(res1_num, universe)
-        res2_name = self._get_residue_name(res2_num, universe)
-        
-        # Check if both residues are hydrophobic
-        if res1_name not in HYDROPHOBIC_RESIDUES or res2_name not in HYDROPHOBIC_RESIDUES:
+        res1_name = self._get_residue_name(res1_num, universe, chain1)
+        res2_name = self._get_residue_name(res2_num, universe, chain2)
+        chemistry1 = self._chemistry(universe, res1_num, chain1, res1_name)
+        chemistry2 = self._chemistry(universe, res2_num, chain2, res2_name)
+        if is_nucleic(chemistry1) and is_nucleic(chemistry2):
             return None
-        
+
         # Skip disulfide-bonded cysteines
-        if res1_name == "CYX" and res2_name == "CYX":
+        if res1_name in DISULFIDE_CYSTEINES and res2_name in DISULFIDE_CYSTEINES:
             return None
-        
-        # Select side chain carbon atoms (excluding CA and C backbone carbons)
-        res1_sc_atoms = universe.select_atoms(
-            f"name C* and not name CA C and resid {res1_num}"
-        )
-        res2_sc_atoms = universe.select_atoms(
-            f"name C* and not name CA C and resid {res2_num}"
-        )
-        
+
+        res1_sc_atoms = self._hydrophobic_atoms(universe, res1_num, chain1, res1_name, chemistry1)
+        res2_sc_atoms = self._hydrophobic_atoms(universe, res2_num, chain2, res2_name, chemistry2)
+        if res1_sc_atoms is None or res2_sc_atoms is None:
+            return None
         if len(res1_sc_atoms) == 0 or len(res2_sc_atoms) == 0:
             return None
         
@@ -76,13 +78,27 @@ class HydrophobicDetector(InteractionDetector):
         if min_dist > self.cutoff:
             return None
         
-        return [DetectedInteraction(
-            res1_name=res1_name,
-            res1_num=res1_num,
-            res2_name=res2_name,
-            res2_num=res2_num,
-            interaction_type=InteractionType.HYDROPHOBIC,
-            res1_part="sc",
-            res2_part="sc",
+        return [Interaction(
+            Endpoint.from_residue(res1_name, res1_num, chain=chain1, part=_part(chemistry1)),
+            Endpoint.from_residue(res2_name, res2_num, chain=chain2, part=_part(chemistry2)),
+            InteractionType.HYDROPHOBIC,
             distance=min_dist,
         )]
+
+    @staticmethod
+    def _hydrophobic_atoms(universe, res_num, chain, res_name, chemistry):
+        """Non-polar atoms of one residue, or None when it has none."""
+        if chemistry is not None:
+            names = chemistry.hydrophobic_atoms
+            return residue_atoms(universe, res_num, chain, names_clause(names)) if names else None
+        if res_name not in HYDROPHOBIC_RESIDUES:
+            return None
+        # Side-chain carbons (excluding the CA and C backbone carbons)
+        return residue_atoms(universe, res_num, chain, "name C* and not name CA C")
+
+
+def _part(chemistry) -> str:
+    """Ligands are ``whole``, nucleobase methyls ``bs``, protein side chains ``sc``."""
+    if is_ligand(chemistry):
+        return "whole"
+    return "bs" if is_nucleic(chemistry) else "sc"
