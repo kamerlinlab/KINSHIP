@@ -80,9 +80,10 @@ Both run `_contacts_on_current_frame()` on each frame:
    apart. Pairs with a water are labelled `WAT`, others `PROT`.
 3. **Detectors.** A `PROT` pair goes through `_detect_interactions`, which runs
    the detectors in priority order (base pair, base stacking, salt bridge,
-   hydrogen bond, cation–π, π–π, hydrophobic) and runs van der Waals only
-   when none of them found a contact. A `WAT` pair uses only the hydrogen-bond
-   detector. Waters without hydrogens fall back to a heavy-atom distance
+   hydrogen bond, metal coordination, halogen bond, cation–π, π–π,
+   hydrophobic) and runs van der Waals only when none of them found a
+   contact. A `WAT` pair uses only the hydrogen-bond and metal-coordination
+   detectors. Waters without hydrogens fall back to a heavy-atom distance
    search (`_detect_all_water_contacts`).
 
 `_annotate_interaction_endpoints` then adds chain, coordinate, and water

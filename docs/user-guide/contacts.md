@@ -1,8 +1,9 @@
 # Contact Analysis
 
 `ContactAnalyzer` finds the non-covalent contacts in one structure: which
-residues touch, how (salt bridge, hydrogen bond, hydrophobic, π–π, cation–π,
-van der Waals, base pairing, base stacking), and through which part of each
+residues touch, how (salt bridge, hydrogen bond, metal coordination, halogen
+bond, hydrophobic, π–π, cation–π, van der Waals, base pairing, base stacking),
+and through which part of each
 residue. Every other workflow in KINSHIP (KIN, KIF, WatCon, PPN)
 starts from the `ContactResult` it returns. This page covers single
 structures; [Trajectory analysis](trajectory.md) covers MD trajectories.
@@ -29,7 +30,9 @@ protonation, chain IDs, ligands, water names, and non-standard residues.
 
 A single structure runs the detailed detectors on every candidate residue pair.
 The detectors run in priority order (base pair, base stacking, salt bridge,
-hydrogen bond, cation–π, π–π, hydrophobic). Van der Waals is a fallback: a pair
+hydrogen bond, metal coordination, halogen bond, cation–π, π–π, hydrophobic).
+Metal coordination and halogen bonds need a named ligand: the metal ion, or
+the ligand carrying the Cl, Br, or I. Van der Waals is a fallback: a pair
 gets a `vdw` contact only when no other detector found one. One residue pair
 can have several contacts, for example a side chain–side chain hydrogen bond
 and a main chain–side chain hydrogen bond.
