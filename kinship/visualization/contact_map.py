@@ -1,5 +1,22 @@
 """
-Residue-residue contact heatmaps
+Residue-residue contact heatmaps, that show often each pair of protein residues is in contact
+across a trajectory. A pair's occupancy refers to the fraction of frames in which both residues
+have at least one contact of any type. Only counts protein-protein contacts. Needs binary or 
+sigmoind scores, since continuous (KIF) scores are not occupancies.
+
+Public functions-
+    residue_contact_matrix: Square, symmetric table of occupancies, indexed by residue names.
+    plot_contact_heatmap:   Heatmap of that table with the sequence on both axes. Brighter cells are
+                            pairs with higher occupancy
+
+Example usage-
+    from kinship.core.contact_result import ContactResult
+    from kinship.visualisation import plot_contact_heatmap
+
+    result = ContactResult.load("open_contacts.h5")
+    plot_contact_heatmap(result, min_occupancy = 0.1, residue_range = (AAA, BBB),
+                         tick_every = 5, title = "Protein A - open contact heatmap",
+                         output_path = "plots/open_contacts_heatmap.png")
 """
 
 from pathlib import Path
@@ -18,30 +35,6 @@ if TYPE_CHECKING:
     import matplotlib.figure
 
     from kinship.core.contact_result import ContactResult
-
-
-def _protein_residue_names(contact_result: "ContactResult") -> dict:
-    """
-    Return a dict mapping residue numbers to one-letter codes for protein residues.
-
-    Args:
-        contact_result: A ContactResult with per-frame scores."""
-
-    names = {}
-    for interaction in contact_result.interactions:
-        for endpoint in (interaction.endpoint1, interaction.endpoint2):
-            if endpoint.kind == MoleculeKind.PROTEIN:
-                names[int(endpoint.number)] = endpoint.name
-    return names
-
-def _residue_label(number: int, names: dict) -> str:
-    """
-    One-letter code and number for a residue"""
-    name = names.get(number)
-    if name is None:
-        return str(number)
-    return f"{PROTEIN_ONE_LETTER.get(name, 'X')}{number}"
-
 
 
 def residue_contact_matrix(
@@ -71,7 +64,6 @@ def residue_contact_matrix(
          A pandas DataFrame indexed by residue number on both axes. Empty when
          the result has no scores or no protein-protein contacts.
     """
-
     if contact_result.scoring_type == "continuous":
         raise ValueError(
             "residue_contact_matrix needs binary/sigmoid scores, continuous (KIF) scores are not occupancies"
@@ -157,7 +149,7 @@ def plot_contact_heatmap(
         there is nothing to draw).
 
     Example:
-        >>> from kinship.contacts.contact_result import ContactResult
+        >>> from kinship.core.contact_result import ContactResult
         >>> from kinship.visualization import plot_contact_heatmap
         >>> result = ContactResult.load("open_contacts.pkl")
         >>> fig = plot_contact_heatmap(result, output_path="open_heatmap.png")  # doctest: +SKIP
@@ -209,4 +201,24 @@ def plot_contact_heatmap(
     return fig
 
 
+#Private helpers
+def _protein_residue_names(contact_result: "ContactResult") -> dict:
+    """
+    Return a dict mapping residue numbers to one-letter codes for protein residues.
+    """
+    names = {}
+    for interaction in contact_result.interactions:
+        for endpoint in (interaction.endpoint1, interaction.endpoint2):
+            if endpoint.kind == MoleculeKind.PROTEIN:
+                names[int(endpoint.number)] = endpoint.name
+    return names
+
+def _residue_label(number: int, names: dict) -> str:
+    """
+    One-letter code and number for a residue
+    """
+    name = names.get(number)
+    if name is None:
+        return str(number)
+    return f"{PROTEIN_ONE_LETTER.get(name, 'X')}{number}"
 

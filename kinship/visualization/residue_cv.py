@@ -47,7 +47,7 @@ _HIGH_COLOR = "#b3261e"  # contacts that form when the CV is high (r > 0)
 _AA_NA_KINDS = {MoleculeKind.PROTEIN, MoleculeKind.NUCLEIC_ACID} #combining protein and nucleic acid for MoleculeKind checks
 
 #Residue-residue pairs having highest correlation with CV
-def contact_correlation_table(contact_result: "ContactResult", correlations: Mapping[str,float], *, min_occupancy: float = 0.0) -> pd.DataFrame:
+def contact_correlation_table(contact_result: "ContactResult", correlations: Mapping[str,float], *, min_occupancy: float = 0.0, export: bool = True) -> pd.DataFrame:
      """
      Puts names, residues, interaction data and occupancies next to per-contact correlations.
 
@@ -55,7 +55,7 @@ def contact_correlation_table(contact_result: "ContactResult", correlations: Map
         contact_result: A ContactResult with per-frame scores.
         correlations: Contact token -> correlation with CV. This is what RegressionAnalyzer.calc_linear_correlation() returns.
         min_occupancy: Leave out contacts present in less than this fraction of frames. Default of 0.0 keeps every contact.
-    
+        export: Export contact correlation table as CSV. Default is True.
     Returns:
         A DataFrame indexed by contact token, strongest |r| first, with columns for chains, residues, names, (interaction) type,
         parts (of residue taking part in interaction), occupancy and r
@@ -136,6 +136,7 @@ def plot_contact_correlations(
         cv_label: str = "CV",
         title: Optional[str] = None,
         x_label: Optional[str] = None,
+        export_csv: bool = True,
         output_path: Optional[str] = None,
 ) -> "matplotlib.figure.Figure":
     """
@@ -152,7 +153,7 @@ def plot_contact_correlations(
         top_n: How many contacts to show, by largest |r|. Default is top 10 contacts.
         cv_label: Name of CV, used in the axis label. Default is "CV".
         title: Plot title.
-        output_path: Folder to save output figure in.
+        output_path: Folder to save output .csv and .png figure in. No file extension needed.
 
     Returns:
         A matplotlib figure, which is empty when there is nothing to draw.
@@ -180,7 +181,9 @@ def plot_contact_correlations(
     ax.set_title(title or "Contacts that follow CV most strongly", pad = 22, fontsize = 15, loc = "center")
     if output_path:
         Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(output_path, dpi = 300, bbox_inches = "tight")
+        if export_csv:
+            table.to_csv(f"{output_path}.csv", index=False)
+        fig.savefig(f"{output_path}.png", dpi = 300, bbox_inches = "tight")
     return fig
 
 
@@ -312,7 +315,3 @@ def _draw_r_bars(ax, r_values, labels, occupancies, rows: Optional[int] = None) 
     for row, occupancy in zip(y, occupancies):
         ax.text(1.02, row, f"{round(occupancy,2)}", transform=side, va="center", fontsize=13, color="#5f5e5a")
     ax.text(1.02, -0.6, "Occupancy", transform=side, va="bottom", fontsize=13, color="#5f5e5a")
-    # ax.text(0.0, 1.01, "forms at low CV", transform=ax.transAxes, ha="left", va="bottom",
-    #         fontsize=7, color=_LOW_COLOR)
-    # ax.text(1.0, 1.01, "forms at high CV", transform=ax.transAxes, ha="right", va="bottom",
-    #         fontsize=7, color=_HIGH_COLOR)
