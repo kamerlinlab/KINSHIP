@@ -1,4 +1,4 @@
-# KINSHIP
+# KINSHIP: Key Interactions Networks for Structural and Hydration Influences in Proteins
 
 
 <p align="center">
@@ -193,11 +193,12 @@ mkdocs serve        # http://127.0.0.1:8000
 
 If you use KINSHIP, please cite the papers for the analyses you use.
 
+**KINSHIP**
+> Brownless, A-L. R., Yehorova, D., Pinto, R., Raj, S. A., Kasson, P. M., & Kamerlin, S. C. L. "Key Interaction Networks for Structural and Hydration Influences in Proteins (KINSHIP): A Unified Graph-Theory Analysis Framework" 
+
 **KIN**
 
 > Yehorova, D., Crean, R. M., Kasson, P. M., & Kamerlin, S. C. L. "Key Interaction Networks: Identifying Evolutionarily Conserved Non-Covalent Interaction Networks Across Protein Families."
-
-> Yehorova, D., Crean, R. M., Kasson, P. M., & Kamerlin, S. C. L. (2024). "Friends and relatives: insight into conformational regulation from orthologues and evolutionary lineages using KIF and KIN." *Faraday Discussions*, 252, 341–353.
 
 **KIF**
 
