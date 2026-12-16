@@ -94,7 +94,7 @@ the water-count limit) are described under
 | `water_contacts_only` | False | Keep only contacts that involve a water or water site |
 | `water_shell_radius` | 8.0 | Without an active region: waters within this distance of any solute atom, re-evaluated per frame |
 | `site_density_threshold`, `site_grid_spacing`, `site_cutoff`, `water_model`, `site_output` | see above | Clustered-mode site options |
-| `tag_selection` | None | Tag contacts by residue for `selection="active_region"` summaries; changes nothing else |
+| `tag_selection` | None | `add_structure` only: tag contacts by residue for `selection="active_region"` summaries; changes nothing else |
 | `stride`, `n_jobs`, `fast` | | As in `ContactAnalyzer.analyze` |
 
 By default every contact is kept: protein, nucleic-acid, and named-ligand
@@ -364,7 +364,9 @@ edge's `category` (`water-water`, ...) as an attribute.
 ### Summaries for part of the system
 
 `tag_selection` marks each water contact by whether its residue is in an
-MDAnalysis selection. It changes no contacts. Every summary method takes
+MDAnalysis selection. It changes no contacts. It is an option of
+`add_structure` only; `add_trajectory` does not accept it and raises a
+`TypeError`. Every summary method takes
 `selection="active_region"` (tagged contacts only), `"not_active_region"`,
 or `"all"` (default):
 

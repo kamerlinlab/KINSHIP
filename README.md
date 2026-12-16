@@ -210,3 +210,7 @@ If you use KINSHIP, please cite the papers for the analyses you use.
 
 The methods behind PPN are cited on its
 [documentation page](https://kamerlinlab.github.io/KINSHIP/user-guide/protein-path/).
+
+## License
+
+KINSHIP is released under the [GNU General Public License v3.0](LICENSE).
