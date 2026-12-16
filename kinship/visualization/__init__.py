@@ -20,6 +20,15 @@ from kinship.visualization.network_operations import (
     intersect_networks,
     symmetric_difference,
 )
+from kinship.visualization.contact_map import (
+    residue_contact_matrix,
+    plot_contact_heatmap,
+)
+from kinship.visualization.residue_cv import (
+    contact_correlation_table,
+    residue_contact_partners,
+    plot_contact_correlations,
+)
 
 __all__ = [
     # PyMOL export
@@ -34,4 +43,11 @@ __all__ = [
     "add_networks",
     "intersect_networks",
     "symmetric_difference",
+    # Contact heatmap
+    "residue_contact_matrix",
+    "plot_contact_heatmap",
+    # Contacts that follow a CV
+    "contact_correlation_table",
+    "residue_contact_partners",
+    "plot_contact_correlations",
 ]
