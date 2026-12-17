@@ -210,7 +210,7 @@ def _same_packing_contact(key, records_a: Dict, records_b: Dict) -> bool:
 # Atoms each detector measures, so b_distance is comparable with its cutoff.
 _PART_ATOMS = {
     "mc": "name N CA C O OXT",
-    "sc": "not name H* N CA C O",
+    "sc": "not name H* N CA C O OXT",
 }
 _HEAVY_ATOMS = "not name H*"
 _HYDROPHOBIC_ATOMS = "name C* and not name CA C"

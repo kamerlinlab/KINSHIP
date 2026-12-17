@@ -10,13 +10,15 @@ from MDAnalysis.analysis.hydrogenbonds.hbond_analysis import (
     HydrogenBondAnalysis as HBA,
 )
 
+from kinship.contacts.fast.pairs import atom_part_bits
 from kinship.contacts.fast.parallel import worker_count
 from kinship.contacts.options import water_shell_clause
 from kinship.contacts.selections import solute_selection
 from kinship.contacts.trajectory_run import run_frame_blocks
 from kinship.core.constants import WATER_CONTACT_ID_BASE
 
-HbondMap = Dict[Tuple[int, int], Tuple[str, str]]
+# Residue pair (lower id first) -> part bits (``pairs.PART_BITS``) of each residue's H-bonding atoms.
+HbondMap = Dict[Tuple[int, int], Tuple[int, int]]
 
 # Frames per HydrogenBondAnalysis run. Bounds the observation table held at once.
 HBOND_BLOCK_FRAMES = 500
@@ -70,7 +72,11 @@ def _contact_ids(universe, water_names: Optional[Sequence[str]] = None) -> np.nd
 
 
 def _parts_by_residue(universe, observations, water_names: Optional[Sequence[str]] = None) -> HbondMap:
-    """Residue pair -> (main chain or side chain) parts. The last observation wins."""
+    """Residue pair -> part bits of the H-bonding atoms, combined over every observation.
+
+    Ligand atoms get protein labels by name here; ligand endpoints become
+    ``whole`` when the result is built.
+    """
     hbond_map: HbondMap = {}
     if len(observations) == 0:
         return hbond_map
@@ -78,19 +84,20 @@ def _parts_by_residue(universe, observations, water_names: Optional[Sequence[str
     donors = observations[:, 1].astype(np.int64)
     acceptors = observations[:, 3].astype(np.int64)
     resids = _contact_ids(universe, water_names)
-    names = universe.atoms.names
-    donor_resids = resids[donors]
-    acceptor_resids = resids[acceptors]
-    donor_parts = np.where(names[donors] == "N", "mc", "sc")
-    acceptor_parts = np.where(np.isin(names[acceptors], ("O", "OXT")), "mc", "sc")
+    parts = atom_part_bits(universe.atoms)
     for donor_resid, donor_part, acceptor_resid, acceptor_part in zip(
-        donor_resids.tolist(), donor_parts.tolist(), acceptor_resids.tolist(), acceptor_parts.tolist()
+        resids[donors].tolist(), parts[donors].tolist(), resids[acceptors].tolist(), parts[acceptors].tolist()
     ):
         if donor_resid <= acceptor_resid:
-            hbond_map[(donor_resid, acceptor_resid)] = (donor_part, acceptor_part)
+            add_hbond_parts(hbond_map, (donor_resid, acceptor_resid), (donor_part, acceptor_part))
         else:
-            hbond_map[(acceptor_resid, donor_resid)] = (acceptor_part, donor_part)
+            add_hbond_parts(hbond_map, (acceptor_resid, donor_resid), (acceptor_part, donor_part))
     return hbond_map
+
+
+def add_hbond_parts(hbond_map: HbondMap, pair: Tuple[int, int], parts: Tuple[int, int]) -> None:
+    previous = hbond_map.get(pair, (0, 0))
+    hbond_map[pair] = (previous[0] | int(parts[0]), previous[1] | int(parts[1]))
 
 
 def _hbond_frame_block(universe, frames: Sequence[int], _first_position, selections, water_names=None) -> HbondMap:
@@ -137,7 +144,8 @@ def map_hbonds(
 
     hbond_map: HbondMap = {}
     for block_map in maps:
-        hbond_map.update(block_map)
+        for pair, parts in block_map.items():
+            add_hbond_parts(hbond_map, pair, parts)
     return hbond_map
 
 

@@ -1,6 +1,7 @@
 """Per-contact running totals in memory, per-frame hits on disk.
 
-Workers keep only a total and a closest distance for each contact and append
+Workers keep only a total, a closest distance, and the residue parts seen
+(as ``pairs.PART_BITS``) for each contact and append
 every nonzero hit to a log file, tagged with its position in the analyzed
 frames. The parent sums the totals of all workers, decides which contacts
 pass ``MIN_MEAN_CONTACT_SCORE``, and reads the logs once to fill in their
@@ -41,14 +42,24 @@ Pair = Tuple[int, int]
 
 
 class PairTrace:
-    """Total score and closest distance of one contact; per-frame scores once kept."""
+    """Total score, closest distance, and parts of one contact; per-frame scores once kept.
 
-    __slots__ = ("total", "minimum", "scores")
+    ``parts`` holds the part bits of each residue of the pair, OR-ed over the
+    frames on which the contact scored.
+    """
 
-    def __init__(self, total: float = 0.0, minimum: float = math.inf, scores=None) -> None:
+    __slots__ = ("total", "minimum", "scores", "parts")
+
+    def __init__(
+        self, total: float = 0.0, minimum: float = math.inf, scores=None, parts=(0, 0)
+    ) -> None:
         self.total = total
         self.minimum = minimum
         self.scores = scores
+        self.parts = (int(parts[0]), int(parts[1]))
+
+    def add_parts(self, parts) -> None:
+        self.parts = (self.parts[0] | int(parts[0]), self.parts[1] | int(parts[1]))
 
     def mean(self, n_frames: int) -> float:
         return self.total / int(n_frames) if n_frames > 0 else 0.0
@@ -66,19 +77,25 @@ class FrameHits:
     """One frame's hits per kind.
 
     A pair seen twice in a frame (several waters on one site) keeps its
-    highest score; its distance is the closest among the hits that raised it.
+    highest score; its distance is the closest among the hits that raised it,
+    and its parts are those of every hit with a score.
     """
 
     def __init__(self) -> None:
         self.by_kind: Dict[int, Dict[Pair, list]] = {kind: {} for kind in KINDS}
 
-    def add(self, kind: int, pair: Pair, score: float, minimum: float | None = None) -> None:
+    def add(
+        self, kind: int, pair: Pair, score: float, minimum: float | None = None, parts=None
+    ) -> None:
         hits = self.by_kind[kind]
         score = float(score)
+        bits = (int(parts[0]), int(parts[1])) if parts is not None and score else (0, 0)
         previous = hits.get(pair)
         if previous is None:
-            hits[pair] = [score, minimum]
-        elif score > previous[0]:
+            hits[pair] = [score, minimum, bits]
+            return
+        previous[2] = (previous[2][0] | bits[0], previous[2][1] | bits[1])
+        if score > previous[0]:
             previous[0] = score
             if minimum is not None:
                 previous[1] = minimum if previous[1] is None else min(previous[1], minimum)
@@ -96,11 +113,12 @@ class HitRecorder:
     def record(self, frame_position: int, hits: FrameHits) -> None:
         for kind, frame_hits in hits.by_kind.items():
             traces = self.traces[kind]
-            for pair, (score, minimum) in frame_hits.items():
+            for pair, (score, minimum, parts) in frame_hits.items():
                 trace = traces.get(pair)
                 if trace is None:
                     trace = traces[pair] = PairTrace()
                 trace.total += score
+                trace.add_parts(parts)
                 if minimum is not None and minimum < trace.minimum:
                     trace.minimum = float(minimum)
                 if score:
@@ -119,7 +137,7 @@ class HitRecorder:
 
 
 def merge_traces(per_worker: Iterable[Dict[int, Dict[Pair, PairTrace]]]) -> Dict[int, Dict[Pair, PairTrace]]:
-    """Sum totals and keep the closest distance of every contact across workers."""
+    """Sum totals and combine the closest distance and parts of every contact across workers."""
     merged: Dict[int, Dict[Pair, PairTrace]] = {kind: {} for kind in KINDS}
     for traces in per_worker:
         for kind, by_pair in traces.items():
@@ -127,10 +145,11 @@ def merge_traces(per_worker: Iterable[Dict[int, Dict[Pair, PairTrace]]]) -> Dict
             for pair, trace in by_pair.items():
                 total = dest.get(pair)
                 if total is None:
-                    dest[pair] = PairTrace(trace.total, trace.minimum)
+                    dest[pair] = PairTrace(trace.total, trace.minimum, parts=trace.parts)
                 else:
                     total.total += trace.total
                     total.minimum = min(total.minimum, trace.minimum)
+                    total.add_parts(trace.parts)
     return merged
 
 

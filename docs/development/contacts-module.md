@@ -162,6 +162,15 @@ hydrophobic when both are hydrophobic, and `vdw` otherwise. π–π and cation�
 are added from the detectors. `interaction_types` therefore only removes π–π
 and cation–π on the fast path.
 
+Parts are carried as bits (`pairs.PART_BITS`) and OR-ed over frames and
+workers: `score_residue_pairs` marks the parts of atoms within
+`pairs.PART_CUTOFF` of the other residue (or of the closest atoms), each
+geometric detection keeps the parts its detector reports, and the H-bond
+index keeps the parts of every donor and acceptor seen. Salt bridges and
+hydrophobic contacts are side chain, as the detailed detectors report their
+charged and non-polar atoms. `build_fast_result` labels each side with its
+one part, or `wc` when it has several.
+
 With sigmoid scoring, each residue pair's score on a frame is the sum of
 `1 / (1 + exp(steepness * (d - midpoint)))` over atom pairs within the scorer
 cutoff. Contacts whose mean score is below `MIN_MEAN_CONTACT_SCORE`

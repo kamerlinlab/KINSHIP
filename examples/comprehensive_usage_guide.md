@@ -113,9 +113,10 @@ analyzer = ContactAnalyzer(scoring="binary", interaction_types=no_vdw)
 result = analyzer.analyze("top.prmtop", "traj.xtc", fast=False)
 ```
 
-Two differences between the fast and detailed trajectory paths:
+Three differences between the fast and detailed trajectory paths:
 
 - On the fast path, `interaction_types` only switches off π–π, cation–π, metal, and halogen bond. Salt bridges, hydrogen bonds, and hydrophobic contacts are always typed, and leftover close pairs are always labelled `vdw`.
+- The fast path keeps one contact per residue pair, whose parts are those that formed it on any frame (`wc` when several did). The detailed path keeps one contact per type and pair of parts, so a residue can have `mc`, `sc`, and `wc` van der Waals contacts with one ligand; pick one with `get_scores_for_contact(..., res1_part="sc", res2_part="whole")`.
 - `fast=False` scores contacts as present or absent only. A sigmoid scorer is ignored with a warning.
 
 ### Ligands

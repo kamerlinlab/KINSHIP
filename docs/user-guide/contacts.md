@@ -42,7 +42,9 @@ parts are `mc` (main chain) and `sc` (side chain). A nucleotide's are `bb`
 (phosphate backbone: P, its oxygens, O5′, and O3′), `su` (sugar: C1′–C5′,
 O4′, and O2′), and `bs` (base). A van der Waals contact that touches more than
 one part of a residue records `wc` (whole residue), and a named ligand is
-always `whole`.
+always `whole`. The fast trajectory path keeps one contact per residue pair,
+so its parts are those that formed the contact on any frame, `wc` when
+several did; see [Trajectory analysis](trajectory.md#fast-and-detailed-analysis).
 
 The distance and angle criteria for each type are listed in
 [Interaction types](../concepts/interaction-types.md). How detection runs is

@@ -46,7 +46,7 @@ def test_capped_pair_scores_match_full_matrix(scorer):
     protein_resids = set(range(1, 21))
     expected = _full_matrix_scores(positions, atom_resids, protein_resids, 3, scorer)
 
-    first, second, scores, minima = score_residue_pairs(
+    first, second, scores, minima, _, _ = score_residue_pairs(
         positions, atom_resids, sorted(protein_resids), 3, scorer
     )
     assert list(zip(first.tolist(), second.tolist())) == sorted(expected)
@@ -57,7 +57,7 @@ def test_capped_pair_scores_match_full_matrix(scorer):
 def test_capped_pairs_skip_sequence_neighbors_but_not_ligands():
     positions = np.array([[0, 0, 0], [2, 0, 0], [0, 3, 0], [2, 2, 0]], dtype=np.float32)
     atom_resids = np.array([1, 2, 59, 60])
-    first, second, _, _ = score_residue_pairs(positions, atom_resids, [1, 2], 3, BinaryScorer())
+    first, second, _, _, _, _ = score_residue_pairs(positions, atom_resids, [1, 2], 3, BinaryScorer())
     pairs = set(zip(first.tolist(), second.tolist()))
     assert (1, 2) not in pairs
     assert {(1, 59), (59, 60), (2, 60)} <= pairs
@@ -578,10 +578,12 @@ def test_site_seen_twice_in_a_frame_keeps_its_best_hit():
     from kinship.contacts.fast.hits import KIND_CLUSTERED, FrameHits
 
     hits = FrameHits()
-    hits.add(KIND_CLUSTERED, (5, 1000), 0.4, 3.5)
-    hits.add(KIND_CLUSTERED, (5, 1000), 0.9, 2.8)
+    hits.add(KIND_CLUSTERED, (5, 1000), 0.4, 3.5, (1, 0))
+    hits.add(KIND_CLUSTERED, (5, 1000), 0.9, 2.8, (2, 0))
     hits.add(KIND_CLUSTERED, (5, 1000), 0.2, 1.0)
-    assert hits.by_kind[KIND_CLUSTERED][(5, 1000)] == [0.9, 2.8]
+    hits.add(KIND_CLUSTERED, (5, 1000), 0.0, 1.0, (4, 4))
+    # Parts come from every hit with a score.
+    assert hits.by_kind[KIND_CLUSTERED][(5, 1000)] == [0.9, 2.8, (3, 0)]
 
 
 def test_active_region_limits_waters_but_not_the_solute(tmp_path):

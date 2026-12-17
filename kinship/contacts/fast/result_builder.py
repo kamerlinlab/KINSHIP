@@ -11,6 +11,12 @@ from kinship.core.constants import MIN_MEAN_CONTACT_SCORE, WATER_CONTACT_ID_BASE
 from kinship.core.contact_result import ContactResult
 from kinship.core.interaction import Interaction
 from kinship.contacts.fast.classification import classify_fast_pair
+from kinship.contacts.fast.pairs import PART_BITS, part_label
+
+# Fast salt bridges and hydrophobic contacts are typed from the side-chain
+# roles of both residues. The detailed detectors report those charged or
+# non-polar atoms, side chain on a protein; a ligand becomes ``whole`` later.
+_ROLE_PARTS = (PART_BITS["sc"], PART_BITS["sc"])
 from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
 
@@ -124,6 +130,13 @@ def build_fast_result(
     bond, π–π, or cation–π (checked in that order) when detected on any
     frame, and otherwise a type from residue roles.
 
+    Each residue's part is the part that formed the contact on any frame, or
+    ``wc`` when several did: the H-bonding atoms of a hydrogen bond, the
+    atoms the detector reports for the four geometric types, the side chain
+    for a salt bridge or hydrophobic contact (as the detailed detectors
+    report them), and for ``vdw`` the atoms within ``pairs.PART_CUTOFF`` of
+    the other residue. A water site has no parts and keeps the default ``sc``.
+
     Solute–solute contacts (between residues in ``protein_resids``, the
     analyzed protein, nucleic acid, and named ligands) are kept in both water
     modes unless ``water_contacts_only``. In clustered mode, water contacts
@@ -195,6 +208,41 @@ def build_fast_result(
             info["water_id"] = int(topology_resid)
         return info
 
+    def parts_of(pair, *bit_sources):
+        """Part label of each residue: from the first source with bits for it."""
+        labels = []
+        for side in (0, 1):
+            label = None
+            for bits in bit_sources:
+                label = part_label(bits[side]) if bits is not None else None
+                if label is not None:
+                    break
+            labels.append(label or "sc")
+        return tuple(labels)
+
+    def hbond_parts(pair):
+        bits = hbond_map.get((min(pair), max(pair)))
+        if bits is None or pair[0] <= pair[1]:
+            return bits
+        return bits[::-1]
+
+    def site_hbond_parts(pair, residue_is_first):
+        """H-bond part bits of a site contact's residue, over the site's waters."""
+        residue = pair[0] if residue_is_first else pair[1]
+        bits = 0
+        for water in clustered_pair_to_water_resids.get(pair, set()):
+            water_bits = hbond_parts((residue, water))
+            if water_bits is not None:
+                bits |= water_bits[0]
+        return (bits, 0) if residue_is_first else (0, bits)
+
+    typed_detections = {
+        InteractionType.METAL: metal_detections,
+        InteractionType.HALOGEN_BOND: halogen_detections,
+        InteractionType.PI_PI: pipi_detections,
+        InteractionType.CATION_PI: catpi_detections,
+    }
+
     for (res1, res2), contact_scores in scores_for_result.items():
         avg_score = contact_scores.mean(trajectory_length)
         if avg_score < MIN_MEAN_CONTACT_SCORE:
@@ -229,25 +277,19 @@ def build_fast_result(
                 res1, res2, res1_name, res2_name, hbond_map, ligand_chemistry
             )
 
+        pair = (res1, res2)
         if int_type == InteractionType.HBOND:
             if is_water_cluster1 or is_water_cluster2:
-                protein_res = res2 if is_water_cluster1 else res1
-                res1_part, res2_part = "sc", "sc"
-                for water in clustered_pair_to_water_resids.get((res1, res2), set()):
-                    real_pair = (min(water, protein_res), max(water, protein_res))
-                    if real_pair in hbond_map:
-                        parts = hbond_map[real_pair]
-                        if protein_res < water:
-                            res1_part, res2_part = parts[0], "sc"
-                        else:
-                            res1_part, res2_part = "sc", parts[1]
-                        break
+                typed_bits = site_hbond_parts(pair, residue_is_first=is_water_cluster2)
             else:
-                res1_part, res2_part = hbond_map.get((min(res1, res2), max(res1, res2)), ("sc", "sc"))
+                typed_bits = hbond_parts(pair)
+        elif int_type in (InteractionType.SALT_BRIDGE, InteractionType.HYDROPHOBIC):
+            typed_bits = _ROLE_PARTS
         else:
-            res1_part, res2_part = "sc", "sc"
+            typed = typed_detections.get(int_type, {}).get(pair)
+            typed_bits = None if typed is None else typed.parts
+        res1_part, res2_part = parts_of(pair, typed_bits, contact_scores.parts)
 
-        pair = (res1, res2)
         score_columns.append(contact_scores.densify(trajectory_length))
         interactions.append(
             Interaction(
@@ -295,6 +337,9 @@ def build_fast_result(
                 continue
             res1_name, chain1, coord1, is_water1, number1 = lookup(res1)
             res2_name, chain2, coord2, is_water2, number2 = lookup(res2)
+            res1_part, res2_part = parts_of(
+                pair, detection_scores.parts, None if score_trace is None else score_trace.parts
+            )
             score_columns.append(pair_scores.densify(trajectory_length))
             interactions.append(
                 Interaction(
@@ -302,12 +347,14 @@ def build_fast_result(
                         res1_name,
                         number1,
                         chain=chain1,
+                        part=res1_part,
                         water_info=endpoint_info(res1, res1_name, is_water1, coord1, number1, pair),
                     ),
                     Endpoint.from_residue(
                         res2_name,
                         number2,
                         chain=chain2,
+                        part=res2_part,
                         water_info=endpoint_info(res2, res2_name, is_water2, coord2, number2, pair),
                     ),
                     int_type,

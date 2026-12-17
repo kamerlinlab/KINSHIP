@@ -21,6 +21,7 @@ def remap_frame_contacts_to_sites(
     frame_scores,
     frame_distances,
     hits,
+    frame_parts=None,
     contributing_waters,
     hbond_pairs,
     clustered_hbond_pairs,
@@ -31,6 +32,8 @@ def remap_frame_contacts_to_sites(
 
     A site–metal contact is metal coordination when a water in the site
     coordinated the metal on some frame (``metal_pairs`` holds this frame's).
+    A site contact keeps the parts of its residue (``frame_parts``); the
+    site itself has none.
     """
     assignments, _, _ = assign_waters_to_sites(
         water_positions, site_centers, cutoff
@@ -53,7 +56,11 @@ def remap_frame_contacts_to_sites(
         if not first_is_water and not second_is_water:
             continue
         cluster_pair = tuple(sorted((mapped_first, mapped_second)))
-        hits.add(KIND_CLUSTERED, cluster_pair, score, frame_distances.get(pair))
+        first_parts, second_parts = (frame_parts or {}).get(pair, (0, 0))
+        parts = (0 if first_is_water else first_parts, 0 if second_is_water else second_parts)
+        if cluster_pair[0] != mapped_first:
+            parts = parts[::-1]
+        hits.add(KIND_CLUSTERED, cluster_pair, score, frame_distances.get(pair), parts)
         contributing_waters.setdefault(cluster_pair, set())
         if first_is_water:
             contributing_waters[cluster_pair].add(int(first))

@@ -38,6 +38,7 @@ from kinship.contacts.fast.hits import (
     load_kept_scores,
     merge_traces,
 )
+from kinship.contacts.fast.pairs import atom_part_bits
 from kinship.contacts.fast.result_builder import build_fast_result
 from kinship.contacts.fast.water import remap_frame_contacts_to_sites, water_atom_contact_ids
 from kinship.core.interaction_types import InteractionType
@@ -277,6 +278,9 @@ def _score_frame_chunk(
     solute_ids = {int(resid) for resid in np.asarray(solute_resids).ravel()}
     frame_scores = {}
     frame_minima = {}
+    frame_parts = {}
+    ligand_resids = sorted({int(resid) for resid, _ in config.ligand_chemistry})
+    solute_parts = atom_part_bits(protein_heavy, ligand_resids)
 
     for local_index, trajectory_index in enumerate(frame_indices):
         universe.trajectory[trajectory_index]
@@ -285,11 +289,13 @@ def _score_frame_chunk(
             abort_if_too_many_waters(water_molecule_count(water_heavy))
             positions = np.vstack((protein_heavy.positions, water_positions))
             atom_resids = np.concatenate((protein_heavy.resids, water_atom_contact_ids(water_heavy)))
+            atom_parts = np.concatenate((solute_parts, atom_part_bits(water_heavy)))
             water_contact_ids = water_atom_contact_ids(water_heavy)
         else:
             water_positions = None
             positions = protein_heavy.positions
             atom_resids = protein_heavy.resids
+            atom_parts = solute_parts
             water_contact_ids = None
 
         score_frame_pairs(
@@ -300,6 +306,8 @@ def _score_frame_chunk(
             scorer=config.scorer,
             frame_scores=frame_scores,
             frame_minima=frame_minima,
+            frame_parts=frame_parts,
+            atom_parts=atom_parts,
         )
         hits = FrameHits()
         detect_frame_geometry(
@@ -323,6 +331,7 @@ def _score_frame_chunk(
                 cutoff=options.site_cutoff,
                 frame_scores=frame_scores,
                 frame_distances=frame_minima,
+                frame_parts=frame_parts,
                 hits=hits,
                 contributing_waters=contributing_waters,
                 hbond_pairs=config.hbond_pairs,
@@ -338,7 +347,7 @@ def _score_frame_chunk(
         else:
             kept_scores = frame_scores
         for pair, score in kept_scores.items():
-            hits.add(KIND_CONTACT, pair, score, frame_minima.get(pair))
+            hits.add(KIND_CONTACT, pair, score, frame_minima.get(pair), frame_parts.get(pair))
         recorder.record(first_position + local_index, hits)
         if (local_index + 1) % 100 == 0:
             print(

@@ -5,6 +5,8 @@ Tests all 6 interaction types with both binary and sigmoid scoring
 using the 1XTS.pdb structure.
 """
 
+import warnings
+
 import pytest
 import numpy as np
 from pathlib import Path
@@ -560,6 +562,35 @@ class TestVanDerWaalsDetector:
         
         print(f"VdW interactions found: {vdw_found}")
         assert vdw_found > 0
+
+    def test_c_terminal_oxt_is_main_chain(self):
+        """A contact through the C-terminal OXT alone is main chain, not whole residue."""
+        from io import StringIO
+
+        from MDAnalysis import Universe
+
+        # ALA 1's CB is 3.5 Å from ALA 9's OXT; every other atom pair is beyond 4.5 Å.
+        atoms = [
+            ("N", 1, (0.0, 0.0, 0.0)),
+            ("CA", 1, (1.5, 0.0, 0.0)),
+            ("C", 1, (2.0, 1.4, 0.0)),
+            ("O", 1, (1.5, 2.4, 0.0)),
+            ("CB", 1, (26.7, 1.6, 0.0)),
+            ("N", 9, (20.0, 0.0, 0.0)),
+            ("CA", 9, (21.5, 0.0, 0.0)),
+            ("C", 9, (22.0, 1.4, 0.0)),
+            ("O", 9, (21.5, 2.4, 0.0)),
+            ("OXT", 9, (23.2, 1.6, 0.0)),
+            ("CB", 9, (22.0, -0.8, 1.2)),
+        ]
+        lines = "".join(
+            f"ATOM  {index:5d}  {name:<3s} ALA A{resid:4d}    "
+            f"{x:8.3f}{y:8.3f}{z:8.3f}  1.00  0.00           {name[0]}\n"
+            for index, (name, resid, (x, y, z)) in enumerate(atoms, start=1)
+        )
+        universe = Universe(StringIO(lines + "END\n"), format="PDB")
+        (contact,) = VanDerWaalsDetector().detect(1, 9, universe)
+        assert (contact.endpoint1.part, contact.endpoint2.part) == ("sc", "mc")
 
 
 # ============================================================================
@@ -1589,6 +1620,75 @@ def test_detailed_scores_are_labeled_binary(tmp_path):
         )
     assert result.scoring_type == "binary"
     assert set(np.unique(result.scores.to_numpy())) <= {0.0, 1.0}
+
+
+def _parts_by_pair_and_type(result):
+    """(residue pair, type) -> (parts of the first residue, parts of the second), pair in number order."""
+    found = {}
+    for interaction in result.interactions:
+        first, second = interaction.endpoint1, interaction.endpoint2
+        if first.number > second.number:
+            first, second = second, first
+        key = (first.number, second.number, interaction.interaction_type)
+        parts = found.setdefault(key, (set(), set()))
+        parts[0].add(first.part)
+        parts[1].add(second.part)
+    return found
+
+
+def _residue_parts(labels):
+    """Parts a set of labels covers; ``wc`` is main chain and side chain."""
+    return set().union(*({"mc", "sc"} if label == "wc" else {label} for label in labels))
+
+
+def test_fast_and_detailed_paths_agree_on_parts(tmp_path):
+    """Where both paths give a residue pair one type, they give it the same parts.
+
+    The detailed path keeps one contact per part pair; the fast path keeps one
+    per residue pair, its parts combined over the frames. Fast hydrogen bonds
+    use stricter criteria, so they may cover fewer parts than detailed ones.
+    Protein–protein and protein–GTP contacts of 1XTS are compared.
+    """
+    from MDAnalysis import Universe, Writer
+
+    pdb = str(TEST_PDB_WITH_H)
+    dcd = str(tmp_path / "frames.dcd")
+    universe = Universe(pdb)
+    with Writer(dcd, n_atoms=universe.atoms.n_atoms) as writer:
+        for _ in range(2):
+            writer.write(universe.atoms)
+
+    def run(fast):
+        loaded = Universe(pdb, dcd)
+        loaded.add_TopologyAttr("charges", np.zeros(loaded.atoms.n_atoms))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            return ContactAnalyzer()._analyze_universe(
+                loaded, pdb, trajectory=dcd, fast=fast, ligands=["GTP"]
+            )
+
+    fast = _parts_by_pair_and_type(run(True))
+    detailed = _parts_by_pair_and_type(run(False))
+    shared = sorted(fast.keys() & detailed.keys(), key=str)
+    assert len(shared) > 300
+    assert {key[2] for key in shared} >= {
+        InteractionType.VDW,
+        InteractionType.HBOND,
+        InteractionType.HYDROPHOBIC,
+        InteractionType.SALT_BRIDGE,
+    }
+    assert any(179 in key[:2] for key in shared)
+
+    for key in shared:
+        for side in (0, 1):
+            fast_parts = fast[key][side]
+            assert len(fast_parts) == 1, (key, fast_parts)
+            fast_covers = _residue_parts(fast_parts)
+            detailed_covers = _residue_parts(detailed[key][side])
+            if key[2] == InteractionType.HBOND:
+                assert fast_covers <= detailed_covers, (key, side, fast[key], detailed[key])
+            else:
+                assert fast_covers == detailed_covers, (key, side, fast[key], detailed[key])
 
 
 if __name__ == "__main__":

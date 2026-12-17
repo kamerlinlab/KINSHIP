@@ -157,7 +157,11 @@ with charges, and it types contacts differently:
 
 On the fast path, each residue pair has one type. A pair detected on any
 frame as metal coordination, a halogen bond, π–π, or cation–π takes the first
-of these, in that order; other pairs are typed from residue roles.
+of these, in that order; other pairs are typed from residue roles. Its parts
+are those that formed it on any frame (`wc` when several did): the
+hydrogen-bonding atoms, the atoms the geometric detector reports, the side
+chain for a salt bridge or hydrophobic contact, or, for `vdw`, the atoms
+within 4.5 Å of the other residue.
 `interaction_types` only turns those four geometric types off.
 See [Trajectory analysis](../user-guide/trajectory.md) for when to use each
 path.

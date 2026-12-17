@@ -36,6 +36,8 @@ the residue range, and working with a `ContactResult` applies here too.
 | π–π, cation–π | The detailed detectors, on candidate pairs | The detailed detectors |
 | Base pairing, base stacking | Not available | Detected |
 | Everything else in contact | `vdw` | `vdw` (fallback, as for a single structure) |
+| Contacts per residue pair | One, of one type | One per type and pair of parts, as for a single structure |
+| Parts (`mc`, `sc`, `wc`) | The parts that formed the contact on any frame; `wc` when several did | The parts on each frame, so one residue pair can have `mc`, `sc`, and `wc` contacts |
 | `interaction_types` | Only removes π–π and cation–π | Honored for every type |
 | Scoring | Binary or sigmoid | Binary only; a sigmoid scorer is ignored with a warning |
 | Speed | Fast; vectorized distances | Slower; every residue pair on every sampled frame |
@@ -52,6 +54,19 @@ print(f"Detailed path: {detailed.n_interactions} contacts, scoring {detailed.sco
 The two paths classify contacts differently, so their contact counts and type
 labels are not comparable. Analyze every system you plan to compare with the
 same path, scorer, and stride.
+
+A fast contact's parts come from the atoms that formed it, as on the
+detailed path: the donor and acceptor of a hydrogen bond; the atoms the
+detector reports for π–π, cation–π, metal coordination, and halogen bonds;
+the side chain (`sc`, or `whole` for a ligand) for salt bridges and
+hydrophobic contacts, whose charged and non-polar atoms are side-chain atoms;
+and for `vdw` every heavy atom within 4.5 Å of the other residue (the van der
+Waals cutoff), or the closest atoms when none are that close. A side has one
+part when only that part formed the contact on every frame, and `wc`
+otherwise. Where the detailed path has, for example, `mc`, `sc`, and `wc`
+van der Waals contacts of one residue on different frames, the fast path has
+one `wc` contact. A fast hydrogen bond can have fewer parts than the
+detailed one, since its criteria are stricter.
 
 The fast path finds hydrogen bonds with MDAnalysis
 `HydrogenBondAnalysis` (donor–acceptor ≤ 3.0 Å, donor–hydrogen–acceptor
@@ -134,18 +149,21 @@ occupancy, with their score columns.
 
 ### Scores of one contact
 
-`get_scores_for_contact()` returns the per-frame scores of the first contact
-that matches residue numbers, and optionally residue names and interaction
-type. The residue order does not matter. A residue pair often has several
-contacts (for example a hydrogen bond and a van der Waals contact through
-different parts), so pass `interaction_type` to pick one.
+`get_scores_for_contact()` returns the per-frame scores of the contact that
+matches residue numbers, and optionally residue names, interaction type, and
+parts (`res1_part`, `res2_part`). The residue order does not matter. A residue
+pair often has several contacts (for example a hydrogen bond and a van der
+Waals contact, or `mc`, `sc`, and `wc` van der Waals contacts of one residue
+with a ligand on different frames), so pass `interaction_type` and the parts
+to pick one. When several contacts match, the first is returned with a
+warning that lists them.
 
 ```python
 first = result.interactions[0]
 a, b = first.endpoint1, first.endpoint2
 series = result.get_scores_for_contact(
-    res1_name=a.name, res1_num=a.number,
-    res2_name=b.name, res2_num=b.number,
+    res1_name=a.name, res1_num=a.number, res1_part=a.part,
+    res2_name=b.name, res2_num=b.number, res2_part=b.part,
     interaction_type=first.interaction_type.to_string(),
 )
 print(f"{first.to_string()}: mean {series.mean():.2f}, "

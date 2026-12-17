@@ -2,7 +2,7 @@
 
 from kinship.chemistry.registry import AROMATIC_RESIDUES, CATIONIC_RESIDUES
 from kinship.contacts.fast.hits import KIND_CATPI, KIND_HALOGEN, KIND_METAL, KIND_PIPI
-from kinship.contacts.fast.pairs import score_residue_pairs
+from kinship.contacts.fast.pairs import PART_BITS, score_residue_pairs
 from kinship.core.constants import WATER_CONTACT_ID_BASE
 
 
@@ -85,21 +85,41 @@ def score_frame_pairs(
     scorer,
     frame_scores,
     frame_minima,
+    frame_parts,
+    atom_parts=None,
 ):
-    """Record this frame's distance-based contacts without storing other frames."""
-    pair_first, pair_second, pair_scores, pair_minima = score_residue_pairs(
+    """Record this frame's distance-based contacts without storing other frames.
+
+    ``frame_parts`` gets the part bits of each residue in contact.
+    """
+    first, second, scores, minima, first_parts, second_parts = score_residue_pairs(
         positions,
         atom_resids,
         protein_resids,
         min_sequence_separation,
         scorer,
+        atom_parts,
     )
     frame_scores.clear()
     frame_minima.clear()
-    for index in range(pair_first.shape[0]):
-        pair = (int(pair_first[index]), int(pair_second[index]))
-        frame_scores[pair] = float(pair_scores[index])
-        frame_minima[pair] = float(pair_minima[index])
+    frame_parts.clear()
+    for index in range(first.shape[0]):
+        pair = (int(first[index]), int(second[index]))
+        frame_scores[pair] = float(scores[index])
+        frame_minima[pair] = float(minima[index])
+        frame_parts[pair] = (int(first_parts[index]), int(second_parts[index]))
+
+
+def detected_parts(interactions, pair):
+    """Part bits of each residue of ``pair`` in the detector's interactions."""
+    first = second = 0
+    for interaction in interactions:
+        one, other = interaction.endpoint1, interaction.endpoint2
+        if one.number != pair[0]:
+            one, other = other, one
+        first |= PART_BITS.get(one.part, 0)
+        second |= PART_BITS.get(other.part, 0)
+    return first, second
 
 
 def detect_frame_geometry(
@@ -118,20 +138,24 @@ def detect_frame_geometry(
 ):
     """Record this frame's pi-pi, cation-pi, metal, and halogen-bond detections.
 
-    Metal and halogen-bond detectors run only on this frame's contacts
+    Each detection keeps the parts the detector reports. Metal and halogen-bond detectors run only on this frame's contacts
     (``frame_minima``, closest heavy-atom distance by pair) that involve a
     ligand with metal atoms or halogen-bond donors and are close enough. A
     water's only heavy atom is its oxygen, so a water within the metal cutoff
-    coordinates the metal; waters are not halogen-bond acceptors.
+    coordinates the metal (its parts come from the contact); waters are not
+    halogen-bond acceptors.
     """
+
+    def record(kind, pair, found):
+        if found:
+            hits.add(kind, pair, 1.0, parts=detected_parts(found, pair))
+
     if pipi_detector:
         for pair in pipi_candidates:
-            if pipi_detector.detect(*pair, universe):
-                hits.add(KIND_PIPI, pair, 1.0)
+            record(KIND_PIPI, pair, pipi_detector.detect(*pair, universe))
     if catpi_detector:
         for pair in catpi_candidates:
-            if catpi_detector.detect(*pair, universe):
-                hits.add(KIND_CATPI, pair, 1.0)
+            record(KIND_CATPI, pair, catpi_detector.detect(*pair, universe))
     if not frame_minima or not (
         (metal_detector and metal_ligands) or (halogen_detector and halogen_ligands)
     ):
@@ -142,14 +166,15 @@ def detect_frame_geometry(
             metal_detector
             and minimum <= metal_detector.cutoff
             and (pair[0] in metal_ligands or pair[1] in metal_ligands)
-            and (is_water or metal_detector.detect(*pair, universe))
         ):
-            hits.add(KIND_METAL, pair, 1.0)
+            if is_water:
+                hits.add(KIND_METAL, pair, 1.0)
+            else:
+                record(KIND_METAL, pair, metal_detector.detect(*pair, universe))
         if (
             halogen_detector
             and not is_water
             and minimum <= halogen_detector.cutoff
             and (pair[0] in halogen_ligands or pair[1] in halogen_ligands)
-            and halogen_detector.detect(*pair, universe)
         ):
-            hits.add(KIND_HALOGEN, pair, 1.0)
+            record(KIND_HALOGEN, pair, halogen_detector.detect(*pair, universe))

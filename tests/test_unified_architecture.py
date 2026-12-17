@@ -76,6 +76,35 @@ def test_occupancy_of_a_shared_interaction_is_not_changed_by_another_result():
     assert full.interactions[0].key == second_state.interactions[0].key
 
 
+def test_scores_for_contact_pick_a_part():
+    """mc, sc, and wc vdW contacts of one residue with a ligand are told apart by part."""
+    ligand = Endpoint(MoleculeKind.LIGAND, "HL4", 300, "A", "whole")
+    contacts = [
+        Interaction(
+            Endpoint(MoleculeKind.PROTEIN, "TRP", 40, "A", part), ligand, InteractionType.VDW
+        )
+        for part in ("mc", "sc", "wc")
+    ]
+    scores = pd.DataFrame(
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0]],
+        columns=[value.key.to_token() for value in contacts],
+    )
+    result = ContactResult(interactions=contacts, scores=scores)
+
+    side_chain = result.get_scores_for_contact(
+        res1_num=40, res2_num=300, interaction_type="vdw", res1_part="sc", res2_part="whole"
+    )
+    assert side_chain.tolist() == [0.0, 1.0, 0.0, 1.0]
+    # Either residue order, parts following their residues.
+    whole = result.get_scores_for_contact(res1_name="HL4", res2_name="TRP", res2_part="WC")
+    assert whole.tolist() == [0.0, 0.0, 1.0, 0.0]
+    assert result.get_scores_for_contact(res1_num=40, res1_part="bs") is None
+
+    with pytest.warns(UserWarning, match=r"3 contacts match .*TRP40 HL4300 vdw sc-whole"):
+        first = result.get_scores_for_contact(res1_num=40, res2_num=300)
+    assert first.tolist() == [1.0, 0.0, 0.0, 0.0]
+
+
 def test_single_structure_keeps_given_occupancy():
     value = interaction()
     value.occupancy = 0.6

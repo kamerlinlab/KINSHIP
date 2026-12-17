@@ -194,12 +194,17 @@ class ContactResult:
         res1_name: Optional[str] = None,
         res2_name: Optional[str] = None,
         interaction_type: Optional[str] = None,
+        res1_part: Optional[str] = None,
+        res2_part: Optional[str] = None,
     ) -> Optional[pd.Series]:
         """
         Get per-frame scores for a specific contact.
         
-        Search for a contact by residue numbers and/or names. Returns the
-        scores across all frames for that contact.
+        Search for a contact by residue numbers, names, and/or parts. Returns
+        the scores across all frames for that contact. The residue order does
+        not matter. When several contacts match, the first is returned with a
+        warning that lists them; pass ``interaction_type`` and the parts to
+        pick one.
         
         Args:
             res1_num: Residue number of first residue.
@@ -207,6 +212,9 @@ class ContactResult:
             res1_name: Three-letter name of first residue (e.g., 'TRP').
             res2_name: Three-letter name of second residue (e.g., 'ARG').
             interaction_type: Type of interaction (e.g., 'hbond', 'hydrophobic').
+            res1_part: Part of the first residue ('mc', 'sc', 'bb', 'su', 'bs',
+                'wc', or 'whole' for a ligand).
+            res2_part: Part of the second residue.
         
         Returns:
             pandas Series with scores per frame, or None if contact not found.
@@ -218,53 +226,54 @@ class ContactResult:
             >>> # Get scores by residue names and numbers
             >>> scores = result.get_scores_for_contact(res1_name='TRP', res1_num=3,
             ...                                        res2_name='ARG', res2_num=6)
-            >>> # With interaction type filter
+            >>> # With interaction type and parts
             >>> scores = result.get_scores_for_contact(res1_num=3, res2_num=6,
-            ...                                        interaction_type='hbond')
+            ...                                        interaction_type='vdw',
+            ...                                        res1_part='sc', res2_part='wc')
         """
         if self.scores is None or self.scores.empty:
             return None
-        
-        for idx, interaction in enumerate(self.interactions):
-            # Check residue numbers
-            if res1_num is not None and interaction.endpoint1.number != res1_num:
-                continue
-            if res2_num is not None and interaction.endpoint2.number != res2_num:
-                continue
-            
-            # Check residue names (case-insensitive)
-            if res1_name is not None and interaction.endpoint1.name.upper() != res1_name.upper():
-                continue
-            if res2_name is not None and interaction.endpoint2.name.upper() != res2_name.upper():
-                continue
-            
-            # Check interaction type
-            if interaction_type is not None:
-                if interaction.interaction_type.to_string().lower() != interaction_type.lower():
-                    continue
-            
-            # Found matching contact - return scores
-            if idx < len(self.scores.columns):
-                return self.scores.iloc[:, idx]
-        
-        # Try reverse order (res2 <-> res1)
-        for idx, interaction in enumerate(self.interactions):
-            if res1_num is not None and interaction.endpoint2.number != res1_num:
-                continue
-            if res2_num is not None and interaction.endpoint1.number != res2_num:
-                continue
-            if res1_name is not None and interaction.endpoint2.name.upper() != res1_name.upper():
-                continue
-            if res2_name is not None and interaction.endpoint1.name.upper() != res2_name.upper():
-                continue
-            if interaction_type is not None:
-                if interaction.interaction_type.to_string().lower() != interaction_type.lower():
-                    continue
-            
-            if idx < len(self.scores.columns):
-                return self.scores.iloc[:, idx]
-        
-        return None
+
+        def matches(endpoint, number, name, part) -> bool:
+            return (
+                (number is None or endpoint.number == number)
+                and (name is None or endpoint.name.upper() == name.upper())
+                and (part is None or str(endpoint.part).lower() == part.lower())
+            )
+
+        def same_type(interaction) -> bool:
+            return (
+                interaction_type is None
+                or interaction.interaction_type.to_string().lower() == interaction_type.lower()
+            )
+
+        first = (res1_num, res1_name, res1_part)
+        second = (res2_num, res2_name, res2_part)
+        forward = [
+            index for index, interaction in enumerate(self.interactions)
+            if same_type(interaction)
+            and matches(interaction.endpoint1, *first)
+            and matches(interaction.endpoint2, *second)
+        ]
+        reverse = [
+            index for index, interaction in enumerate(self.interactions)
+            if same_type(interaction)
+            and matches(interaction.endpoint2, *first)
+            and matches(interaction.endpoint1, *second)
+            and index not in forward
+        ]
+        found = forward + reverse
+        if not found:
+            return None
+        if len(found) > 1:
+            listed = "; ".join(self.interactions[index].to_string() for index in found[:10])
+            more = f" and {len(found) - 10} more" if len(found) > 10 else ""
+            warnings.warn(
+                f"{len(found)} contacts match ({listed}{more}); returning the first. "
+                "Pass interaction_type, res1_part, and res2_part to pick one.",
+                stacklevel=2,
+            )
+        return self.scores.iloc[:, found[0]]
     
     def _occupancy_values(self) -> List[float]:
         """Occupancy of each interaction, by position; see ``get_occupancies``."""
