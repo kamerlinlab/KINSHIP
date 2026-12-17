@@ -857,11 +857,33 @@ def test_fast_and_detailed_paths_agree_on_ligand_contact_types(tmp_path):
                 loaded, str(pdb), trajectory=str(dcd), fast=fast, ligands=["LIG"]
             )
 
-    fast = _partner_types(run(True))
-    detailed = _partner_types(run(False))
+    fast_result, detailed_result = run(True), run(False)
+    fast = _partner_types(fast_result)
+    detailed = _partner_types(detailed_result)
     for partner, expected in EXPECTED_PARTNER_TYPES.items():
         assert fast.get(partner) == {expected}, (partner, fast.get(partner))
         assert fast[partner] <= detailed[partner]
+
+    # The geometric detectors report the parts that formed the contact on both paths.
+    def parts(result):
+        found = {}
+        for interaction in result.interactions:
+            ends = {end.name: end for end in (interaction.endpoint1, interaction.endpoint2)}
+            if "LIG" not in ends:
+                continue
+            partner = next(end for name, end in ends.items() if name != "LIG")
+            found.setdefault((partner.name, partner.number, interaction.interaction_type), set()).add(
+                (ends["LIG"].part, partner.part)
+            )
+        return found
+
+    fast_parts, detailed_parts = parts(fast_result), parts(detailed_result)
+    for partner in (("PHE", 5), ("LYS", 9), ("THR", 25)):
+        key = (*partner, EXPECTED_PARTNER_TYPES[partner])
+        assert len(fast_parts[key]) == 1 and fast_parts[key] <= detailed_parts[key], (
+            key, fast_parts[key], detailed_parts[key]
+        )
+    assert all(ligand == "whole" for found in fast_parts.values() for ligand, _ in found)
 
 
 def _protein_dna_complex():
@@ -1440,7 +1462,7 @@ def test_metal_coordination_partners(tmp_path, fast):
     found = _partner_types(result, ligand="MG")
     for partner, (expected, part) in METAL_PARTNERS.items():
         assert found.get(partner) == expected, (partner, found.get(partner))
-        if part is not None and not fast:
+        if part is not None:
             (contact,) = [
                 item for item in result.interactions
                 if item.interaction_type == InteractionType.METAL

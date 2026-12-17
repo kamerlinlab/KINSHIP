@@ -13,7 +13,33 @@ _EMPTY = (
     np.empty(0, dtype=np.int64),
     np.empty(0, dtype=np.float64),
     np.empty(0, dtype=np.float64),
+    np.empty(0, dtype=np.int64),
+    np.empty(0, dtype=np.int64),
 )
+
+# Residue parts as bits, so the parts in contact on different frames combine with OR.
+PART_NAMES = ("mc", "sc", "whole")
+PART_BITS = {name: 1 << index for index, name in enumerate(PART_NAMES)}
+# Heavy atoms this close mark the parts in contact, as in the van der Waals detector.
+PART_CUTOFF = 4.5
+# Main-chain atoms; a water oxygen named O counts as main chain, as in the detailed detectors.
+_MAIN_CHAIN = ("N", "CA", "C", "O", "OXT")
+
+
+def atom_part_bits(atoms, ligand_resids=()) -> np.ndarray:
+    """Part bit of each atom: ``whole`` for a named ligand, else main chain or side chain by name."""
+    bits = np.where(np.isin(atoms.names, _MAIN_CHAIN), PART_BITS["mc"], PART_BITS["sc"])
+    if len(ligand_resids):
+        bits[np.isin(atoms.resids, list(ligand_resids))] = PART_BITS["whole"]
+    return bits.astype(np.int64)
+
+
+def part_label(bits: int):
+    """The one part in ``bits``, ``wc`` for several, or None for none."""
+    names = [name for name in PART_NAMES if int(bits) & PART_BITS[name]]
+    if not names:
+        return None
+    return names[0] if len(names) == 1 else "wc"
 
 
 def score_residue_pairs(
@@ -22,12 +48,16 @@ def score_residue_pairs(
     protein_resids,
     min_sequence_separation: int,
     scorer: Scorer | None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    atom_parts: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """Score residue pairs whose closest heavy atoms are within ``MAX_HEAVY_DIST``.
 
     ``atom_resids[i]`` is the residue of ``positions[i]``. Protein pairs closer
     than ``min_sequence_separation`` in sequence are skipped. Returns
-    ``(first, second, scores, minima)`` with ``first < second``, sorted.
+    ``(first, second, scores, minima, first_parts, second_parts)`` with
+    ``first < second``, sorted. The parts are the OR of ``atom_parts`` bits
+    of each residue's atoms within ``PART_CUTOFF`` of the other residue, or
+    of the closest atoms when none are; zero without ``atom_parts``.
     Distances are not wrapped across periodic boundaries.
     """
     scorer = scorer or SigmoidScorer()
@@ -63,6 +93,13 @@ def score_residue_pairs(
     minima = np.full(len(pair_keys), np.inf)
     np.minimum.at(minima, group, distances)
     kept = minima <= MAX_HEAVY_DIST
+    first_parts = np.zeros(len(pair_keys), dtype=np.int64)
+    second_parts = np.zeros(len(pair_keys), dtype=np.int64)
+    if atom_parts is not None:
+        atom_parts = np.asarray(atom_parts, dtype=np.int64)
+        near = distances <= np.maximum(PART_CUTOFF, minima[group])
+        np.bitwise_or.at(first_parts, group[near], atom_parts[low_atom[near]])
+        np.bitwise_or.at(second_parts, group[near], atom_parts[high_atom[near]])
     first = residues[pair_keys // len(residues)]
     second = residues[pair_keys % len(residues)]
 
@@ -74,7 +111,9 @@ def score_residue_pairs(
         scores = np.round(np.bincount(group[within], weights=terms, minlength=len(pair_keys)), 4)
     else:
         scores = _score_blocks(positions, residue_of, first, second, residues, kept, scorer)
-    return first[kept], second[kept], scores[kept], minima[kept]
+    return (
+        first[kept], second[kept], scores[kept], minima[kept], first_parts[kept], second_parts[kept]
+    )
 
 
 def _score_blocks(positions, residue_of, first, second, residues, kept, scorer):

@@ -182,6 +182,16 @@ keyword-only, and unknown ones raise `TypeError`. For a `ContactResult`, use
 - `ProteinPathNetwork.from_structure`/`from_network`/`from_kin` take
   `ligands=` to add ligand nodes, which are never ranked. Without it, contacts
   with ligands are left out with a warning.
+- Fast trajectory contacts record the parts that formed them (`mc`, `sc`, or
+  `wc` when several did). Every contact other than a hydrogen bond used to be
+  `sc-sc`, and a hydrogen bond kept the parts of its last observation. Keys
+  of fast results change accordingly, so results saved before this change
+  do not match new ones contact for contact.
+- The van der Waals detector counts a C-terminal `OXT` as main chain only;
+  it was in both parts, so a contact through it alone was `wc`.
+- `ContactResult.get_scores_for_contact()` takes `res1_part` and
+  `res2_part`, and warns, listing the candidates, when several contacts
+  match.
 
 ## Nucleic acids
 

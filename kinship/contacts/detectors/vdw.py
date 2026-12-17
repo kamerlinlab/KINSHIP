@@ -110,5 +110,5 @@ class VanDerWaalsDetector(InteractionDetector):
             }
         groups = {"mc": residue_atoms(universe, res_num, chain, "name N CA C O OXT")}
         if res_name != "GLY":
-            groups["sc"] = residue_atoms(universe, res_num, chain, "not name H* N CA C O")
+            groups["sc"] = residue_atoms(universe, res_num, chain, "not name H* N CA C O OXT")
         return groups
