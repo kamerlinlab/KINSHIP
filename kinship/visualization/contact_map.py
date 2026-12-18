@@ -1,20 +1,20 @@
 """
-Residue-residue contact heatmaps, that show often each pair of protein residues is in contact
-across a trajectory. A pair's occupancy refers to the fraction of frames in which both residues
-have at least one contact of any type. Only counts protein-protein contacts. Needs binary or 
-sigmoind scores, since continuous (KIF) scores are not occupancies.
+Residue-residue contact heatmaps that show how often each pair of protein residues is in contact
+across a trajectory. A pair's occupancy is the fraction of frames in which the two residues
+have at least one contact of any type. Only counts protein-protein contacts in a single chain.
+Needs binary or sigmoid scores, since continuous (legacy KIF) scores are not occupancies.
 
 Public functions-
-    residue_contact_matrix: Square, symmetric table of occupancies, indexed by residue names.
+    residue_contact_matrix: Square, symmetric table of occupancies, indexed by residue number.
     plot_contact_heatmap:   Heatmap of that table with the sequence on both axes. Brighter cells are
-                            pairs with higher occupancy
+                            pairs with higher occupancy.
 
 Example usage-
     from kinship.core.contact_result import ContactResult
-    from kinship.visualisation import plot_contact_heatmap
+    from kinship.visualization import plot_contact_heatmap
 
     result = ContactResult.load("open_contacts.h5")
-    plot_contact_heatmap(result, min_occupancy = 0.1, residue_range = (AAA, BBB),
+    plot_contact_heatmap(result, min_occupancy = 0.1, residue_range = (100, 200),
                          tick_every = 5, title = "Protein A - open contact heatmap",
                          output_path = "plots/open_contacts_heatmap.png")
 """
@@ -164,8 +164,8 @@ def plot_contact_heatmap(
     else:
         fig = ax.figure
 
-    if matrix.empty:
-        warnings.warn("No protein-protein contacts to plot.")
+    if matrix.empty or not matrix.to_numpy().any():
+        warnings.warn("No protein-protein contacts to plot (none in residue_range, or none reach min_occupancy).")
         ax.set_title(title or "Residue-residue contact occupancy")
         ax.set_xlabel("Residue number")
         ax.set_ylabel("Residue number")

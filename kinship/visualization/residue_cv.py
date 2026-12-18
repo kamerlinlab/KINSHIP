@@ -3,15 +3,22 @@ Contacts that follow a Collective Variable (CV) of the user's choice.
 
 Ranks every protein and nucleic-acid contact in a ContactResult object by its Pearson correlation (r)
 with a user-specified CV, using correlations from kinship.analysis.RegressionAnalyzer.calc_linear_correlation().
-A contact with r > 0 forms when CV is high and vice versa. 
+
+r is calculated across frames, between a contact's per-frame score and the CV value in the same frame:
+    r > 0: the contact score tends to be higher in frames where the CV is higher.
+    r < 0: the contact score tends to be higher in frames where the CV is lower.
+    |r| says how closely the two follow a straight-line relationship, not how much the contact score changes,
+    and r near 0 means no linear relationship (there may still be a non-linear one).
+r describes how the two vary together. It does not say at which CV values the contact is present, and it does
+not show that one causes the other.
 
 Public functions -
     contact_correlation_table: Puts names, residues, interaction data and occupancies next to per-contact correlations.
     residue_contact_partners:  Returns the rows of contact_correlation_table that involve this residue, turned around
                                so that each row describes the partner residue.
     plot_contact_correlations: Bar chart of the top contacts by |r| (red r > 0, blue r < 0), with occupancy on the right.
-    
-Example usage - 
+
+Example usage -
     from kinship.analysis import RegressionAnalyzer
     from kinship.core.contact_result import ContactResult
     from kinship.visualization import plot_contact_correlations
@@ -20,7 +27,7 @@ Example usage -
     correlations = RegressionAnalyzer(result, target_values=cv).calc_linear_correlation()
     plot_contact_correlations(result, correlations, top_n=10,
                               cv_label="HTH2 helix to B-box distance (Å)",
-                              output_path="plots/MarA_contact_correlations.png")
+                              output_path="plots/MarA_contact_correlations")
 """
 
 from pathlib import Path
@@ -42,69 +49,69 @@ PARTNER_COLUMNS = ["chain", "residue", "name", "type", "parts", "occupancy", "r"
 INTERACTION_TYPE = {"vdw": "vdW", "saltbridge": "Salt Bridge", "hbond": "HBond", "hydrophobic": "Hydrophobic",
                     "pipi": "Pi-Pi", "cationpi": "Cation Pi", "halogenbond": "Halogen Bond", "metal": "Metal", 
                     "basepair": "Base Pair", "basestacking": "Base stacking"}
-_LOW_COLOR = "#184f95"   # contacts that form when the CV is low (r < 0)
-_HIGH_COLOR = "#b3261e"  # contacts that form when the CV is high (r > 0)
+_LOW_COLOR = "#184f95"   # r < 0: contact score tends to fall as the CV rises
+_HIGH_COLOR = "#b3261e"  # r > 0: contact score tends to rise with the CV
 _AA_NA_KINDS = {MoleculeKind.PROTEIN, MoleculeKind.NUCLEIC_ACID} #combining protein and nucleic acid for MoleculeKind checks
 
 #Residue-residue pairs having highest correlation with CV
-def contact_correlation_table(contact_result: "ContactResult", correlations: Mapping[str,float], *, min_occupancy: float = 0.0, export: bool = True) -> pd.DataFrame:
-     """
-     Puts names, residues, interaction data and occupancies next to per-contact correlations.
+def contact_correlation_table(contact_result: "ContactResult", correlations: Mapping[str,float], *, min_occupancy: float = 0.0) -> pd.DataFrame:
+    """
+    Puts names, residues, interaction data and occupancies next to per-contact correlations.
 
-     Args:
+    Args:
         contact_result: A ContactResult with per-frame scores.
         correlations: Contact token -> correlation with CV. This is what RegressionAnalyzer.calc_linear_correlation() returns.
         min_occupancy: Leave out contacts present in less than this fraction of frames. Default of 0.0 keeps every contact.
-        export: Export contact correlation table as CSV. Default is True.
+
     Returns:
         A DataFrame indexed by contact token, strongest |r| first, with columns for chains, residues, names, (interaction) type,
-        parts (of residue taking part in interaction), occupancy and r
-     """
-     if not 0.0 <= min_occupancy <= 1.0:
-         raise ValueError(f"min_occupancy must be between 0 and 1, got {min_occupancy}")
+        parts (of residue taking part in interaction), occupancy (fraction of frames with a score above zero) and r.
+    """
+    if not 0.0 <= min_occupancy <= 1.0:
+        raise ValueError(f"min_occupancy must be between 0 and 1, got {min_occupancy}")
 
-     if contact_result.scores is None or not contact_result.interactions:
-         return pd.DataFrame(columns=CONTACT_COLUMNS, index = pd.Index([], name = "token"))
+    if contact_result.scores is None or not contact_result.interactions:
+        return pd.DataFrame(columns=CONTACT_COLUMNS, index = pd.Index([], name = "token"))
 
-     interactions = contact_result.interaction_index
-     occupancy = (contact_result.canonical_scores > 0).mean() #turn scores into boolean, and calculate occupancy of contact.
-     rows = {}
-     unknown = 0
+    interactions = contact_result.interaction_index
+    occupancy = (contact_result.canonical_scores > 0).mean() #turn scores into boolean, and calculate occupancy of contact.
+    rows = {}
+    unknown = 0
 
-     for token, r in correlations.items():  #look up token, count unknown tokens and skip non-protein contacts.
-         interaction = interactions.get(token)
-         if interaction is None:
-             unknown += 1
-             continue
-         first, second = interaction.endpoint1, interaction.endpoint2
-         if first.kind not in _AA_NA_KINDS or second.kind not in _AA_NA_KINDS:
-             continue
-         if occupancy[token] <= min_occupancy:
-             continue
-         if _residue_key(second) < _residue_key(first):
-             first, second = second, first #put the lower residue first 
+    for token, r in correlations.items():  #look up token, count unknown tokens and skip non-protein contacts.
+        interaction = interactions.get(token)
+        if interaction is None:
+            unknown += 1
+            continue
+        first, second = interaction.endpoint1, interaction.endpoint2
+        if first.kind not in _AA_NA_KINDS or second.kind not in _AA_NA_KINDS:
+            continue
+        if occupancy[token] < min_occupancy:
+            continue
+        if _residue_key(second) < _residue_key(first):
+            first, second = second, first #put the lower residue first
 
-         if _residue_key(first) == _residue_key(second):
-             continue #this checks if a residue is in contact with itself.
+        if _residue_key(first) == _residue_key(second):
+            continue #this checks if a residue is in contact with itself.
 
-         #One row per dict entry, with the token as the row label.
-         rows[token]= { 
-             "chain1": str(first.chain), 
-             "residue1": int(first.number),
-             "name1": first.name,
-             "chain2": str(second.chain), 
-             "residue2": int(second.number), 
-             "name2": second.name,
-             "type": interaction.interaction_type.value,
-             "parts": _parts(first, second),
-             "occupancy": float(occupancy[token]),
-             "r": float(r),
-         }
-     if unknown:
-         warnings.warn(f"{unknown} correlations did not match a contact in the contact result and hence were skipped.")
+        #One row per dict entry, with the token as the row label.
+        rows[token]= {
+            "chain1": str(first.chain),
+            "residue1": int(first.number),
+            "name1": first.name,
+            "chain2": str(second.chain),
+            "residue2": int(second.number),
+            "name2": second.name,
+            "type": interaction.interaction_type.value,
+            "parts": _parts(first, second),
+            "occupancy": float(occupancy[token]),
+            "r": float(r),
+        }
+    if unknown:
+        warnings.warn(f"{unknown} correlations did not match a contact in the contact result and hence were skipped.")
 
-     table = pd.DataFrame(list(rows.values()), index = pd.Index(list(rows), name = "token"), columns = CONTACT_COLUMNS)
-     return _strongest_first(table)
+    table = pd.DataFrame(list(rows.values()), index = pd.Index(list(rows), name = "token"), columns = CONTACT_COLUMNS)
+    return _strongest_first(table)
 
 def residue_contact_partners(contact_result: "ContactResult", residue, correlations: Mapping[str, float], *, min_occupancy: float = 0.0) -> pd.DataFrame:
     """
@@ -118,7 +125,7 @@ def residue_contact_partners(contact_result: "ContactResult", residue, correlati
         correlations: Contact token -> correlation with CV. This is what RegressionAnalyzer.calc_linear_correlation() returns.
         min_occupancy: Leave out contacts present in less than this fraction of frames. Default of 0.0 keeps every contact.
 
-     Returns:
+    Returns:
         A DataFrame indexed by contact token with columns chain, residue, name (the partner), type,
         parts (this residue's part first), occupancy and r.
     """
@@ -142,18 +149,22 @@ def plot_contact_correlations(
     """
     Plot contacts that follow the CV most strongly.
 
-    One bar per contact, its value on the y-axis the correlation with the CV. Red bars are contacts that form when the CV is high (r > 0),
-    blue bars are contacts that form when it is low (r < 0). Contacts are drawn from the highest r at the top to the lowest at the bottom.
-    Column on right is the occupancy of contact.
+    One horizontal bar per contact, its length on the x-axis the correlation (r) with the CV. Red bars (r > 0) are contacts whose
+    score tends to rise as the CV increases, blue bars (r < 0) are contacts whose score tends to fall as the CV increases.
+    The top_n contacts by |r| are shown, drawn from the highest r at the top to the lowest at the bottom.
+    Column on right is the occupancy of contact (fraction of frames with a score above zero).
 
     Args:
         contact_result: The ContactResult object the correlations were calculated from.
         correlations: Contact token -> correlation with the CV. This is what RegressionAnalyzer.calc_linear_correlation() returns.
-        min_occupancy: Leave out contacts present in less than this fraction of frames. Default of 0.0 keeps every contact.
         top_n: How many contacts to show, by largest |r|. Default is top 10 contacts.
+        min_occupancy: Leave out contacts present in less than this fraction of frames. Default of 0.0 keeps every contact.
         cv_label: Name of CV, used in the axis label. Default is "CV".
-        title: Plot title.
-        output_path: Folder to save output .csv and .png figure in. No file extension needed.
+        title: Plot title. Default is "Contacts that follow CV most strongly".
+        x_label: x-axis label. Default is "Correlation of the contact with <cv_label>".
+        export_csv: Also save the plotted rows as <output_path>.csv. Default is True. Only used when output_path is given.
+        output_path: Path to save the figure to, without extension, e.g. "plots/MarA_correlations" gives
+            plots/MarA_correlations.png (and .csv). A .png or .csv extension is accepted and dropped.
 
     Returns:
         A matplotlib figure, which is empty when there is nothing to draw.
@@ -163,7 +174,8 @@ def plot_contact_correlations(
     table = contact_correlation_table(contact_result, correlations, min_occupancy = min_occupancy)
     table = table.dropna(subset=['r']).head(top_n)
     if table.empty:
-        warnings.warn(f"plot_contact_correlations: no protein countacts found with a correlation to the CV. Returning empty figure at {output_path}.")
+        warnings.warn("plot_contact_correlations: no protein or nucleic acid contacts with a correlation to the CV. "
+                      "Returning an empty figure; nothing was saved.")
         fig, _ = plt.subplots(figsize=(6.0,4.0))
         return fig
     table = table.sort_values("r", ascending=False, kind="stable")
@@ -180,10 +192,13 @@ def plot_contact_correlations(
     ax.set_xlabel(x_label if x_label else f"Correlation of the contact with {cv_label}", fontsize=13)
     ax.set_title(title or "Contacts that follow CV most strongly", pad = 22, fontsize = 15, loc = "center")
     if output_path:
-        Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+        base = Path(output_path)
+        if base.suffix.lower() in {".png", ".csv"}:
+            base = base.with_suffix("")  # avoid writing name.png.png
+        base.parent.mkdir(parents=True, exist_ok=True)
         if export_csv:
-            table.to_csv(f"{output_path}.csv", index=False)
-        fig.savefig(f"{output_path}.png", dpi = 300, bbox_inches = "tight")
+            table.to_csv(f"{base}.csv", index=False)
+        fig.savefig(f"{base}.png", dpi = 300, bbox_inches = "tight")
     return fig
 
 
@@ -274,13 +289,13 @@ def _partners_of(table: pd.DataFrame, key: tuple) -> pd.DataFrame:
 
 def _has_several_chains(contact_result) -> bool:
     """
-    returns True if protein residues in contact come from more than one chain.
+    returns True if protein or nucleic acid residues in contact come from more than one chain.
     """
     chains = {
         str(endpoint.chain)
         for interaction in contact_result.interactions
         for endpoint in (interaction.endpoint1, interaction.endpoint2)
-        if endpoint.kind == MoleculeKind.PROTEIN
+        if endpoint.kind in _AA_NA_KINDS
     }
     has_chains = True if len(chains) > 1 else False
     return has_chains
