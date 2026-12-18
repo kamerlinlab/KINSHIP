@@ -220,7 +220,8 @@ def mark_ligand_endpoints(result, keys: Mapping, labels: Mapping[str, str]):
         for indices in groups.values()
     ]
     scores = result.scores
-    if scores is not None and len(groups) < len(marked):
+    merging = len(groups) < len(marked)
+    if scores is not None and merging:
         scores = pd.concat(
             [
                 scores.iloc[:, indices].max(axis=1).rename(scores.columns[indices[0]])
@@ -228,13 +229,39 @@ def mark_ligand_endpoints(result, keys: Mapping, labels: Mapping[str, str]):
             ],
             axis=1,
         )
+    channels = {}
+    for name, channel in result.score_channels.items():
+        if name == result.scoring_type or channel.shape[1] != len(marked):
+            continue
+        if merging:
+            channel = _merge_channel_columns(channel, list(groups.values()), name)
+        channels[name] = channel
     return ContactResult(
         interactions=interactions,
         scores=scores,
         scoring_type=result.scoring_type,
         source_file=result.source_file,
         metadata=result.metadata,
+        score_channels=channels,
     )
+
+
+def _merge_channel_columns(channel: pd.DataFrame, groups, name: str) -> pd.DataFrame:
+    """One column per group: type bits are OR-ed (VDW kept only without a specific type), others take the max."""
+    import pandas as pd
+
+    from kinship.core.type_bits import TYPE_DTYPE, TYPES_CHANNEL, with_vdw_fallback
+
+    columns = []
+    for indices in groups:
+        block = channel.iloc[:, indices]
+        if name == TYPES_CHANNEL:
+            bits = np.bitwise_or.reduce(block.to_numpy(dtype=TYPE_DTYPE), axis=1)
+            merged = pd.Series(with_vdw_fallback(bits, bits != 0), index=channel.index)
+        else:
+            merged = block.max(axis=1)
+        columns.append(merged.rename(channel.columns[indices[0]]))
+    return pd.concat(columns, axis=1)
 
 
 def warn_left_out_residues(universe, ligands, water_names: Collection[str]) -> None:

@@ -5,8 +5,8 @@ Ranks every protein and nucleic-acid contact in a ContactResult object by its Pe
 with a user-specified CV, using correlations from kinship.analysis.RegressionAnalyzer.calc_linear_correlation().
 
 r is calculated across frames, between a contact's per-frame score and the CV value in the same frame:
-    r > 0: the contact score tends to be higher in frames where the CV is higher.
-    r < 0: the contact score tends to be higher in frames where the CV is lower.
+    r > 0: the contact score is correlated with the CV
+    r < 0: the contact score is anti-correlated with the CV
     |r| says how closely the two follow a straight-line relationship, not how much the contact score changes,
     and r near 0 means no linear relationship (there may still be a non-linear one).
 r describes how the two vary together. It does not say at which CV values the contact is present, and it does

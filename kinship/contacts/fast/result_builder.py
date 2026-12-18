@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace as dataclass_replace
 from typing import Iterable, Sequence
 
 import numpy as np
@@ -12,10 +13,18 @@ from kinship.core.contact_result import ContactResult
 from kinship.core.interaction import Interaction
 from kinship.contacts.fast.classification import classify_fast_pair
 from kinship.contacts.fast.pairs import PART_BITS, part_label
+from kinship.chemistry.registry import DISULFIDE_CYSTEINES
+from kinship.core.type_bits import (
+    TYPE_BITS,
+    TYPE_DTYPE,
+    TYPES_CHANNEL,
+    summary_type,
+    with_vdw_fallback,
+)
 
-# Fast salt bridges and hydrophobic contacts are typed from the side-chain
-# roles of both residues. The detailed detectors report those charged or
-# non-polar atoms, side chain on a protein; a ligand becomes ``whole`` later.
+# Parts of a salt bridge or hydrophobic contact whose trace did not record
+# the atoms that formed it (``PairTrace.type_parts``): side chain, as the
+# charged and non-polar atoms mostly are; a ligand becomes ``whole`` later.
 _ROLE_PARTS = (PART_BITS["sc"], PART_BITS["sc"])
 from kinship.core.interaction_types import InteractionType
 from kinship.core.endpoints import Endpoint
@@ -95,6 +104,87 @@ class ContactPresence:
         return pd.DataFrame(matrix, columns=[interaction.key.to_token() for interaction in interactions])
 
 
+def detailed_type_bits(interactions: Sequence[Interaction], scores: pd.DataFrame) -> pd.DataFrame:
+    """The ``"types"`` channel of unmerged detailed rows: each row's own type bit where it is present."""
+    values = scores.to_numpy(dtype=float) > 0
+    bits = np.zeros(values.shape, dtype=TYPE_DTYPE)
+    for column, interaction in enumerate(interactions):
+        bits[values[:, column], column] = TYPE_BITS[interaction.interaction_type]
+    return pd.DataFrame(bits, index=scores.index, columns=scores.columns)
+
+
+def _merged_part(parts) -> str:
+    parts = set(parts)
+    return parts.pop() if len(parts) == 1 else "wc"
+
+
+def merge_detailed_by_pair(
+    interactions: Sequence[Interaction],
+    scores: pd.DataFrame,
+    ignore_vdw: bool = False,
+):
+    """One row per residue pair from detailed rows split by type and part.
+
+    A pair is present on each frame where any of its rows is. Its
+    ``"types"`` bits are the types of the rows present on that frame, with
+    ``vdw`` only when nothing more specific is. Each residue keeps its part
+    when every row agrees and becomes ``wc`` otherwise. The type is
+    ``type_bits.summary_type`` of the bits; the distance is the closest of
+    the rows. Returns ``(interactions, scores, type_bits)``.
+    """
+    values = scores.to_numpy(dtype=float) > 0
+    n_frames = values.shape[0]
+    groups: dict = {}
+    for column, interaction in enumerate(interactions):
+        one, other = interaction.endpoint1, interaction.endpoint2
+        if repr(one.identity) > repr(other.identity):
+            one, other = other, one
+        key = (one.identity, other.identity)
+        group = groups.setdefault(key, {"endpoints": (one, other), "parts": ([], []), "columns": [], "rows": []})
+        group["parts"][0].append(one.part)
+        group["parts"][1].append(other.part)
+        group["columns"].append(column)
+        group["rows"].append(interaction)
+
+    merged, score_columns, type_columns = [], [], []
+    for group in groups.values():
+        bits = np.zeros(n_frames, dtype=TYPE_DTYPE)
+        for column, interaction in zip(group["columns"], group["rows"]):
+            bits[values[:, column]] |= TYPE_BITS[interaction.interaction_type]
+        present = bits != 0
+        bits = with_vdw_fallback(bits, present)
+        first, second = group["endpoints"]
+        rows = group["rows"]
+        distances = [row.distance for row in rows if row.distance]
+        merged.append(
+            Interaction(
+                dataclass_replace(first, part=_merged_part(group["parts"][0])),
+                dataclass_replace(second, part=_merged_part(group["parts"][1])),
+                summary_type(bits, ignore_vdw) or rows[0].interaction_type,
+                distance=min(distances) if distances else 0.0,
+                metadata=dict(rows[0].metadata),
+            )
+        )
+        score_columns.append(present.astype(float))
+        type_columns.append(bits)
+
+    order = sorted(range(len(merged)), key=lambda index: merged[index].key.to_token())
+    merged = [merged[index] for index in order]
+    tokens = [interaction.key.to_token() for interaction in merged]
+    shape = (n_frames, 0)
+    merged_scores = pd.DataFrame(
+        np.column_stack([score_columns[index] for index in order]) if order else np.zeros(shape),
+        index=scores.index,
+        columns=tokens,
+    )
+    merged_bits = pd.DataFrame(
+        np.column_stack([type_columns[index] for index in order]) if order else np.zeros(shape, dtype=TYPE_DTYPE),
+        index=scores.index,
+        columns=tokens,
+    )
+    return merged, merged_scores, merged_bits
+
+
 def build_fast_result(
     *,
     analyzer,
@@ -123,12 +213,27 @@ def build_fast_result(
     n_jobs=1,
     ligand_chemistry=None,
     water_contacts_only=False,
+    min_mean_score=MIN_MEAN_CONTACT_SCORE,
+    hbond_frames=None,
+    ignore_vdw_in_label=False,
 ):
-    """Contacts and score columns from the per-frame traces.
+    """Contacts, score columns, and per-frame type bits from the per-frame traces.
 
-    A pair with a contact score takes one type: metal coordination, halogen
-    bond, π–π, or cation–π (checked in that order) when detected on any
-    frame, and otherwise a type from residue roles.
+    A contact whose mean score is below ``min_mean_score`` is left out.
+
+    Each residue pair is one contact. On each frame where it scores or has a
+    π–π, cation–π, metal, or halogen-bond detection, its ``"types"`` channel
+    holds the bits (``type_bits.TYPE_BITS``) of every type
+    found on that frame: an H-bond (``hbond_frames``), a salt bridge or
+    hydrophobic contact (the atom-role flags of its trace), and π–π,
+    cation–π, metal, or halogen-bond detections; ``vdw`` when none is. With
+    binary scoring a detection frame also scores 1, as the detailed path
+    counts a contact present when any detector finds it. The
+    contact's type is the one that tops the most frames
+    (``type_bits.summary_type``, with ``ignore_vdw_in_label``). A trace
+    without per-frame flags, or a call without ``hbond_frames``, falls back
+    to types found on any frame. A water-site contact keeps one type, from
+    its waters on any frame.
 
     Each residue's part is the part that formed the contact on any frame, or
     ``wc`` when several did: the H-bonding atoms of a hydrogen bond, the
@@ -243,9 +348,58 @@ def build_fast_result(
         InteractionType.CATION_PI: catpi_detections,
     }
 
+    def legacy_type(res1, res2, res1_name, res2_name):
+        """One type for the pair from detections on any frame and residue roles."""
+        pair = (res1, res2)
+        if pair in metal_pairs:
+            return InteractionType.METAL
+        if pair in halogen_pairs:
+            return InteractionType.HALOGEN_BOND
+        if pair in pipi_pairs:
+            return InteractionType.PI_PI
+        if pair in catpi_pairs:
+            return InteractionType.CATION_PI
+        return classify_fast_pair(res1, res2, res1_name, res2_name, hbond_map, ligand_chemistry)
+
+    def pair_type_bits(pair, contact_scores, res1_name, res2_name):
+        """Per-frame type bits of a solute or individual-water contact."""
+        scores = contact_scores.densify(trajectory_length)
+        present = np.asarray(scores) > 0
+        if contact_scores.flags is None:
+            bit = TYPE_BITS[legacy_type(pair[0], pair[1], res1_name, res2_name)]
+            return np.where(present, bit, 0).astype(TYPE_DTYPE)
+        bits = np.asarray(contact_scores.flags, dtype=TYPE_DTYPE).copy()
+        if res1_name.upper() in DISULFIDE_CYSTEINES and res2_name.upper() in DISULFIDE_CYSTEINES:
+            # As in the detailed detector, a disulfide is not a hydrophobic contact.
+            bits &= ~TYPE_BITS[InteractionType.HYDROPHOBIC]
+        hbond_bit = TYPE_BITS[InteractionType.HBOND]
+        if hbond_frames is not None:
+            frames = hbond_frames.get(pair)
+            if frames is not None and len(frames):
+                bits[np.asarray(frames, dtype=np.int64)] |= hbond_bit
+        elif pair in hbond_map:
+            bits |= hbond_bit
+        detected = np.zeros(trajectory_length, dtype=bool)
+        for int_type, detections in typed_detections.items():
+            trace = detections.get(pair)
+            if trace is None:
+                continue
+            if trace.scores is not None:
+                frames = np.asarray(trace.scores) > 0
+                bits[frames] |= TYPE_BITS[int_type]
+                detected |= frames
+            else:
+                bits[present] |= TYPE_BITS[int_type]
+        # A geometric detection marks the pair present, as on the detailed path,
+        # even when no heavy atoms are within the contact cutoff (stacked rings).
+        bits[~(present | detected)] = 0
+        return with_vdw_fallback(bits, present)
+
+    type_columns = []
+    binary = getattr(analyzer.scorer, "name", "") == "binary"
+
     for (res1, res2), contact_scores in scores_for_result.items():
-        avg_score = contact_scores.mean(trajectory_length)
-        if avg_score < MIN_MEAN_CONTACT_SCORE:
+        if not contact_scores.passes(trajectory_length, min_mean_score):
             continue
 
         res1_name, chain1, coord1, is_water1, number1 = lookup(res1)
@@ -257,40 +411,46 @@ def build_fast_result(
         ):
             continue
 
-        if (res1, res2) in metal_pairs:
-            int_type = InteractionType.METAL
-        elif (res1, res2) in halogen_pairs:
-            int_type = InteractionType.HALOGEN_BOND
-        elif (res1, res2) in pipi_pairs:
-            int_type = InteractionType.PI_PI
-        elif (res1, res2) in catpi_pairs:
-            int_type = InteractionType.CATION_PI
-        elif is_water_cluster1 or is_water_cluster2:
-            if (res1, res2) in clustered_metal_pairs:
+        pair = (res1, res2)
+        if is_water_cluster1 or is_water_cluster2:
+            if pair in metal_pairs or pair in clustered_metal_pairs:
                 int_type = InteractionType.METAL
-            elif (res1, res2) in clustered_hbond_pairs:
+            elif pair in clustered_hbond_pairs:
                 int_type = InteractionType.HBOND
             else:
                 int_type = InteractionType.VDW
+            present = np.asarray(contact_scores.densify(trajectory_length)) > 0
+            bits = np.where(present, TYPE_BITS[int_type], 0).astype(TYPE_DTYPE)
         else:
-            int_type = classify_fast_pair(
-                res1, res2, res1_name, res2_name, hbond_map, ligand_chemistry
+            bits = pair_type_bits(pair, contact_scores, res1_name, res2_name)
+            int_type = summary_type(bits, ignore_vdw_in_label) or legacy_type(
+                res1, res2, res1_name, res2_name
             )
 
-        pair = (res1, res2)
         if int_type == InteractionType.HBOND:
             if is_water_cluster1 or is_water_cluster2:
                 typed_bits = site_hbond_parts(pair, residue_is_first=is_water_cluster2)
             else:
                 typed_bits = hbond_parts(pair)
         elif int_type in (InteractionType.SALT_BRIDGE, InteractionType.HYDROPHOBIC):
-            typed_bits = _ROLE_PARTS
+            # The parts of the atoms that formed it, as the detailed detectors
+            # report them; side chain for a trace without them.
+            recorded = getattr(contact_scores, "type_parts", (0, 0, 0, 0))
+            offset = 0 if int_type == InteractionType.SALT_BRIDGE else 2
+            typed_bits = tuple(recorded[offset:offset + 2])
+            if not any(typed_bits):
+                typed_bits = _ROLE_PARTS
         else:
             typed = typed_detections.get(int_type, {}).get(pair)
             typed_bits = None if typed is None else typed.parts
         res1_part, res2_part = parts_of(pair, typed_bits, contact_scores.parts)
 
-        score_columns.append(contact_scores.densify(trajectory_length))
+        column = contact_scores.densify(trajectory_length)
+        if binary:
+            # Binary: present on each frame with a contact or a geometric detection.
+            column = np.maximum(column, (bits != 0).astype(column.dtype))
+        score_columns.append(column)
+        type_columns.append(bits)
         interactions.append(
             Interaction(
                 Endpoint.from_residue(
@@ -313,7 +473,7 @@ def build_fast_result(
         )
 
     def strong(trace):
-        return trace is not None and trace.mean(trajectory_length) >= MIN_MEAN_CONTACT_SCORE
+        return trace is not None and trace.passes(trajectory_length, min_mean_score)
 
     def add_geometry_only(detections, int_type):
         """Add geometric contacts the loop above did not.
@@ -340,7 +500,11 @@ def build_fast_result(
             res1_part, res2_part = parts_of(
                 pair, detection_scores.parts, None if score_trace is None else score_trace.parts
             )
-            score_columns.append(pair_scores.densify(trajectory_length))
+            pair_column = pair_scores.densify(trajectory_length)
+            score_columns.append(pair_column)
+            type_columns.append(
+                np.where(np.asarray(pair_column) > 0, TYPE_BITS[int_type], 0).astype(TYPE_DTYPE)
+            )
             interactions.append(
                 Interaction(
                     Endpoint.from_residue(
@@ -380,9 +544,15 @@ def build_fast_result(
         f"{n_metal} metal, {n_halogen} halogen-bond)",
     )
 
+    tokens = [interaction.key.to_token() for interaction in interactions]
+    types_df = pd.DataFrame(
+        np.column_stack(type_columns) if type_columns else np.zeros((trajectory_length, 0), dtype=TYPE_DTYPE),
+        columns=tokens,
+    )
     return ContactResult(
         interactions=interactions,
         scores=scores_df,
+        score_channels={TYPES_CHANNEL: types_df},
         scoring_type=analyzer.scorer.name,
         source_file=source_file,
         metadata={
@@ -406,5 +576,6 @@ def build_fast_result(
             "metal_pairs_detected": len(metal_pairs),
             "halogen_pairs_detected": len(halogen_pairs),
             "n_jobs": n_jobs,
+            "ignore_vdw_in_label": bool(ignore_vdw_in_label),
         },
     )

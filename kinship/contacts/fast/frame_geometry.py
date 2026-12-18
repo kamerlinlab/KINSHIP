@@ -87,27 +87,45 @@ def score_frame_pairs(
     frame_minima,
     frame_parts,
     atom_parts=None,
+    frame_flags=None,
+    atom_roles=None,
+    role_cutoffs=None,
+    frame_type_parts=None,
 ):
     """Record this frame's distance-based contacts without storing other frames.
 
-    ``frame_parts`` gets the part bits of each residue in contact.
+    ``frame_parts`` gets the part bits of each residue in contact,
+    ``frame_flags`` the hydrophobic and salt-bridge type bits found from
+    ``atom_roles`` (``role_cutoffs`` is ``(hydrophobic, salt bridge)`` in Å),
+    and ``frame_type_parts`` the parts that formed them (``score_residue_pairs``).
     """
-    first, second, scores, minima, first_parts, second_parts = score_residue_pairs(
+    cutoffs = dict(zip(("hydrophobic_cutoff", "salt_bridge_cutoff"), role_cutoffs or ()))
+    first, second, scores, minima, first_parts, second_parts, flags, type_parts = score_residue_pairs(
         positions,
         atom_resids,
         protein_resids,
         min_sequence_separation,
         scorer,
         atom_parts,
+        atom_roles,
+        **cutoffs,
     )
     frame_scores.clear()
     frame_minima.clear()
     frame_parts.clear()
+    if frame_flags is not None:
+        frame_flags.clear()
+    if frame_type_parts is not None:
+        frame_type_parts.clear()
     for index in range(first.shape[0]):
         pair = (int(first[index]), int(second[index]))
         frame_scores[pair] = float(scores[index])
         frame_minima[pair] = float(minima[index])
         frame_parts[pair] = (int(first_parts[index]), int(second_parts[index]))
+        if frame_flags is not None and flags[index]:
+            frame_flags[pair] = int(flags[index])
+            if frame_type_parts is not None:
+                frame_type_parts[pair] = tuple(int(bits) for bits in type_parts[index])
 
 
 def detected_parts(interactions, pair):

@@ -8,7 +8,7 @@ import warnings
 from dataclasses import dataclass
 from typing import Any, Optional, Tuple
 
-from kinship.core.constants import DEFAULT_WATER_NAMES, SITE_CUTOFF
+from kinship.core.constants import DEFAULT_WATER_NAMES, MIN_MEAN_CONTACT_SCORE, SITE_CUTOFF
 from kinship.contacts.fast.active_region import active_region_selections
 from kinship.contacts.selections import water_shell_selection
 
@@ -43,6 +43,9 @@ class AnalysisOptions:
     site_cutoff: float = SITE_CUTOFF
     water_model: str = "TIP3P"
     scratch_dir: Optional[str] = None
+    min_mean_score: float = MIN_MEAN_CONTACT_SCORE
+    ignore_vdw_in_label: bool = False
+    merge_types: bool = False
 
     def __post_init__(self):
         if self.water_mode not in ("clustered", "individual"):
@@ -50,6 +53,8 @@ class AnalysisOptions:
                 "water_mode selection is invalid. Valid options are 'clustered' or 'individual'."
             )
         validate_stride_jobs(self.stride, self.n_jobs)
+        if not 0.0 <= self.min_mean_score <= 1.0:
+            raise ValueError(f"min_mean_score must be between 0 and 1, got {self.min_mean_score}")
         names = self.water_names or DEFAULT_WATER_NAMES
         object.__setattr__(self, "water_names", tuple(sorted({str(name) for name in names})))
 
@@ -159,12 +164,24 @@ def _unused_names(mode: str, options: AnalysisOptions) -> set[str]:
     water_mode = options.water_mode
     active_region = options.active_region
     if mode == "single-frame":
-        names.update({"fast", "stride", "n_jobs", "scratch_dir", *_SITE_OPTIONS, *_REGION_OPTIONS})
-    elif mode == "detailed" and water_mode != "clustered":
-        # Detailed scratch files hold only the clustered-mode aligned trajectory.
-        names.update({"scratch_dir", *_SITE_OPTIONS})
-    elif water_mode != "clustered":
-        names.update(_SITE_OPTIONS)
+        names.update({
+            "fast", "stride", "n_jobs", "scratch_dir", "min_mean_score", "ignore_vdw_in_label",
+            "merge_types", *_SITE_OPTIONS, *_REGION_OPTIONS,
+        })
+    elif mode == "detailed":
+        # Detailed analysis keeps every contact it detects.
+        names.add("min_mean_score")
+        if not options.merge_types:
+            # Without merging, each detailed row has one type.
+            names.add("ignore_vdw_in_label")
+        if water_mode != "clustered":
+            # Detailed scratch files hold only the clustered-mode aligned trajectory.
+            names.update({"scratch_dir", *_SITE_OPTIONS})
+    else:
+        # The fast path always keeps one row per residue pair.
+        names.add("merge_types")
+        if water_mode != "clustered":
+            names.update(_SITE_OPTIONS)
     if not include_waters:
         # The active region limits waters only.
         names.update(_WATER_OPTIONS, _REGION_OPTIONS)

@@ -77,4 +77,6 @@ from kinship.chemistry.residue_spec import CustomResidue
 
 CUSTOM_RESIDUES = [
     # Add CustomResidue(...) entries here.
+    # Modified, metal-coordinating aspartate (deprotonated; OD1/OD2 as in ASP).
+    CustomResidue("ASX", one_letter="D", like="ASP"),
 ]

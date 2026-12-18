@@ -38,7 +38,8 @@ from kinship.contacts.fast.hits import (
     load_kept_scores,
     merge_traces,
 )
-from kinship.contacts.fast.pairs import atom_part_bits
+from kinship.contacts.fast.pairs import HYDROPHOBIC_CUTOFF, SALT_BRIDGE_CUTOFF, atom_part_bits
+from kinship.contacts.fast.roles import atom_role_bits
 from kinship.contacts.fast.result_builder import build_fast_result
 from kinship.contacts.fast.water import remap_frame_contacts_to_sites, water_atom_contact_ids
 from kinship.core.interaction_types import InteractionType
@@ -137,7 +138,7 @@ def analyze_trajectory_fast(
                 if options.include_waters
                 else solute_selection(ligand_selection)
             )
-        hbond_map = map_hbonds(
+        hbond_map, hbond_frames = map_hbonds(
             score_universe,
             hbond_selection,
             1 if aligned_trajectory else options.stride,
@@ -145,6 +146,8 @@ def analyze_trajectory_fast(
             topology=topology_path,
             trajectory=trajectory_path,
             water_names=options.water_names if options.include_waters else None,
+            with_frames=True,
+            **_hbond_criteria(analyzer),
         )
         logger.info("Found %s H-bond pairs", len(hbond_map))
 
@@ -167,6 +170,10 @@ def analyze_trajectory_fast(
             ),
             cluster_centers=cluster_centers_dict,
             hbond_pairs=frozenset(hbond_map.keys()),
+            role_cutoffs=(
+                _detector_cutoff(analyzer, InteractionType.HYDROPHOBIC, HYDROPHOBIC_CUTOFF),
+                _detector_cutoff(analyzer, InteractionType.SALT_BRIDGE, SALT_BRIDGE_CUTOFF),
+            ),
             water_selection=water_selection,
             ligand_selection=ligand_selection,
             ligand_chemistry=ligand_chemistry,
@@ -185,7 +192,12 @@ def analyze_trajectory_fast(
         )
 
         traces = merge_traces(chunk["traces"] for chunk in chunk_results)
-        load_kept_scores([chunk["hit_log"] for chunk in chunk_results], traces, trajectory_length)
+        load_kept_scores(
+            [chunk["hit_log"] for chunk in chunk_results],
+            traces,
+            trajectory_length,
+            min_mean_score=options.min_mean_score,
+        )
         clustered_pair_to_water_resids: Dict[Tuple[int, int], Set[int]] = {}
         clustered_hbond_pairs: Set[Tuple[int, int]] = set()
         clustered_metal_pairs: Set[Tuple[int, int]] = set()
@@ -209,6 +221,7 @@ def analyze_trajectory_fast(
             residue_names=residue_names,
             protein_resids=chunk_results[-1]["protein_resids"],
             hbond_map=hbond_map,
+            hbond_frames=hbond_frames,
             all_contact_scores=traces[KIND_CONTACT],
             clustered_contact_scores=traces[KIND_CLUSTERED],
             clustered_pair_to_water_resids=clustered_pair_to_water_resids,
@@ -222,8 +235,26 @@ def analyze_trajectory_fast(
             n_jobs=n_jobs,
             ligand_chemistry=ligands_by_resid,
             water_contacts_only=options.water_contacts_only and options.include_waters,
+            min_mean_score=options.min_mean_score,
+            ignore_vdw_in_label=options.ignore_vdw_in_label,
         )
     return result
+
+
+def _hbond_criteria(analyzer) -> dict:
+    """Donor-acceptor cutoff and minimum D-H-A angle of the analyzer's H-bond detector."""
+    detector = analyzer.detectors.get(InteractionType.HBOND)
+    if detector is None:
+        return {}
+    return {
+        "d_a_cutoff": float(detector.cutoff),
+        "angle_cutoff": float(detector.angle_ideal - detector.angle_tolerance),
+    }
+
+
+def _detector_cutoff(analyzer, interaction_type, default: float) -> float:
+    detector = analyzer.detectors.get(interaction_type)
+    return float(getattr(detector, "cutoff", default)) if detector is not None else default
 
 
 def _water_atomgroup(universe, selection: Optional[str]):
@@ -279,8 +310,12 @@ def _score_frame_chunk(
     frame_scores = {}
     frame_minima = {}
     frame_parts = {}
+    frame_flags = {}
+    frame_type_parts = {}
     ligand_resids = sorted({int(resid) for resid, _ in config.ligand_chemistry})
     solute_parts = atom_part_bits(protein_heavy, ligand_resids)
+    ligands_by_resid = {int(resid): chemistry for (resid, _), chemistry in config.ligand_chemistry.items()}
+    solute_roles = atom_role_bits(protein_heavy, ligands_by_resid)
 
     for local_index, trajectory_index in enumerate(frame_indices):
         universe.trajectory[trajectory_index]
@@ -290,12 +325,15 @@ def _score_frame_chunk(
             positions = np.vstack((protein_heavy.positions, water_positions))
             atom_resids = np.concatenate((protein_heavy.resids, water_atom_contact_ids(water_heavy)))
             atom_parts = np.concatenate((solute_parts, atom_part_bits(water_heavy)))
+            # Waters are neither hydrophobic nor charged.
+            atom_roles = np.concatenate((solute_roles, np.zeros(len(water_positions), dtype=np.int64)))
             water_contact_ids = water_atom_contact_ids(water_heavy)
         else:
             water_positions = None
             positions = protein_heavy.positions
             atom_resids = protein_heavy.resids
             atom_parts = solute_parts
+            atom_roles = solute_roles
             water_contact_ids = None
 
         score_frame_pairs(
@@ -308,6 +346,10 @@ def _score_frame_chunk(
             frame_minima=frame_minima,
             frame_parts=frame_parts,
             atom_parts=atom_parts,
+            frame_flags=frame_flags,
+            atom_roles=atom_roles,
+            role_cutoffs=config.role_cutoffs,
+            frame_type_parts=frame_type_parts,
         )
         hits = FrameHits()
         detect_frame_geometry(
@@ -347,7 +389,15 @@ def _score_frame_chunk(
         else:
             kept_scores = frame_scores
         for pair, score in kept_scores.items():
-            hits.add(KIND_CONTACT, pair, score, frame_minima.get(pair), frame_parts.get(pair))
+            hits.add(
+                KIND_CONTACT,
+                pair,
+                score,
+                frame_minima.get(pair),
+                frame_parts.get(pair),
+                frame_flags.get(pair, 0),
+                frame_type_parts.get(pair),
+            )
         recorder.record(first_position + local_index, hits)
         if (local_index + 1) % 100 == 0:
             print(

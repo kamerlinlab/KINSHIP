@@ -12,7 +12,7 @@ and for trajectories with `fast=False`.
 
 | Type | Name in results | Criterion (defaults) |
 |---|---|---|
-| Salt bridge | `saltbridge` | Oppositely charged atoms within 4.5 Å. Positive: Lys, Arg, protonated His (HIP/HSP), and ligand ammonium, amidinium, guanidinium, imidazolium nitrogens. Negative: Asp, Glu, deprotonated Cys, phosphoresidues, the C-terminal carboxylate, nucleic-acid phosphates, and ligand carboxylate, phosphate, sulfonate oxygens. |
+| Salt bridge | `saltbridge` | Oppositely charged atoms within 4.5 Å. Positive: Lys, Arg, protonated His (HIP/HSP), the charged N-terminal amine, and ligand ammonium, amidinium, guanidinium, imidazolium nitrogens. Negative: Asp, Glu, deprotonated Cys, phosphoresidues, the C-terminal carboxylate, nucleic-acid phosphates, and ligand carboxylate, phosphate, sulfonate oxygens. |
 | Hydrogen bond | `hbond` | Donor–acceptor distance ≤ 3.5 Å and donor–hydrogen–acceptor angle within 45° of linear. A donor without hydrogen coordinates is skipped. |
 | Metal coordination | `metal` | A named ligand's metal atom within 3.0 Å of an O, S, or Se, or of an N without hydrogen and with fewer than three heavy neighbors, on any residue, waters included. The protein backbone N never coordinates. Coordination geometry is not checked. |
 | Halogen bond | `halogenbond` | A ligand Cl, Br, or I bonded to carbon (C–X), within 4.0 Å of an acceptor A (the same lone-pair atoms as metal coordination, on a non-water residue) bonded to a heavy atom Y, with C–X···A within 30° of 165° and X···A–Y within 30° of 120°. F is not a donor. |
@@ -81,7 +81,7 @@ Each side of a contact records which part of the residue is involved:
 
 | Part | Meaning |
 |---|---|
-| `mc` | Protein main chain (backbone N, CA, C, O) |
+| `mc` | Protein main chain (backbone N, CA, C, O, and the C-terminal oxygens, named OXT, O1/O2, OC1/OC2, or OT1/OT2 by force field) |
 | `sc` | Protein side chain |
 | `bb` | Nucleotide phosphate backbone (P, its oxygens, O5′, O3′) |
 | `su` | Nucleotide sugar (C1′–C5′, O4′, O2′) |
@@ -118,8 +118,10 @@ pair. vdW is a per-frame fallback, recorded only in frames where no other
 type was found for that pair, so it marks a different state: touching, with
 no specific contact.
 
-On the fast trajectory path, each residue pair has one type, so contacts do
-not overlap there.
+On the fast trajectory path, and on the detailed path with
+`merge_types=True`, each residue pair is one contact, so contacts do not
+overlap there. Which types it had on each frame is kept in its per-frame
+types (see [Per-frame types](#per-frame-types-and-the-label)).
 
 KIF and WatCon importance tables merge overlapping contacts into one row by
 default, keeping each contact's score. See
@@ -147,24 +149,55 @@ with charges, and it types contacts differently:
 
 | Type | Fast path |
 |---|---|
-| Hydrogen bond | MDAnalysis hydrogen-bond analysis over the whole trajectory, once: donor–acceptor ≤ 3.0 Å and angle ≥ 150°. Donors are N, O, S with a hydrogen; acceptors are oxygens and atoms with a charge below −0.5; massless virtual sites are skipped. |
-| Salt bridge | The two residues carry opposite charges (from residue and ligand roles) |
-| Hydrophobic | Both residues are hydrophobic |
+| Hydrogen bond | MDAnalysis hydrogen-bond analysis over the whole trajectory, once, with the detailed detector's criteria: donor–acceptor ≤ 3.5 Å and angle ≥ 135°. Donors are N, O, S with a hydrogen within 1.4 Å; acceptors are oxygens and atoms with a charge below −0.5, except nitrogens that carry a hydrogen; massless virtual sites are skipped. |
+| Salt bridge | On each frame, a positive and a negative atom within 4.5 Å: the detailed detector's charged side-chain atoms, a ligand's charged atoms, the C-terminal carboxylate (O with OXT, O1/O2, OC1/OC2, or OT1/OT2), and the N of a charged N-terminus (a residue with H1–H3, HT1–HT3, or HN1–HN3) |
+| Hydrophobic | On each frame, side-chain carbons (not CA or C) of two hydrophobic residues, or a ligand's non-polar atoms, within 4.0 Å |
 | π–π, cation–π | The detailed detectors, on each frame, for aromatic and cationic candidate pairs |
 | Metal coordination, halogen bond | The detailed detectors, on each frame, for that frame's contacts of a ligand with metal atoms or halogen-bond donors that are within the detector cutoff. A water within 3.0 Å of a metal coordinates it. |
 | Base pairing, base stacking | Not detected; nucleic-acid trajectories always use the detailed path |
 | Van der Waals | Any other close pair (`vdw`) |
 
-On the fast path, each residue pair has one type. A pair detected on any
-frame as metal coordination, a halogen bond, π–π, or cation–π takes the first
-of these, in that order; other pairs are typed from residue roles. Its parts
-are those that formed it on any frame (`wc` when several did): the
-hydrogen-bonding atoms, the atoms the geometric detector reports, the side
-chain for a salt bridge or hydrophobic contact, or, for `vdw`, the atoms
-within 4.5 Å of the other residue.
+Main-chain atoms, other than the charged termini (the C-terminal
+carboxylate and the N-terminal amine), are never hydrophobic or charged, so a main-chain contact is never a hydrophobic
+contact or a salt bridge.
+
+On the fast path, each residue pair is one contact, typed from its frames
+(see below). Its parts are those that formed it on any frame (`wc` when
+several did): the hydrogen-bonding atoms, the atoms the geometric detector
+reports, the charged or non-polar atoms of a salt bridge or hydrophobic
+contact (main chain for a terminus), or, for
+`vdw`, the atoms within 4.5 Å of the other residue.
 `interaction_types` only turns those four geometric types off.
 See [Trajectory analysis](../user-guide/trajectory.md) for when to use each
 path.
+
+## Per-frame types and the label
+
+Every trajectory result has a `"types"` score channel
+(`result.score_channels["types"]`), with the same shape as the scores. Each
+value is an integer whose bits (`kinship.core.type_bits.TYPE_BITS`) are the
+types found for that contact on that frame, and 0 where the contact is
+absent. `vdw` is set only on frames with no more specific type. Several
+specific types can share a frame, for example `hbond` and `hydrophobic`.
+
+A frame counts once, for its top type in this order: base pair, base
+stacking, salt bridge, hydrogen bond, metal coordination, halogen bond,
+cation–π, π–π, hydrophobic, van der Waals. A contact's type is the one that
+tops the most of its frames; a tie goes to the higher priority. With
+`analyze(..., ignore_vdw_in_label=True)`, it is the most common type other
+than `vdw` whenever the contact has one, and `vdw` only when it has nothing
+else.
+
+```python
+result.type_fractions()            # per contact, fraction of frames topped by each type
+result.type_fractions(count="any") # every type on a frame counts
+result.type_timeline(res1_num=20, res2_num=281, all_types=True)  # "hbond+hydrophobic", "vdw", "", ...
+result.relabel_types(ignore_vdw=True)  # copy with labels drawn again; no re-analysis
+```
+
+The frames where `type_timeline` changes value are the transitions between
+interaction types. The detailed path without `merge_types` keeps one contact
+per type, so each of its contacts has only its own type in the channel.
 
 ## Scores
 

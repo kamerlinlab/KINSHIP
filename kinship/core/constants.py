@@ -10,7 +10,9 @@ MAX_HEAVY_DIST = 6.0  # Max heavy atom distance for contact scoring
 # Fast trajectory memory and score gates. Edit these here.
 # An 8 Å water sphere is a few hundred molecules. A full solvent box is not.
 MAX_WATER_MOLECULES = 8200
-# Mean sigmoid score below this is dropped and is not reloaded from the hit log.
+# Default for analyze(min_mean_score=...): in fast trajectory analysis a contact
+# whose mean score (binary: occupancy) is below this is dropped and is not
+# reloaded from the hit log. Detailed analysis keeps every contact.
 MIN_MEAN_CONTACT_SCORE = 0.1
 # GRO residue numbers wrap at 100000, so a water can share a resid with the
 # solute. Water contact IDs start here, plus the unique residue index.

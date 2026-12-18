@@ -117,6 +117,17 @@ class ContactResult:
     def __post_init__(self) -> None:
         if self.scores is not None:
             self.score_channels.setdefault(self.scoring_type, self.scores)
+        # Channel columns follow the contacts by position; name them by the
+        # current tokens, which change when an endpoint is relabelled.
+        tokens = None
+        for name, channel in list(self.score_channels.items()):
+            if name == self.scoring_type or channel.shape[1] != len(self.interactions):
+                continue
+            tokens = tokens or [interaction.key.to_token() for interaction in self.interactions]
+            if list(channel.columns) != tokens:
+                channel = channel.copy()
+                channel.columns = tokens
+                self.score_channels[name] = channel
         self.validate()
         if self.scores is not None:
             # Each interaction's occupancy follows the scores, as get_occupancies
@@ -233,7 +244,22 @@ class ContactResult:
         """
         if self.scores is None or self.scores.empty:
             return None
+        index = self._find_contact(
+            res1_num, res2_num, res1_name, res2_name, interaction_type, res1_part, res2_part
+        )
+        return None if index is None else self.scores.iloc[:, index]
 
+    def _find_contact(
+        self,
+        res1_num=None,
+        res2_num=None,
+        res1_name=None,
+        res2_name=None,
+        interaction_type=None,
+        res1_part=None,
+        res2_part=None,
+    ) -> Optional[int]:
+        """Position of the contact matching these fields in either residue order, as in get_scores_for_contact."""
         def matches(endpoint, number, name, part) -> bool:
             return (
                 (number is None or endpoint.number == number)
@@ -271,9 +297,120 @@ class ContactResult:
             warnings.warn(
                 f"{len(found)} contacts match ({listed}{more}); returning the first. "
                 "Pass interaction_type, res1_part, and res2_part to pick one.",
-                stacklevel=2,
+                stacklevel=3,
             )
-        return self.scores.iloc[:, found[0]]
+        return found[0]
+
+    def _type_bits(self) -> pd.DataFrame:
+        """The ``"types"`` channel (frames x contacts, by token); raises when the result has none."""
+        from kinship.core.type_bits import TYPES_CHANNEL
+
+        channel = self.score_channels.get(TYPES_CHANNEL)
+        if channel is None or channel.shape[1] != len(self.interactions):
+            raise ValueError(
+                "This result has no per-frame types channel. Trajectory analyses "
+                "record one; single structures and loaded KIN/KIF files do not."
+            )
+        return channel
+
+    def type_fractions(self, count: str = "top") -> pd.DataFrame:
+        """Fraction of each contact's frames for each interaction type.
+
+        One row per contact (indexed by token), one column per type. With
+        ``count="top"`` each frame counts once, for its top-priority type
+        (``kinship.core.type_bits.TYPE_PRIORITY``), so a row sums to 1. With
+        ``count="any"`` every type found on a frame counts.
+        """
+        from kinship.core.type_bits import TYPE_PRIORITY, type_fractions
+
+        channel = self._type_bits()
+        rows = [type_fractions(channel.iloc[:, index].to_numpy(), count) for index in range(channel.shape[1])]
+        return pd.DataFrame(
+            [[row[kind] for kind in TYPE_PRIORITY] for row in rows],
+            index=channel.columns,
+            columns=[kind.value for kind in TYPE_PRIORITY],
+        )
+
+    def type_timeline(
+        self,
+        res1_num: Optional[int] = None,
+        res2_num: Optional[int] = None,
+        res1_name: Optional[str] = None,
+        res2_name: Optional[str] = None,
+        interaction_type: Optional[str] = None,
+        res1_part: Optional[str] = None,
+        res2_part: Optional[str] = None,
+        all_types: bool = False,
+    ) -> Optional[pd.Series]:
+        """Per-frame interaction types of one contact, found as in ``get_scores_for_contact``.
+
+        Each frame holds its top-priority type (``"hbond"``, ``"vdw"``, ...),
+        or ``""`` where the contact is absent; with ``all_types``, every type
+        found on the frame joined by ``"+"`` (``"hbond+hydrophobic"``). The
+        frames where the value changes are the transitions. None when no
+        contact matches.
+        """
+        from kinship.core.type_bits import decode_type_bits
+
+        channel = self._type_bits()
+        index = self._find_contact(
+            res1_num, res2_num, res1_name, res2_name, interaction_type, res1_part, res2_part
+        )
+        if index is None:
+            return None
+        bits = channel.iloc[:, index]
+
+        def label(value):
+            types = decode_type_bits(value)
+            if not types:
+                return ""
+            return "+".join(kind.value for kind in types) if all_types else types[0].value
+
+        return bits.map(label).rename(channel.columns[index])
+
+    def relabel_types(self, ignore_vdw: bool = False) -> "ContactResult":
+        """Copy with each contact's type set again from its per-frame types.
+
+        The type is the one that tops the most frames; with ``ignore_vdw``,
+        the most common type other than ``vdw`` whenever the contact has one.
+        Scores and score channels are kept, under the new contact tokens.
+        """
+        from kinship.core.type_bits import summary_type
+
+        channel = self._type_bits()
+        interactions = []
+        for index, interaction in enumerate(self.interactions):
+            kind = summary_type(channel.iloc[:, index].to_numpy(), ignore_vdw)
+            interactions.append(
+                interaction
+                if kind is None or kind == interaction.interaction_type
+                else dataclass_replace(interaction, interaction_type=kind)
+            )
+        tokens = [interaction.key.to_token() for interaction in interactions]
+        if len(set(tokens)) != len(tokens):
+            raise ValueError(
+                "Relabelling would give two contacts the same identity. Relabel a result "
+                "with one contact per residue pair (fast, or detailed with merge_types=True)."
+            )
+
+        def renamed(frame):
+            frame = frame.copy()
+            frame.columns = tokens
+            return frame
+
+        channels = {
+            name: renamed(frame)
+            for name, frame in self.score_channels.items()
+            if name != self.scoring_type and frame.shape[1] == len(interactions)
+        }
+        return ContactResult(
+            interactions=interactions,
+            scores=None if self.scores is None else renamed(self.scores),
+            scoring_type=self.scoring_type,
+            source_file=self.source_file,
+            metadata={**self.metadata, "ignore_vdw_in_label": bool(ignore_vdw)},
+            score_channels=channels,
+        )
     
     def _occupancy_values(self) -> List[float]:
         """Occupancy of each interaction, by position; see ``get_occupancies``."""

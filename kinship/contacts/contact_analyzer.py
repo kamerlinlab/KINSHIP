@@ -12,6 +12,7 @@ import numpy as np
 from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 
+from kinship.chemistry.registry import MAIN_CHAIN_PART_ATOMS
 from kinship.core.interaction_types import InteractionType
 from kinship.contacts.scorers import Scorer, get_scorer
 from kinship.contacts.detectors.base import (
@@ -38,7 +39,12 @@ from kinship.chemistry import DEFAULT_CHEMISTRY
 from kinship.chemistry.ligand import install_ligand_chemistry, perceive_ligands
 from kinship.core.endpoints import Endpoint, MoleculeKind
 from kinship.contacts.fast.parallel import worker_count
-from kinship.contacts.fast.result_builder import ContactPresence
+from kinship.contacts.fast.result_builder import (
+    ContactPresence,
+    detailed_type_bits,
+    merge_detailed_by_pair,
+)
+from kinship.core.type_bits import TYPES_CHANNEL
 from kinship.contacts.fast.trajectory import _trajectory_filename, analyze_trajectory_fast
 from kinship.contacts.trajectory_run import (
     find_density_sites,
@@ -63,6 +69,7 @@ from kinship.contacts.selections import (
 from kinship.core.constants import (
     DEFAULT_WATER_NAMES,
     MAX_CA_DIST,
+    MIN_MEAN_CONTACT_SCORE,
     MIN_SEQ_SEPARATION,
     POLAR_ATOM_NAMES,
     SITE_CUTOFF,
@@ -196,6 +203,9 @@ class ContactAnalyzer:
         site_cutoff: float = SITE_CUTOFF,
         water_model: str = "TIP3P",
         scratch_dir: Optional[str] = None,
+        min_mean_score: float = MIN_MEAN_CONTACT_SCORE,
+        ignore_vdw_in_label: bool = False,
+        merge_types: bool = False,
         ca_only: Optional[bool] = None,
     ) -> ContactResult:
         """
@@ -279,6 +289,28 @@ class ContactAnalyzer:
                   unchanged.
             scratch_dir: Directory for temporary alignment and hit files.
                   Default is the current working directory.
+            min_mean_score: Fast trajectory analysis drops a contact whose
+                  mean score over the analyzed frames is below this value
+                  (for binary scoring, its occupancy). Default 0.1
+                  (``MIN_MEAN_CONTACT_SCORE``). Pass 0.0 to keep every
+                  contact scored on at least one frame. Detailed analysis
+                  keeps every contact it detects.
+            ignore_vdw_in_label: How a contact with several types over the
+                  frames is labelled. Each trajectory result has a
+                  ``"types"`` score channel: per frame, the bits
+                  (``kinship.core.type_bits.TYPE_BITS``) of every type
+                  detected, with ``vdw`` only on frames with nothing more
+                  specific. A frame counts once, for its top type, and the
+                  label is the type that tops the most frames. With True, the
+                  label is the most common type other than ``vdw`` whenever
+                  the contact has one. Default False. Applies to fast
+                  analysis and to detailed analysis with ``merge_types``;
+                  ``ContactResult.relabel_types`` changes it afterwards.
+            merge_types: Detailed trajectory analysis only. If True, keep one
+                  row per residue pair, present on each frame where any
+                  interaction between them is detected, labelled as for
+                  ``ignore_vdw_in_label``, as the fast path does. Default
+                  False keeps one row per type and residue part.
             ca_only: Removed. Passing it raises TypeError. Candidate pairs
                   always use CA/C4'/P for protein and nucleic acid and every
                   heavy atom of named ligands and waters.
@@ -316,6 +348,9 @@ class ContactAnalyzer:
             site_cutoff=site_cutoff,
             water_model=water_model,
             scratch_dir=scratch_dir,
+            min_mean_score=min_mean_score,
+            ignore_vdw_in_label=ignore_vdw_in_label,
+            merge_types=merge_types,
         )
         universe = Universe(topology, trajectory) if trajectory else Universe(topology)
         return self._analyze_universe(universe, topology, trajectory, options)
@@ -543,13 +578,22 @@ class ContactAnalyzer:
             interactions = presence.interactions()
             scores = presence.scores(len(frame_indices))
             self._annotate_interaction_endpoints(interactions, score_universe, options.water_names)
+            if options.merge_types:
+                interactions, scores, type_bits = merge_detailed_by_pair(
+                    interactions, scores, options.ignore_vdw_in_label
+                )
+            else:
+                type_bits = detailed_type_bits(interactions, scores)
 
         return ContactResult(
             interactions=interactions,
             scores=scores,
             scoring_type="binary",  # 1 on each frame the contact is detected
             source_file=source_file,
+            score_channels={TYPES_CHANNEL: type_bits},
             metadata={
+                "merge_types": options.merge_types,
+                "ignore_vdw_in_label": options.ignore_vdw_in_label if options.merge_types else False,
                 "first_res": options.first_res,
                 "last_res": options.last_res,
                 "n_frames": n_frames,
@@ -649,7 +693,7 @@ class ContactAnalyzer:
             chemistry = DEFAULT_CHEMISTRY.get(atom.resname)
             if is_nucleic(chemistry):
                 return chemistry_part(chemistry, atom.name)
-            return "mc" if atom.name in {"N", "O", "OXT"} else "sc"
+            return "mc" if atom.name in MAIN_CHAIN_PART_ATOMS else "sc"
 
         def _add(atom_a, atom_b, dist: float) -> None:
             key = tuple(sorted((
