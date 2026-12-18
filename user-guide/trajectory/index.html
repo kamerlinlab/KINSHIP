@@ -2098,17 +2098,17 @@ the residue range, and working with a <code>ContactResult</code> applies here to
 </tr>
 <tr>
 <td>Salt bridges</td>
-<td>Residue pairs with opposite charges</td>
+<td>Charged atoms within 4.5 Å on each frame, as the detector</td>
 <td>Salt-bridge detector</td>
 </tr>
 <tr>
 <td>Hydrogen bonds</td>
-<td>MDAnalysis hydrogen-bond analysis, run once over the trajectory</td>
+<td>MDAnalysis hydrogen-bond analysis, run once over the trajectory, with the detector's cutoff and angle</td>
 <td>Hydrogen-bond detector on each frame</td>
 </tr>
 <tr>
 <td>Hydrophobic</td>
-<td>Pairs of hydrophobic residues</td>
+<td>Side-chain carbons within 4.0 Å on each frame, as the detector</td>
 <td>Hydrophobic detector</td>
 </tr>
 <tr>
@@ -2128,8 +2128,8 @@ the residue range, and working with a <code>ContactResult</code> applies here to
 </tr>
 <tr>
 <td>Contacts per residue pair</td>
-<td>One, of one type</td>
-<td>One per type and pair of parts, as for a single structure</td>
+<td>One, labelled by the type that tops most of its frames</td>
+<td>One per type and pair of parts, as for a single structure; one per pair with <code>merge_types=True</code></td>
 </tr>
 <tr>
 <td>Parts (<code>mc</code>, <code>sc</code>, <code>wc</code>)</td>
@@ -2159,26 +2159,36 @@ raises an error that tells you to use a charged topology or <code>fast=False</co
 <div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">detailed</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"protein.prmtop"</span><span class="p">,</span> <span class="s2">"trajectory.dcd"</span><span class="p">,</span> <span class="n">fast</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">stride</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
 </span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Detailed path: </span><span class="si">{</span><span class="n">detailed</span><span class="o">.</span><span class="n">n_interactions</span><span class="si">}</span><span class="s2"> contacts, scoring </span><span class="si">{</span><span class="n">detailed</span><span class="o">.</span><span class="n">scoring_type</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </span></code></pre></div>
-<p>The two paths classify contacts differently, so their contact counts and type
-labels are not comparable. Analyze every system you plan to compare with the
-same path, scorer, and stride.</p>
+<p>With binary scoring, <code>min_mean_score=0.0</code>, and <code>merge_types=True</code> on the
+detailed path, the two paths give the same residue pairs and, for nearly
+every pair, the same label. Without <code>merge_types</code> the detailed path splits a
+pair into one contact per type and part, so its contact counts are not
+comparable with the fast path's. Analyze every system you plan to compare
+with the same path, scorer, and stride.</p>
+<p>Each trajectory result records the types found on every frame; see
+<a href="../../concepts/interaction-types/#per-frame-types-and-the-label">Per-frame types and the label</a>
+for <code>type_timeline</code>, <code>type_fractions</code>, <code>relabel_types</code>, and
+<code>ignore_vdw_in_label</code>.</p>
 <p>A fast contact's parts come from the atoms that formed it, as on the
 detailed path: the donor and acceptor of a hydrogen bond; the atoms the
 detector reports for π–π, cation–π, metal coordination, and halogen bonds;
-the side chain (<code>sc</code>, or <code>whole</code> for a ligand) for salt bridges and
-hydrophobic contacts, whose charged and non-polar atoms are side-chain atoms;
+the charged or non-polar atoms of salt bridges and hydrophobic contacts
+(side chain, <code>mc</code> for a charged terminus, <code>whole</code> for a ligand);
 and for <code>vdw</code> every heavy atom within 4.5 Å of the other residue (the van der
 Waals cutoff), or the closest atoms when none are that close. A side has one
 part when only that part formed the contact on every frame, and <code>wc</code>
 otherwise. Where the detailed path has, for example, <code>mc</code>, <code>sc</code>, and <code>wc</code>
 van der Waals contacts of one residue on different frames, the fast path has
-one <code>wc</code> contact. A fast hydrogen bond can have fewer parts than the
-detailed one, since its criteria are stricter.</p>
+one <code>wc</code> contact.</p>
 <p>The fast path finds hydrogen bonds with MDAnalysis
-<code>HydrogenBondAnalysis</code> (donor–acceptor ≤ 3.0 Å, donor–hydrogen–acceptor
-≥ 150°), stricter than the detailed detector (3.5 Å, within 45° of linear).
-Donors are N, O, and S atoms with a hydrogen; acceptors are oxygens and atoms
-with a charge below −0.5. Massless virtual sites, such as the TIP4P <code>MW</code>
+<code>HydrogenBondAnalysis</code>, using the analyzer's hydrogen-bond detector criteria
+(by default donor–acceptor ≤ 3.5 Å and donor–hydrogen–acceptor ≥ 135°, within
+45° of linear).
+Donors are N, O, and S atoms with a hydrogen within 1.4 Å (long enough for a
+cysteine S–H); acceptors are oxygens and atoms with a charge below −0.5,
+except nitrogens that carry a hydrogen (amides, amines, guanidinium,
+protonated histidine), which donate only, as in the detailed acceptor
+tables. Massless virtual sites, such as the TIP4P <code>MW</code>
 site, are never donors or acceptors, so water hydrogen bonds are measured
 between oxygens.</p>
 <p>Use the fast path for protein trajectories, especially when the scores feed
@@ -2186,9 +2196,12 @@ KIF. Use the detailed path for nucleic acids, for topologies without charges,
 when you need <code>interaction_types</code> to apply to every type, or when contact
 types must match single-structure analyses exactly.</p>
 <p>On the fast path a residue pair is scored from its closest heavy atoms on each
-frame. With <code>scoring="sigmoid"</code>, contacts whose mean score over the frames is
-below 0.1 (<code>MIN_MEAN_CONTACT_SCORE</code> in <code>kinship/core/constants.py</code>) are
-dropped. See <a href="../contacts/#scoring">Scoring</a> for the two scorers, and
+frame. Contacts whose mean score over the analyzed frames is below
+<code>min_mean_score</code> are dropped, with either scorer (for binary scoring the mean
+is the occupancy). The default is 0.1 (<code>MIN_MEAN_CONTACT_SCORE</code> in
+<code>kinship/core/constants.py</code>); pass <code>min_mean_score=0.0</code> to keep every contact.
+The detailed path keeps every contact it detects, so compare the two paths
+with <code>min_mean_score=0.0</code>. See <a href="../contacts/#scoring">Scoring</a> for the two scorers, and
 <a href="../../development/contacts-module/#fast-trajectory-path">Contacts module</a> for
 how the fast path works.</p>
 <h2 id="frames-parallel-runs-and-scratch-files">Frames, parallel runs, and scratch files<a class="headerlink" href="#frames-parallel-runs-and-scratch-files" title="Permanent link">&para;</a></h2>
