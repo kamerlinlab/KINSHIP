@@ -48,6 +48,10 @@ ligands. It combines functionality from
 - **Protein path networks (PPN).** Shortest-path betweenness from distal
   residues to a site, with significance against random sites, and hub and
   bottleneck roles.
+- **Dedicated plotting module.** KINSHIP has extra modules for plotting built
+  into kinship.visualization(), allowing for users to perform first-pass analyses
+  on ContactResult objects. Current options are residue-residue contact heatmaps and 
+  contact-CV correlation plots.
 - **Alignment by sequence or structure.** Pairwise, MUSCLE, or CE structural
   alignment for comparing homologs.
 - **Modularity.** KINSHIP is split into modules by task, for readability and
