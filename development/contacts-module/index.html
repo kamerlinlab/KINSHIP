@@ -2186,8 +2186,9 @@ used only for traces without per-frame flags. <code>interaction_types</code> onl
 removes π–π and cation–π on the fast path.</p>
 <p><code>tests/test_fast_detailed_parity.py</code> runs both paths on the adk test
 trajectory (binary, every frame, <code>min_mean_score=0.0</code>, <code>merge_types=True</code>)
-and requires the same residue pairs, presence, per-frame type bits, and
-labels. A change to either path's detection rules must keep it passing.</p>
+and requires the same residue pairs, presence, per-frame type bits, labels,
+and parts, with and without <code>ignore_vdw_in_label</code>. A change to either path's
+detection or part rules must keep it passing.</p>
 <p>The detailed path builds the same channel: each contact's own type where it
 is present, or, with <code>merge_types=True</code>, the OR of a residue pair's contacts
 (<code>result_builder.merge_detailed_by_pair</code>).</p>
@@ -2198,8 +2199,16 @@ geometric detection keeps the parts its detector reports, and the H-bond
 index keeps the parts of every donor and acceptor seen. Salt bridges and
 hydrophobic contacts keep the parts of the atoms that formed them
 (<code>PairTrace.type_parts</code>), as the detailed detectors report them: side chain,
-or main chain for a charged terminus. <code>build_fast_result</code> labels each side with its
-one part, or <code>wc</code> when it has several.</p>
+or main chain for a charged terminus. Each hit in the log also carries the
+parts in contact on its frame (<code>hits.pack_parts</code>: first residue in the low
+nibble, second in the high), and kept contacts get them per frame
+(<code>PairTrace.frame_parts</code>). <code>build_fast_result</code> takes each side's parts from
+the labelled type only: the H-bond index, <code>type_parts</code>, or the detection's
+parts. For <code>vdw</code> it uses the per-frame parts of the frames whose only type is
+<code>vdw</code> (<code>vdw_frame_parts</code>), the frames where the detailed path records a van
+der Waals contact. It labels each side with its one part, or <code>wc</code> when it has
+several. <code>merge_detailed_by_pair</code> follows the same rule: it uses the parts of
+the labelled type's detailed rows, or <code>wc</code> when they disagree.</p>
 <p>With sigmoid scoring, each residue pair's score on a frame is the sum of
 <code>1 / (1 + exp(steepness * (d - midpoint)))</code> over atom pairs within the scorer
 cutoff. With either scorer, contacts whose mean score is below

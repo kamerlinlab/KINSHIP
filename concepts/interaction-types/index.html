@@ -1185,6 +1185,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#labels-on-the-fast-and-detailed-paths" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Labels on the fast and detailed paths
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#scores" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2019,6 +2030,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#labels-on-the-fast-and-detailed-paths" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Labels on the fast and detailed paths
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#scores" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2301,11 +2323,14 @@ with charges, and it types contacts differently:</p>
 carboxylate and the N-terminal amine), are never hydrophobic or charged, so a main-chain contact is never a hydrophobic
 contact or a salt bridge.</p>
 <p>On the fast path, each residue pair is one contact, typed from its frames
-(see below). Its parts are those that formed it on any frame (<code>wc</code> when
-several did): the hydrogen-bonding atoms, the atoms the geometric detector
-reports, the charged or non-polar atoms of a salt bridge or hydrophobic
-contact (main chain for a terminus), or, for
-<code>vdw</code>, the atoms within 4.5 Å of the other residue.
+(see below). Its parts are those of the atoms that formed its labelled type
+on any frame (<code>wc</code> when several did): the hydrogen-bonding atoms, the atoms
+the geometric detector reports, the charged or non-polar atoms of a salt
+bridge or hydrophobic contact (main chain for a terminus), or, for
+<code>vdw</code>, the atoms within 4.5 Å of the other residue on the frames with no
+more specific type. Its other types keep
+their frames in the <code>"types"</code> channel but not their parts (see
+<a href="#labels-on-the-fast-and-detailed-paths">Labels on the fast and detailed paths</a>).
 <code>interaction_types</code> only turns those four geometric types off.
 See <a href="../../user-guide/trajectory/">Trajectory analysis</a> for when to use each
 path.</p>
@@ -2331,6 +2356,139 @@ else.</p>
 <p>The frames where <code>type_timeline</code> changes value are the transitions between
 interaction types. The detailed path without <code>merge_types</code> keeps one contact
 per type, so each of its contacts has only its own type in the channel.</p>
+<h2 id="labels-on-the-fast-and-detailed-paths">Labels on the fast and detailed paths<a class="headerlink" href="#labels-on-the-fast-and-detailed-paths" title="Permanent link">&para;</a></h2>
+<p>With binary scoring the two trajectory paths find the same types on the
+same frames. They report them at different granularity:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Detailed (default)</th>
+<th>Detailed, <code>merge_types=True</code></th>
+<th>Fast</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Contacts per residue pair</td>
+<td>One per type and pair of parts</td>
+<td>One</td>
+<td>One</td>
+</tr>
+<tr>
+<td>Type</td>
+<td>The type its detector found</td>
+<td>The type that tops the most frames</td>
+<td>The type that tops the most frames</td>
+</tr>
+<tr>
+<td>Parts</td>
+<td>The parts that formed that type</td>
+<td>The parts that formed the labelled type, <code>wc</code> when several did</td>
+<td>The parts that formed the labelled type, <code>wc</code> when several did</td>
+</tr>
+<tr>
+<td>Occupancy</td>
+<td>Frames with that type between those parts</td>
+<td>Frames with any type</td>
+<td>Frames with any type</td>
+</tr>
+<tr>
+<td>Other types of the pair</td>
+<td>Separate contacts</td>
+<td>In the <code>"types"</code> channel</td>
+<td>In the <code>"types"</code> channel</td>
+</tr>
+</tbody>
+</table>
+<p>Only the detailed path's default output tells you which part formed each
+type. For example, it can show that a hydrogen bond goes through the main
+chain while the hydrophobic contact of the same pair goes through the side
+chain. The one-contact-per-pair results keep every type's frames in the
+<code>"types"</code> channel, but parts only for the label. They take those parts the
+same way, so fast and <code>merge_types=True</code> give the same contact, type, and
+parts for every pair:</p>
+<ul>
+<li>A specific type (hydrogen bond, salt bridge, hydrophobic, π–π, and so on)
+  takes the parts of the atoms that formed it, over every frame where it was
+  found.</li>
+<li><code>vdw</code> takes the parts of the heavy atoms within 4.5 Å of the other
+  residue, over the frames where van der Waals is the only type. Those are
+  the frames where the detailed path records a <code>vdw</code> contact.</li>
+</ul>
+<p><code>relabel_types()</code> changes only the type, because a result does not store the
+parts of the other types. A contact relabelled from <code>vdw</code> to <code>hydrophobic</code>
+keeps its <code>vdw</code> parts. If you need the parts of the new label, pass
+<code>ignore_vdw_in_label=True</code> to <code>analyze()</code> instead.</p>
+<p>The detailed contacts of one pair can share frames. <code>vdw</code> never shares a
+frame with a specific type, and the <code>mc</code>, <code>sc</code>, and <code>wc</code> van der Waals
+contacts of a pair never share one either. Specific types can share a frame,
+and so can hydrogen bonds through different parts. So adding up a pair's
+detailed occupancies can exceed the pair's occupancy. The one-contact
+results count each frame once, for its top type (<code>type_fractions()</code>), so
+they never overcount. Use <code>type_fractions(count="any")</code> to get the
+detailed-style figure for each type.</p>
+<p><strong>Example: Leu115–HL4 in a lactonase trajectory</strong> (binary, stride 10)</p>
+<table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Contacts</th>
+<th>Occupancy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Detailed</td>
+<td><code>hbond</code> <code>mc</code>–<code>whole</code></td>
+<td>10.0%</td>
+</tr>
+<tr>
+<td></td>
+<td><code>hydrophobic</code> <code>sc</code>–<code>whole</code></td>
+<td>29.7%</td>
+</tr>
+<tr>
+<td></td>
+<td><code>vdw</code> <code>sc</code>–<code>whole</code></td>
+<td>12.0%</td>
+</tr>
+<tr>
+<td></td>
+<td><code>vdw</code> <code>wc</code>–<code>whole</code></td>
+<td>0.5%</td>
+</tr>
+<tr>
+<td>Detailed, <code>merge_types=True</code></td>
+<td><code>hydrophobic</code> <code>sc</code>–<code>whole</code></td>
+<td>46.2%</td>
+</tr>
+<tr>
+<td>Fast</td>
+<td><code>hydrophobic</code> <code>sc</code>–<code>whole</code></td>
+<td>46.2%</td>
+</tr>
+</tbody>
+</table>
+<p>The detailed occupancies add up to 52.2%. The pair is in contact on 46.2% of
+frames: on about 6% the main-chain hydrogen bond and the side-chain
+hydrophobic contact are both present. For the fast contact,
+<code>type_fractions()</code> gives hbond 0.217, hydrophobic 0.513, vdw 0.271, which is
+10.0%, 23.7%, and 12.5% of all frames. The hydrogen-bond frames that were also
+hydrophobic count as hydrogen bonds. <code>type_fractions(count="any")</code> gives
+hydrophobic 0.643 (29.7%), as on the detailed path. Both one-contact
+results are <code>sc</code> because the label, hydrophobic, formed only through the
+side chain. Neither records the hydrogen bond's main-chain part, which only
+the detailed default shows.</p>
+<p>Which output to use:</p>
+<ul>
+<li>Use the detailed default to see which part of a residue forms each type.</li>
+<li>Use fast or <code>merge_types=True</code> for one contact per pair, with occupancies
+  that add up correctly, for example as features for KIF.</li>
+<li>To see what share of a pair's frames each type takes, and when it switches
+  between types, use <code>type_fractions()</code> and <code>type_timeline()</code> on either
+  one-contact result.</li>
+</ul>
 <h2 id="scores">Scores<a class="headerlink" href="#scores" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
