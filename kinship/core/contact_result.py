@@ -374,6 +374,9 @@ class ContactResult:
         The type is the one that tops the most frames; with ``ignore_vdw``,
         the most common type other than ``vdw`` whenever the contact has one.
         Scores and score channels are kept, under the new contact tokens.
+        Parts are kept too: a result does not store the parts of its other
+        types, so analyze with ``ignore_vdw_in_label=True`` to get the parts
+        of the new label.
         """
         from kinship.core.type_bits import summary_type
 

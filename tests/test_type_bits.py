@@ -332,14 +332,56 @@ def test_merged_detailed_rows_become_one_contact_per_pair():
     assert len(merged) == 1
     [contact] = merged
     assert contact.interaction_type == InteractionType.VDW
+    # Parts come from the labelled type's rows only, as on the fast path.
     parts = {endpoint.name: endpoint.part for endpoint in (contact.endpoint1, contact.endpoint2)}
-    assert parts == {"TRP": "wc", "HL4": "whole"}
+    assert parts == {"TRP": "mc", "HL4": "whole"}
     assert contact.distance == pytest.approx(2.9)
     assert merged_scores.iloc[:, 0].tolist() == [1, 1, 1, 1, 0]
     assert bits.iloc[:, 0].tolist() == [HB | HYD, HYD, VDW, VDW, 0]
 
     specific, _, _ = merge_detailed_by_pair(rows, scores, ignore_vdw=True)
     assert specific[0].interaction_type == InteractionType.HBOND
+    parts = {endpoint.name: endpoint.part for endpoint in (specific[0].endpoint1, specific[0].endpoint2)}
+    assert parts == {"TRP": "sc", "HL4": "whole"}
+
+
+def test_merged_parts_become_wc_when_rows_of_the_label_disagree():
+    from kinship.contacts.fast.result_builder import merge_detailed_by_pair
+
+    rows = [
+        _row(InteractionType.HBOND, "mc", "whole", 2.9),
+        _row(InteractionType.HBOND, "sc", "whole", 3.0),
+        _row(InteractionType.VDW, "sc", "whole", 3.9),
+    ]
+    scores = pd.DataFrame(
+        [[1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1]],
+        columns=[row.key.to_token() for row in rows],
+        dtype=float,
+    )
+    [contact], _, _ = merge_detailed_by_pair(rows, scores)
+    assert contact.interaction_type == InteractionType.HBOND
+    assert {contact.endpoint1.part, contact.endpoint2.part} == {"wc", "whole"}
+
+
+def test_fast_vdw_parts_come_from_frames_with_no_specific_type():
+    """Main chain touches only on hydrophobic frames, so the vdw contact is side chain, as in detailed."""
+    from kinship.contacts.fast.hits import pack_parts
+    from kinship.contacts.fast.pairs import PART_BITS
+
+    mc, sc = PART_BITS["mc"], PART_BITS["sc"]
+    trace = _trace([1, 1, 1, 1, 1, 0], [HYD, 0, 0, 0, 0, 0])
+    trace.parts = (mc | sc, mc | sc)
+    trace.frame_parts = np.array(
+        [pack_parts((mc | sc, mc | sc))] + [pack_parts((sc, sc))] * 4 + [0], dtype=np.uint8
+    )
+    [interaction] = _fast_result({(20, 30): trace}, {}, 6).interactions
+    assert interaction.interaction_type == InteractionType.VDW
+    assert (interaction.endpoint1.part, interaction.endpoint2.part) == ("sc", "sc")
+
+    # Without per-frame parts the contact keeps the parts of every frame.
+    trace.frame_parts = None
+    [interaction] = _fast_result({(20, 30): trace}, {}, 6).interactions
+    assert (interaction.endpoint1.part, interaction.endpoint2.part) == ("wc", "wc")
 
 
 def test_merge_options_warn_where_they_do_nothing():

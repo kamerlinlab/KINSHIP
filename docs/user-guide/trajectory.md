@@ -37,7 +37,7 @@ the residue range, and working with a `ContactResult` applies here too.
 | Base pairing, base stacking | Not available | Detected |
 | Everything else in contact | `vdw` | `vdw` (fallback, as for a single structure) |
 | Contacts per residue pair | One, labelled by the type that tops most of its frames | One per type and pair of parts, as for a single structure; one per pair with `merge_types=True` |
-| Parts (`mc`, `sc`, `wc`) | The parts that formed the contact on any frame; `wc` when several did | The parts on each frame, so one residue pair can have `mc`, `sc`, and `wc` contacts |
+| Parts (`mc`, `sc`, `wc`) | The parts that formed the labelled type on any frame; `wc` when several did | The parts of each type on each frame, so one residue pair can have `mc`, `sc`, and `wc` contacts; with `merge_types=True`, as on the fast path |
 | `interaction_types` | Only removes π–π and cation–π | Honored for every type |
 | Scoring | Binary or sigmoid | Binary only; a sigmoid scorer is ignored with a warning |
 | Speed | Fast; vectorized distances | Slower; every residue pair on every sampled frame |
@@ -53,7 +53,8 @@ print(f"Detailed path: {detailed.n_interactions} contacts, scoring {detailed.sco
 
 With binary scoring, `min_mean_score=0.0`, and `merge_types=True` on the
 detailed path, the two paths give the same residue pairs and, for nearly
-every pair, the same label. Without `merge_types` the detailed path splits a
+every pair, the same label, per-frame types, and parts, with or without
+`ignore_vdw_in_label`. Without `merge_types` the detailed path splits a
 pair into one contact per type and part, so its contact counts are not
 comparable with the fast path's. Analyze every system you plan to compare
 with the same path, scorer, and stride.
@@ -69,11 +70,18 @@ detector reports for π–π, cation–π, metal coordination, and halogen bonds
 the charged or non-polar atoms of salt bridges and hydrophobic contacts
 (side chain, `mc` for a charged terminus, `whole` for a ligand);
 and for `vdw` every heavy atom within 4.5 Å of the other residue (the van der
-Waals cutoff), or the closest atoms when none are that close. A side has one
+Waals cutoff) on frames with no more specific type, or the closest atoms when
+none are that close. A side has one
 part when only that part formed the contact on every frame, and `wc`
 otherwise. Where the detailed path has, for example, `mc`, `sc`, and `wc`
 van der Waals contacts of one residue on different frames, the fast path has
-one `wc` contact.
+one `wc` contact. Only the labelled type's atoms set the parts. A pair
+labelled `hydrophobic` through side chains, with a main-chain hydrogen bond
+on some frames, is `sc`. Its hydrogen-bond frames stay in the `"types"`
+channel, but their main-chain part is not recorded. See
+[Labels on the fast and detailed paths](../concepts/interaction-types.md#labels-on-the-fast-and-detailed-paths)
+for what each path's labels, parts, and occupancies mean, with a worked
+example.
 
 The fast path finds hydrogen bonds with MDAnalysis
 `HydrogenBondAnalysis`, using the analyzer's hydrogen-bond detector criteria

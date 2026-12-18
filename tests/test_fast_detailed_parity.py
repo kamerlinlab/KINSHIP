@@ -3,7 +3,8 @@
 With binary scoring, ``min_mean_score=0.0`` on the fast path, and
 ``merge_types=True`` on the detailed path, both give one contact per residue
 pair. They must find the same pairs, present on the same frames, with the
-same interaction types on every frame, and so the same labels.
+same interaction types on every frame, and so the same labels and parts,
+with and without ``ignore_vdw_in_label``.
 
 The adk trajectory is a GROMACS system: its C-terminal oxygens are O1/O2 and
 its N-terminus carries H1/H2/H3, and Cys77 donates a thiol H-bond (S-H is
@@ -30,19 +31,29 @@ from kinship.core.type_bits import TYPES_CHANNEL, decode_type_bits, summary_type
 STRIDE = 1
 
 
-@pytest.fixture(scope="module")
-def both_paths(tmp_path_factory):
+def _run_both(workdir, ignore_vdw):
     from kinship import ContactAnalyzer
 
-    workdir = tmp_path_factory.mktemp("parity")
     topology, trajectory = structure_files("adk", workdir)
     fast = ContactAnalyzer(scoring="binary").analyze(
-        topology, trajectory, stride=STRIDE, min_mean_score=0.0, scratch_dir=str(workdir)
+        topology, trajectory, stride=STRIDE, min_mean_score=0.0, scratch_dir=str(workdir),
+        ignore_vdw_in_label=ignore_vdw,
     )
     detailed = ContactAnalyzer(scoring="binary").analyze(
-        topology, trajectory, stride=STRIDE, fast=False, merge_types=True
+        topology, trajectory, stride=STRIDE, fast=False, merge_types=True,
+        ignore_vdw_in_label=ignore_vdw,
     )
     return _by_pair(fast), _by_pair(detailed)
+
+
+@pytest.fixture(scope="module")
+def both_paths(tmp_path_factory):
+    return _run_both(tmp_path_factory.mktemp("parity"), ignore_vdw=False)
+
+
+@pytest.fixture(scope="module")
+def both_paths_ignoring_vdw(tmp_path_factory):
+    return _run_both(tmp_path_factory.mktemp("parity_ignore_vdw"), ignore_vdw=True)
 
 
 def _by_pair(result):
@@ -119,3 +130,30 @@ def test_same_labels(both_paths, ignore_vdw):
             if fast[pair][0].interaction_type != summary_type(fast[pair][2])
         ]
         assert not mislabelled, f"fast label is not the summary of its bits: {mislabelled[:10]}"
+
+
+def _parts_differ(fast, detailed):
+    differing = []
+    for pair in sorted(fast.keys() & detailed.keys()):
+        one, other = fast[pair][0], detailed[pair][0]
+        parts = {
+            "fast": {endpoint.number: endpoint.part for endpoint in (one.endpoint1, one.endpoint2)},
+            "detailed": {endpoint.number: endpoint.part for endpoint in (other.endpoint1, other.endpoint2)},
+        }
+        if one.interaction_type != other.interaction_type or parts["fast"] != parts["detailed"]:
+            differing.append(
+                f"{_label(pair)}: fast {one.interaction_type.value} {parts['fast']}, "
+                f"detailed {other.interaction_type.value} {parts['detailed']}"
+            )
+    return differing
+
+
+def test_same_labelled_type_and_parts(both_paths):
+    """Each side's part comes from the labelled type only, on both paths."""
+    differing = _parts_differ(*both_paths)
+    assert not differing, "\n".join(differing[:10])
+
+
+def test_same_labelled_type_and_parts_ignoring_vdw(both_paths_ignoring_vdw):
+    differing = _parts_differ(*both_paths_ignoring_vdw)
+    assert not differing, "\n".join(differing[:10])
