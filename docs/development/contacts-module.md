@@ -124,7 +124,7 @@ roles come from the tables in `kinship.chemistry.registry`.
 
 | Detector | Type | Default criterion |
 |---|---|---|
-| `SaltBridgeDetector` | `saltbridge` | Opposite charges within 4.5 Å, including the C-terminal carboxylate |
+| `SaltBridgeDetector` | `saltbridge` | Opposite charges within 4.5 Å, including the C-terminal carboxylate and the charged N-terminal amine |
 | `HydrogenBondDetector` | `hbond` | Donor–acceptor ≤ 3.5 Å, D–H–A angle within 45° of 180° |
 | `CationPiDetector` | `cationpi` | Cation to ring center ≤ 6.0 Å, angles within 30° |
 | `MetalCoordinationDetector` | `metal` | Ligand metal to an O, S, or N lone pair ≤ 3.0 Å |
@@ -147,34 +147,53 @@ number with another residue.
 |---|---|
 | Residue names, aromatic and cationic residues, π–π and cation–π candidate pairs | `frame_geometry.build_residue_context` |
 | Water density sites (clustered mode), on the aligned, strided trajectory | `trajectory_run.find_density_sites` |
-| Hydrogen bonds for the whole trajectory, once, with MDAnalysis | `hbonds.map_hbonds` |
+| Hydrogen bonds for the whole trajectory, once, with MDAnalysis, by frame | `hbonds.map_hbonds(with_frames=True)` |
+| Atom roles (hydrophobic carbon, positive, negative) for per-frame type checks | `roles.atom_role_bits` |
 | Per-run settings sent to workers | `config.FastConfig` |
 | Per-frame residue-pair scores from a capped neighbor search | `pairs.py`, `frame_geometry.score_frame_pairs` |
 | π–π and cation–π on candidate pairs, with the detailed detectors | `frame_geometry.detect_frame_geometry` |
 | Running totals in memory, per-frame hits on disk | `hits.py` |
 | Water contact IDs and remapping waters to sites | `water.py`, `active_region.py` |
-| Contact type from residue roles and the H-bond index | `classification.classify_fast_pair` |
+| Per-frame type bits and the label (`core/type_bits.py`) | `result_builder.build_fast_result` |
 | Build the `ContactResult` | `result_builder.build_fast_result` |
 
-`classify_fast_pair` labels a pair a salt bridge when the two residues carry
-opposite charges, a hydrogen bond when the pair is in the H-bond index,
-hydrophobic when both are hydrophobic, and `vdw` otherwise. π–π and cation–π
-are added from the detectors. `interaction_types` therefore only removes π–π
-and cation–π on the fast path.
+`score_residue_pairs` also returns each pair's type flags for the frame:
+`hydrophobic` when two `roles.ROLE_HYDROPHOBIC` atoms are within the
+hydrophobic detector's cutoff, `saltbridge` when a positive and a negative
+atom are within the salt-bridge detector's cutoff. The flags travel with the
+contact's hits in the hit log and come back per frame for kept contacts, with
+the scores. `build_fast_result` ORs them with the frames of the pair's
+H-bonds and of its π–π, cation–π, metal, and halogen-bond detections, sets
+`vdw` on present frames with nothing else, stores the bits in the `"types"`
+channel, and labels the contact with `type_bits.summary_type`.
+`classification.classify_fast_pair` (residue roles, H-bond on any frame) is
+used only for traces without per-frame flags. `interaction_types` only
+removes π–π and cation–π on the fast path.
+
+`tests/test_fast_detailed_parity.py` runs both paths on the adk test
+trajectory (binary, every frame, `min_mean_score=0.0`, `merge_types=True`)
+and requires the same residue pairs, presence, per-frame type bits, and
+labels. A change to either path's detection rules must keep it passing.
+
+The detailed path builds the same channel: each contact's own type where it
+is present, or, with `merge_types=True`, the OR of a residue pair's contacts
+(`result_builder.merge_detailed_by_pair`).
 
 Parts are carried as bits (`pairs.PART_BITS`) and OR-ed over frames and
 workers: `score_residue_pairs` marks the parts of atoms within
 `pairs.PART_CUTOFF` of the other residue (or of the closest atoms), each
 geometric detection keeps the parts its detector reports, and the H-bond
 index keeps the parts of every donor and acceptor seen. Salt bridges and
-hydrophobic contacts are side chain, as the detailed detectors report their
-charged and non-polar atoms. `build_fast_result` labels each side with its
+hydrophobic contacts keep the parts of the atoms that formed them
+(`PairTrace.type_parts`), as the detailed detectors report them: side chain,
+or main chain for a charged terminus. `build_fast_result` labels each side with its
 one part, or `wc` when it has several.
 
 With sigmoid scoring, each residue pair's score on a frame is the sum of
 `1 / (1 + exp(steepness * (d - midpoint)))` over atom pairs within the scorer
-cutoff. Contacts whose mean score is below `MIN_MEAN_CONTACT_SCORE`
-(`core/constants.py`) are dropped.
+cutoff. With either scorer, contacts whose mean score is below
+`AnalysisOptions.min_mean_score` (default `MIN_MEAN_CONTACT_SCORE` in
+`core/constants.py`) are dropped and not reloaded from the hit logs.
 
 Frames are split into one block per worker. Each block writes its own hit
 log in the run's scratch folder (`trajectory_run.run_directory`), which is

@@ -4,10 +4,16 @@ Workers keep only a total, a closest distance, and the residue parts seen
 (as ``pairs.PART_BITS``) for each contact and append
 every nonzero hit to a log file, tagged with its position in the analyzed
 frames. The parent sums the totals of all workers, decides which contacts
-pass ``MIN_MEAN_CONTACT_SCORE``, and reads the logs once to fill in their
+pass the mean-score cutoff (``min_mean_score``), and reads the logs once to fill in their
 per-frame scores. A contact therefore never loses frames because it passed
 the cutoff late, and nothing proportional to frames x contacts is held in
 memory until the kept contacts are known.
+
+Each hit also carries the type bits (``type_bits.TYPE_BITS``) found on its
+frame by atom roles (hydrophobic, salt bridge). A kept contact gets them per
+frame next to its scores. A pi-pi, cation-pi, metal, or halogen detection is
+reloaded per frame when it passes the cutoff itself or when its pair is a
+kept contact, so the contact's per-frame types include it.
 """
 
 from __future__ import annotations
@@ -34,7 +40,11 @@ HIT_DTYPE = np.dtype([
     ("res2", np.int32),
     ("frame", np.int32),
     ("score", np.float32),
+    ("flags", np.uint16),
 ])
+FLAG_DTYPE = np.uint16
+# Detections whose frames become type bits of the contact on the same pair.
+TYPED_KINDS = (KIND_PIPI, KIND_CATPI, KIND_METAL, KIND_HALOGEN)
 _FLUSH_RECORDS = 20_000
 _READ_RECORDS = 1_000_000
 
@@ -45,24 +55,43 @@ class PairTrace:
     """Total score, closest distance, and parts of one contact; per-frame scores once kept.
 
     ``parts`` holds the part bits of each residue of the pair, OR-ed over the
-    frames on which the contact scored.
+    frames on which the contact scored. ``flags`` holds the per-frame type
+    bits found by atom roles, once kept. ``type_parts`` holds the part bits
+    of the atoms that formed its salt bridge (each residue) and hydrophobic
+    contact (each residue), OR-ed over frames.
     """
 
-    __slots__ = ("total", "minimum", "scores", "parts")
+    __slots__ = ("total", "minimum", "scores", "parts", "flags", "type_parts")
 
     def __init__(
-        self, total: float = 0.0, minimum: float = math.inf, scores=None, parts=(0, 0)
+        self,
+        total: float = 0.0,
+        minimum: float = math.inf,
+        scores=None,
+        parts=(0, 0),
+        flags=None,
+        type_parts=(0, 0, 0, 0),
     ) -> None:
         self.total = total
         self.minimum = minimum
         self.scores = scores
         self.parts = (int(parts[0]), int(parts[1]))
+        self.flags = flags
+        self.type_parts = tuple(int(bits) for bits in type_parts)
+
+    def add_type_parts(self, type_parts) -> None:
+        if type_parts:
+            self.type_parts = tuple(int(a) | int(b) for a, b in zip(self.type_parts, type_parts))
 
     def add_parts(self, parts) -> None:
         self.parts = (self.parts[0] | int(parts[0]), self.parts[1] | int(parts[1]))
 
     def mean(self, n_frames: int) -> float:
         return self.total / int(n_frames) if n_frames > 0 else 0.0
+
+    def passes(self, n_frames: int, min_mean_score: float) -> bool:
+        """Scored on some frame, with a mean of at least ``min_mean_score``."""
+        return self.total > 0 and self.mean(n_frames) >= min_mean_score
 
     def minimum_distance(self) -> float:
         return 0.0 if self.minimum is math.inf else float(self.minimum)
@@ -72,23 +101,46 @@ class PairTrace:
             return np.zeros(int(n_frames), dtype=np.float32)
         return self.scores
 
+    def densify_flags(self, n_frames: int) -> np.ndarray:
+        if self.flags is None:
+            return np.zeros(int(n_frames), dtype=FLAG_DTYPE)
+        return self.flags
+
 
 class FrameHits:
     """One frame's hits per kind.
 
     A pair seen twice in a frame (several waters on one site) keeps its
     highest score; its distance is the closest among the hits that raised it,
-    and its parts are those of every hit with a score.
+    and its parts are those of every hit with a score. Its type ``flags``
+    are OR-ed over its hits with a score.
     """
 
     def __init__(self) -> None:
         self.by_kind: Dict[int, Dict[Pair, list]] = {kind: {} for kind in KINDS}
+        self.flags: Dict[int, Dict[Pair, int]] = {kind: {} for kind in KINDS}
+        self.type_parts: Dict[int, Dict[Pair, tuple]] = {kind: {} for kind in KINDS}
 
     def add(
-        self, kind: int, pair: Pair, score: float, minimum: float | None = None, parts=None
+        self,
+        kind: int,
+        pair: Pair,
+        score: float,
+        minimum: float | None = None,
+        parts=None,
+        flags: int = 0,
+        type_parts=None,
     ) -> None:
         hits = self.by_kind[kind]
         score = float(score)
+        if flags and score:
+            kind_flags = self.flags[kind]
+            kind_flags[pair] = kind_flags.get(pair, 0) | int(flags)
+            if type_parts is not None:
+                previous_parts = self.type_parts[kind].get(pair, (0, 0, 0, 0))
+                self.type_parts[kind][pair] = tuple(
+                    int(a) | int(b) for a, b in zip(previous_parts, type_parts)
+                )
         bits = (int(parts[0]), int(parts[1])) if parts is not None and score else (0, 0)
         previous = hits.get(pair)
         if previous is None:
@@ -113,16 +165,21 @@ class HitRecorder:
     def record(self, frame_position: int, hits: FrameHits) -> None:
         for kind, frame_hits in hits.by_kind.items():
             traces = self.traces[kind]
+            kind_flags = hits.flags[kind]
+            kind_type_parts = hits.type_parts[kind]
             for pair, (score, minimum, parts) in frame_hits.items():
                 trace = traces.get(pair)
                 if trace is None:
                     trace = traces[pair] = PairTrace()
                 trace.total += score
                 trace.add_parts(parts)
+                trace.add_type_parts(kind_type_parts.get(pair))
                 if minimum is not None and minimum < trace.minimum:
                     trace.minimum = float(minimum)
                 if score:
-                    self._buffer.append((kind, pair[0], pair[1], frame_position, score))
+                    self._buffer.append(
+                        (kind, pair[0], pair[1], frame_position, score, kind_flags.get(pair, 0))
+                    )
         if len(self._buffer) >= _FLUSH_RECORDS:
             self._flush()
 
@@ -145,11 +202,14 @@ def merge_traces(per_worker: Iterable[Dict[int, Dict[Pair, PairTrace]]]) -> Dict
             for pair, trace in by_pair.items():
                 total = dest.get(pair)
                 if total is None:
-                    dest[pair] = PairTrace(trace.total, trace.minimum, parts=trace.parts)
+                    dest[pair] = PairTrace(
+                        trace.total, trace.minimum, parts=trace.parts, type_parts=trace.type_parts
+                    )
                 else:
                     total.total += trace.total
                     total.minimum = min(total.minimum, trace.minimum)
                     total.add_parts(trace.parts)
+                    total.add_type_parts(trace.type_parts)
     return merged
 
 
@@ -161,19 +221,33 @@ def load_kept_scores(
     log_paths: Iterable[str],
     traces: Dict[int, Dict[Pair, PairTrace]],
     n_frames: int,
+    min_mean_score: float = MIN_MEAN_CONTACT_SCORE,
 ) -> None:
-    """Give every contact whose mean passes the cutoff its per-frame scores."""
+    """Give every contact whose mean is at least ``min_mean_score`` its per-frame scores and type bits.
+
+    A detection in ``TYPED_KINDS`` is also kept when its pair is a kept contact.
+    """
+
+    def passing(by_pair):
+        return {pair for pair, trace in by_pair.items() if trace.passes(n_frames, min_mean_score)}
+
+    kept_contacts = passing(traces.get(KIND_CONTACT, {})) | passing(traces.get(KIND_CLUSTERED, {}))
     lookup = {}
     for kind, by_pair in traces.items():
-        kept = [pair for pair, trace in by_pair.items() if trace.mean(n_frames) >= MIN_MEAN_CONTACT_SCORE]
+        kept_set = passing(by_pair)
+        if kind in TYPED_KINDS:
+            kept_set |= kept_contacts & by_pair.keys()
+        kept = sorted(kept_set)
         if not kept:
             continue
         codes = _pair_codes([pair[0] for pair in kept], [pair[1] for pair in kept])
         order = np.argsort(codes)
         scores = np.zeros((len(kept), int(n_frames)), dtype=np.float32)
+        flags = np.zeros((len(kept), int(n_frames)), dtype=FLAG_DTYPE)
         for row, pair in enumerate(kept):
             by_pair[pair].scores = scores[row]
-        lookup[kind] = (codes[order], order, scores)
+            by_pair[pair].flags = flags[row]
+        lookup[kind] = (codes[order], order, scores, flags)
     if not lookup:
         return
 
@@ -184,11 +258,13 @@ def load_kept_scores(
         try:
             for start in range(0, len(log), _READ_RECORDS):
                 block = np.asarray(log[start:start + _READ_RECORDS])
-                for kind, (sorted_codes, order, scores) in lookup.items():
+                for kind, (sorted_codes, order, scores, flags) in lookup.items():
                     hits = block[block["kind"] == kind]
                     codes = _pair_codes(hits["res1"], hits["res2"])
                     index = np.minimum(np.searchsorted(sorted_codes, codes), len(sorted_codes) - 1)
                     found = sorted_codes[index] == codes
-                    scores[order[index[found]], hits["frame"][found]] = hits["score"][found]
+                    rows, frames = order[index[found]], hits["frame"][found]
+                    scores[rows, frames] = hits["score"][found]
+                    flags[rows, frames] = hits["flags"][found]
         finally:
             del log

@@ -18,7 +18,16 @@ from kinship.chemistry.residue_spec import (
 )
 from kinship.core.endpoints import WATER_OXYGEN_NAMES, MoleculeKind
 
-PROTEIN_BACKBONE_ATOMS = frozenset({"N", "CA", "C", "O", "OXT"})
+# C-terminal carboxylate oxygens besides O: OXT (PDB, AMBER), O1/O2 (GROMACS),
+# OC1/OC2 and OT1/OT2 (CHARMM, GROMOS).
+C_TERMINAL_OXYGENS = frozenset({"OXT", "O1", "O2", "OC1", "OC2", "OT1", "OT2"})
+PROTEIN_BACKBONE_ATOMS = frozenset({"N", "CA", "C", "O"}) | C_TERMINAL_OXYGENS
+# Hydrogens of a charged N-terminus (NH3+, or NH2+ of an N-terminal proline):
+# H1-H3 (AMBER, GROMACS), HT1-HT3 (CHARMM), HN1-HN3. A protein residue with
+# one of them is an N-terminus, and its N is a positive salt-bridge partner.
+N_TERMINAL_HYDROGENS = frozenset({"H1", "H2", "H3", "HT1", "HT2", "HT3", "HN1", "HN2", "HN3"})
+# Main-chain atoms that label a protein (or water) atom ``mc``.
+MAIN_CHAIN_PART_ATOMS = frozenset({"N", "O"}) | C_TERMINAL_OXYGENS
 
 CANONICAL_PROTEIN_RESIDUES = frozenset({
     "ALA", "ARG", "ASN", "ASP", "CYS", "GLN", "GLU", "GLY", "HIS",

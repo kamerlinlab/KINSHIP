@@ -46,7 +46,7 @@ def test_capped_pair_scores_match_full_matrix(scorer):
     protein_resids = set(range(1, 21))
     expected = _full_matrix_scores(positions, atom_resids, protein_resids, 3, scorer)
 
-    first, second, scores, minima, _, _ = score_residue_pairs(
+    first, second, scores, minima, _, _, _, _ = score_residue_pairs(
         positions, atom_resids, sorted(protein_resids), 3, scorer
     )
     assert list(zip(first.tolist(), second.tolist())) == sorted(expected)
@@ -57,7 +57,7 @@ def test_capped_pair_scores_match_full_matrix(scorer):
 def test_capped_pairs_skip_sequence_neighbors_but_not_ligands():
     positions = np.array([[0, 0, 0], [2, 0, 0], [0, 3, 0], [2, 2, 0]], dtype=np.float32)
     atom_resids = np.array([1, 2, 59, 60])
-    first, second, _, _, _, _ = score_residue_pairs(positions, atom_resids, [1, 2], 3, BinaryScorer())
+    first, second, _, _, _, _, _, _ = score_residue_pairs(positions, atom_resids, [1, 2], 3, BinaryScorer())
     pairs = set(zip(first.tolist(), second.tolist()))
     assert (1, 2) not in pairs
     assert {(1, 59), (59, 60), (2, 60)} <= pairs
@@ -574,6 +574,38 @@ def test_contact_passing_late_keeps_frames_from_earlier_workers(tmp_path):
     assert traces[KIND_CONTACT][(3, 4)].scores is None
 
 
+def test_min_mean_score_sets_which_contacts_are_reloaded(tmp_path):
+    from kinship.contacts.fast.hits import KIND_CONTACT, load_kept_scores, merge_traces
+
+    recorder = _record_frames(tmp_path / "a.bin", range(10), lambda f: {(3, 4): 1.0} if f == 0 else {})
+    traces = merge_traces([recorder.traces])
+    load_kept_scores([recorder.path], traces, 10)
+    assert traces[KIND_CONTACT][(3, 4)].scores is not None  # mean 0.1 passes the default
+
+    traces = merge_traces([recorder.traces])
+    load_kept_scores([recorder.path], traces, 10, min_mean_score=0.2)
+    assert traces[KIND_CONTACT][(3, 4)].scores is None
+
+    traces = merge_traces([recorder.traces])
+    load_kept_scores([recorder.path], traces, 20, min_mean_score=0.0)
+    np.testing.assert_allclose(traces[KIND_CONTACT][(3, 4)].densify(20), [1.0] + [0.0] * 19)
+
+    # A pair near enough to be a candidate but never scored is not kept, even at 0.0.
+    never = _record_frames(tmp_path / "b.bin", range(4), lambda f: {(5, 6): 0.0})
+    traces = merge_traces([never.traces])
+    load_kept_scores([never.path], traces, 4, min_mean_score=0.0)
+    assert traces[KIND_CONTACT][(5, 6)].scores is None
+
+
+def test_min_mean_score_is_validated_and_unused_in_detailed():
+    from kinship.contacts.options import AnalysisOptions
+
+    with pytest.raises(ValueError, match="min_mean_score"):
+        AnalysisOptions(min_mean_score=1.5)
+    with pytest.warns(UserWarning, match="min_mean_score has no effect in detailed"):
+        AnalysisOptions(fast=False, min_mean_score=0.0).warn_unused("detailed")
+
+
 def test_site_seen_twice_in_a_frame_keeps_its_best_hit():
     from kinship.contacts.fast.hits import KIND_CLUSTERED, FrameHits
 
@@ -788,7 +820,10 @@ def test_density_sites_read_only_the_strided_frames(tmp_path):
 
 
 def _charged_mini_system(tmp_path, n_frames=2):
-    """ALA 1 and ALA 5 in hydrophobic contact, one water between them, with charges."""
+    """ALA 1 and ALA 5 in contact through ALA 5's backbone N, one water between them, with charges.
+
+    Their CB carbons are 8 Å apart, so the contact is not hydrophobic.
+    """
     from MDAnalysis import Universe, Writer
 
     pdb = tmp_path / "mini.pdb"
@@ -836,7 +871,7 @@ def test_empty_water_region_keeps_solute_contacts(tmp_path, water_mode):
         scratch_dir=str(tmp_path),
     )
     assert [interaction.to_string() for interaction in result.interactions] == [
-        "ALA1 ALA5 hydrophobic sc-sc"
+        "ALA1 ALA5 vdw wc-mc"
     ]
     assert len(result.scores) == 2
 

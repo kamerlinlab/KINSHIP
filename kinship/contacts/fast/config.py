@@ -28,6 +28,8 @@ class FastConfig:
     halogen_ligands: frozenset
     cluster_centers: dict
     hbond_pairs: frozenset
+    # (hydrophobic, salt bridge) cutoffs in Å for the per-frame atom-role checks.
+    role_cutoffs: tuple
     # Heavy atoms of the analyzed waters (active region or shell); None without waters.
     water_selection: Optional[str]
     ligand_selection: Optional[str]

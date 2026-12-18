@@ -43,8 +43,18 @@ def _universe_with(renames):
 
 # ---- the shipped list ------------------------------------------------------
 
-def test_shipped_list_is_empty():
-    assert CUSTOM_RESIDUES == ()
+def test_shipped_list_has_the_metal_coordinating_aspartate():
+    """ASX (GcL lactonase): a modified, metal-coordinating aspartate typed like ASP."""
+    from kinship.chemistry import DEFAULT_CHEMISTRY
+    from kinship.chemistry.registry import SALT_NEGATIVE_RESIDUES
+    from kinship.contacts.detectors.salt_bridge import SB_RES_ATOMS_NEGATIVE
+    from kinship.core.endpoints import MoleculeKind
+
+    assert [residue.name for residue in CUSTOM_RESIDUES] == ["ASX"]
+    assert "ASX" in PROTEIN_RESIDUE_NAMES
+    assert DEFAULT_CHEMISTRY.kind_for("ASX") == MoleculeKind.PROTEIN
+    assert "ASX" in SALT_NEGATIVE_RESIDUES
+    assert SB_RES_ATOMS_NEGATIVE["ASX"] == SB_RES_ATOMS_NEGATIVE["ASP"]
 
 
 # ---- protein selection (registered names the MDAnalysis keyword misses) ----

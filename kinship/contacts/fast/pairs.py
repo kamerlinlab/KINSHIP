@@ -5,7 +5,11 @@ from __future__ import annotations
 import numpy as np
 from MDAnalysis.lib.distances import calc_bonds, distance_array, self_capped_distance
 
+from kinship.chemistry.registry import PROTEIN_BACKBONE_ATOMS
 from kinship.core.constants import MAX_HEAVY_DIST
+from kinship.core.interaction_types import InteractionType
+from kinship.core.type_bits import TYPE_BITS
+from kinship.contacts.fast.roles import ROLE_HYDROPHOBIC, ROLE_NEGATIVE, ROLE_POSITIVE
 from kinship.contacts.scorers import BinaryScorer, Scorer, SigmoidScorer
 
 _EMPTY = (
@@ -15,7 +19,15 @@ _EMPTY = (
     np.empty(0, dtype=np.float64),
     np.empty(0, dtype=np.int64),
     np.empty(0, dtype=np.int64),
+    np.empty(0, dtype=np.int64),
+    np.empty((0, 4), dtype=np.int64),
 )
+
+# Detailed-detector defaults: side-chain carbons within 4.0 Å, charged atoms within 4.5 Å.
+HYDROPHOBIC_CUTOFF = 4.0
+SALT_BRIDGE_CUTOFF = 4.5
+_HYDROPHOBIC_BIT = TYPE_BITS[InteractionType.HYDROPHOBIC]
+_SALT_BRIDGE_BIT = TYPE_BITS[InteractionType.SALT_BRIDGE]
 
 # Residue parts as bits, so the parts in contact on different frames combine with OR.
 PART_NAMES = ("mc", "sc", "whole")
@@ -23,7 +35,7 @@ PART_BITS = {name: 1 << index for index, name in enumerate(PART_NAMES)}
 # Heavy atoms this close mark the parts in contact, as in the van der Waals detector.
 PART_CUTOFF = 4.5
 # Main-chain atoms; a water oxygen named O counts as main chain, as in the detailed detectors.
-_MAIN_CHAIN = ("N", "CA", "C", "O", "OXT")
+_MAIN_CHAIN = tuple(sorted(PROTEIN_BACKBONE_ATOMS))
 
 
 def atom_part_bits(atoms, ligand_resids=()) -> np.ndarray:
@@ -49,15 +61,25 @@ def score_residue_pairs(
     min_sequence_separation: int,
     scorer: Scorer | None,
     atom_parts: np.ndarray | None = None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    atom_roles: np.ndarray | None = None,
+    hydrophobic_cutoff: float = HYDROPHOBIC_CUTOFF,
+    salt_bridge_cutoff: float = SALT_BRIDGE_CUTOFF,
+) -> tuple[np.ndarray, ...]:
     """Score residue pairs whose closest heavy atoms are within ``MAX_HEAVY_DIST``.
 
     ``atom_resids[i]`` is the residue of ``positions[i]``. Protein pairs closer
     than ``min_sequence_separation`` in sequence are skipped. Returns
-    ``(first, second, scores, minima, first_parts, second_parts)`` with
-    ``first < second``, sorted. The parts are the OR of ``atom_parts`` bits
-    of each residue's atoms within ``PART_CUTOFF`` of the other residue, or
-    of the closest atoms when none are; zero without ``atom_parts``.
+    ``(first, second, scores, minima, first_parts, second_parts, type_flags, type_parts)``
+    with ``first < second``, sorted. The parts are the OR of ``atom_parts``
+    bits of each residue's atoms within ``PART_CUTOFF`` of the other residue,
+    or of the closest atoms when none are; zero without ``atom_parts``.
+    ``type_flags`` holds the ``TYPE_BITS`` of this frame's hydrophobic contact
+    (``roles.ROLE_HYDROPHOBIC`` atoms within ``hydrophobic_cutoff``) and salt
+    bridge (a positive and a negative atom within ``salt_bridge_cutoff``);
+    zero without ``atom_roles``. ``type_parts`` has one row per pair: the
+    ``atom_parts`` bits of the atoms that formed the salt bridge (first,
+    second residue) and the hydrophobic contact (first, second), zero for a
+    type not found or without ``atom_parts``.
     Distances are not wrapped across periodic boundaries.
     """
     scorer = scorer or SigmoidScorer()
@@ -100,6 +122,28 @@ def score_residue_pairs(
         near = distances <= np.maximum(PART_CUTOFF, minima[group])
         np.bitwise_or.at(first_parts, group[near], atom_parts[low_atom[near]])
         np.bitwise_or.at(second_parts, group[near], atom_parts[high_atom[near]])
+    type_flags = np.zeros(len(pair_keys), dtype=np.int64)
+    type_parts = np.zeros((len(pair_keys), 4), dtype=np.int64)
+    if atom_roles is not None:
+        atom_roles = np.asarray(atom_roles, dtype=np.int64)
+        low_roles, high_roles = atom_roles[low_atom], atom_roles[high_atom]
+        hydrophobic = (
+            (low_roles & ROLE_HYDROPHOBIC).astype(bool)
+            & (high_roles & ROLE_HYDROPHOBIC).astype(bool)
+            & (distances <= hydrophobic_cutoff)
+        )
+        charged = (
+            ((low_roles & ROLE_POSITIVE).astype(bool) & (high_roles & ROLE_NEGATIVE).astype(bool))
+            | ((low_roles & ROLE_NEGATIVE).astype(bool) & (high_roles & ROLE_POSITIVE).astype(bool))
+        ) & (distances <= salt_bridge_cutoff)
+        np.bitwise_or.at(type_flags, group[hydrophobic], _HYDROPHOBIC_BIT)
+        np.bitwise_or.at(type_flags, group[charged], _SALT_BRIDGE_BIT)
+        if atom_parts is not None:
+            for column, (found, atoms) in enumerate((
+                (charged, low_atom), (charged, high_atom),
+                (hydrophobic, low_atom), (hydrophobic, high_atom),
+            )):
+                np.bitwise_or.at(type_parts[:, column], group[found], atom_parts[atoms[found]])
     first = residues[pair_keys // len(residues)]
     second = residues[pair_keys % len(residues)]
 
@@ -112,7 +156,14 @@ def score_residue_pairs(
     else:
         scores = _score_blocks(positions, residue_of, first, second, residues, kept, scorer)
     return (
-        first[kept], second[kept], scores[kept], minima[kept], first_parts[kept], second_parts[kept]
+        first[kept],
+        second[kept],
+        scores[kept],
+        minima[kept],
+        first_parts[kept],
+        second_parts[kept],
+        type_flags[kept],
+        type_parts[kept],
     )
 
 

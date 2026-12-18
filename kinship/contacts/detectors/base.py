@@ -5,6 +5,7 @@ from typing import Optional, List
 import numpy as np
 from MDAnalysis import Universe
 
+from kinship.chemistry.registry import MAIN_CHAIN_PART_ATOMS
 from kinship.core.interaction import Interaction
 from kinship.core.interaction_types import InteractionType
 from kinship.chemistry import DEFAULT_CHEMISTRY
@@ -117,7 +118,7 @@ def atom_part(chemistry, atom_name: str) -> str:
     """Part label of one atom: from the chemistry record, else protein (and water) main chain by name."""
     if chemistry is not None:
         return chemistry_part(chemistry, atom_name)
-    return "mc" if atom_name in ("N", "O", "OXT") else "sc"
+    return "mc" if atom_name in MAIN_CHAIN_PART_ATOMS else "sc"
 
 
 # A hydrogen within this distance of an N is bonded to it; heavy neighbors are

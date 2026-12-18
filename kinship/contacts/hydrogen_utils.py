@@ -3,6 +3,7 @@
 from typing import List
 from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
+from kinship.chemistry.registry import N_TERMINAL_HYDROGENS
 from kinship.chemistry.registry import add_custom_atoms
 from kinship.contacts.detectors.base import residue_atoms
 
@@ -12,8 +13,8 @@ from kinship.contacts.detectors.base import residue_atoms
 
 # Standard backbone and sidechain hydrogen patterns
 BACKBONE_H_DONORS = {
-    # Backbone amide hydrogen
-    "N": ["H", "HN", "H1", "HN1"],
+    # Backbone amide hydrogen, and those of a charged N-terminus.
+    "N": ["H", "HN", *sorted(N_TERMINAL_HYDROGENS)],
 }
 
 # Mapping of residue types to their expected sidechain donor hydrogens

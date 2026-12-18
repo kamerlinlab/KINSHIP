@@ -30,13 +30,13 @@ the residue range, and working with a `ContactResult` applies here too.
 | | Fast (`fast=True`, default) | Detailed (`fast=False`) |
 |---|---|---|
 | Topology | Must carry charges: prmtop, parm7, tpr, psf, pqr, or mol2 | Any topology MDAnalysis reads |
-| Salt bridges | Residue pairs with opposite charges | Salt-bridge detector |
-| Hydrogen bonds | MDAnalysis hydrogen-bond analysis, run once over the trajectory | Hydrogen-bond detector on each frame |
-| Hydrophobic | Pairs of hydrophobic residues | Hydrophobic detector |
+| Salt bridges | Charged atoms within 4.5 Å on each frame, as the detector | Salt-bridge detector |
+| Hydrogen bonds | MDAnalysis hydrogen-bond analysis, run once over the trajectory, with the detector's cutoff and angle | Hydrogen-bond detector on each frame |
+| Hydrophobic | Side-chain carbons within 4.0 Å on each frame, as the detector | Hydrophobic detector |
 | π–π, cation–π | The detailed detectors, on candidate pairs | The detailed detectors |
 | Base pairing, base stacking | Not available | Detected |
 | Everything else in contact | `vdw` | `vdw` (fallback, as for a single structure) |
-| Contacts per residue pair | One, of one type | One per type and pair of parts, as for a single structure |
+| Contacts per residue pair | One, labelled by the type that tops most of its frames | One per type and pair of parts, as for a single structure; one per pair with `merge_types=True` |
 | Parts (`mc`, `sc`, `wc`) | The parts that formed the contact on any frame; `wc` when several did | The parts on each frame, so one residue pair can have `mc`, `sc`, and `wc` contacts |
 | `interaction_types` | Only removes π–π and cation–π | Honored for every type |
 | Scoring | Binary or sigmoid | Binary only; a sigmoid scorer is ignored with a warning |
@@ -51,28 +51,39 @@ detailed = analyzer.analyze("protein.prmtop", "trajectory.dcd", fast=False, stri
 print(f"Detailed path: {detailed.n_interactions} contacts, scoring {detailed.scoring_type}")
 ```
 
-The two paths classify contacts differently, so their contact counts and type
-labels are not comparable. Analyze every system you plan to compare with the
-same path, scorer, and stride.
+With binary scoring, `min_mean_score=0.0`, and `merge_types=True` on the
+detailed path, the two paths give the same residue pairs and, for nearly
+every pair, the same label. Without `merge_types` the detailed path splits a
+pair into one contact per type and part, so its contact counts are not
+comparable with the fast path's. Analyze every system you plan to compare
+with the same path, scorer, and stride.
+
+Each trajectory result records the types found on every frame; see
+[Per-frame types and the label](../concepts/interaction-types.md#per-frame-types-and-the-label)
+for `type_timeline`, `type_fractions`, `relabel_types`, and
+`ignore_vdw_in_label`.
 
 A fast contact's parts come from the atoms that formed it, as on the
 detailed path: the donor and acceptor of a hydrogen bond; the atoms the
 detector reports for π–π, cation–π, metal coordination, and halogen bonds;
-the side chain (`sc`, or `whole` for a ligand) for salt bridges and
-hydrophobic contacts, whose charged and non-polar atoms are side-chain atoms;
+the charged or non-polar atoms of salt bridges and hydrophobic contacts
+(side chain, `mc` for a charged terminus, `whole` for a ligand);
 and for `vdw` every heavy atom within 4.5 Å of the other residue (the van der
 Waals cutoff), or the closest atoms when none are that close. A side has one
 part when only that part formed the contact on every frame, and `wc`
 otherwise. Where the detailed path has, for example, `mc`, `sc`, and `wc`
 van der Waals contacts of one residue on different frames, the fast path has
-one `wc` contact. A fast hydrogen bond can have fewer parts than the
-detailed one, since its criteria are stricter.
+one `wc` contact.
 
 The fast path finds hydrogen bonds with MDAnalysis
-`HydrogenBondAnalysis` (donor–acceptor ≤ 3.0 Å, donor–hydrogen–acceptor
-≥ 150°), stricter than the detailed detector (3.5 Å, within 45° of linear).
-Donors are N, O, and S atoms with a hydrogen; acceptors are oxygens and atoms
-with a charge below −0.5. Massless virtual sites, such as the TIP4P `MW`
+`HydrogenBondAnalysis`, using the analyzer's hydrogen-bond detector criteria
+(by default donor–acceptor ≤ 3.5 Å and donor–hydrogen–acceptor ≥ 135°, within
+45° of linear).
+Donors are N, O, and S atoms with a hydrogen within 1.4 Å (long enough for a
+cysteine S–H); acceptors are oxygens and atoms with a charge below −0.5,
+except nitrogens that carry a hydrogen (amides, amines, guanidinium,
+protonated histidine), which donate only, as in the detailed acceptor
+tables. Massless virtual sites, such as the TIP4P `MW`
 site, are never donors or acceptors, so water hydrogen bonds are measured
 between oxygens.
 
@@ -82,9 +93,12 @@ when you need `interaction_types` to apply to every type, or when contact
 types must match single-structure analyses exactly.
 
 On the fast path a residue pair is scored from its closest heavy atoms on each
-frame. With `scoring="sigmoid"`, contacts whose mean score over the frames is
-below 0.1 (`MIN_MEAN_CONTACT_SCORE` in `kinship/core/constants.py`) are
-dropped. See [Scoring](contacts.md#scoring) for the two scorers, and
+frame. Contacts whose mean score over the analyzed frames is below
+`min_mean_score` are dropped, with either scorer (for binary scoring the mean
+is the occupancy). The default is 0.1 (`MIN_MEAN_CONTACT_SCORE` in
+`kinship/core/constants.py`); pass `min_mean_score=0.0` to keep every contact.
+The detailed path keeps every contact it detects, so compare the two paths
+with `min_mean_score=0.0`. See [Scoring](contacts.md#scoring) for the two scorers, and
 [Contacts module](../development/contacts-module.md#fast-trajectory-path) for
 how the fast path works.
 

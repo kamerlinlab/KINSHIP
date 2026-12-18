@@ -4,6 +4,7 @@ from typing import Optional, List, Set
 from MDAnalysis import Universe
 from MDAnalysis.analysis.distances import distance_array
 
+from kinship.chemistry.registry import PROTEIN_BACKBONE_ATOMS
 from kinship.core.interaction_types import InteractionType
 from kinship.contacts.detectors.base import (
     InteractionDetector,
@@ -108,7 +109,8 @@ class VanDerWaalsDetector(InteractionDetector):
                 part: residue_atoms(universe, res_num, chain, clause)
                 for part, clause in nucleic_part_clauses(chemistry).items()
             }
-        groups = {"mc": residue_atoms(universe, res_num, chain, "name N CA C O OXT")}
+        main_chain = " ".join(sorted(PROTEIN_BACKBONE_ATOMS))
+        groups = {"mc": residue_atoms(universe, res_num, chain, f"name {main_chain}")}
         if res_name != "GLY":
-            groups["sc"] = residue_atoms(universe, res_num, chain, "not name H* N CA C O OXT")
+            groups["sc"] = residue_atoms(universe, res_num, chain, f"not name H* {main_chain}")
         return groups

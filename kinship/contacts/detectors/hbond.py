@@ -7,7 +7,7 @@ from MDAnalysis import Universe
 from MDAnalysis.analysis import distances
 from scipy.spatial import cKDTree
 
-from kinship.chemistry.registry import add_custom_atoms
+from kinship.chemistry.registry import C_TERMINAL_OXYGENS, add_custom_atoms
 from kinship.core.interaction_types import InteractionType
 from kinship.contacts.detectors.base import (
     InteractionDetector,
@@ -227,7 +227,7 @@ class HydrogenBondDetector(InteractionDetector):
             )
         return _HbondRoles(
             donors=[{"N": ["H"]}] + list(SC_HBOND_RES_ATOMS_DONOR.get(res_name, [])),
-            acceptors=["O", "OXT"] + list(SC_HBOND_RES_ATOMS_ACCEPTOR.get(res_name, [])),
+            acceptors=["O", *sorted(C_TERMINAL_OXYGENS)] + list(SC_HBOND_RES_ATOMS_ACCEPTOR.get(res_name, [])),
         )
     
     def _identify_hbonds(
