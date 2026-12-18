@@ -1,0 +1,2798 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Unified molecular interaction-network analysis for KIN, KIF, and WatCon workflows">
+      
+      
+        <meta name="author" content="KINSHIP Developers">
+      
+      
+        <link rel="canonical" href="https://kamerlinlab.github.io/KINSHIP/user-guide/protein-path/">
+      
+      
+        <link rel="prev" href="../watcon/">
+      
+      
+        <link rel="next" href="../ligands/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Protein Paths (PPN) - KINSHIP Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#protein-paths-ppn" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="KINSHIP Documentation" class="md-header__button md-logo" aria-label="KINSHIP Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            KINSHIP Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Protein Paths (PPN)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/kamerlinlab/KINSHIP" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    KINSHIP
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../contacts/" class="md-tabs__link">
+          
+  
+  
+  User Guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../concepts/interaction-types/" class="md-tabs__link">
+          
+  
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../examples/combined-workflows/" class="md-tabs__link">
+          
+  
+  
+  Examples
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../api/contacts/" class="md-tabs__link">
+          
+  
+  
+  API Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../development/architecture/" class="md-tabs__link">
+          
+  
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="KINSHIP Documentation" class="md-nav__button md-logo" aria-label="KINSHIP Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    KINSHIP Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/kamerlinlab/KINSHIP" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    KINSHIP
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/preparing-inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preparing Your System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tips and Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contacts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contact Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../trajectory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trajectory Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared Networks (KIN)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Key Interactions (KIF)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../watcon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Water Networks (WatCon)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protein Paths (PPN)
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protein Paths (PPN)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#from-a-single-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From a single structure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-site-sinks-or-residue-pairs-pairs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A site (sinks) or residue pairs (pairs)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#paths-between-residues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Paths between residues
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-on-the-graph" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is on the graph
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-a-trajectory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From a trajectory
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="From a trajectory">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reusing-saved-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reusing saved contacts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-the-score-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the score works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Output
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Output">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reading-the-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the profile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#several-sinks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several sinks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#interpreting-the-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Interpreting the results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-a-kin-network" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From a KIN network
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ligand-nodes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ligand nodes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#graph-measures-classes-and-ranks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Graph measures, classes, and ranks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ligands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../network-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Network Operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../visualization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../saving-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saving and Loading
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Concepts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/interaction-types/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interaction Types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/conservation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conservation Methods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Examples
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/combined-workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Combined Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/ptp-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PTP Phosphatase Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/contacts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/kin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/kif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/watcon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WatCon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PPN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/ligand/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligand
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/visualization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/core/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/chemistry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chemistry and Preparation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/contacts-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts Module
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/migration-v0.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide (v0.2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#from-a-single-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From a single structure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#a-site-sinks-or-residue-pairs-pairs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A site (sinks) or residue pairs (pairs)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#paths-between-residues" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Paths between residues
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#what-is-on-the-graph" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is on the graph
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-a-trajectory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From a trajectory
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="From a trajectory">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reusing-saved-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reusing saved contacts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-the-score-works" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How the score works
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#output" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Output
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Output">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#reading-the-profile" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Reading the profile
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#several-sinks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Several sinks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#interpreting-the-results" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Interpreting the results
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#from-a-kin-network" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From a KIN network
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ligand-nodes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ligand nodes
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#graph-measures-classes-and-ranks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Graph measures, classes, and ranks
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#references" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        References
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="protein-paths-ppn">Protein Paths (PPN)<a class="headerlink" href="#protein-paths-ppn" title="Permanent link">&para;</a></h1>
+<p>A protein path network (PPN, <code>ProteinPathNetwork</code>) finds the residues that carry communication from distal
+parts of a protein to a functional site, such as an active site or a ligand
+pocket. It joins non-covalent contacts and peptide bonds into one residue
+graph, so a path can follow the chain as well as cross through space. You name
+the site; every other residue is scored by the share of shortest paths from
+distal residues into that site that pass through it, compared with random
+sites, and labelled a hub, a bottleneck, or both.</p>
+<p>The same graph also gives general measures (characteristic path length,
+shortest paths, degree, betweenness) that see the backbone, not only the
+contacts. The <code>to_networkx()</code> graph of KIN and KIF networks is unchanged and
+stays contact-only.</p>
+<h2 id="from-a-single-structure">From a single structure<a class="headerlink" href="#from-a-single-structure" title="Permanent link">&para;</a></h2>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.protein_path</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProteinPathNetwork</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">network</span> <span class="o">=</span> <span class="n">ProteinPathNetwork</span><span class="o">.</span><span class="n">from_structure</span><span class="p">(</span><span class="s2">"protein.pdb"</span><span class="p">)</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">site</span> <span class="o">=</span> <span class="p">[</span><span class="mi">13</span><span class="p">,</span> <span class="mi">88</span><span class="p">,</span> <span class="mi">123</span><span class="p">,</span> <span class="mi">156</span><span class="p">,</span> <span class="mi">167</span><span class="p">]</span>       <span class="c1"># residue numbers, node ids, or (chain, number)</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">profile</span> <span class="o">=</span> <span class="n">network</span><span class="o">.</span><span class="n">communication_profile</span><span class="p">(</span><span class="n">site</span><span class="p">,</span> <span class="n">n_null</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="nb">print</span><span class="p">(</span><span class="n">profile</span><span class="p">[</span><span class="n">profile</span><span class="p">[</span><span class="s2">"role"</span><span class="p">]</span> <span class="o">!=</span> <span class="s2">"other"</span><span class="p">]</span><span class="o">.</span><span class="n">head</span><span class="p">(</span><span class="mi">10</span><span class="p">))</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="k">for</span> <span class="n">path</span> <span class="ow">in</span> <span class="n">network</span><span class="o">.</span><span class="n">communication_paths</span><span class="p">(</span><span class="n">site</span><span class="p">,</span> <span class="n">top_n</span><span class="o">=</span><span class="mi">5</span><span class="p">):</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="nb">print</span><span class="p">(</span><span class="s2">" -&gt; "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">path</span><span class="p">))</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="n">network</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"site"</span><span class="p">,</span> <span class="n">sinks</span><span class="o">=</span><span class="n">site</span><span class="p">,</span> <span class="n">profile</span><span class="o">=</span><span class="n">profile</span><span class="p">,</span> <span class="n">top_n</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+</span></code></pre></div>
+<p>A bare residue number matches that residue in every chain. Use <code>("A", 13)</code> to
+pick one chain, or a node id such as <code>"LYS-13-A"</code>.</p>
+<p>When no contacts are passed, <code>from_structure</code> runs
+<code>ContactAnalyzer(scoring="binary").analyze(...)</code> on the topology (and
+trajectory, if given). Extra keyword arguments such as <code>stride</code>, <code>n_jobs</code>, or
+<code>first_res</code> go to that analysis. Pass <code>[]</code> as the contacts for a graph of
+peptide bonds only.</p>
+<p>On a single structure every contact has occupancy 1, so every edge has length
+1 and the weighted scores count steps. Occupancy only varies the edge lengths
+with a trajectory or a KIN network.</p>
+<h2 id="a-site-sinks-or-residue-pairs-pairs">A site (<code>sinks</code>) or residue pairs (<code>pairs</code>)<a class="headerlink" href="#a-site-sinks-or-residue-pairs-pairs" title="Permanent link">&para;</a></h2>
+<p>There are two ways to name the residues you care about, and they answer
+different questions:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>sinks=[...]</code></th>
+<th><code>pairs=[(a, b), ...]</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Methods</td>
+<td><code>communication_profile</code>, <code>communication_paths</code>, <code>visualize(sinks=...)</code></td>
+<td><code>get_shortest_paths(a, b)</code>, <code>visualize(pairs=...)</code></td>
+</tr>
+<tr>
+<td>What you name</td>
+<td>The destination: the residues, ligands, or other nodes that paths lead <strong>to</strong>, such as an active site, a ligand, or a binding pocket</td>
+<td>Two endpoints, each one residue or ligand</td>
+</tr>
+<tr>
+<td>Where paths start</td>
+<td>Every other protein residue, weighted by its distance from the sinks</td>
+<td>The first residue of each pair</td>
+</tr>
+<tr>
+<td>Question</td>
+<td>Which residues carry communication from the rest of the protein into this site?</td>
+<td>How do these two residues connect?</td>
+</tr>
+<tr>
+<td>Output</td>
+<td><code>betweenness_st</code>, its excess over random sites, p-values, hub/bottleneck roles, and the paths carrying the most traffic</td>
+<td>The shortest path and representative alternatives for each pair</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Sinks are where paths end.</strong> List only the functional site itself, the
+residues and ligands that communication arrives at. Do not add residues you
+suspect are on the pathway: a sink is never a source, so listing a pathway
+residue removes the paths that start there, and it is scored as a sink
+instead of a possible bottleneck. Several sinks are fine; see
+<a href="#several-sinks">Several sinks</a> for how they are combined.</p>
+<p><strong>Pairs draw the shortest paths between any residues you choose.</strong> Each pair
+is drawn separately, so build the pairs for the comparison you want:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">itertools</span><span class="w"> </span><span class="kn">import</span> <span class="n">combinations</span><span class="p">,</span> <span class="n">product</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">network</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"within"</span><span class="p">,</span> <span class="n">pairs</span><span class="o">=</span><span class="n">combinations</span><span class="p">([</span><span class="mi">16</span><span class="p">,</span> <span class="mi">60</span><span class="p">,</span> <span class="mi">122</span><span class="p">],</span> <span class="mi">2</span><span class="p">))</span>       <span class="c1"># every pair inside one set</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="n">network</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"between"</span><span class="p">,</span> <span class="n">pairs</span><span class="o">=</span><span class="n">product</span><span class="p">([</span><span class="s2">"DHA"</span><span class="p">,</span> <span class="mi">99</span><span class="p">],</span> <span class="p">[</span><span class="mi">348</span><span class="p">,</span> <span class="mi">415</span><span class="p">]))</span>     <span class="c1"># every residue of one set to every residue of another</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">network</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"one"</span><span class="p">,</span> <span class="n">pairs</span><span class="o">=</span><span class="p">[(</span><span class="s2">"DHA"</span><span class="p">,</span> <span class="mi">348</span><span class="p">)])</span>                           <span class="c1"># specific pairs</span>
+</span></code></pre></div>
+<p>Both analyses use the full graph and its edge lengths (occupancy, plus motion
+correlation if added). Hub and bottleneck roles come only from
+<code>communication_profile</code> (and <code>visualize(sinks=...)</code>). See
+<a href="#paths-between-residues">Paths between residues</a>.</p>
+<h2 id="paths-between-residues">Paths between residues<a class="headerlink" href="#paths-between-residues" title="Permanent link">&para;</a></h2>
+<p>To see how two residues connect, ask for the shortest path between them and
+representative alternatives:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">routes</span> <span class="o">=</span> <span class="n">network</span><span class="o">.</span><span class="n">get_shortest_paths</span><span class="p">(</span><span class="s2">"DHA"</span><span class="p">,</span> <span class="mi">348</span><span class="p">,</span> <span class="n">within</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">n_paths</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">routes</span><span class="p">[[</span><span class="s2">"path"</span><span class="p">,</span> <span class="s2">"hops"</span><span class="p">,</span> <span class="s2">"length"</span><span class="p">,</span> <span class="s2">"length_excess"</span><span class="p">,</span> <span class="s2">"coverage"</span><span class="p">]])</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">network</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"routes"</span><span class="p">,</span> <span class="n">pairs</span><span class="o">=</span><span class="p">[(</span><span class="s2">"DHA"</span><span class="p">,</span> <span class="mi">348</span><span class="p">),</span> <span class="p">(</span><span class="mi">99</span><span class="p">,</span> <span class="mi">415</span><span class="p">)],</span> <span class="n">within</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">n_paths</span><span class="o">=</span><span class="mi">5</span><span class="p">)</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="c1"># visualization/routes_pairs_interactions.pml</span>
+</span></code></pre></div>
+<p>Each residue may be a number, a node id, a <code>(chain, number)</code> pair, or a ligand
+name, but it must name exactly one node. Path length is the sum of edge
+lengths, so occupancy and motion correlation count (<code>weighted=False</code> counts
+steps).</p>
+<p>On a weighted graph the shortest path is almost always unique, and there are
+usually hundreds to thousands of paths only slightly longer. Drawing them all
+is not practical, so a few are chosen to represent them:</p>
+<ol>
+<li><strong>Candidates.</strong> For every edge that fits on a path at most <code>within</code> longer
+   than the shortest (<code>within=0.1</code>: 10% longer), the shortest path through
+   that edge. Two Dijkstra searches, one from each residue, find them all.</li>
+<li><strong>Selection.</strong> The first path is the shortest. Each next one is the
+   candidate that adds the most edge usage not yet covered, where an edge's
+   usage is the share of candidates that use it. This favors distinct routes
+   over near-copies of one route.</li>
+<li><strong>Coverage.</strong> The <code>coverage</code> column is the share of all candidate edge
+   usage on the paths so far; <code>length_excess</code> is how much longer each path is than
+   the shortest.</li>
+</ol>
+<p>On the TPI dimer, five paths per pair covered 83–100% of the candidates at
+<code>within=0.1</code>. <code>within=0</code> keeps only tied shortest paths.</p>
+<p><code>visualize(pairs=...)</code> writes, for each pair, the path groups <code>pair_01_path_1</code>
+(the shortest) onward and <code>pair_01_corridor</code>, gray dashes on every candidate
+edge, thicker where more candidates use it. All of them sit directly under
+<code>All_Pair_Paths</code>. The corridor shows
+the whole set of near-shortest routes at once; the paths show representative
+members of it. Everything loads hidden; show a pair with
+<code>enable pair_01_*</code>. A pair with no connecting path is skipped with a warning.
+No sphere file is written in this mode.</p>
+<h2 id="what-is-on-the-graph">What is on the graph<a class="headerlink" href="#what-is-on-the-graph" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nodes</td>
+<td>Every protein residue in the topology, plus each ligand named with <code>ligands=</code>. Waters and WatCon water sites are not included.</td>
+</tr>
+<tr>
+<td>Contact edges</td>
+<td>Protein–protein contacts (and contacts with named ligands) with occupancy at least <code>min_occupancy</code> (default 0), or conservation at least <code>min_conservation</code> for a KIN network</td>
+</tr>
+<tr>
+<td>Covalent edges</td>
+<td>Peptide bonds, found as a C–N distance within <code>peptide_cutoff</code> (2.0 Å) in the structure, not from consecutive residue numbers. A chain break stays unconnected. <code>include_disulfides=True</code> adds cysteine SG–SG links within 2.5 Å.</td>
+</tr>
+</tbody>
+</table>
+<p>When two residues are both peptide-bonded and in contact, they share one
+undirected edge tagged as both <code>contact</code> and <code>covalent</code>. <code>exclude_types=("vdw",)</code>
+drops van der Waals and generic contacts before the graph is built.</p>
+<p>Residues are named <code>NAME-NUMBER-CHAIN</code>. Missing chain IDs are assigned as in
+every other analysis; see
+<a href="../../getting-started/preparing-inputs/#chain-ids-and-prepped-files">Chain IDs and prepped files</a>.</p>
+<h2 id="from-a-trajectory">From a trajectory<a class="headerlink" href="#from-a-trajectory" title="Permanent link">&para;</a></h2>
+<p>On a trajectory, contact occupancy sets the edge lengths. Residue motion
+correlation is added to them only when you call <code>add_motion_correlation</code> (or
+<code>set_motion_correlation</code>); passing <code>trajectory=</code> to <code>from_structure</code> does not
+add it. Save the correlation matrix so later runs skip that step.</p>
+<p>Edge lengths are read only by <code>communication_profile</code>, <code>communication_paths</code>,
+<code>get_shortest_paths</code>, and <code>visualize(sinks=...)</code> or <code>visualize(pairs=...)</code>.
+<code>rank_nodes</code> counts steps, so neither occupancy nor motion correlation
+changes it.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.protein_path</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProteinPathNetwork</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">network</span> <span class="o">=</span> <span class="n">ProteinPathNetwork</span><span class="o">.</span><span class="n">from_structure</span><span class="p">(</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="s2">"protein.prmtop"</span><span class="p">,</span>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">trajectory</span><span class="o">=</span><span class="s2">"trajectory.dcd"</span><span class="p">,</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">stride</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">n_jobs</span><span class="o">=</span><span class="mi">4</span><span class="p">,</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="n">min_occupancy</span><span class="o">=</span><span class="mf">0.25</span><span class="p">,</span>          <span class="c1"># keep contacts present in at least 25% of frames</span>
+</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>    <span class="n">exclude_types</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>          <span class="c1"># ("vdw",) drops van der Waals and generic contacts</span>
+</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="p">)</span>
+</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a>
+</span><span id="__span-3-13"><a id="__codelineno-3-13" name="__codelineno-3-13" href="#__codelineno-3-13"></a><span class="n">correlation</span> <span class="o">=</span> <span class="n">network</span><span class="o">.</span><span class="n">add_motion_correlation</span><span class="p">(</span><span class="n">stride</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">"pearson"</span><span class="p">)</span>   <span class="c1"># or "mi"</span>
+</span><span id="__span-3-14"><a id="__codelineno-3-14" name="__codelineno-3-14" href="#__codelineno-3-14"></a><span class="n">correlation</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">"correlation.csv"</span><span class="p">)</span>
+</span><span id="__span-3-15"><a id="__codelineno-3-15" name="__codelineno-3-15" href="#__codelineno-3-15"></a>
+</span><span id="__span-3-16"><a id="__codelineno-3-16" name="__codelineno-3-16" href="#__codelineno-3-16"></a><span class="n">site</span> <span class="o">=</span> <span class="p">[</span><span class="mi">13</span><span class="p">,</span> <span class="mi">88</span><span class="p">,</span> <span class="mi">123</span><span class="p">,</span> <span class="mi">156</span><span class="p">,</span> <span class="mi">167</span><span class="p">]</span>
+</span><span id="__span-3-17"><a id="__codelineno-3-17" name="__codelineno-3-17" href="#__codelineno-3-17"></a><span class="n">profile</span> <span class="o">=</span> <span class="n">network</span><span class="o">.</span><span class="n">communication_profile</span><span class="p">(</span>
+</span><span id="__span-3-18"><a id="__codelineno-3-18" name="__codelineno-3-18" href="#__codelineno-3-18"></a>    <span class="n">site</span><span class="p">,</span>
+</span><span id="__span-3-19"><a id="__codelineno-3-19" name="__codelineno-3-19" href="#__codelineno-3-19"></a>    <span class="n">tolerance</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span>               <span class="c1"># also credit near-shortest paths</span>
+</span><span id="__span-3-20"><a id="__codelineno-3-20" name="__codelineno-3-20" href="#__codelineno-3-20"></a>    <span class="n">n_null</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>
+</span><span id="__span-3-21"><a id="__codelineno-3-21" name="__codelineno-3-21" href="#__codelineno-3-21"></a>    <span class="n">null</span><span class="o">=</span><span class="s2">"random"</span><span class="p">,</span>               <span class="c1"># or "compact" for clustered random sites</span>
+</span><span id="__span-3-22"><a id="__codelineno-3-22" name="__codelineno-3-22" href="#__codelineno-3-22"></a>    <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span>
+</span><span id="__span-3-23"><a id="__codelineno-3-23" name="__codelineno-3-23" href="#__codelineno-3-23"></a><span class="p">)</span>
+</span><span id="__span-3-24"><a id="__codelineno-3-24" name="__codelineno-3-24" href="#__codelineno-3-24"></a><span class="n">profile</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">"communication.csv"</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</span><span id="__span-3-25"><a id="__codelineno-3-25" name="__codelineno-3-25" href="#__codelineno-3-25"></a><span class="n">network</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"site"</span><span class="p">,</span> <span class="n">sinks</span><span class="o">=</span><span class="n">site</span><span class="p">,</span> <span class="n">profile</span><span class="o">=</span><span class="n">profile</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">top_n</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+</span></code></pre></div>
+<p>A later run can load the saved matrix instead of reading the trajectory again:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">network</span><span class="o">.</span><span class="n">set_motion_correlation</span><span class="p">(</span><span class="n">pd</span><span class="o">.</span><span class="n">read_csv</span><span class="p">(</span><span class="s2">"correlation.csv"</span><span class="p">,</span> <span class="n">index_col</span><span class="o">=</span><span class="mi">0</span><span class="p">))</span>
+</span></code></pre></div>
+<p><code>set_motion_correlation(None)</code> goes back to occupancy-only edge lengths.
+<code>add_motion_correlation</code> tracks one atom per residue (<code>selection="name CA"</code>)
+and accepts <code>start</code>, <code>stop</code>, and <code>stride</code>. The trajectory defaults to the one
+passed to <code>from_structure</code>. A network built with <code>from_kin</code> or
+<code>from_network</code>, or from saved contacts without <code>trajectory=</code>, needs
+<code>add_motion_correlation(trajectory=...)</code>.</p>
+<p>Pass the same <code>tolerance</code> and <code>weighted</code> values to <code>communication_profile</code>,
+<code>communication_paths</code>, and <code>visualize</code>. Passing <code>profile=</code> to <code>visualize</code> lets
+the PyMOL roles use the same p-values as the table, and adds a
+<code>site_excess_residues.pml</code> sphere script sized by <code>excess</code>.</p>
+<h3 id="reusing-saved-contacts">Reusing saved contacts<a class="headerlink" href="#reusing-saved-contacts" title="Permanent link">&para;</a></h3>
+<p>To reuse contacts you already computed, pass them as the second argument. The
+trajectory is then used only for motion correlation.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactAnalyzer</span><span class="p">,</span> <span class="n">ContactResult</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">contacts</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">(</span><span class="n">scoring</span><span class="o">=</span><span class="s2">"binary"</span><span class="p">)</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"protein.prmtop"</span><span class="p">,</span> <span class="s2">"trajectory.dcd"</span><span class="p">,</span> <span class="n">n_jobs</span><span class="o">=</span><span class="mi">4</span><span class="p">)</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">contacts</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"contacts.h5"</span><span class="p">)</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="n">network</span> <span class="o">=</span> <span class="n">ProteinPathNetwork</span><span class="o">.</span><span class="n">from_structure</span><span class="p">(</span>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="s2">"protein.prmtop"</span><span class="p">,</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="n">ContactResult</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"contacts.h5"</span><span class="p">),</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>    <span class="n">trajectory</span><span class="o">=</span><span class="s2">"trajectory.dcd"</span><span class="p">,</span>
+</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>    <span class="n">min_occupancy</span><span class="o">=</span><span class="mf">0.25</span><span class="p">,</span>
+</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="p">)</span>
+</span></code></pre></div>
+<p>Use binary scoring for these contacts, so that occupancy is the fraction of
+frames with the contact. With sigmoid scoring it is the mean score instead.
+Contact options such as <code>stride</code> or <code>n_jobs</code> raise a <code>TypeError</code> when contacts
+are passed, since no contacts are computed.</p>
+<h2 id="how-the-score-works">How the score works<a class="headerlink" href="#how-the-score-works" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Edge lengths.</strong> A contact edge has length <code>1 - ln(occupancy)</code> and a
+  peptide bond has length 1, as does a peptide bond that is also a contact. A
+  path's length is then its number of steps minus the log of the product of
+  its occupancies. <code>weighted=False</code> counts steps instead.</li>
+<li><strong>Motion coupling.</strong> After <code>add_motion_correlation</code>, every edge has length
+  <code>1 - ln(occupancy * |C_ij|)</code>. <code>C_ij</code> is the Pearson correlation of Cα
+  fluctuations after each frame is aligned to the average structure.
+  Correlated and anticorrelated motion both count. Peptide bonds use
+  occupancy 1, so they are penalized too when the two residues do not move
+  together. Edges whose residues are missing from the matrix keep their
+  occupancy-only length.</li>
+<li><strong>Generalized correlation.</strong> With <code>method="mi"</code>, <code>|C_ij|</code> is replaced by
+  <code>r_ij = sqrt(1 - exp(-2 I_ij / 3))</code>, where <code>I_ij</code> is the Gaussian mutual
+  information between the two residues' 3D fluctuations (Lange &amp; Grubmüller,
+  2006). Pearson correlation only sees motion along the same direction;
+  <code>r_ij</code> also counts residues that move together along perpendicular
+  directions. It needs at least 7 frames and has a small positive bias, about
+  <code>9 / (2 * frames)</code> nats, for residues that do not move together.</li>
+<li><strong>Sources and sinks.</strong> The site residues are the sinks. Every other protein
+  residue is a source, weighted by its distance to the nearest sink divided by
+  the largest such distance, so distal residues count most.</li>
+<li><strong>Score.</strong> <code>betweenness_st</code> is the weighted fraction of source-to-sink
+  shortest paths that pass through a residue. Tied paths share the credit.
+  This is shortest-path betweenness restricted to sources and targets
+  (Brandes, 2008).</li>
+<li><strong>Near-optimal paths.</strong> With <code>tolerance</code>, a step counts when it is at most
+  <code>tolerance</code> longer than the best step into the same residue, so a k-step
+  path is at most <code>k * tolerance</code> longer than the shortest. <code>tolerance=0.1</code>
+  treats a step as tied when its occupancy (times coupling) is at least
+  <code>e^-0.1 ≈ 0.90</code> of the best step's. It must be below 1 (the shortest
+  possible edge), and it has no effect with <code>weighted=False</code>.</li>
+<li><strong>Null model.</strong> Each residue is also scored against <code>n_null</code> random sink
+  sets of the same size, drawn from the residues connected to the site.
+  <code>null="random"</code> draws them uniformly; <code>null="compact"</code> takes the residues
+  nearest to a random center, which is closer to the shape of a real site.
+  With <code>n_null=0</code> the three columns below are NaN.</li>
+<li><strong>Baseline and excess.</strong> <code>null_median</code> is the residue's median score over
+  the random sets: the traffic it would carry to a site somewhere else.
+  <code>excess = betweenness_st - null_median</code> is the traffic it carries because
+  the sinks are these residues. Excess is in the same units as
+  <code>betweenness_st</code> (fraction of source-to-sink paths), so it measures how
+  large the effect is. The median is used rather than the mean because many
+  residues score 0 for most random sets and a few nearby sets would pull the
+  mean up.</li>
+<li><strong>Significance.</strong> <code>p</code> is the fraction of random sets, counting the observed
+  one, in which the residue scores at least <code>betweenness_st</code>. It is a rank
+  count, not derived from <code>null_median</code>, so it says whether the score stands
+  out, not by how much. The smallest possible <code>p</code> is <code>1 / (n_null + 1)</code>, so
+  with <code>n_null=100</code> every strong residue shares <code>p ≈ 0.0099</code>; <code>excess</code> still
+  tells them apart.</li>
+<li><strong>Roles.</strong> Following Yu et al. (2007), a hub has contact degree (peptide
+  bonds excluded) in the top 20% (<code>hub_quantile=0.8</code>). A bottleneck has
+  <code>p &lt; alpha</code> (default 0.05); with <code>n_null=0</code> it is in the top 20% of
+  non-sink scores instead. Roles are <code>hub_bottleneck</code>, <code>bottleneck</code>, <code>hub</code>,
+  <code>sink</code>, and <code>other</code>. Only <code>communication_profile</code> and
+  <code>visualize(sinks=...)</code> assign roles; <code>classify_nodes</code> and <code>rank_nodes</code> do
+  not.</li>
+</ul>
+<h2 id="output">Output<a class="headerlink" href="#output" title="Permanent link">&para;</a></h2>
+<p><code>communication_profile</code> returns one row per protein residue, sorted by
+<code>betweenness_st</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>node_id</code></td>
+<td>Residue as <code>NAME-NUMBER-CHAIN</code></td>
+</tr>
+<tr>
+<td><code>class</code></td>
+<td>Edge types on the residue: <code>contact_only</code>, <code>covalent_only</code>, <code>both</code>, or <code>isolated</code></td>
+</tr>
+<tr>
+<td><code>degree</code>, <code>contact_degree</code></td>
+<td>Number of neighbors, over all edges and over contact edges only</td>
+</tr>
+<tr>
+<td><code>dist_to_sink</code></td>
+<td>Weighted distance to the nearest sink; <code>inf</code> when the site cannot be reached</td>
+</tr>
+<tr>
+<td><code>source_weight</code></td>
+<td>Weight of the residue as a source, from 0 to 1</td>
+</tr>
+<tr>
+<td><code>betweenness_st</code></td>
+<td>Weighted fraction of source-to-sink paths through the residue</td>
+</tr>
+<tr>
+<td><code>null_median</code></td>
+<td>Median <code>betweenness_st</code> of the residue over random sink sets (NaN when <code>n_null=0</code>)</td>
+</tr>
+<tr>
+<td><code>excess</code></td>
+<td><code>betweenness_st - null_median</code>; negative when the residue carries less traffic to this site than to random ones (NaN when <code>n_null=0</code>)</td>
+</tr>
+<tr>
+<td><code>p</code></td>
+<td>Fraction of random sink sets, counting the observed one, scoring at least <code>betweenness_st</code> (NaN when <code>n_null=0</code>)</td>
+</tr>
+<tr>
+<td><code>role</code></td>
+<td><code>hub_bottleneck</code>, <code>bottleneck</code>, <code>hub</code>, <code>sink</code>, or <code>other</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="reading-the-profile">Reading the profile<a class="headerlink" href="#reading-the-profile" title="Permanent link">&para;</a></h3>
+<p><code>betweenness_st = null_median + excess</code> splits each score into a part any
+site would give the residue and a part specific to these sinks. With a null
+model and any <code>alpha</code> up to 0.5, a bottleneck (<code>p &lt; alpha</code>) always has
+positive excess; among residues with the same role, rank by <code>excess</code>.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Small <code>excess</code></th>
+<th>Large <code>excess</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>High <code>null_median</code></strong></td>
+<td>Generic conduit: central to communication in the protein, not to this site</td>
+<td>Central and site-specific, such as a core residue that also feeds the site</td>
+</tr>
+<tr>
+<td><strong>Low <code>null_median</code></strong></td>
+<td>Not involved</td>
+<td>Site-specific gateway: unremarkable in general, but channels traffic into this site</td>
+</tr>
+</tbody>
+</table>
+<p>Negative excess marks a residue that carries less traffic to this site than
+to random ones: important in general but routed away from these sinks.</p>
+<p>What counts as generic depends on the null. Under <code>null="random"</code>,
+<code>null_median</code> is centrality toward scattered residues; under
+<code>null="compact"</code>, toward a typical site-shaped patch, which is stricter, so
+excess is usually smaller. Record the null with the results and compare
+excess only between runs that used the same one. Within one protein, excess
+can be compared across sites and across conditions such as apo and holo.
+Between proteins of very different size, <code>betweenness_st</code> itself scales
+with path length, so compare ranks rather than raw excess.</p>
+<p><code>communication_paths(site, top_n=5)</code> returns source-to-sink shortest paths as
+lists of node ids. <code>path_mode</code> chooses which:</p>
+<table>
+<thead>
+<tr>
+<th><code>path_mode</code></th>
+<th>Paths</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"traffic"</code> (default)</td>
+<td>The paths carrying the most traffic. Each edge's traffic is its share of the source-to-sink paths behind <code>betweenness_st</code>; paths are picked one at a time, each adding the most traffic not yet covered. The labels give the cumulative share covered. A sink that carries little traffic may get no path.</td>
+</tr>
+<tr>
+<td><code>"every_sink"</code></td>
+<td>As <code>"traffic"</code>, but every reachable sink first gets its highest-traffic path, so at least one path ends at each sink (more than <code>top_n</code> when there are more sinks).</td>
+</tr>
+<tr>
+<td><code>"distal"</code></td>
+<td>One path from each of the <code>top_n</code> residues farthest from the site to its nearest sink. Among tied paths it follows the residues with the highest <code>betweenness_st</code>. Sinks nearest to none of those residues get no path.</td>
+</tr>
+</tbody>
+</table>
+<p>Traffic into a whole site is usually spread over many routes, so coverage
+grows slowly: on a 499-residue TPI dimer with six sinks, 10 paths covered 48%
+of the traffic, 30 covered 67%, and 100 covered 85%. The coverage in the labels
+says how much the drawn paths stand for.</p>
+<p><code>visualize("site", sinks=...)</code> writes three PyMOL scripts into
+<code>visualization/</code>:</p>
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>site_communication_interactions.pml</code></td>
+<td>One group per path, <code>path_0001</code> onward, chosen by <code>path_mode</code> (see above). The header names the mode and any sink on no drawn path. Paths load hidden; show one with <code>enable path_0001</code>. Peptide steps are black dashes and contacts keep their type color.</td>
+</tr>
+<tr>
+<td><code>site_betweenness_st_residues.pml</code></td>
+<td>Spheres sized by <code>betweenness_st</code></td>
+</tr>
+<tr>
+<td><code>site_contact_degree_residues.pml</code></td>
+<td>Spheres sized by contact degree</td>
+</tr>
+</tbody>
+</table>
+<p>Spheres are colored by role: hub–bottleneck coral, bottleneck purple, hub
+teal, sink black, and other gray. Sinks always have a fixed size and are left
+out of the size scale. Each role has a PyMOL selection, such as
+<code>bottleneck_residues</code> and <code>sink_residues</code>. Without <code>profile=</code>, <code>visualize</code>
+computes roles with <code>n_null=0</code>.</p>
+<h3 id="several-sinks">Several sinks<a class="headerlink" href="#several-sinks" title="Permanent link">&para;</a></h3>
+<p>A sink set can hold any number of residues and ligands. The score is
+computed for the set as a whole, and four details decide what that means:</p>
+<ul>
+<li><strong>Every source sends paths to every sink</strong>, not only to its nearest one.
+  <code>betweenness_st</code> sums, over all sources and all sinks they can reach, the
+  share of each source→sink shortest path that passes through a residue.</li>
+<li><strong>A source's weight comes from its nearest sink.</strong> <code>dist_to_sink</code> and
+  <code>source_weight</code> use the closest sink, so a residue next to any sink has a
+  small weight, even for its paths to sinks far away.</li>
+<li><strong>Each sink counts once.</strong> A site listed with four residues draws about
+  twice the traffic of a site listed with two, because every source sends
+  one share of paths to each sink. A ligand is one sink however many
+  residues it touches.</li>
+<li><strong>The null model uses the same number of sinks.</strong> Random sets (<code>null="random"</code>)
+  are scattered; <code>null="compact"</code> sets are clustered around one center,
+  closer to a single site.</li>
+</ul>
+<p>For one site (an active site, a ligand pocket), list its residues and
+ligands; this is the intended use. When sinks lie in <strong>separate sites</strong>,
+such as the two active sites of a homodimer, the profile blends the
+communication into each site, and the site with more listed sinks
+dominates. On the TPI dimer, the six sinks were DHA plus residues 348, 415,
+and 421 in one active site and 99 and 166 in the other. Each sink received
+17–21% of the traffic, so the first site, with four sinks, received about
+two-thirds. The 15 top-scoring residues shared 8 with a run on the second
+site alone and 9 with a run on the first site alone; the two single-site runs
+shared only 5. Listing seven residues instead of three at one site changed 6
+of the top 15.</p>
+<p>So for separate sites:</p>
+<ul>
+<li>Run one profile per site and compare them, or</li>
+<li>List the same number of sinks at each site, if you want one combined
+  profile, and use <code>null="random"</code>.</li>
+</ul>
+<p>Also check that each sink resolves to the node you mean: a bare residue
+number matches that residue in <strong>every chain</strong>, so <code>sinks=[99]</code> on a
+homodimer with chains A and B names two sinks. Use <code>("A", 99)</code> or a node id
+for one.</p>
+<p><code>communication_paths</code> and <code>visualize(sinks=...)</code> handle several sinks
+according to <code>path_mode</code>: <code>"traffic"</code> follows the traffic, so a sink with
+little traffic may get no path; <code>"every_sink"</code> gives each sink at least one
+path; <code>"distal"</code> draws paths only to the sink nearest each distal residue.
+The PyMOL script names any sink that no drawn path reaches.</p>
+<h3 id="interpreting-the-results">Interpreting the results<a class="headerlink" href="#interpreting-the-results" title="Permanent link">&para;</a></h3>
+<p>Residues next to the site usually score high because every path must enter
+through them. Significant residues two or more steps from the site, and
+residues that stay significant with <code>null="compact"</code>, are the stronger
+results. A small <code>n_null</code> limits how small <code>p</code> can get, so use at least 100
+random sets before reading <code>p &lt; 0.05</code>.</p>
+<h2 id="from-a-kin-network">From a KIN network<a class="headerlink" href="#from-a-kin-network" title="Permanent link">&para;</a></h2>
+<p>Build the graph from contacts conserved across structures instead of from
+occupancy:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship</span><span class="w"> </span><span class="kn">import</span> <span class="n">KINNetwork</span><span class="p">,</span> <span class="n">ProteinPathNetwork</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">kin</span> <span class="o">=</span> <span class="n">KINNetwork</span><span class="p">(</span><span class="s2">"family"</span><span class="p">)</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">kin</span><span class="o">.</span><span class="n">add_structure</span><span class="p">(</span><span class="s2">"homolog1"</span><span class="p">,</span> <span class="n">topology</span><span class="o">=</span><span class="s2">"homolog1.pdb"</span><span class="p">)</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="n">kin</span><span class="o">.</span><span class="n">add_structure</span><span class="p">(</span><span class="s2">"homolog2"</span><span class="p">,</span> <span class="n">topology</span><span class="o">=</span><span class="s2">"homolog2.pdb"</span><span class="p">)</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="n">paths</span> <span class="o">=</span> <span class="n">ProteinPathNetwork</span><span class="o">.</span><span class="n">from_kin</span><span class="p">(</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>    <span class="n">kin</span><span class="p">,</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>    <span class="n">topology</span><span class="o">=</span><span class="s2">"homolog1.pdb"</span><span class="p">,</span>
+</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>    <span class="n">min_conservation</span><span class="o">=</span><span class="mf">0.8</span><span class="p">,</span>
+</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a><span class="p">)</span>
+</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">paths</span><span class="o">.</span><span class="n">get_CPL</span><span class="p">(</span><span class="n">calculate_path</span><span class="o">=</span><span class="s2">"largest"</span><span class="p">))</span>
+</span></code></pre></div>
+<p><code>min_conservation</code> defaults to the KIN's <code>conserved_threshold</code>. For an aligned
+KIN, the conserved contacts are numbered for the structure analyzed from
+<code>topology</code>; pass <code>structure=</code> to name another structure ID.
+<code>from_network(network, topology, score="conservation")</code> is the same as
+<code>from_kin</code>. <code>score="occupancy"</code> works with KIN or KIF networks and keeps
+contacts whose occupancy is at least <code>min_score</code>.</p>
+<h2 id="ligand-nodes">Ligand nodes<a class="headerlink" href="#ligand-nodes" title="Permanent link">&para;</a></h2>
+<p>Ligands are left out unless named. Name them as for
+<code>ContactAnalyzer.analyze</code> (see <a href="../ligands/">Ligands</a>):</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">gtpase</span> <span class="o">=</span> <span class="n">ProteinPathNetwork</span><span class="o">.</span><span class="n">from_structure</span><span class="p">(</span><span class="s2">"complex.pdb"</span><span class="p">,</span> <span class="n">ligands</span><span class="o">=</span><span class="p">[</span><span class="s2">"GTP"</span><span class="p">,</span> <span class="s2">"MG"</span><span class="p">])</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">by_ligand</span> <span class="o">=</span> <span class="n">gtpase</span><span class="o">.</span><span class="n">communication_profile</span><span class="p">(</span><span class="n">sinks</span><span class="o">=</span><span class="p">[</span><span class="s2">"GTP"</span><span class="p">],</span> <span class="n">n_null</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>   <span class="c1"># "GTP" or "GTP-179-A"</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="nb">print</span><span class="p">(</span><span class="n">by_ligand</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
+</span></code></pre></div>
+<p>Each named ligand is one node (kind <code>ligand</code>), joined by its contacts with
+protein residues and with other named ligands. A ligand is a connecting node:</p>
+<ul>
+<li>Shortest paths, betweenness, and communication paths may pass through it.</li>
+<li>It can be a sink, by node id (<code>"GTP-179-A"</code>) or residue name (<code>"GTP"</code>,
+  which selects every copy), or one end of a pair (by a name that matches
+  one node).</li>
+<li>It is never ranked. <code>rank_nodes()</code> and <code>communication_profile()</code> have no
+  ligand rows, the PyMOL sphere scripts have no ligand spheres, and ranks and
+  role cut-offs are computed over protein residues only. Path dashes to a
+  ligand end at its heavy-atom center.</li>
+<li>In <code>communication_profile()</code> a ligand is not a source, and random sink sets
+  are drawn from protein residues only, with the same number of sinks. A
+  ligand sink touches many residues, but each random set member is one
+  residue, so the null sites are smaller than the real one. For p-values,
+  consider using the ligand's contact residues as the sinks instead.</li>
+<li>With <code>add_motion_correlation()</code>, a ligand moves with the center of its heavy
+  atoms.</li>
+</ul>
+<p>Contacts with ligands that are not named are left out with a warning.</p>
+<h2 id="graph-measures-classes-and-ranks">Graph measures, classes, and ranks<a class="headerlink" href="#graph-measures-classes-and-ranks" title="Permanent link">&para;</a></h2>
+<p>A PPN has the graph methods of every KINSHIP network, run on the
+graph with peptide bonds:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="nb">print</span><span class="p">(</span><span class="n">gtpase</span><span class="o">.</span><span class="n">get_CPL</span><span class="p">(</span><span class="n">calculate_path</span><span class="o">=</span><span class="s2">"largest"</span><span class="p">))</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">gtpase</span><span class="o">.</span><span class="n">get_shortest_path</span><span class="p">(</span><span class="s2">"SER-16-A"</span><span class="p">,</span> <span class="s2">"ASP-122-A"</span><span class="p">))</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">classes</span> <span class="o">=</span> <span class="n">gtpase</span><span class="o">.</span><span class="n">classify_nodes</span><span class="p">()</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="c1"># isolated | covalent_only | contact_only | both  (edge kinds, not hub/bottleneck roles)</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="n">ranked</span> <span class="o">=</span> <span class="n">gtpase</span><span class="o">.</span><span class="n">rank_nodes</span><span class="p">(</span><span class="n">metrics</span><span class="o">=</span><span class="p">(</span><span class="s2">"degree"</span><span class="p">,</span> <span class="s2">"betweenness"</span><span class="p">))</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">ranked</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
+</span></code></pre></div>
+<p><code>rank_nodes</code> betweenness is unweighted, so a peptide step and a contact step
+count equally. For scores directed at a site on the full graph, use
+<code>communication_profile</code>. <code>to_networkx()</code> returns the graph itself; each edge
+has <code>edge_kind</code> (<code>{"contact"}</code>, <code>{"covalent"}</code>, or both), <code>occupancy</code>, and
+<code>length</code>.</p>
+<p><code>visualize("network.pml")</code> with no <code>sinks</code> or <code>pairs</code> writes every graph
+contact as dashes, plus residue spheres sized by betweenness and by degree.</p>
+<p><code>visualize</code> raises a <code>TypeError</code> for an option its mode does not use, such as
+<code>pairs=</code> together with <code>sinks=</code>, <code>within</code> without <code>pairs</code>, or <code>n_null</code>
+together with <code>profile=</code>.</p>
+<h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
+<p>The communication analysis builds on:</p>
+<ul>
+<li>Brandes, U. "On variants of shortest-path betweenness centrality and their
+  generic computation." <em>Social Networks</em> 30, 136–145 (2008).</li>
+<li>Yu, H., Kim, P. M., Sprecher, E., Trifonov, V., &amp; Gerstein, M. "The
+  importance of bottlenecks in protein networks: correlation with gene
+  essentiality and expression dynamics." <em>PLoS Computational Biology</em> 3, e59
+  (2007).</li>
+<li>Lange, O. F., &amp; Grubmüller, H. "Generalized correlation for biomolecular
+  dynamics." <em>Proteins</em> 62, 1053–1061 (2006).</li>
+</ul>
+<p>See the <a href="../../api/protein-path/">API reference</a> for every option.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/kamerlinlab/KINSHIP" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

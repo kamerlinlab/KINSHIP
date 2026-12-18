@@ -6,24 +6,26 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Unified framework for protein interaction network analysis combining KIN and KIF">
+        <meta name="description" content="Unified molecular interaction-network analysis for KIN, KIF, and WatCon workflows">
       
       
         <meta name="author" content="KINSHIP Developers">
       
       
+        <link rel="canonical" href="https://kamerlinlab.github.io/KINSHIP/user-guide/network-operations/">
       
-        <link rel="prev" href="../classification/">
+      
+        <link rel="prev" href="../ligands/">
       
       
-        <link rel="next" href="../ligand/">
+        <link rel="next" href="../visualization/">
       
       
         
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
@@ -31,7 +33,7 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
       
         
         <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
@@ -88,10 +90,6 @@
     <div data-md-component="announce">
       
     </div>
-    
-      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
-        
-      </div>
     
     
       
@@ -294,6 +292,46 @@
     
     
       <li class="md-tabs__item">
+        <a href="../../concepts/interaction-types/" class="md-tabs__link">
+          
+  
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../examples/combined-workflows/" class="md-tabs__link">
+          
+  
+  
+  Examples
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
         <a href="../../api/contacts/" class="md-tabs__link">
           
   
@@ -311,56 +349,18 @@
   
   
   
-    <li class="md-tabs__item">
-      <a href="../../architecture/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Architecture
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
     
     
       <li class="md-tabs__item">
-        <a href="../../examples/ptp-analysis/" class="md-tabs__link">
+        <a href="../../development/architecture/" class="md-tabs__link">
           
   
   
-  Examples
+  Development
 
         </a>
       </li>
     
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="../../contributing/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Contributing
-
-      </a>
-    </li>
   
 
       
@@ -546,6 +546,62 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/preparing-inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preparing Your System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tips and Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -673,14 +729,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../shared-network/" class="md-nav__link">
+      <a href="../kin/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Shared Network Analysis (KIN)
+    Shared Networks (KIN)
   
 
     
@@ -701,14 +757,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../regression/" class="md-nav__link">
+      <a href="../kif/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Regression Analysis (KIF)
+    Key Interactions (KIF)
   
 
     
@@ -729,14 +785,70 @@
   
   
     <li class="md-nav__item">
-      <a href="../classification/" class="md-nav__link">
+      <a href="../watcon/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Classification Analysis (KIF)
+    Water Networks (WatCon)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protein Paths (PPN)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ligands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligands
   
 
     
@@ -817,33 +929,33 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#overview" class="md-nav__link">
+  <a href="#the-four-operations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Overview
+        The four operations
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The four operations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-contacts-are-matched" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How contacts are matched
       
     </span>
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#basic-usage" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Basic Usage
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Basic Usage">
-      <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#import" class="md-nav__link">
+  <a href="#water-contacts-in-subtraction" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Import
+        Water contacts in subtraction
       
     </span>
   </a>
@@ -856,177 +968,43 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#subtraction-a-b" class="md-nav__link">
+  <a href="#subtraction" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Subtraction (A - B)
+        Subtraction
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Subtraction (A - B)">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-cases" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use Cases
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#example" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Example
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#subtracting-multiple-networks" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Subtracting Multiple Networks
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#union-a-b" class="md-nav__link">
+  <a href="#union-and-intersection" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Union (A ∪ B)
+        Union and intersection
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Union (A ∪ B)">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-cases_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use Cases
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#example_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Example
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#intersection-a-b" class="md-nav__link">
+  <a href="#symmetric-difference" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Intersection (A ∩ B)
+        Symmetric difference
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Intersection (A ∩ B)">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-cases_2" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use Cases
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#example_2" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Example
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#symmetric-difference-a-b" class="md-nav__link">
+  <a href="#tuple-lists" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Symmetric Difference (A Δ B)
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Symmetric Difference (A Δ B)">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-cases_3" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use Cases
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#example_3" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Example
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#type-matching" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Type Matching
+        Tuple lists
       
     </span>
   </a>
@@ -1042,52 +1020,13 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="NetworkOperationResult">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#properties" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Properties
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#methods" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Methods
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#summary-output" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Summary Output
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
-  <a href="#input-formats" class="md-nav__link">
+  <a href="#structures-with-different-numbering" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Input Formats
+        Structures with different numbering
       
     </span>
   </a>
@@ -1095,21 +1034,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#example-complete-comparison-workflow" class="md-nav__link">
+  <a href="#graph-metrics" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Example: Complete Comparison Workflow
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#integration-with-shared-network-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Integration with Shared Network Analysis
+        Graph metrics
       
     </span>
   </a>
@@ -1120,7 +1048,7 @@
   <a href="#see-also" class="md-nav__link">
     <span class="md-ellipsis">
       
-        See Also
+        See also
       
     </span>
   </a>
@@ -1143,62 +1071,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../ligand/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Ligand Interactions
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../ligand-integration/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Protein-Ligand Complex Analysis
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../visualization/" class="md-nav__link">
         
   
@@ -1207,6 +1079,34 @@
     
   
     Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../saving-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saving and Loading
   
 
     
@@ -1259,7 +1159,7 @@
   <span class="md-ellipsis">
     
   
-    API Reference
+    Concepts
   
 
     
@@ -1275,7 +1175,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    API Reference
+    Concepts
   
 
           </label>
@@ -1288,14 +1188,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api/contacts/" class="md-nav__link">
+      <a href="../../concepts/interaction-types/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Contacts Module
+    Interaction Types
   
 
     
@@ -1316,98 +1216,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api/analysis/" class="md-nav__link">
+      <a href="../../concepts/conservation/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Analysis Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../api/kin/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    KIN Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../api/ligand/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Ligand Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../api/visualization/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Visualization Module
+    Conservation Methods
   
 
     
@@ -1434,33 +1250,6 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../../architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Architecture
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
     
     
     
@@ -1477,10 +1266,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
             
   
   
@@ -1498,8 +1287,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1508,6 +1297,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/combined-workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Combined Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1550,8 +1367,459 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
-      <a href="../../contributing/" class="md-nav__link">
+      <a href="../../api/contacts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/kin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/kif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/watcon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WatCon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PPN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/ligand/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligand
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/visualization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/core/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/chemistry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chemistry and Preparation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/contacts-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts Module
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/contributing/" class="md-nav__link">
         
   
   
@@ -1567,6 +1835,42 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/migration-v0.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide (v0.2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -1598,33 +1902,33 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#overview" class="md-nav__link">
+  <a href="#the-four-operations" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Overview
+        The four operations
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="The four operations">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#how-contacts-are-matched" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How contacts are matched
       
     </span>
   </a>
   
 </li>
-      
-        <li class="md-nav__item">
-  <a href="#basic-usage" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Basic Usage
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Basic Usage">
-      <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#import" class="md-nav__link">
+  <a href="#water-contacts-in-subtraction" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Import
+        Water contacts in subtraction
       
     </span>
   </a>
@@ -1637,177 +1941,43 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#subtraction-a-b" class="md-nav__link">
+  <a href="#subtraction" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Subtraction (A - B)
+        Subtraction
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Subtraction (A - B)">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-cases" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use Cases
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#example" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Example
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#subtracting-multiple-networks" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Subtracting Multiple Networks
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#union-a-b" class="md-nav__link">
+  <a href="#union-and-intersection" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Union (A ∪ B)
+        Union and intersection
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Union (A ∪ B)">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-cases_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use Cases
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#example_1" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Example
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#intersection-a-b" class="md-nav__link">
+  <a href="#symmetric-difference" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Intersection (A ∩ B)
+        Symmetric difference
       
     </span>
   </a>
-  
-    <nav class="md-nav" aria-label="Intersection (A ∩ B)">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-cases_2" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use Cases
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#example_2" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Example
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
   
 </li>
       
         <li class="md-nav__item">
-  <a href="#symmetric-difference-a-b" class="md-nav__link">
+  <a href="#tuple-lists" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Symmetric Difference (A Δ B)
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Symmetric Difference (A Δ B)">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#use-cases_3" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Use Cases
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#example_3" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Example
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#type-matching" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Type Matching
+        Tuple lists
       
     </span>
   </a>
@@ -1823,52 +1993,13 @@
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="NetworkOperationResult">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#properties" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Properties
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#methods" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Methods
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#summary-output" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Summary Output
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
 </li>
       
         <li class="md-nav__item">
-  <a href="#input-formats" class="md-nav__link">
+  <a href="#structures-with-different-numbering" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Input Formats
+        Structures with different numbering
       
     </span>
   </a>
@@ -1876,21 +2007,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#example-complete-comparison-workflow" class="md-nav__link">
+  <a href="#graph-metrics" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Example: Complete Comparison Workflow
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#integration-with-shared-network-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Integration with Shared Network Analysis
+        Graph metrics
       
     </span>
   </a>
@@ -1901,7 +2021,7 @@
   <a href="#see-also" class="md-nav__link">
     <span class="md-ellipsis">
       
-        See Also
+        See also
       
     </span>
   </a>
@@ -1929,316 +2049,366 @@
 
 
 <h1 id="network-operations">Network Operations<a class="headerlink" href="#network-operations" title="Permanent link">&para;</a></h1>
-<p>Perform set-like operations on contact networks to compare, combine, and analyze interaction patterns.</p>
-<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
-<p>KINSHIP provides set operations for contact networks:</p>
+<p>Network operations answer set questions about contacts: which contacts one
+structure has and another lacks, which contacts every structure shares, and
+what the combined contact list is. They work on contact results and networks
+whose structures use the same residue numbering. The same page covers the
+graph metrics (shortest paths, characteristic path length, clustering,
+entropy) available on every KINSHIP network.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactAnalyzer</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.visualization</span><span class="w"> </span><span class="kn">import</span> <span class="n">subtract_networks</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">()</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="n">result_wt</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"wildtype.pdb"</span><span class="p">)</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">result_mut</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"mutant.pdb"</span><span class="p">)</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="n">lost</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span><span class="n">result_wt</span><span class="p">,</span> <span class="n">result_mut</span><span class="p">,</span> <span class="n">name_a</span><span class="o">=</span><span class="s2">"Wildtype"</span><span class="p">,</span> <span class="n">name_b</span><span class="o">=</span><span class="s2">"Mutant"</span><span class="p">)</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">lost</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">lost</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"lost_in_mutant.pml"</span><span class="p">)</span>
+</span></code></pre></div>
+<h2 id="the-four-operations">The four operations<a class="headerlink" href="#the-four-operations" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
-<th>Operation</th>
-<th>Symbol</th>
-<th>Description</th>
+<th>Function</th>
+<th>Set</th>
+<th>Returns the contacts</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>Subtraction</strong></td>
-<td>A - B</td>
-<td>Contacts in A but not in B</td>
+<td><code>subtract_networks(a, b)</code></td>
+<td>A − B</td>
+<td>in A and not in B</td>
 </tr>
 <tr>
-<td><strong>Union</strong></td>
-<td>A ∪ B</td>
-<td>All contacts from any network</td>
+<td><code>add_networks(a, b, ...)</code></td>
+<td>A ∪ B ∪ …</td>
+<td>in any network</td>
 </tr>
 <tr>
-<td><strong>Intersection</strong></td>
-<td>A ∩ B</td>
-<td>Contacts common to all networks</td>
+<td><code>intersect_networks(a, b, ...)</code></td>
+<td>A ∩ B ∩ …</td>
+<td>in every network</td>
 </tr>
 <tr>
-<td><strong>Symmetric Difference</strong></td>
+<td><code>symmetric_difference(a, b)</code></td>
 <td>A Δ B</td>
-<td>Contacts unique to either network</td>
+<td>in exactly one of the two</td>
 </tr>
 </tbody>
 </table>
-<h2 id="basic-usage">Basic Usage<a class="headerlink" href="#basic-usage" title="Permanent link">&para;</a></h2>
-<h3 id="import">Import<a class="headerlink" href="#import" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.visualization</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>    <span class="n">subtract_networks</span><span class="p">,</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>    <span class="n">add_networks</span><span class="p">,</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>    <span class="n">intersect_networks</span><span class="p">,</span>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="n">symmetric_difference</span><span class="p">,</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">NetworkOperationResult</span><span class="p">,</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
-</span></code></pre></div>
-<h2 id="subtraction-a-b">Subtraction (A - B)<a class="headerlink" href="#subtraction-a-b" title="Permanent link">&para;</a></h2>
-<p>Find contacts that exist in network A but not in network B.</p>
-<h3 id="use-cases">Use Cases<a class="headerlink" href="#use-cases" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Find structure-specific contacts</li>
-<li>Identify contacts lost upon mutation</li>
-<li>Find contacts unique to one conformational state</li>
-</ul>
-<h3 id="example">Example<a class="headerlink" href="#example" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactAnalyzer</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.visualization</span><span class="w"> </span><span class="kn">import</span> <span class="n">subtract_networks</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a><span class="c1"># Analyze two structures</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">(</span><span class="n">scoring</span><span class="o">=</span><span class="s2">&quot;binary&quot;</span><span class="p">)</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="n">result_wt</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">&quot;wildtype.pdb&quot;</span><span class="p">)</span>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a><span class="n">result_mut</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">&quot;mutant.pdb&quot;</span><span class="p">)</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a><span class="c1"># Find contacts lost in mutant (in WT but not in mutant)</span>
-</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a><span class="n">lost_contacts</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span>
-</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>    <span class="n">result_wt</span><span class="p">,</span>
-</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>    <span class="n">result_mut</span><span class="p">,</span>
-</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>    <span class="n">name_a</span><span class="o">=</span><span class="s2">&quot;Wildtype&quot;</span><span class="p">,</span>
-</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>    <span class="n">name_b</span><span class="o">=</span><span class="s2">&quot;Mutant&quot;</span>
-</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a><span class="p">)</span>
-</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>
-</span><span id="__span-1-17"><a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Contacts lost in mutant: </span><span class="si">{</span><span class="n">lost_contacts</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="nb">print</span><span class="p">(</span><span class="n">lost_contacts</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>
-</span><span id="__span-1-19"><a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>
-</span><span id="__span-1-20"><a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a><span class="c1"># Find contacts gained in mutant (in mutant but not in WT)</span>
-</span><span id="__span-1-21"><a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a><span class="n">gained_contacts</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span>
-</span><span id="__span-1-22"><a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>    <span class="n">result_mut</span><span class="p">,</span>
-</span><span id="__span-1-23"><a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>    <span class="n">result_wt</span><span class="p">,</span>
-</span><span id="__span-1-24"><a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>    <span class="n">name_a</span><span class="o">=</span><span class="s2">&quot;Mutant&quot;</span><span class="p">,</span>
-</span><span id="__span-1-25"><a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>    <span class="n">name_b</span><span class="o">=</span><span class="s2">&quot;Wildtype&quot;</span>
-</span><span id="__span-1-26"><a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a><span class="p">)</span>
-</span><span id="__span-1-27"><a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a>
-</span><span id="__span-1-28"><a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Contacts gained in mutant: </span><span class="si">{</span><span class="n">gained_contacts</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span></code></pre></div>
-<h3 id="subtracting-multiple-networks">Subtracting Multiple Networks<a class="headerlink" href="#subtracting-multiple-networks" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Find contacts unique to A (not in B or C)</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">unique_to_a</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="n">result_a</span><span class="p">,</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="p">[</span><span class="n">result_b</span><span class="p">,</span> <span class="n">result_c</span><span class="p">],</span>  <span class="c1"># List of networks to subtract</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">name_a</span><span class="o">=</span><span class="s2">&quot;ProtA&quot;</span><span class="p">,</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">name_b</span><span class="o">=</span><span class="s2">&quot;ProtB+ProtC&quot;</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="p">)</span>
-</span></code></pre></div>
-<h2 id="union-a-b">Union (A ∪ B)<a class="headerlink" href="#union-a-b" title="Permanent link">&para;</a></h2>
-<p>Combine all contacts from multiple networks.</p>
-<h3 id="use-cases_1">Use Cases<a class="headerlink" href="#use-cases_1" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Create comprehensive contact list from multiple structures</li>
-<li>Combine contacts from different analysis methods</li>
-<li>Build complete interaction inventory</li>
-</ul>
-<h3 id="example_1">Example<a class="headerlink" href="#example_1" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.visualization</span><span class="w"> </span><span class="kn">import</span> <span class="n">add_networks</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="c1"># Combine contacts from three structures</span>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">all_contacts</span> <span class="o">=</span> <span class="n">add_networks</span><span class="p">(</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">result_a</span><span class="p">,</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">result_b</span><span class="p">,</span>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    <span class="n">result_c</span><span class="p">,</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">names</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;StructureA&quot;</span><span class="p">,</span> <span class="s2">&quot;StructureB&quot;</span><span class="p">,</span> <span class="s2">&quot;StructureC&quot;</span><span class="p">]</span>
-</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">)</span>
-</span><span id="__span-3-10"><a id="__codelineno-3-10" name="__codelineno-3-10" href="#__codelineno-3-10"></a>
-</span><span id="__span-3-11"><a id="__codelineno-3-11" name="__codelineno-3-11" href="#__codelineno-3-11"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Total unique contacts: </span><span class="si">{</span><span class="n">all_contacts</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-3-12"><a id="__codelineno-3-12" name="__codelineno-3-12" href="#__codelineno-3-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">all_contacts</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>
-</span></code></pre></div>
-<h2 id="intersection-a-b">Intersection (A ∩ B)<a class="headerlink" href="#intersection-a-b" title="Permanent link">&para;</a></h2>
-<p>Find contacts that exist in ALL networks.</p>
-<h3 id="use-cases_2">Use Cases<a class="headerlink" href="#use-cases_2" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Find conserved contacts across structures</li>
-<li>Identify core interaction network</li>
-<li>Find contacts common to all conformational states</li>
-</ul>
-<h3 id="example_2">Example<a class="headerlink" href="#example_2" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.visualization</span><span class="w"> </span><span class="kn">import</span> <span class="n">intersect_networks</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="c1"># Find contacts common to all three structures</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">common_contacts</span> <span class="o">=</span> <span class="n">intersect_networks</span><span class="p">(</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">result_a</span><span class="p">,</span>
-</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>    <span class="n">result_b</span><span class="p">,</span>
-</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a>    <span class="n">result_c</span><span class="p">,</span>
-</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a>    <span class="n">names</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;A&quot;</span><span class="p">,</span> <span class="s2">&quot;B&quot;</span><span class="p">,</span> <span class="s2">&quot;C&quot;</span><span class="p">]</span>
-</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="p">)</span>
-</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a>
-</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Contacts in all structures: </span><span class="si">{</span><span class="n">common_contacts</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a>
-</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="c1"># Get contact list</span>
-</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="k">for</span> <span class="n">contact</span> <span class="ow">in</span> <span class="n">common_contacts</span><span class="o">.</span><span class="n">contacts</span><span class="p">[:</span><span class="mi">10</span><span class="p">]:</span>
-</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  </span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">&#39;res1&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">&#39;res2&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">&#39;type&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span></code></pre></div>
-<h2 id="symmetric-difference-a-b">Symmetric Difference (A Δ B)<a class="headerlink" href="#symmetric-difference-a-b" title="Permanent link">&para;</a></h2>
-<p>Find contacts that are in either A or B, but not both.</p>
-<h3 id="use-cases_3">Use Cases<a class="headerlink" href="#use-cases_3" title="Permanent link">&para;</a></h3>
-<ul>
-<li>Find all differences between two networks</li>
-<li>Identify contacts that change between states</li>
-<li>Highlight structural differences</li>
-</ul>
-<h3 id="example_3">Example<a class="headerlink" href="#example_3" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.visualization</span><span class="w"> </span><span class="kn">import</span> <span class="n">symmetric_difference</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="c1"># Find all differences between wildtype and mutant</span>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">differences</span> <span class="o">=</span> <span class="n">symmetric_difference</span><span class="p">(</span>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">result_wt</span><span class="p">,</span>
-</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="n">result_mut</span><span class="p">,</span>
-</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="n">name_a</span><span class="o">=</span><span class="s2">&quot;Wildtype&quot;</span><span class="p">,</span>
-</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="n">name_b</span><span class="o">=</span><span class="s2">&quot;Mutant&quot;</span>
-</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="p">)</span>
-</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a>
-</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Total different contacts: </span><span class="si">{</span><span class="n">differences</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>
-</span><span id="__span-5-13"><a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="c1"># Each contact has a &#39;source&#39; field indicating which network it came from</span>
-</span><span id="__span-5-14"><a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="k">for</span> <span class="n">contact</span> <span class="ow">in</span> <span class="n">differences</span><span class="o">.</span><span class="n">contacts</span><span class="p">:</span>
-</span><span id="__span-5-15"><a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a>    <span class="n">source</span> <span class="o">=</span> <span class="n">contact</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">&#39;source&#39;</span><span class="p">,</span> <span class="s1">&#39;unknown&#39;</span><span class="p">)</span>
-</span><span id="__span-5-16"><a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  </span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">&#39;res1&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">&#39;res2&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">&#39;type&#39;</span><span class="p">]</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2"> only&quot;</span><span class="p">)</span>
-</span></code></pre></div>
-<h2 id="type-matching">Type Matching<a class="headerlink" href="#type-matching" title="Permanent link">&para;</a></h2>
-<p>By default, operations consider interaction types when comparing contacts.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="c1"># Match by type (default)</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="c1"># (50, 100, &quot;HBOND&quot;) and (50, 100, &quot;VDW&quot;) are considered DIFFERENT</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">result</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">match_type</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
-</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="c1"># Ignore type (compare only residue pairs)</span>
-</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="c1"># (50, 100, &quot;HBOND&quot;) and (50, 100, &quot;VDW&quot;) are considered THE SAME</span>
-</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="n">result</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">,</span> <span class="n">match_type</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-</span></code></pre></div>
-<h2 id="networkoperationresult">NetworkOperationResult<a class="headerlink" href="#networkoperationresult" title="Permanent link">&para;</a></h2>
-<p>All operations return a <code>NetworkOperationResult</code> object:</p>
-<h3 id="properties">Properties<a class="headerlink" href="#properties" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">result</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="n">b</span><span class="p">)</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="c1"># Number of contacts</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">n_contacts</span><span class="p">)</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="c1"># List of contacts (dicts)</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="k">for</span> <span class="n">contact</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">contacts</span><span class="p">:</span>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">contact</span><span class="p">)</span>
-</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>    <span class="c1"># {&#39;res1&#39;: 50, &#39;res2&#39;: 100, &#39;type&#39;: &#39;HBOND&#39;, &#39;source&#39;: &#39;A&#39;}</span>
-</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>
-</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="c1"># Operation performed</span>
-</span><span id="__span-7-12"><a id="__codelineno-7-12" name="__codelineno-7-12" href="#__codelineno-7-12"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">operation</span><span class="p">)</span>  <span class="c1"># &quot;A - B&quot;</span>
-</span><span id="__span-7-13"><a id="__codelineno-7-13" name="__codelineno-7-13" href="#__codelineno-7-13"></a>
-</span><span id="__span-7-14"><a id="__codelineno-7-14" name="__codelineno-7-14" href="#__codelineno-7-14"></a><span class="c1"># Source network names</span>
-</span><span id="__span-7-15"><a id="__codelineno-7-15" name="__codelineno-7-15" href="#__codelineno-7-15"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">source_networks</span><span class="p">)</span>  <span class="c1"># [&quot;A&quot;, &quot;B&quot;]</span>
-</span></code></pre></div>
-<h3 id="methods">Methods<a class="headerlink" href="#methods" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="c1"># Convert to DataFrame</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="n">df</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="c1"># Convert to simple tuple list</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="n">tuples</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">to_contact_list</span><span class="p">()</span>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="c1"># [(50, 100, &#39;HBOND&#39;), (55, 110, &#39;SB&#39;), ...]</span>
-</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>
-</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="c1"># Get text summary</span>
-</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>
-</span></code></pre></div>
-<h3 id="summary-output">Summary Output<a class="headerlink" href="#summary-output" title="Permanent link">&para;</a></h3>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>Network Operation: A - B
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>Source networks: A, B
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>Resulting contacts: 45
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>By type:
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>  - HBOND: 18
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>  - HYDROPHOBIC: 12
-</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>  - SALT_BRIDGE: 8
-</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>  - VDW: 7
-</span></code></pre></div>
-<h2 id="input-formats">Input Formats<a class="headerlink" href="#input-formats" title="Permanent link">&para;</a></h2>
-<p>Operations accept multiple input formats:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactResult</span>
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="c1"># 1. ContactResult objects (recommended)</span>
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="n">result</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span><span class="n">contact_result_a</span><span class="p">,</span> <span class="n">contact_result_b</span><span class="p">)</span>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>
-</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a><span class="c1"># 2. List of tuples (res1, res2, type)</span>
-</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a><span class="n">contacts_a</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">50</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="s2">&quot;HBOND&quot;</span><span class="p">),</span> <span class="p">(</span><span class="mi">55</span><span class="p">,</span> <span class="mi">110</span><span class="p">,</span> <span class="s2">&quot;SB&quot;</span><span class="p">)]</span>
-</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="n">contacts_b</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">50</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="s2">&quot;HBOND&quot;</span><span class="p">),</span> <span class="p">(</span><span class="mi">60</span><span class="p">,</span> <span class="mi">120</span><span class="p">,</span> <span class="s2">&quot;HYDROPHOBIC&quot;</span><span class="p">)]</span>
-</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="n">result</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span><span class="n">contacts_a</span><span class="p">,</span> <span class="n">contacts_b</span><span class="p">)</span>
-</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>
-</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a><span class="c1"># 3. Mixed inputs</span>
-</span><span id="__span-10-12"><a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a><span class="n">result</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span><span class="n">contact_result</span><span class="p">,</span> <span class="p">[(</span><span class="mi">50</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="s2">&quot;HBOND&quot;</span><span class="p">)])</span>
-</span></code></pre></div>
-<h2 id="example-complete-comparison-workflow">Example: Complete Comparison Workflow<a class="headerlink" href="#example-complete-comparison-workflow" title="Permanent link">&para;</a></h2>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactAnalyzer</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.visualization</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>    <span class="n">subtract_networks</span><span class="p">,</span>
-</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>    <span class="n">add_networks</span><span class="p">,</span>
-</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="n">intersect_networks</span><span class="p">,</span>
-</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="p">)</span>
-</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>
-</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="c1"># Analyze three structures</span>
-</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">(</span><span class="n">scoring</span><span class="o">=</span><span class="s2">&quot;binary&quot;</span><span class="p">)</span>
-</span><span id="__span-11-10"><a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a><span class="n">results</span> <span class="o">=</span> <span class="p">{</span>
-</span><span id="__span-11-11"><a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a>    <span class="s2">&quot;Human&quot;</span><span class="p">:</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">&quot;human.pdb&quot;</span><span class="p">),</span>
-</span><span id="__span-11-12"><a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a>    <span class="s2">&quot;Mouse&quot;</span><span class="p">:</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">&quot;mouse.pdb&quot;</span><span class="p">),</span>
-</span><span id="__span-11-13"><a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a>    <span class="s2">&quot;Yeast&quot;</span><span class="p">:</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">&quot;yeast.pdb&quot;</span><span class="p">),</span>
-</span><span id="__span-11-14"><a id="__codelineno-11-14" name="__codelineno-11-14" href="#__codelineno-11-14"></a><span class="p">}</span>
-</span><span id="__span-11-15"><a id="__codelineno-11-15" name="__codelineno-11-15" href="#__codelineno-11-15"></a>
-</span><span id="__span-11-16"><a id="__codelineno-11-16" name="__codelineno-11-16" href="#__codelineno-11-16"></a><span class="c1"># 1. Find conserved contacts (in all three)</span>
-</span><span id="__span-11-17"><a id="__codelineno-11-17" name="__codelineno-11-17" href="#__codelineno-11-17"></a><span class="n">conserved</span> <span class="o">=</span> <span class="n">intersect_networks</span><span class="p">(</span>
-</span><span id="__span-11-18"><a id="__codelineno-11-18" name="__codelineno-11-18" href="#__codelineno-11-18"></a>    <span class="n">results</span><span class="p">[</span><span class="s2">&quot;Human&quot;</span><span class="p">],</span>
-</span><span id="__span-11-19"><a id="__codelineno-11-19" name="__codelineno-11-19" href="#__codelineno-11-19"></a>    <span class="n">results</span><span class="p">[</span><span class="s2">&quot;Mouse&quot;</span><span class="p">],</span>
-</span><span id="__span-11-20"><a id="__codelineno-11-20" name="__codelineno-11-20" href="#__codelineno-11-20"></a>    <span class="n">results</span><span class="p">[</span><span class="s2">&quot;Yeast&quot;</span><span class="p">],</span>
-</span><span id="__span-11-21"><a id="__codelineno-11-21" name="__codelineno-11-21" href="#__codelineno-11-21"></a>    <span class="n">names</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;Human&quot;</span><span class="p">,</span> <span class="s2">&quot;Mouse&quot;</span><span class="p">,</span> <span class="s2">&quot;Yeast&quot;</span><span class="p">]</span>
-</span><span id="__span-11-22"><a id="__codelineno-11-22" name="__codelineno-11-22" href="#__codelineno-11-22"></a><span class="p">)</span>
-</span><span id="__span-11-23"><a id="__codelineno-11-23" name="__codelineno-11-23" href="#__codelineno-11-23"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Conserved contacts: </span><span class="si">{</span><span class="n">conserved</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-11-24"><a id="__codelineno-11-24" name="__codelineno-11-24" href="#__codelineno-11-24"></a>
-</span><span id="__span-11-25"><a id="__codelineno-11-25" name="__codelineno-11-25" href="#__codelineno-11-25"></a><span class="c1"># 2. Find all contacts (union)</span>
-</span><span id="__span-11-26"><a id="__codelineno-11-26" name="__codelineno-11-26" href="#__codelineno-11-26"></a><span class="n">all_contacts</span> <span class="o">=</span> <span class="n">add_networks</span><span class="p">(</span>
-</span><span id="__span-11-27"><a id="__codelineno-11-27" name="__codelineno-11-27" href="#__codelineno-11-27"></a>    <span class="n">results</span><span class="p">[</span><span class="s2">&quot;Human&quot;</span><span class="p">],</span>
-</span><span id="__span-11-28"><a id="__codelineno-11-28" name="__codelineno-11-28" href="#__codelineno-11-28"></a>    <span class="n">results</span><span class="p">[</span><span class="s2">&quot;Mouse&quot;</span><span class="p">],</span>
-</span><span id="__span-11-29"><a id="__codelineno-11-29" name="__codelineno-11-29" href="#__codelineno-11-29"></a>    <span class="n">results</span><span class="p">[</span><span class="s2">&quot;Yeast&quot;</span><span class="p">],</span>
-</span><span id="__span-11-30"><a id="__codelineno-11-30" name="__codelineno-11-30" href="#__codelineno-11-30"></a>    <span class="n">names</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;Human&quot;</span><span class="p">,</span> <span class="s2">&quot;Mouse&quot;</span><span class="p">,</span> <span class="s2">&quot;Yeast&quot;</span><span class="p">]</span>
-</span><span id="__span-11-31"><a id="__codelineno-11-31" name="__codelineno-11-31" href="#__codelineno-11-31"></a><span class="p">)</span>
-</span><span id="__span-11-32"><a id="__codelineno-11-32" name="__codelineno-11-32" href="#__codelineno-11-32"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Total contacts: </span><span class="si">{</span><span class="n">all_contacts</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-11-33"><a id="__codelineno-11-33" name="__codelineno-11-33" href="#__codelineno-11-33"></a>
-</span><span id="__span-11-34"><a id="__codelineno-11-34" name="__codelineno-11-34" href="#__codelineno-11-34"></a><span class="c1"># 3. Find human-specific contacts</span>
-</span><span id="__span-11-35"><a id="__codelineno-11-35" name="__codelineno-11-35" href="#__codelineno-11-35"></a><span class="n">human_specific</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span>
-</span><span id="__span-11-36"><a id="__codelineno-11-36" name="__codelineno-11-36" href="#__codelineno-11-36"></a>    <span class="n">results</span><span class="p">[</span><span class="s2">&quot;Human&quot;</span><span class="p">],</span>
-</span><span id="__span-11-37"><a id="__codelineno-11-37" name="__codelineno-11-37" href="#__codelineno-11-37"></a>    <span class="p">[</span><span class="n">results</span><span class="p">[</span><span class="s2">&quot;Mouse&quot;</span><span class="p">],</span> <span class="n">results</span><span class="p">[</span><span class="s2">&quot;Yeast&quot;</span><span class="p">]],</span>
-</span><span id="__span-11-38"><a id="__codelineno-11-38" name="__codelineno-11-38" href="#__codelineno-11-38"></a>    <span class="n">name_a</span><span class="o">=</span><span class="s2">&quot;Human&quot;</span><span class="p">,</span>
-</span><span id="__span-11-39"><a id="__codelineno-11-39" name="__codelineno-11-39" href="#__codelineno-11-39"></a>    <span class="n">name_b</span><span class="o">=</span><span class="s2">&quot;Mouse+Yeast&quot;</span>
-</span><span id="__span-11-40"><a id="__codelineno-11-40" name="__codelineno-11-40" href="#__codelineno-11-40"></a><span class="p">)</span>
-</span><span id="__span-11-41"><a id="__codelineno-11-41" name="__codelineno-11-41" href="#__codelineno-11-41"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Human-specific contacts: </span><span class="si">{</span><span class="n">human_specific</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-11-42"><a id="__codelineno-11-42" name="__codelineno-11-42" href="#__codelineno-11-42"></a>
-</span><span id="__span-11-43"><a id="__codelineno-11-43" name="__codelineno-11-43" href="#__codelineno-11-43"></a><span class="c1"># 4. Find contacts missing in yeast</span>
-</span><span id="__span-11-44"><a id="__codelineno-11-44" name="__codelineno-11-44" href="#__codelineno-11-44"></a><span class="n">missing_in_yeast</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span>
-</span><span id="__span-11-45"><a id="__codelineno-11-45" name="__codelineno-11-45" href="#__codelineno-11-45"></a>    <span class="n">intersect_networks</span><span class="p">(</span><span class="n">results</span><span class="p">[</span><span class="s2">&quot;Human&quot;</span><span class="p">],</span> <span class="n">results</span><span class="p">[</span><span class="s2">&quot;Mouse&quot;</span><span class="p">]),</span>
-</span><span id="__span-11-46"><a id="__codelineno-11-46" name="__codelineno-11-46" href="#__codelineno-11-46"></a>    <span class="n">results</span><span class="p">[</span><span class="s2">&quot;Yeast&quot;</span><span class="p">],</span>
-</span><span id="__span-11-47"><a id="__codelineno-11-47" name="__codelineno-11-47" href="#__codelineno-11-47"></a>    <span class="n">name_a</span><span class="o">=</span><span class="s2">&quot;Human∩Mouse&quot;</span><span class="p">,</span>
-</span><span id="__span-11-48"><a id="__codelineno-11-48" name="__codelineno-11-48" href="#__codelineno-11-48"></a>    <span class="n">name_b</span><span class="o">=</span><span class="s2">&quot;Yeast&quot;</span>
-</span><span id="__span-11-49"><a id="__codelineno-11-49" name="__codelineno-11-49" href="#__codelineno-11-49"></a><span class="p">)</span>
-</span><span id="__span-11-50"><a id="__codelineno-11-50" name="__codelineno-11-50" href="#__codelineno-11-50"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Mammalian contacts missing in yeast: </span><span class="si">{</span><span class="n">missing_in_yeast</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-11-51"><a id="__codelineno-11-51" name="__codelineno-11-51" href="#__codelineno-11-51"></a>
-</span><span id="__span-11-52"><a id="__codelineno-11-52" name="__codelineno-11-52" href="#__codelineno-11-52"></a><span class="c1"># Export results</span>
-</span><span id="__span-11-53"><a id="__codelineno-11-53" name="__codelineno-11-53" href="#__codelineno-11-53"></a><span class="n">conserved</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">&quot;conserved_contacts.csv&quot;</span><span class="p">)</span>
-</span><span id="__span-11-54"><a id="__codelineno-11-54" name="__codelineno-11-54" href="#__codelineno-11-54"></a><span class="n">human_specific</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">&quot;human_specific.csv&quot;</span><span class="p">)</span>
-</span></code></pre></div>
-<h2 id="integration-with-shared-network-analysis">Integration with Shared Network Analysis<a class="headerlink" href="#integration-with-shared-network-analysis" title="Permanent link">&para;</a></h2>
-<p>For more sophisticated conservation analysis with MSA-based alignment, use <code>SharedNetworkAnalyzer</code>:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.kin</span><span class="w"> </span><span class="kn">import</span> <span class="n">SharedNetworkAnalyzer</span>
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="c1"># MSA-based analysis handles sequence differences</span>
-</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">SharedNetworkAnalyzer</span><span class="p">()</span>
-</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span>
-</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a>    <span class="n">pdb_files</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;human.pdb&quot;</span><span class="p">,</span> <span class="s2">&quot;mouse.pdb&quot;</span><span class="p">,</span> <span class="s2">&quot;yeast.pdb&quot;</span><span class="p">],</span>
-</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a>    <span class="n">min_structures</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="p">)</span>
-</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a>
-</span><span id="__span-12-10"><a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="c1"># Get properly aligned shared contacts</span>
-</span><span id="__span-12-11"><a id="__codelineno-12-11" name="__codelineno-12-11" href="#__codelineno-12-11"></a><span class="n">conserved</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">get_highly_conserved</span><span class="p">(</span><span class="n">min_fraction</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
-</span></code></pre></div>
-<div class="admonition note">
-<p class="admonition-title">When to Use What</p>
-<ul>
-<li><strong>Network Operations</strong>: Quick comparison of networks with identical numbering</li>
-<li><strong>SharedNetworkAnalyzer</strong>: Cross-species comparison with sequence alignment</li>
-</ul>
+<p>Each accepts a <code>ContactResult</code>, a <code>KINNetwork</code>, <code>KIFNetwork</code>, or
+<code>WatConNetwork</code>, a list of <code>Interaction</code> objects, or a list of
+<code>(res1, res2, type)</code> tuples. A network contributes the contacts of all its
+structures together.</p>
+<h3 id="how-contacts-are-matched">How contacts are matched<a class="headerlink" href="#how-contacts-are-matched" title="Permanent link">&para;</a></h3>
+<p>Two contacts are the same when both endpoints have the same residue name,
+number, chain, and part (side chain or backbone), and the interaction type is
+the same. <code>match_type=False</code> drops the type from the comparison, so a hydrogen
+bond and a van der Waals contact between the same residue parts match.</p>
+<p>A list of <code>(res1, res2, type)</code> tuples carries only residue numbers. If any
+operand is a tuple list, every operand is compared by residue numbers (and
+type) only.</p>
+<p>Because residues are compared by number, these functions are for structures
+numbered the same way: one protein in different states, frames of one
+trajectory, or point mutants with shared numbering (a contact made by the
+mutated residue does not match, since its residue name differs). For homologs
+or any structures with different numbering, put them in an aligned
+<code>KINNetwork</code> and use <code>KINNetwork.subtract</code>, which matches contacts by MSA
+column (see <a href="#structures-with-different-numbering">below</a>).</p>
+<div class="admonition warning">
+<p class="admonition-title">Water contacts in add and intersect</p>
+<p><code>subtract_networks</code> and <code>symmetric_difference</code> compare water contacts by
+position (below). <code>add_networks</code> and <code>intersect_networks</code> compare waters by
+residue number, like any other residue, and water numbers mean nothing
+across structures. To find waters shared by several structures, use
+<code>WatConNetwork.analyze_spatial_conservation</code> (see <a href="../watcon/">WatCon</a>).</p>
 </div>
-<h2 id="see-also">See Also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<h3 id="water-contacts-in-subtraction">Water contacts in subtraction<a class="headerlink" href="#water-contacts-in-subtraction" title="Permanent link">&para;</a></h3>
+<p>In <code>subtract_networks</code> and <code>symmetric_difference</code>, a water contact in A
+matches one in B when the non-water partners match by identity and the
+waters lie within <code>site_cutoff</code> (default 1.5 Å) of each other. A clustered
+water site (<code>WCL</code>) and an individual water at the same place therefore
+cancel. When both structures have structure files, the second is superposed
+onto the first before the distance is measured.</p>
+<h2 id="subtraction">Subtraction<a class="headerlink" href="#subtraction" title="Permanent link">&para;</a></h2>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">gained</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span><span class="n">result_mut</span><span class="p">,</span> <span class="n">result_wt</span><span class="p">,</span> <span class="n">name_a</span><span class="o">=</span><span class="s2">"Mutant"</span><span class="p">,</span> <span class="n">name_b</span><span class="o">=</span><span class="s2">"Wildtype"</span><span class="p">)</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Contacts lost in the mutant: </span><span class="si">{</span><span class="n">lost</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Contacts gained in the mutant: </span><span class="si">{</span><span class="n">gained</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span></code></pre></div>
+<p>The second argument can be a list of networks. The result holds contacts of
+A found in none of them:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">result_a</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"form_a.pdb"</span><span class="p">)</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">result_b</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"form_b.pdb"</span><span class="p">)</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">result_c</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"form_c.pdb"</span><span class="p">)</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="n">unique_to_a</span> <span class="o">=</span> <span class="n">subtract_networks</span><span class="p">(</span><span class="n">result_a</span><span class="p">,</span> <span class="p">[</span><span class="n">result_b</span><span class="p">,</span> <span class="n">result_c</span><span class="p">],</span> <span class="n">name_a</span><span class="o">=</span><span class="s2">"A"</span><span class="p">)</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="nb">print</span><span class="p">(</span><span class="n">unique_to_a</span><span class="o">.</span><span class="n">operation</span><span class="p">)</span>   <span class="c1"># A - [2 networks]</span>
+</span></code></pre></div>
+<p>With a list, the label for B is <code>[N networks]</code> unless you pass <code>name_b</code>.</p>
+<h2 id="union-and-intersection">Union and intersection<a class="headerlink" href="#union-and-intersection" title="Permanent link">&para;</a></h2>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.visualization</span><span class="w"> </span><span class="kn">import</span> <span class="n">add_networks</span><span class="p">,</span> <span class="n">intersect_networks</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">combined</span> <span class="o">=</span> <span class="n">add_networks</span><span class="p">(</span><span class="n">result_a</span><span class="p">,</span> <span class="n">result_b</span><span class="p">,</span> <span class="n">result_c</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="p">[</span><span class="s2">"A"</span><span class="p">,</span> <span class="s2">"B"</span><span class="p">,</span> <span class="s2">"C"</span><span class="p">])</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">common</span> <span class="o">=</span> <span class="n">intersect_networks</span><span class="p">(</span><span class="n">result_a</span><span class="p">,</span> <span class="n">result_b</span><span class="p">,</span> <span class="n">result_c</span><span class="p">,</span> <span class="n">names</span><span class="o">=</span><span class="p">[</span><span class="s2">"A"</span><span class="p">,</span> <span class="s2">"B"</span><span class="p">,</span> <span class="s2">"C"</span><span class="p">])</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Contacts in any structure: </span><span class="si">{</span><span class="n">combined</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Contacts in every structure: </span><span class="si">{</span><span class="n">common</span><span class="o">.</span><span class="n">n_contacts</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="k">for</span> <span class="n">contact</span> <span class="ow">in</span> <span class="n">common</span><span class="o">.</span><span class="n">contacts</span><span class="p">[:</span><span class="mi">10</span><span class="p">]:</span>
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">'res1_name'</span><span class="p">]</span><span class="si">}{</span><span class="n">contact</span><span class="p">[</span><span class="s1">'res1'</span><span class="p">]</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">'res2_name'</span><span class="p">]</span><span class="si">}{</span><span class="n">contact</span><span class="p">[</span><span class="s1">'res2'</span><span class="p">]</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">'type'</span><span class="p">]</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span></code></pre></div>
+<p><code>names</code> labels the operation only (<code>intersection(A, B, C)</code>); without it the
+networks are <code>net0</code>, <code>net1</code>, and so on. Intersection keeps the record from
+the first network.</p>
+<h2 id="symmetric-difference">Symmetric difference<a class="headerlink" href="#symmetric-difference" title="Permanent link">&para;</a></h2>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.visualization</span><span class="w"> </span><span class="kn">import</span> <span class="n">symmetric_difference</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">changed</span> <span class="o">=</span> <span class="n">symmetric_difference</span><span class="p">(</span><span class="n">result_wt</span><span class="p">,</span> <span class="n">result_mut</span><span class="p">,</span> <span class="n">name_a</span><span class="o">=</span><span class="s2">"Wildtype"</span><span class="p">,</span> <span class="n">name_b</span><span class="o">=</span><span class="s2">"Mutant"</span><span class="p">)</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="k">for</span> <span class="n">contact</span> <span class="ow">in</span> <span class="n">changed</span><span class="o">.</span><span class="n">contacts</span><span class="p">[:</span><span class="mi">10</span><span class="p">]:</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">'res1'</span><span class="p">]</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">'res2'</span><span class="p">]</span><span class="si">}</span><span class="s2"> (</span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">'type'</span><span class="p">]</span><span class="si">}</span><span class="s2">): </span><span class="si">{</span><span class="n">contact</span><span class="p">[</span><span class="s1">'source'</span><span class="p">]</span><span class="si">}</span><span class="s2"> only"</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Each contact's <code>source</code> is the name of the network it came from.</p>
+<h2 id="tuple-lists">Tuple lists<a class="headerlink" href="#tuple-lists" title="Permanent link">&para;</a></h2>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">contacts_a</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">50</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="s2">"hbond"</span><span class="p">),</span> <span class="p">(</span><span class="mi">55</span><span class="p">,</span> <span class="mi">110</span><span class="p">,</span> <span class="s2">"saltbridge"</span><span class="p">)]</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">contacts_b</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">50</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="s2">"hbond"</span><span class="p">),</span> <span class="p">(</span><span class="mi">60</span><span class="p">,</span> <span class="mi">120</span><span class="p">,</span> <span class="s2">"hydrophobic"</span><span class="p">)]</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nb">print</span><span class="p">(</span><span class="n">subtract_networks</span><span class="p">(</span><span class="n">contacts_a</span><span class="p">,</span> <span class="n">contacts_b</span><span class="p">)</span><span class="o">.</span><span class="n">contacts</span><span class="p">)</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="c1"># [{'res1': 55, 'res2': 110, 'type': 'saltbridge', 'source': 'A'}]</span>
+</span></code></pre></div>
+<p>Type names are those of <code>InteractionType</code>: <code>hbond</code>, <code>saltbridge</code>,
+<code>hydrophobic</code>, <code>pipi</code>, <code>cationpi</code>, <code>halogenbond</code>, <code>metal</code>, <code>vdw</code>, <code>basepair</code>,
+<code>basestacking</code>.</p>
+<h2 id="networkoperationresult">NetworkOperationResult<a class="headerlink" href="#networkoperationresult" title="Permanent link">&para;</a></h2>
+<p>Every operation returns a <code>NetworkOperationResult</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>contacts</code></td>
+<td>List of dicts, one per contact (columns below)</td>
+</tr>
+<tr>
+<td><code>n_contacts</code></td>
+<td>Number of contacts</td>
+</tr>
+<tr>
+<td><code>operation</code></td>
+<td>Label, such as <code>Wildtype - Mutant</code> or <code>intersection(A, B, C)</code></td>
+</tr>
+<tr>
+<td><code>source_networks</code></td>
+<td>Names of the input networks</td>
+</tr>
+<tr>
+<td><code>to_dataframe()</code></td>
+<td><code>contacts</code> as a DataFrame, without the <code>interaction</code> column</td>
+</tr>
+<tr>
+<td><code>to_contact_list()</code></td>
+<td><code>[(res1, res2, type), ...]</code></td>
+</tr>
+<tr>
+<td><code>summary()</code></td>
+<td>Text summary with counts by type</td>
+</tr>
+<tr>
+<td><code>visualize(path, color_by_type=True)</code></td>
+<td>PyMOL dashes for these contacts</td>
+</tr>
+</tbody>
+</table>
+<p>Contact columns:</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>res1</code>, <code>res2</code></td>
+<td>Residue numbers</td>
+</tr>
+<tr>
+<td><code>res1_name</code>, <code>res2_name</code>, <code>res1_chain</code>, <code>res2_chain</code></td>
+<td>Residue names and chains (not for tuple lists)</td>
+</tr>
+<tr>
+<td><code>type</code></td>
+<td>Interaction type</td>
+</tr>
+<tr>
+<td><code>source</code></td>
+<td>Network the contact came from (subtraction and symmetric difference)</td>
+</tr>
+<tr>
+<td><code>interaction</code></td>
+<td>The original <code>Interaction</code>, with its atoms and water coordinates (not for tuple lists)</td>
+</tr>
+</tbody>
+</table>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">df</span> <span class="o">=</span> <span class="n">lost</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">df</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">"lost_in_mutant.csv"</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="nb">print</span><span class="p">(</span><span class="n">lost</span><span class="o">.</span><span class="n">to_contact_list</span><span class="p">()[:</span><span class="mi">5</span><span class="p">])</span>
+</span></code></pre></div>
+<p><code>summary()</code> prints, for example:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>Network Operation: Wildtype - Mutant
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>Source networks: Wildtype, Mutant
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>Resulting contacts: 220
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>By type:
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>  - vdw: 142
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a>  - hbond: 51
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>  - hydrophobic: 24
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a>  - saltbridge: 2
+</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a>  - pipi: 1
+</span></code></pre></div>
+<p><code>visualize()</code> writes one script to the path given (not into a
+<code>visualization/</code> folder). Load the structure whose residue numbers the
+contacts use, then run the script; see <a href="../visualization/">Visualization</a>.</p>
+<h2 id="structures-with-different-numbering">Structures with different numbering<a class="headerlink" href="#structures-with-different-numbering" title="Permanent link">&para;</a></h2>
+<p>For homologs, put the structures in an aligned <code>KINNetwork</code> and subtract by
+MSA column:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.kin</span><span class="w"> </span><span class="kn">import</span> <span class="n">KINNetwork</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">kin</span> <span class="o">=</span> <span class="n">KINNetwork</span><span class="o">.</span><span class="n">from_structures</span><span class="p">([</span><span class="s2">"prot1.pdb"</span><span class="p">,</span> <span class="s2">"prot2.pdb"</span><span class="p">],</span> <span class="n">chain</span><span class="o">=</span><span class="s2">"A"</span><span class="p">)</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">only_in_prot1</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">subtract</span><span class="p">(</span><span class="s2">"prot1"</span><span class="p">,</span> <span class="s2">"prot2"</span><span class="p">)</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="n">only_in_prot1</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"only_in_prot1.pml"</span><span class="p">)</span>
+</span></code></pre></div>
+<p>It returns the same <code>NetworkOperationResult</code>, with residue numbers from
+<code>prot1</code> plus the MSA columns and the distance between the same residues in
+<code>prot2</code>. See <a href="../kin/">Shared networks (KIN)</a> for its options (<code>tolerance</code>,
+<code>b_distance</code>) and for <code>shared_contacts</code> and <code>find_conserved_interactions</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Use</th>
+<th>When</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>subtract_networks</code> and the other functions here</td>
+<td>Structures with the same numbering</td>
+</tr>
+<tr>
+<td><code>KINNetwork.subtract</code>, <code>shared_contacts</code></td>
+<td>Homologs or any structures aligned by sequence</td>
+</tr>
+<tr>
+<td><code>WatConNetwork.analyze_spatial_conservation</code></td>
+<td>Water sites shared across structures</td>
+</tr>
+</tbody>
+</table>
+<h2 id="graph-metrics">Graph metrics<a class="headerlink" href="#graph-metrics" title="Permanent link">&para;</a></h2>
+<p>Every network (<code>KINNetwork</code>, <code>KIFNetwork</code>, <code>WatConNetwork</code>,
+<code>ProteinPathNetwork</code>) is an <code>InteractionNetwork</code> and can be read as a graph:
+residues are nodes and contacts are edges. The graph is the union of the
+contacts of every structure in the network.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">MDAnalysis</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">mda</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.kin</span><span class="w"> </span><span class="kn">import</span> <span class="n">KINNetwork</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.kif</span><span class="w"> </span><span class="kn">import</span> <span class="n">KIFNetwork</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.analysis.collective_variables</span><span class="w"> </span><span class="kn">import</span> <span class="n">extract_rmsd</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a><span class="n">kin</span> <span class="o">=</span> <span class="n">KINNetwork</span><span class="p">(</span><span class="s2">"snapshots"</span><span class="p">)</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="n">kin</span><span class="o">.</span><span class="n">add_structure</span><span class="p">(</span><span class="s2">"protein1"</span><span class="p">,</span> <span class="n">topology</span><span class="o">=</span><span class="s2">"protein1.pdb"</span><span class="p">)</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="n">kin</span><span class="o">.</span><span class="n">add_structure</span><span class="p">(</span><span class="s2">"protein2"</span><span class="p">,</span> <span class="n">topology</span><span class="o">=</span><span class="s2">"protein2.pdb"</span><span class="p">)</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="n">universe</span> <span class="o">=</span> <span class="n">mda</span><span class="o">.</span><span class="n">Universe</span><span class="p">(</span><span class="s2">"protein.prmtop"</span><span class="p">,</span> <span class="s2">"trajectory.dcd"</span><span class="p">)</span>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="n">rmsd</span> <span class="o">=</span> <span class="n">extract_rmsd</span><span class="p">(</span><span class="n">universe</span><span class="p">)[::</span><span class="mi">10</span><span class="p">]</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="n">kif</span> <span class="o">=</span> <span class="n">KIFNetwork</span><span class="p">(</span><span class="s2">"md"</span><span class="p">)</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="n">kif</span><span class="o">.</span><span class="n">add_trajectory</span><span class="p">(</span><span class="s2">"protein.prmtop"</span><span class="p">,</span> <span class="s2">"trajectory.dcd"</span><span class="p">,</span> <span class="n">target_values</span><span class="o">=</span><span class="n">rmsd</span><span class="p">,</span> <span class="n">stride</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a>
+</span><span id="__span-9-15"><a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="k">for</span> <span class="n">network</span> <span class="ow">in</span> <span class="p">(</span><span class="n">kin</span><span class="p">,</span> <span class="n">kif</span><span class="p">):</span>
+</span><span id="__span-9-16"><a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a>    <span class="n">graph</span> <span class="o">=</span> <span class="n">network</span><span class="o">.</span><span class="n">to_networkx</span><span class="p">()</span>
+</span><span id="__span-9-17"><a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a>    <span class="c1"># Node ids are NAME-NUMBER-CHAIN; look them up by residue number.</span>
+</span><span id="__span-9-18"><a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a>    <span class="n">by_number</span> <span class="o">=</span> <span class="p">{</span><span class="nb">int</span><span class="p">(</span><span class="n">node</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"-"</span><span class="p">)[</span><span class="mi">1</span><span class="p">]):</span> <span class="n">node</span> <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">graph</span><span class="o">.</span><span class="n">nodes</span><span class="p">}</span>
+</span><span id="__span-9-19"><a id="__codelineno-9-19" name="__codelineno-9-19" href="#__codelineno-9-19"></a>    <span class="n">residues</span> <span class="o">=</span> <span class="p">[</span><span class="n">by_number</span><span class="p">[</span><span class="n">number</span><span class="p">]</span> <span class="k">for</span> <span class="n">number</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="mi">40</span><span class="p">)</span> <span class="k">if</span> <span class="n">number</span> <span class="ow">in</span> <span class="n">by_number</span><span class="p">]</span>
+</span><span id="__span-9-20"><a id="__codelineno-9-20" name="__codelineno-9-20" href="#__codelineno-9-20"></a>
+</span><span id="__span-9-21"><a id="__codelineno-9-21" name="__codelineno-9-21" href="#__codelineno-9-21"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">network</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+</span><span id="__span-9-22"><a id="__codelineno-9-22" name="__codelineno-9-22" href="#__codelineno-9-22"></a>    <span class="k">for</span> <span class="n">source</span><span class="p">,</span> <span class="n">target</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">residues</span><span class="p">,</span> <span class="n">residues</span><span class="p">[</span><span class="mi">1</span><span class="p">:]):</span>
+</span><span id="__span-9-23"><a id="__codelineno-9-23" name="__codelineno-9-23" href="#__codelineno-9-23"></a>        <span class="n">path</span> <span class="o">=</span> <span class="n">network</span><span class="o">.</span><span class="n">get_shortest_path</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">target</span><span class="p">)</span>
+</span><span id="__span-9-24"><a id="__codelineno-9-24" name="__codelineno-9-24" href="#__codelineno-9-24"></a>        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2"> -&gt; </span><span class="si">{</span><span class="n">target</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">path</span><span class="p">)</span><span class="w"> </span><span class="o">-</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2"> hops via </span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="__span-9-25"><a id="__codelineno-9-25" name="__codelineno-9-25" href="#__codelineno-9-25"></a>    <span class="k">for</span> <span class="n">node</span> <span class="ow">in</span> <span class="n">residues</span><span class="p">:</span>
+</span><span id="__span-9-26"><a id="__codelineno-9-26" name="__codelineno-9-26" href="#__codelineno-9-26"></a>        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  </span><span class="si">{</span><span class="n">node</span><span class="si">}</span><span class="s2">: degree </span><span class="si">{</span><span class="n">graph</span><span class="o">.</span><span class="n">degree</span><span class="p">(</span><span class="n">node</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="__span-9-27"><a id="__codelineno-9-27" name="__codelineno-9-27" href="#__codelineno-9-27"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  CPL: </span><span class="si">{</span><span class="n">network</span><span class="o">.</span><span class="n">get_CPL</span><span class="p">()</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> hops"</span><span class="p">)</span>
+</span><span id="__span-9-28"><a id="__codelineno-9-28" name="__codelineno-9-28" href="#__codelineno-9-28"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"  Degree entropy: </span><span class="si">{</span><span class="n">network</span><span class="o">.</span><span class="n">get_entropy</span><span class="p">()</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2"> bits"</span><span class="p">)</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Method</th>
+<th>Returns</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>to_networkx()</code></td>
+<td>NetworkX <code>Graph</code>. Edge attributes: <code>interaction_type</code>, <code>distance</code>, <code>occupancy</code>, <code>weight</code> (= occupancy), plus the interaction's metadata</td>
+</tr>
+<tr>
+<td><code>get_shortest_path(source, target)</code></td>
+<td>List of node ids from <code>source</code> to <code>target</code>, fewest hops</td>
+</tr>
+<tr>
+<td><code>get_CPL(calculate_path="all", exclude_single_points=False)</code></td>
+<td>Characteristic path length: mean shortest-path length in hops</td>
+</tr>
+<tr>
+<td><code>get_clustering_coefficient()</code></td>
+<td><code>{node: clustering coefficient}</code></td>
+</tr>
+<tr>
+<td><code>get_entropy()</code></td>
+<td>Shannon entropy (bits) of the degree distribution</td>
+</tr>
+<tr>
+<td><code>analyze()</code></td>
+<td>Dict of counts (<code>n_interactions</code>, <code>n_residues</code>, <code>interaction_types</code>, <code>mean_frequency</code>, <code>connectivity</code>), plus each network's own results</td>
+</tr>
+</tbody>
+</table>
+<p>Details:</p>
 <ul>
-<li><a href="../shared-network/">Shared Network Analysis</a> - MSA-based conservation analysis</li>
-<li><a href="../../api/visualization/">API Reference: Visualization</a> - Full API documentation</li>
+<li>Node ids are <code>NAME-NUMBER-CHAIN</code>, for example <code>ALA-10-A</code>. Waters and
+  water sites are nodes too (<code>HOH-...</code>, <code>WCL-...</code>) in a WatCon network.</li>
+<li>Path lengths count hops (edges). They are not weighted by occupancy or
+  distance. <code>get_shortest_path</code> raises <code>networkx.NetworkXNoPath</code> when the two
+  residues are in different connected components.</li>
+<li>For a disconnected graph, <code>get_CPL()</code> averages the CPL of each connected
+  component; <code>calculate_path="largest"</code> uses only the largest component, and
+  <code>exclude_single_points=True</code> skips isolated nodes.</li>
+<li><code>get_entropy()</code> is −Σ p(k) log₂ p(k) over the fraction p(k) of nodes with
+  degree k.</li>
+<li><code>connectivity</code> in <code>analyze()</code> is the mean number of contacts per residue.
+  <code>KINNetwork.analyze()</code> adds conserved interactions and the similarity
+  matrix, <code>KIFNetwork.analyze()</code> adds importance scores, and
+  <code>WatConNetwork.analyze()</code> adds water counts, graph density, and water
+  conservation (see <a href="../watcon/#hydration-summaries">WatCon</a>).</li>
+<li><code>ProteinPathNetwork.to_networkx()</code> also has peptide-bond edges, so its
+  paths can run along the backbone; see <a href="../protein-path/">PPN</a> for
+  distance-weighted paths and communication scores.</li>
+</ul>
+<p>Any NetworkX algorithm runs on the returned graph:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">networkx</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">nx</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a><span class="n">graph</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">to_networkx</span><span class="p">()</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="n">centrality</span> <span class="o">=</span> <span class="n">nx</span><span class="o">.</span><span class="n">betweenness_centrality</span><span class="p">(</span><span class="n">graph</span><span class="p">)</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="k">for</span> <span class="n">node</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">centrality</span><span class="o">.</span><span class="n">items</span><span class="p">(),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">item</span><span class="p">:</span> <span class="o">-</span><span class="n">item</span><span class="p">[</span><span class="mi">1</span><span class="p">])[:</span><span class="mi">5</span><span class="p">]:</span>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">node</span><span class="p">,</span> <span class="nb">round</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+</span></code></pre></div>
+<h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../kin/">Shared networks (KIN)</a>: MSA-based comparison and conservation</li>
+<li><a href="../watcon/">WatCon</a>: conserved water sites</li>
+<li><a href="../visualization/">Visualization</a>: loading the PyMOL scripts</li>
+<li><a href="../../api/visualization/">API: visualization</a></li>
 </ul>
 
 
@@ -2313,10 +2483,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
       
     
   </body>

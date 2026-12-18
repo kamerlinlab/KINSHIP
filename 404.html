@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Unified framework for protein interaction network analysis combining KIN and KIF">
+        <meta name="description" content="Unified molecular interaction-network analysis for KIN, KIF, and WatCon workflows">
       
       
         <meta name="author" content="KINSHIP Developers">
@@ -18,8 +18,8 @@
         
       
       
-      <link rel="icon" href="/assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.1">
+      <link rel="icon" href="/KINSHIP/assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
@@ -27,10 +27,10 @@
       
     
     
-      <link rel="stylesheet" href="/assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="/KINSHIP/assets/stylesheets/main.ec1eaa64.min.css">
       
         
-        <link rel="stylesheet" href="/assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="/KINSHIP/assets/stylesheets/palette.ab4e12ef.min.css">
       
       
 
@@ -49,9 +49,9 @@
       
     
     
-      <link rel="stylesheet" href="/assets/_mkdocstrings.css">
+      <link rel="stylesheet" href="/KINSHIP/assets/_mkdocstrings.css">
     
-    <script>__md_scope=new URL("/",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    <script>__md_scope=new URL("/KINSHIP/",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
     
       
 
@@ -80,16 +80,12 @@
       
     </div>
     
-      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
-        
-      </div>
-    
     
       
 
 <header class="md-header" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="Header">
-    <a href="/." title="KINSHIP Documentation" class="md-header__button md-logo" aria-label="KINSHIP Documentation" data-md-component="logo">
+    <a href="/KINSHIP/." title="KINSHIP Documentation" class="md-header__button md-logo" aria-label="KINSHIP Documentation" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -222,7 +218,7 @@
   
   
     <li class="md-tabs__item">
-      <a href="/." class="md-tabs__link">
+      <a href="/KINSHIP/." class="md-tabs__link">
         
   
   
@@ -243,7 +239,7 @@
     
     
       <li class="md-tabs__item">
-        <a href="/getting-started/installation/" class="md-tabs__link">
+        <a href="/KINSHIP/getting-started/installation/" class="md-tabs__link">
           
   
   
@@ -263,7 +259,7 @@
     
     
       <li class="md-tabs__item">
-        <a href="/user-guide/contacts/" class="md-tabs__link">
+        <a href="/KINSHIP/user-guide/contacts/" class="md-tabs__link">
           
   
   
@@ -283,11 +279,11 @@
     
     
       <li class="md-tabs__item">
-        <a href="/api/contacts/" class="md-tabs__link">
+        <a href="/KINSHIP/concepts/interaction-types/" class="md-tabs__link">
           
   
   
-  API Reference
+  Concepts
 
         </a>
       </li>
@@ -300,29 +296,10 @@
   
   
   
-    <li class="md-tabs__item">
-      <a href="/architecture/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Architecture
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
     
     
       <li class="md-tabs__item">
-        <a href="/examples/ptp-analysis/" class="md-tabs__link">
+        <a href="/KINSHIP/examples/combined-workflows/" class="md-tabs__link">
           
   
   
@@ -339,17 +316,38 @@
   
   
   
-    <li class="md-tabs__item">
-      <a href="/contributing/" class="md-tabs__link">
+    
+    
+      <li class="md-tabs__item">
+        <a href="/KINSHIP/api/contacts/" class="md-tabs__link">
+          
+  
+  
+  API Reference
+
+        </a>
+      </li>
+    
+  
+
+      
         
   
   
-    
   
-  Contributing
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="/KINSHIP/development/architecture/" class="md-tabs__link">
+          
+  
+  
+  Development
 
-      </a>
-    </li>
+        </a>
+      </li>
+    
   
 
       
@@ -375,7 +373,7 @@
 
 <nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
   <label class="md-nav__title" for="__drawer">
-    <a href="/." title="KINSHIP Documentation" class="md-nav__button md-logo" aria-label="KINSHIP Documentation" data-md-component="logo">
+    <a href="/KINSHIP/." title="KINSHIP Documentation" class="md-nav__button md-logo" aria-label="KINSHIP Documentation" data-md-component="logo">
       
   
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
@@ -405,7 +403,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/." class="md-nav__link">
+      <a href="/KINSHIP/." class="md-nav__link">
         
   
   
@@ -486,7 +484,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/getting-started/installation/" class="md-nav__link">
+      <a href="/KINSHIP/getting-started/installation/" class="md-nav__link">
         
   
   
@@ -514,7 +512,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/getting-started/quickstart/" class="md-nav__link">
+      <a href="/KINSHIP/getting-started/quickstart/" class="md-nav__link">
         
   
   
@@ -522,6 +520,62 @@
     
   
     Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/getting-started/preparing-inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preparing Your System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/getting-started/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tips and Troubleshooting
   
 
     
@@ -603,7 +657,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/user-guide/contacts/" class="md-nav__link">
+      <a href="/KINSHIP/user-guide/contacts/" class="md-nav__link">
         
   
   
@@ -631,7 +685,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/user-guide/trajectory/" class="md-nav__link">
+      <a href="/KINSHIP/user-guide/trajectory/" class="md-nav__link">
         
   
   
@@ -659,14 +713,14 @@
   
   
     <li class="md-nav__item">
-      <a href="/user-guide/shared-network/" class="md-nav__link">
+      <a href="/KINSHIP/user-guide/kin/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Shared Network Analysis (KIN)
+    Shared Networks (KIN)
   
 
     
@@ -687,14 +741,14 @@
   
   
     <li class="md-nav__item">
-      <a href="/user-guide/regression/" class="md-nav__link">
+      <a href="/KINSHIP/user-guide/kif/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Regression Analysis (KIF)
+    Key Interactions (KIF)
   
 
     
@@ -715,14 +769,14 @@
   
   
     <li class="md-nav__item">
-      <a href="/user-guide/classification/" class="md-nav__link">
+      <a href="/KINSHIP/user-guide/watcon/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Classification Analysis (KIF)
+    Water Networks (WatCon)
   
 
     
@@ -743,7 +797,63 @@
   
   
     <li class="md-nav__item">
-      <a href="/user-guide/network-operations/" class="md-nav__link">
+      <a href="/KINSHIP/user-guide/protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protein Paths (PPN)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/user-guide/ligands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/user-guide/network-operations/" class="md-nav__link">
         
   
   
@@ -771,63 +881,7 @@
   
   
     <li class="md-nav__item">
-      <a href="/user-guide/ligand/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Ligand Interactions
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="/user-guide/ligand-integration/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Protein-Ligand Complex Analysis
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="/user-guide/visualization/" class="md-nav__link">
+      <a href="/KINSHIP/user-guide/visualization/" class="md-nav__link">
         
   
   
@@ -835,6 +889,34 @@
     
   
     Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/user-guide/saving-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saving and Loading
   
 
     
@@ -887,7 +969,7 @@
   <span class="md-ellipsis">
     
   
-    API Reference
+    Concepts
   
 
     
@@ -903,7 +985,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    API Reference
+    Concepts
   
 
           </label>
@@ -916,14 +998,14 @@
   
   
     <li class="md-nav__item">
-      <a href="/api/contacts/" class="md-nav__link">
+      <a href="/KINSHIP/concepts/interaction-types/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Contacts Module
+    Interaction Types
   
 
     
@@ -944,98 +1026,14 @@
   
   
     <li class="md-nav__item">
-      <a href="/api/analysis/" class="md-nav__link">
+      <a href="/KINSHIP/concepts/conservation/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Analysis Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="/api/kin/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    KIN Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="/api/ligand/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Ligand Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="/api/visualization/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Visualization Module
+    Conservation Methods
   
 
     
@@ -1062,15 +1060,69 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Examples
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
-      <a href="/architecture/" class="md-nav__link">
+      <a href="/KINSHIP/examples/combined-workflows/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Architecture
+    Combined Workflows
   
 
     
@@ -1079,6 +1131,42 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/examples/ptp-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PTP Phosphatase Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -1115,7 +1203,7 @@
   <span class="md-ellipsis">
     
   
-    Examples
+    API Reference
   
 
     
@@ -1131,7 +1219,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    Examples
+    API Reference
   
 
           </label>
@@ -1144,14 +1232,266 @@
   
   
     <li class="md-nav__item">
-      <a href="/examples/ptp-analysis/" class="md-nav__link">
+      <a href="/KINSHIP/api/contacts/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    PTP Phosphatase Analysis
+    Contacts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/api/analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/api/kin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/api/kif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/api/watcon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WatCon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/api/protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PPN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/api/ligand/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligand
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/api/visualization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/api/core/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/api/chemistry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chemistry and Preparation
   
 
     
@@ -1178,8 +1518,118 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
-      <a href="/contributing/" class="md-nav__link">
+      <a href="/KINSHIP/development/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/development/contacts-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts Module
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/development/contributing/" class="md-nav__link">
         
   
   
@@ -1195,6 +1645,42 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="/KINSHIP/development/migration-v0.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide (v0.2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -1290,10 +1776,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "/", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "/assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "/KINSHIP/", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "/KINSHIP/assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="/assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="/KINSHIP/assets/javascripts/bundle.d7400e89.min.js"></script>
       
     
   </body>

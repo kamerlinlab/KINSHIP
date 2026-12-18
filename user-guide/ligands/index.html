@@ -1,0 +1,2955 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Unified molecular interaction-network analysis for KIN, KIF, and WatCon workflows">
+      
+      
+        <meta name="author" content="KINSHIP Developers">
+      
+      
+        <link rel="canonical" href="https://kamerlinlab.github.io/KINSHIP/user-guide/ligands/">
+      
+      
+        <link rel="prev" href="../protein-path/">
+      
+      
+        <link rel="next" href="../network-operations/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Ligands - KINSHIP Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#ligands" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="KINSHIP Documentation" class="md-header__button md-logo" aria-label="KINSHIP Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            KINSHIP Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Ligands
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/kamerlinlab/KINSHIP" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    KINSHIP
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../contacts/" class="md-tabs__link">
+          
+  
+  
+  User Guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../concepts/interaction-types/" class="md-tabs__link">
+          
+  
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../examples/combined-workflows/" class="md-tabs__link">
+          
+  
+  
+  Examples
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../api/contacts/" class="md-tabs__link">
+          
+  
+  
+  API Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../development/architecture/" class="md-tabs__link">
+          
+  
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="KINSHIP Documentation" class="md-nav__button md-logo" aria-label="KINSHIP Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    KINSHIP Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/kamerlinlab/KINSHIP" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    KINSHIP
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/preparing-inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preparing Your System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tips and Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contacts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contact Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../trajectory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trajectory Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared Networks (KIN)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Key Interactions (KIF)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../watcon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Water Networks (WatCon)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protein Paths (PPN)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligands
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#geometric-ligand-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Geometric ligand contacts
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Geometric ligand contacts">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ligand-atom-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ligand atom roles
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#halogen-bonds-and-metal-coordination" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Halogen bonds and metal coordination
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Halogen bonds and metal coordination">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#metals-and-element-symbols" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metals and element symbols
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ligand-endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ligand endpoints
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#with-and-without-ligands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        With and without ligands
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ligands-in-the-networks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ligands in the networks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nucleic-acids" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nucleic acids
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fast-trajectory-path-and-pymol" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fast trajectory path and PyMOL
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ap-net-sapt0-energies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AP-Net SAPT0 energies
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="AP-Net SAPT0 energies">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#single-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Single structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trajectory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trajectory
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pymol-scripts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PyMOL scripts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-included" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is included
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#interaction-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Interaction types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#working-with-the-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Working with the result
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#merging-geometric-and-ap-net-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merging geometric and AP-Net contacts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ap-net-or-watcon-for-a-binding-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AP-Net or WatCon for a binding site
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../network-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Network Operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../visualization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../saving-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saving and Loading
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Concepts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/interaction-types/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interaction Types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/conservation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conservation Methods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Examples
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/combined-workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Combined Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/ptp-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PTP Phosphatase Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/contacts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/kin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/kif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/watcon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WatCon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PPN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/ligand/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligand
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/visualization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/core/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/chemistry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chemistry and Preparation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/contacts-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts Module
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/migration-v0.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide (v0.2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#geometric-ligand-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Geometric ligand contacts
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Geometric ligand contacts">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ligand-atom-roles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ligand atom roles
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#halogen-bonds-and-metal-coordination" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Halogen bonds and metal coordination
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Halogen bonds and metal coordination">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#metals-and-element-symbols" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Metals and element symbols
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ligand-endpoints" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ligand endpoints
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#with-and-without-ligands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        With and without ligands
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ligands-in-the-networks" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ligands in the networks
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#nucleic-acids" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nucleic acids
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#fast-trajectory-path-and-pymol" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Fast trajectory path and PyMOL
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ap-net-sapt0-energies" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AP-Net SAPT0 energies
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="AP-Net SAPT0 energies">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#single-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Single structure
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#trajectory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Trajectory
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#pymol-scripts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PyMOL scripts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-included" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        What is included
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#interaction-types" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Interaction types
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#working-with-the-result" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Working with the result
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#merging-geometric-and-ap-net-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Merging geometric and AP-Net contacts
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ap-net-or-watcon-for-a-binding-site" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        AP-Net or WatCon for a binding site
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="ligands">Ligands<a class="headerlink" href="#ligands" title="Permanent link">&para;</a></h1>
+<p>KINSHIP finds protein–ligand contacts in two ways. Geometric contacts
+(hydrogen bonds, salt bridges, metal coordination, halogen bonds, π stacking,
+van der Waals, and so on) are found
+by every analysis for each ligand you name with <code>ligands=</code>. AP-Net SAPT0
+interaction energies, split into electrostatics, exchange, induction, and
+dispersion, are computed only when you call <code>LigandInteractionAnalyzer</code>, and
+can then be merged into a geometric result.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Geometric (<code>ContactAnalyzer</code> and the networks)</th>
+<th>AP-Net (<code>LigandInteractionAnalyzer</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Measures</td>
+<td>Hydrogen bonds, salt bridges, metal coordination, halogen bonds, hydrophobic, π–π, cation–π, and van der Waals contacts</td>
+<td>SAPT0 interaction energy per residue (kcal/mol)</td>
+</tr>
+<tr>
+<td>Ligand partners</td>
+<td>Protein, nucleic acid, other named ligands, waters, water sites</td>
+<td>Protein residues only</td>
+</tr>
+<tr>
+<td>Elements</td>
+<td>Any</td>
+<td>H, C, N, O, F, and S only</td>
+</tr>
+<tr>
+<td>When it runs</td>
+<td>Whenever the ligand is named in <code>ligands=</code></td>
+<td>Only when you call it</td>
+</tr>
+</tbody>
+</table>
+<p>AP-Net is never run for you: a ligand with elements it cannot model would
+silently lose those atoms from every energy.</p>
+<h2 id="geometric-ligand-contacts">Geometric ligand contacts<a class="headerlink" href="#geometric-ligand-contacts" title="Permanent link">&para;</a></h2>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactAnalyzer</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">(</span><span class="n">scoring</span><span class="o">=</span><span class="s2">"binary"</span><span class="p">)</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"complex.pdb"</span><span class="p">,</span> <span class="n">ligands</span><span class="o">=</span><span class="p">[</span><span class="s2">"ATP"</span><span class="p">,</span> <span class="s2">"MG"</span><span class="p">])</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">ligand_contacts</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a>    <span class="n">interaction</span> <span class="k">for</span> <span class="n">interaction</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">interactions</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="k">if</span> <span class="s2">"ligand"</span> <span class="ow">in</span> <span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">endpoint1</span><span class="o">.</span><span class="n">kind</span><span class="o">.</span><span class="n">value</span><span class="p">,</span> <span class="n">interaction</span><span class="o">.</span><span class="n">endpoint2</span><span class="o">.</span><span class="n">kind</span><span class="o">.</span><span class="n">value</span><span class="p">)</span>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="p">]</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="k">for</span> <span class="n">interaction</span> <span class="ow">in</span> <span class="n">ligand_contacts</span><span class="p">[:</span><span class="mi">5</span><span class="p">]:</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">to_string</span><span class="p">(),</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">interaction</span><span class="o">.</span><span class="n">distance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> Å"</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Ligands are never detected automatically, so a structure with several
+ligands, cofactors, or crystallization additives never includes one by
+accident. <code>ligands=</code> takes residue names, an MDAnalysis selection for one copy,
+or a dict that gives different ligands one label; see
+<a href="../../getting-started/preparing-inputs/#ligands">Ligands in Preparing your system</a>
+for the three forms.</p>
+<h3 id="ligand-atom-roles">Ligand atom roles<a class="headerlink" href="#ligand-atom-roles" title="Permanent link">&para;</a></h3>
+<p>Each ligand's atom roles come from its bonds (from the topology, or guessed
+from distances) and its explicit hydrogens:</p>
+<table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Atoms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Donor</td>
+<td>N, O, or S with a hydrogen</td>
+</tr>
+<tr>
+<td>Acceptor</td>
+<td>Any O; N without a hydrogen and with fewer than three neighbors</td>
+</tr>
+<tr>
+<td>Positive</td>
+<td>Ammonium N (four neighbors); amidinium, guanidinium, and imidazolium N</td>
+</tr>
+<tr>
+<td>Negative</td>
+<td>Carboxylate, phosphate, sulfonate, and sulfate oxygens without a hydrogen</td>
+</tr>
+<tr>
+<td>Aromatic</td>
+<td>Planar 5- and 6-membered rings of sp2 atoms</td>
+</tr>
+<tr>
+<td>Hydrophobic</td>
+<td>Carbons bonded only to carbon and hydrogen; Cl, Br, and I</td>
+</tr>
+<tr>
+<td>Halogen-bond donor</td>
+<td>Cl, Br, or I bonded to one carbon (not F)</td>
+</tr>
+<tr>
+<td>Metal</td>
+<td>Atoms of metal elements, such as a named Mg²⁺, Zn²⁺, or Ca²⁺ ion, or the iron of a heme</td>
+</tr>
+</tbody>
+</table>
+<p>Every detector, in both the detailed and fast trajectory paths, uses these
+roles. A warning appears when a ligand:</p>
+<ul>
+<li>has no hydrogens (its donors and charged groups cannot be found),</li>
+<li>has topology charges whose sum disagrees with its charged groups (salt
+  bridges use the atom roles),</li>
+<li>has an unbonded atom named like a metal (<code>CO</code>, <code>NI</code>, <code>CU</code>) that the topology
+  gives no element, so it is read as carbon or nitrogen (see below).</li>
+</ul>
+<p>Pyridinium-type cations are not identified.</p>
+<h3 id="halogen-bonds-and-metal-coordination">Halogen bonds and metal coordination<a class="headerlink" href="#halogen-bonds-and-metal-coordination" title="Permanent link">&para;</a></h3>
+<p>A ligand's Cl, Br, or I forms a halogen bond (<code>halogenbond</code>) with an O, S, or
+N lone pair on a protein, nucleic-acid, or other ligand residue. A ligand's
+metal atom coordinates (<code>metal</code>) an O, S, or N lone pair on any residue,
+waters included. A lone-pair N has no hydrogen, so a protonated lysine or
+histidine nitrogen never coordinates. The criteria are those of PLIP; see
+<a href="../../concepts/interaction-types/">Interaction types</a>.</p>
+<p>A metal ion must be named like any other ligand:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"complex.pdb"</span><span class="p">,</span> <span class="n">ligands</span><span class="o">=</span><span class="p">[</span><span class="s2">"GTP"</span><span class="p">,</span> <span class="s2">"MG"</span><span class="p">],</span> <span class="n">include_waters</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="k">for</span> <span class="n">interaction</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">interactions</span><span class="p">:</span>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="k">if</span> <span class="n">interaction</span><span class="o">.</span><span class="n">interaction_type</span><span class="o">.</span><span class="n">value</span> <span class="o">==</span> <span class="s2">"metal"</span><span class="p">:</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>        <span class="nb">print</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">to_string</span><span class="p">(),</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">interaction</span><span class="o">.</span><span class="n">distance</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> Å"</span><span class="p">,</span> <span class="n">interaction</span><span class="o">.</span><span class="n">metadata</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Each contact's <code>metadata</code> names the atoms: <code>metal</code> and <code>partner</code> for
+coordination, and <code>halogen</code>, <code>acceptor</code>, <code>donor_angle</code>, and <code>acceptor_angle</code>
+for a halogen bond. The fast trajectory path does not fill in <code>metadata</code>.</p>
+<h4 id="metals-and-element-symbols">Metals and element symbols<a class="headerlink" href="#metals-and-element-symbols" title="Permanent link">&para;</a></h4>
+<p>Any metal element is recognized when the topology gives elements: a PDB with
+an element column, prmtop, tpr, or mol2. A psf, gro, or pqr has no elements,
+so they are read from atom names:</p>
+<ul>
+<li>A single-atom ion is its name without charge or digits (<code>MG2+</code>, <code>ZN2</code>,
+  <code>FE2</code>, <code>Na+</code>, <code>K+</code>) or a CHARMM ion name (<code>SOD</code>, <code>POT</code>, <code>CAL</code>, <code>CES</code>,
+  <code>LIT</code>, <code>RUB</code>, <code>BAR</code>, <code>CAD</code>).</li>
+<li>In a larger ligand, a name starting with a metal symbol is that metal only
+  when no organic element shares its first letter. A heme's <code>FE</code> and a
+  zinc complex's <code>ZN</code> are metals, while <code>CO</code>, <code>CA</code>, <code>CD</code>, <code>NA</code>, <code>NI</code>, <code>CU</code>,
+  and <code>HG</code> are read as carbon, nitrogen, or hydrogen, since a ligand's
+  carbons, nitrogens, and hydrogens use those names too (a heme's pyrrole
+  nitrogen is <code>NA</code>). A warning appears for such an atom when no other atom
+  of the ligand is within bonding distance, as for the cobalt of a
+  cobalamin; load a topology with elements to analyze it.</li>
+</ul>
+<h3 id="ligand-endpoints">Ligand endpoints<a class="headerlink" href="#ligand-endpoints" title="Permanent link">&para;</a></h3>
+<p>A ligand endpoint has kind <code>ligand</code>, part <code>whole</code>, and the ligand's own
+residue name, number, and chain. With the dict form of <code>ligands=</code>, the label
+is in <code>endpoint.attributes["ligand_label"]</code>.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="k">for</span> <span class="n">interaction</span> <span class="ow">in</span> <span class="n">ligand_contacts</span><span class="p">[:</span><span class="mi">3</span><span class="p">]:</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="n">ligand</span> <span class="o">=</span> <span class="n">interaction</span><span class="o">.</span><span class="n">endpoint1</span> <span class="k">if</span> <span class="n">interaction</span><span class="o">.</span><span class="n">endpoint1</span><span class="o">.</span><span class="n">kind</span><span class="o">.</span><span class="n">value</span> <span class="o">==</span> <span class="s2">"ligand"</span> <span class="k">else</span> <span class="n">interaction</span><span class="o">.</span><span class="n">endpoint2</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">ligand</span><span class="o">.</span><span class="n">node_id</span><span class="p">(),</span> <span class="n">ligand</span><span class="o">.</span><span class="n">part</span><span class="p">,</span> <span class="n">ligand</span><span class="o">.</span><span class="n">attributes</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"ligand_label"</span><span class="p">))</span>
+</span></code></pre></div>
+<h3 id="with-and-without-ligands">With and without ligands<a class="headerlink" href="#with-and-without-ligands" title="Permanent link">&para;</a></h3>
+<p><code>without_ligands()</code> returns a copy without the contacts that involve a named
+ligand, so one analysis can be compared with and without its ligands. Score
+columns and score channels follow their contacts.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">protein_only</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">without_ligands</span><span class="p">()</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">n_interactions</span><span class="p">,</span> <span class="n">protein_only</span><span class="o">.</span><span class="n">n_interactions</span><span class="p">)</span>
+</span></code></pre></div>
+<p><code>KINNetwork</code>, <code>KIFNetwork</code>, and <code>WatConNetwork</code> have <code>without_ligands()</code> too.
+A network copy shares the original's alignment, target values, and water
+coordinates; values computed from the old results (KIF importance scores,
+WatCon summaries) are cleared and recomputed on request.</p>
+<h3 id="ligands-in-the-networks">Ligands in the networks<a class="headerlink" href="#ligands-in-the-networks" title="Permanent link">&para;</a></h3>
+<p><code>KINNetwork</code>, <code>KIFNetwork</code>, and <code>WatConNetwork</code> pass <code>ligands=</code> through to the
+analysis in <code>add_structure</code>, <code>add_trajectory</code>, and <code>from_structures</code>.</p>
+<p><strong>KIN.</strong> After <code>align()</code>, protein and nucleic-acid residues are matched by MSA
+column. A ligand is not in the alignment, so it is matched by its label (from
+the dict form) or its residue name: <code>msa_pos</code> is <code>("ligand", "LIG")</code> on that
+side. The same ligand contact is then conserved across structures even when
+the ligand's residue number differs, and a ligand number is never read as a
+protein residue.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.kin</span><span class="w"> </span><span class="kn">import</span> <span class="n">KINNetwork</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">kin</span> <span class="o">=</span> <span class="n">KINNetwork</span><span class="o">.</span><span class="n">from_structures</span><span class="p">(</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="p">[</span><span class="s2">"complex_a.pdb"</span><span class="p">,</span> <span class="s2">"complex_b.pdb"</span><span class="p">],</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>    <span class="n">ligands</span><span class="o">=</span><span class="p">{</span><span class="s2">"ATP"</span><span class="p">:</span> <span class="s2">"NUC"</span><span class="p">,</span> <span class="s2">"ANP"</span><span class="p">:</span> <span class="s2">"NUC"</span><span class="p">},</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="p">)</span>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">shared</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">shared</span><span class="p">[</span><span class="n">shared</span><span class="p">[</span><span class="s2">"msa_pos2"</span><span class="p">]</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="nb">str</span><span class="p">)</span><span class="o">.</span><span class="n">str</span><span class="o">.</span><span class="n">contains</span><span class="p">(</span><span class="s2">"ligand"</span><span class="p">)]</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
+</span></code></pre></div>
+<p><code>find_conserved_interactions(structure=...)</code> projects a ligand contact onto
+that structure's ligand. Copies of a ligand in different chains, such as one
+ATP in each chain of a dimer, stay apart. The copy in the structure's main
+chain (the chain with the most contacts), or the only copy, is
+<code>("ligand", "LIG")</code>, so it matches across structures even when their chain
+letters differ. Every other copy is <code>("ligand", "LIG", chain)</code> and matches the
+copy in the same chain of another structure. Two copies in the same chain
+share one position.</p>
+<p><strong>WatCon.</strong> <code>WatConNetwork</code> keeps water–ligand edges and counts them separately
+from water–macromolecule edges (<code>water-ligand</code> in its summary). To follow the
+waters around a ligand, center the analysis on it with <code>active_region</code>; see
+<a href="../watcon/#ligands-and-waters">Ligands and waters</a>.</p>
+<p><strong>PPN.</strong> A PPN adds each named ligand as a connecting
+node: paths can pass through it and it can be a sink, but it is never ranked.
+See <a href="../protein-path/#ligand-nodes">Ligand nodes</a>.</p>
+<h3 id="nucleic-acids">Nucleic acids<a class="headerlink" href="#nucleic-acids" title="Permanent link">&para;</a></h3>
+<p>DNA and RNA are always analyzed, with roles from
+<code>kinship/chemistry/registry.py</code>, so protein–DNA/RNA contacts include hydrogen
+bonds, phosphate salt bridges, and π stacking with bases. Their parts are
+phosphate backbone (<code>bb</code>), sugar (<code>su</code>), and base (<code>bs</code>). A named ligand
+stacked on a base, such as an intercalator, gives π–π or cation–π contacts, as
+with a protein ring.</p>
+<h3 id="fast-trajectory-path-and-pymol">Fast trajectory path and PyMOL<a class="headerlink" href="#fast-trajectory-path-and-pymol" title="Permanent link">&para;</a></h3>
+<p>The fast trajectory path identifies residues by number, so a named ligand must
+not share a residue number with a protein or nucleic-acid residue, or with
+another named ligand (one ATP 401 in each chain of a dimer). The analysis
+stops with an error when they do; renumber the ligands or use <code>fast=False</code>.</p>
+<p>PyMOL scripts select a ligand by residue number, name, and chain, so copies in
+different chains are drawn separately, and ligand dashes end at the ligand's
+heavy-atom center. When KINSHIP assigned missing chains, load the
+<code>_prepped.pdb</code> or <code>_prepped.pqr</code> file it wrote
+(<code>result.metadata["prepped_pdb"]</code>) in PyMOL, since the original file has no
+chains to match.</p>
+<h2 id="ap-net-sapt0-energies">AP-Net SAPT0 energies<a class="headerlink" href="#ap-net-sapt0-energies" title="Permanent link">&para;</a></h2>
+<p><code>LigandInteractionAnalyzer</code> uses AP-Net to split each protein–ligand contact
+into SAPT0 energy components in kcal/mol. It needs TensorFlow and the AP-Net
+models in <code>AP-Net/models</code>; see <a href="../../getting-started/installation/">Installation</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Electrostatics (<code>elst</code>)</td>
+<td>Coulomb interaction between the charge distributions</td>
+</tr>
+<tr>
+<td>Exchange (<code>exch</code>)</td>
+<td>Pauli repulsion from electron overlap; always positive</td>
+</tr>
+<tr>
+<td>Induction (<code>ind</code>)</td>
+<td>Polarization and charge transfer</td>
+</tr>
+<tr>
+<td>Dispersion (<code>disp</code>)</td>
+<td>London dispersion (van der Waals attraction)</td>
+</tr>
+</tbody>
+</table>
+<h3 id="single-structure">Single structure<a class="headerlink" href="#single-structure" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.ligand</span><span class="w"> </span><span class="kn">import</span> <span class="n">LigandInteractionAnalyzer</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">ligand_analyzer</span> <span class="o">=</span> <span class="n">LigandInteractionAnalyzer</span><span class="p">()</span>     <span class="c1"># loads the AP-Net models</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">energies</span> <span class="o">=</span> <span class="n">ligand_analyzer</span><span class="o">.</span><span class="n">analyze_pdb</span><span class="p">(</span><span class="s2">"complex.pdb"</span><span class="p">,</span> <span class="n">ligand_resname</span><span class="o">=</span><span class="s2">"ATP"</span><span class="p">)</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">energies</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="k">for</span> <span class="n">contact</span> <span class="ow">in</span> <span class="n">energies</span><span class="o">.</span><span class="n">get_top_interactions</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="mi">10</span><span class="p">):</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">contact</span><span class="o">.</span><span class="n">residue_id</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">contact</span><span class="o">.</span><span class="n">total_energy</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> kcal/mol "</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>          <span class="sa">f</span><span class="s2">"(elst </span><span class="si">{</span><span class="n">contact</span><span class="o">.</span><span class="n">elst</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, disp </span><span class="si">{</span><span class="n">contact</span><span class="o">.</span><span class="n">disp</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th><code>LigandInteractionAnalyzer(...)</code></th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>apnet_model_dir</code></td>
+<td><code>AP-Net/models</code> next to the package</td>
+<td>Where the AP-Net models are</td>
+</tr>
+<tr>
+<td><code>distance_cutoff</code></td>
+<td>8.0</td>
+<td>Largest atom-pair distance (Å) given to AP-Net</td>
+</tr>
+<tr>
+<td><code>energy_threshold</code></td>
+<td>-0.1</td>
+<td>Residues with a total energy above this (kcal/mol) are not reported</td>
+</tr>
+<tr>
+<td><code>classifier</code></td>
+<td><code>InteractionClassifier(energy_threshold, distance_cutoff)</code></td>
+<td>Assigns an interaction type to each residue</td>
+</tr>
+<tr>
+<td><code>water_names</code></td>
+<td>KINSHIP's water names</td>
+<td>Residues treated as water and left out</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th><code>analyze_pdb(...)</code></th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ligand_resname</code></td>
+<td>required</td>
+<td>Ligand residue name</td>
+</tr>
+<tr>
+<td><code>ligand_resid</code></td>
+<td>None</td>
+<td>Which copy to analyze; every residue with the name is one ligand if None</td>
+</tr>
+<tr>
+<td><code>protein_chain</code></td>
+<td>None</td>
+<td>Restrict the protein to one chain</td>
+</tr>
+<tr>
+<td><code>binding_site_radius</code></td>
+<td>10.0</td>
+<td>Protein atoms within this distance (Å) of the ligand are included</td>
+</tr>
+<tr>
+<td><code>ligand_name</code>, <code>protein_name</code></td>
+<td>residue name, file name</td>
+<td>Names used in the summary</td>
+</tr>
+<tr>
+<td><code>keep_atom_pairs</code></td>
+<td>False</td>
+<td>Keep atom-pair energies in <code>atom_pair_energies</code></td>
+</tr>
+</tbody>
+</table>
+<p>If the PDB has no chain IDs, they are assigned as in <code>ContactAnalyzer</code> and
+WatCon, the labelled copy is written to <code>&lt;pdb&gt;_prepped.pdb</code>, and that file is
+analyzed (<code>energies.metadata["prepped_pdb"]</code>). Residue IDs then match the
+geometric analysis.</p>
+<h3 id="trajectory">Trajectory<a class="headerlink" href="#trajectory" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">energies_md</span> <span class="o">=</span> <span class="n">ligand_analyzer</span><span class="o">.</span><span class="n">analyze_trajectory</span><span class="p">(</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>    <span class="s2">"complex.prmtop"</span><span class="p">,</span> <span class="s2">"complex.xtc"</span><span class="p">,</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>    <span class="n">ligand_resname</span><span class="o">=</span><span class="s2">"LIG"</span><span class="p">,</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>    <span class="n">ligand_resid</span><span class="o">=</span><span class="mi">301</span><span class="p">,</span>              <span class="c1"># which copy, when there is more than one</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="n">stride</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span>                     <span class="c1"># frames 0, 50, 100, ...</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="n">snapshot_dir</span><span class="o">=</span><span class="s2">"snapshots_301"</span><span class="p">,</span>  <span class="c1"># keep the frame PDBs (temporary if None)</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="p">)</span>
+</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">energies_md</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>
+</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a><span class="n">energies_md</span><span class="o">.</span><span class="n">frame_energies</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">"LIG_301_frames.csv"</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Each sampled frame is written to a PDB of the whole structure without waters,
+and <code>analyze_pdb</code> analyzes the <code>ligand_resid</code> copy, one frame after another.
+Other copies of the ligand stay in the file and are listed as not protein.
+<code>ligand_resid</code> is required when the topology has more than one copy. A list of
+trajectory files is read back to back, with frame numbers running across all
+of them. The result holds means over the analyzed frames:</p>
+<ul>
+<li>A residue or ligand atom with no contact in a frame counts as 0 in that
+  frame's mean.</li>
+<li><code>occupancy</code> on each contact is the fraction of frames with it. Its type and
+  contact atoms are the most common over those frames.</li>
+<li><code>frame_energies</code> has one row per frame and residue, zeros included, for
+  spreads and time series.</li>
+<li><code>summary()</code>, <code>visualize()</code>, and <code>to_contact_result()</code> work on the means.</li>
+</ul>
+<p>Each frame runs the full AP-Net ensemble (seconds per frame), so time one
+frame before choosing a stride. When the topology has no chain IDs (a prmtop,
+for example), they are assigned as above and frame 0 is written to
+<code>&lt;topology&gt;_prepped.pdb</code>; the snapshots carry the same chains.</p>
+<h3 id="pymol-scripts">PyMOL scripts<a class="headerlink" href="#pymol-scripts" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">scripts</span> <span class="o">=</span> <span class="n">energies</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"results/site.pml"</span><span class="p">)</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="c1"># results/visualization/site_sapt_{elst,exch,ind,disp,total}.pml</span>
+</span></code></pre></div>
+<p>Each script colors residues and ligand atoms by one SAPT0 component: red is
+attractive (−5 kcal/mol), gray is 0, and blue is repulsive (+5 kcal/mol). The
+view zooms to the ligand and shows residues within 5 Å as sticks. Load the
+analyzed structure in PyMOL (a snapshot PDB for a trajectory, or the
+<code>_prepped.pdb</code> file when chains were assigned), then run one script, for
+example <code>@results/visualization/site_sapt_elst.pml</code>. <code>scale=</code>, <code>components=</code>,
+and <code>nearby=</code> change the color range, the scripts written, and the stick
+radius. When several ligand copies were analyzed together, pass
+<code>ligand_resnum=</code>.</p>
+<h3 id="what-is-included">What is included<a class="headerlink" href="#what-is-included" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Only protein residues are paired with the ligand: names in
+  <code>kinship.chemistry.PROTEIN_RESIDUE_NAMES</code>, or any residue with N, CA, and C
+  backbone atoms (modified amino acids such as MSE). ATOM and HETATM records
+  do not matter. Ions, cofactors, other ligand copies, and waters within
+  <code>binding_site_radius</code> are left out and listed in
+  <code>metadata["excluded_residues"]</code> and in <code>summary()</code>. For waters around a
+  ligand, use <a href="../watcon/">WatCon</a>.</li>
+<li>AP-Net models H, C, N, O, F, and S only. Atoms of any other element (P, Cl,
+  Br, I, metals) or with a blank element column are left out of every energy.
+  An <code>APNetIgnoredAtomsWarning</code> lists them, and <code>summary()</code> repeats the list
+  (<code>metadata["ignored_ligand_atoms"]</code> and <code>["ignored_protein_atoms"]</code>).</li>
+<li>The structure must contain hydrogens, and the ligand needs the right
+  protonation state; see <a href="../../getting-started/preparing-inputs/">Preparing your system</a>.</li>
+</ul>
+<div class="admonition warning">
+<p class="admonition-title">Phosphates and metals</p>
+<p>A nucleotide's phosphorus atoms and a bound metal ion are left out of
+every AP-Net energy. Energies with the phosphate tail of ATP or GTP miss
+those atoms; read them alongside the geometric contacts.</p>
+</div>
+<h3 id="interaction-types">Interaction types<a class="headerlink" href="#interaction-types" title="Permanent link">&para;</a></h3>
+<p>Each residue gets one interaction type from its summed SAPT0 components and
+the most common element on each side of its atom pairs:</p>
+<ol>
+<li>Electrostatics below <code>elst_threshold</code> (−2.0 kcal/mol) with N or O: a
+   hydrogen bond when a hydrogen is involved, otherwise a salt bridge.</li>
+<li>Electrostatics plus induction below <code>hbond_threshold</code> (−1.5 kcal/mol) with
+   a hydrogen and an N, O, or F acceptor: a hydrogen bond.</li>
+<li>Dispersion-dominated, below <code>disp_threshold</code> (−0.5 kcal/mol), carbon on
+   both sides: hydrophobic.</li>
+<li>Any other attractive residue: vdW.</li>
+</ol>
+<p>A hydrogen bond with no N, O, F, or S heavy atom pair is relabelled vdW. These
+types are a rough guide: π–π and cation–π are never assigned, and "salt
+bridge" means strong electrostatics with N or O, not two charged groups. Use
+the geometric contacts for interaction types. The thresholds are set on the
+classifier:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.ligand</span><span class="w"> </span><span class="kn">import</span> <span class="n">InteractionClassifier</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">classifier</span> <span class="o">=</span> <span class="n">InteractionClassifier</span><span class="p">(</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>    <span class="n">elst_threshold</span><span class="o">=-</span><span class="mf">2.0</span><span class="p">,</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>    <span class="n">disp_threshold</span><span class="o">=-</span><span class="mf">0.5</span><span class="p">,</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="n">hbond_threshold</span><span class="o">=-</span><span class="mf">1.5</span><span class="p">,</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a>    <span class="n">energy_threshold</span><span class="o">=-</span><span class="mf">0.1</span><span class="p">,</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a>    <span class="n">distance_cutoff</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="p">)</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="n">custom_analyzer</span> <span class="o">=</span> <span class="n">LigandInteractionAnalyzer</span><span class="p">(</span><span class="n">classifier</span><span class="o">=</span><span class="n">classifier</span><span class="p">)</span>
+</span></code></pre></div>
+<h3 id="working-with-the-result">Working with the result<a class="headerlink" href="#working-with-the-result" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Total: </span><span class="si">{</span><span class="n">energies</span><span class="o">.</span><span class="n">total_energy</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> kcal/mol"</span><span class="p">)</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"elst </span><span class="si">{</span><span class="n">energies</span><span class="o">.</span><span class="n">total_elst</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, exch </span><span class="si">{</span><span class="n">energies</span><span class="o">.</span><span class="n">total_exch</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, "</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>      <span class="sa">f</span><span class="s2">"ind </span><span class="si">{</span><span class="n">energies</span><span class="o">.</span><span class="n">total_ind</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, disp </span><span class="si">{</span><span class="n">energies</span><span class="o">.</span><span class="n">total_disp</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship</span><span class="w"> </span><span class="kn">import</span> <span class="n">InteractionType</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="n">hbonds</span> <span class="o">=</span> <span class="n">energies</span><span class="o">.</span><span class="n">get_interactions_by_type</span><span class="p">(</span><span class="n">InteractionType</span><span class="o">.</span><span class="n">HBOND</span><span class="p">)</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a><span class="n">strongest_elst</span> <span class="o">=</span> <span class="n">energies</span><span class="o">.</span><span class="n">get_top_interactions</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span> <span class="n">by</span><span class="o">=</span><span class="s2">"elst"</span><span class="p">)</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="n">close</span> <span class="o">=</span> <span class="p">[</span><span class="n">ri</span> <span class="k">for</span> <span class="n">ri</span> <span class="ow">in</span> <span class="n">energies</span><span class="o">.</span><span class="n">residue_interactions</span> <span class="k">if</span> <span class="n">ri</span><span class="o">.</span><span class="n">distance</span> <span class="o">&lt;=</span> <span class="mf">4.0</span><span class="p">]</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="k">for</span> <span class="n">ri</span> <span class="ow">in</span> <span class="n">energies</span><span class="o">.</span><span class="n">residue_interactions</span><span class="p">[:</span><span class="mi">5</span><span class="p">]:</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">ri</span><span class="o">.</span><span class="n">residue_id</span><span class="p">,</span> <span class="n">ri</span><span class="o">.</span><span class="n">interaction_type</span><span class="o">.</span><span class="n">to_string</span><span class="p">(),</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">ri</span><span class="o">.</span><span class="n">total_energy</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a>          <span class="n">ri</span><span class="o">.</span><span class="n">ligand_atom</span><span class="p">,</span> <span class="n">ri</span><span class="o">.</span><span class="n">protein_atom</span><span class="p">,</span> <span class="n">ri</span><span class="o">.</span><span class="n">n_atom_pairs</span><span class="p">)</span>
+</span></code></pre></div>
+<p><code>LigandInteractionResult</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Attribute or method</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>residue_interactions</code></td>
+<td>One <code>ResidueInteraction</code> per protein residue, most attractive first</td>
+</tr>
+<tr>
+<td><code>total_elst</code>, <code>total_exch</code>, <code>total_ind</code>, <code>total_disp</code>, <code>total_energy</code></td>
+<td>Sums over every atom pair (kcal/mol)</td>
+</tr>
+<tr>
+<td><code>residue_energies</code>, <code>ligand_atom_energies</code></td>
+<td>SAPT0 terms per residue and per ligand heavy atom, without the energy threshold (used for coloring)</td>
+</tr>
+<tr>
+<td><code>frame_energies</code></td>
+<td>Trajectory only: one row per frame and residue</td>
+</tr>
+<tr>
+<td><code>atom_pair_energies</code></td>
+<td>Atom-pair energies, with <code>keep_atom_pairs=True</code></td>
+</tr>
+<tr>
+<td><code>metadata</code></td>
+<td>Paths, ligand residue IDs, ignored atoms, excluded residues, frame count</td>
+</tr>
+<tr>
+<td><code>get_top_interactions(n, by)</code></td>
+<td>The <code>n</code> lowest values of <code>by</code> (default <code>total_energy</code>)</td>
+</tr>
+<tr>
+<td><code>get_interactions_by_type(type)</code></td>
+<td>Residues of one <code>InteractionType</code></td>
+</tr>
+<tr>
+<td><code>summary()</code>, <code>visualize()</code>, <code>to_contact_result()</code></td>
+<td>Text report, PyMOL scripts, conversion (below)</td>
+</tr>
+</tbody>
+</table>
+<p>Each <code>ResidueInteraction</code> has <code>residue_id</code> (<code>NAME-NUM-CHAIN</code>),
+<code>interaction_type</code>, <code>total_energy</code>, <code>elst</code>, <code>exch</code>, <code>ind</code>, <code>disp</code>,
+<code>n_atom_pairs</code>, <code>distance</code> (closest atom pair, Å), <code>ligand_atom</code> and
+<code>protein_atom</code> (the heavy atoms of the contact), and <code>occupancy</code> (1 for a
+single structure).</p>
+<p>As a guide, a residue total below −0.5 kcal/mol is a significant contact,
+below −2 kcal/mol a strong one, and below −5 kcal/mol a dominant one.
+<code>dominant_component()</code> on <code>SAPTComponents</code> names the largest attractive term.</p>
+<p>To compare binding sites across complexes, analyze each and compare the
+residue sets:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">results</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>    <span class="n">name</span><span class="p">:</span> <span class="n">ligand_analyzer</span><span class="o">.</span><span class="n">analyze_pdb</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">ligand_resname</span><span class="o">=</span><span class="s2">"ATP"</span><span class="p">,</span> <span class="n">binding_site_radius</span><span class="o">=</span><span class="mf">6.0</span><span class="p">)</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"complex_a.pdb"</span><span class="p">,</span> <span class="s2">"complex_b.pdb"</span><span class="p">]</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a><span class="p">}</span>
+</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a><span class="n">sites</span> <span class="o">=</span> <span class="p">{</span>
+</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>    <span class="n">name</span><span class="p">:</span> <span class="p">{</span><span class="n">ri</span><span class="o">.</span><span class="n">residue_id</span> <span class="k">for</span> <span class="n">ri</span> <span class="ow">in</span> <span class="n">res</span><span class="o">.</span><span class="n">residue_interactions</span> <span class="k">if</span> <span class="n">ri</span><span class="o">.</span><span class="n">total_energy</span> <span class="o">&lt;</span> <span class="o">-</span><span class="mf">0.5</span><span class="p">}</span>
+</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>    <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">res</span> <span class="ow">in</span> <span class="n">results</span><span class="o">.</span><span class="n">items</span><span class="p">()</span>
+</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a><span class="p">}</span>
+</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a><span class="nb">print</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="o">*</span><span class="n">sites</span><span class="o">.</span><span class="n">values</span><span class="p">())))</span>
+</span></code></pre></div>
+<p>The residue IDs include chain and number, so compare structures with the same
+numbering, or map them through a <a href="../kin/">KIN alignment</a> first.</p>
+<h2 id="merging-geometric-and-ap-net-contacts">Merging geometric and AP-Net contacts<a class="headerlink" href="#merging-geometric-and-ap-net-contacts" title="Permanent link">&para;</a></h2>
+<p><code>to_contact_result()</code> turns AP-Net energies into a <code>ContactResult</code>, so they can
+be used in KIN, KIF, classification, regression, and network operations.
+Merge it into a geometric result:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">contacts</span> <span class="o">=</span> <span class="n">energies</span><span class="o">.</span><span class="n">to_contact_result</span><span class="p">(</span><span class="n">min_energy</span><span class="o">=-</span><span class="mf">0.5</span><span class="p">)</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">geometric</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"complex.pdb"</span><span class="p">,</span> <span class="n">ligands</span><span class="o">=</span><span class="p">[</span><span class="s2">"ATP"</span><span class="p">])</span>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a><span class="n">merged</span> <span class="o">=</span> <span class="n">geometric</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">contacts</span><span class="p">)</span>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a><span class="nb">print</span><span class="p">(</span><span class="n">merged</span><span class="o">.</span><span class="n">get_score_channel</span><span class="p">(</span><span class="s2">"sapt_energy"</span><span class="p">))</span>     <span class="c1"># kcal/mol; NaN for non-AP-Net contacts</span>
+</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="nb">print</span><span class="p">(</span><span class="n">contacts</span><span class="o">.</span><span class="n">interactions</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="s2">"elst"</span><span class="p">])</span>    <span class="c1"># components of the (mean) energy</span>
+</span></code></pre></div>
+<p><code>to_contact_result(min_energy=-0.5, ligand_residue=None)</code>:</p>
+<ul>
+<li>uses the analyzed ligand residue (<code>NAME-NUM-CHAIN</code>) as the ligand endpoint,
+  kind <code>ligand</code> and part <code>whole</code>, so it is the same node as in the geometric
+  analysis. When several copies were analyzed together, pass
+  <code>ligand_residue="LIG-301-A"</code>.</li>
+<li>keeps contacts at or below <code>min_energy</code> (kcal/mol); for a trajectory, the
+  mean energy is filtered.</li>
+<li>labels the protein endpoint <code>mc</code> when the closest protein atom is in the
+  backbone and <code>sc</code> otherwise. The contact atoms are in
+  <code>metadata["ligand_atoms"]</code> and <code>metadata["protein_atom"]</code>, not in the
+  contact identity, so the same residue contact made through different atoms
+  in two structures is one contact.</li>
+<li>scores a trajectory by presence: 1 in frames where the energy is at or below
+  <code>min_energy</code>, so ligand contacts vary across frames in KIF. A single
+  structure has no score table.</li>
+<li>puts the SAPT0 total energies in the <code>"sapt_energy"</code> score channel (frames ×
+  contacts).</li>
+</ul>
+<p><code>ContactResult.merge(other, name="merged")</code>, with an AP-Net result on either
+side:</p>
+<ul>
+<li>AP-Net contacts replace the geometric contacts between that ligand and its
+  non-water partners.</li>
+<li>Ligand–water and water-site contacts are kept and attached to the same
+  ligand node.</li>
+<li>Geometric contacts keep their scores (for example sigmoid occupancy);
+  AP-Net contacts are presence per frame. A single-structure result merged
+  into a trajectory counts as present on every frame.</li>
+<li>The <code>"sapt_energy"</code> channel has the AP-Net energies and NaN for every other
+  contact.</li>
+</ul>
+<p>In PyMOL, the AP-Net dashes of a merged result can be colored by one SAPT0
+component on the same red–gray–blue scale; other contacts keep their type
+color:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.visualization</span><span class="w"> </span><span class="kn">import</span> <span class="n">write_dual_pymol</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="n">write_dual_pymol</span><span class="p">(</span><span class="s2">"results/merged.pml"</span><span class="p">,</span> <span class="n">interactions</span><span class="o">=</span><span class="n">merged</span><span class="o">.</span><span class="n">interactions</span><span class="p">,</span> <span class="n">ligand_color_by</span><span class="o">=</span><span class="s2">"elst"</span><span class="p">)</span>
+</span></code></pre></div>
+<p>A network's <code>visualize()</code> takes <code>ligand_color_by=</code> too.</p>
+<h2 id="ap-net-or-watcon-for-a-binding-site">AP-Net or WatCon for a binding site<a class="headerlink" href="#ap-net-or-watcon-for-a-binding-site" title="Permanent link">&para;</a></h2>
+<p>Both <code>LigandInteractionAnalyzer</code> and <code>WatConNetwork</code> with <code>ligands=</code> can
+analyze a protein–ligand complex, but they measure different things and are
+run separately.</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>LigandInteractionAnalyzer</code></th>
+<th><code>WatConNetwork</code> with a ligand</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Measures</td>
+<td>SAPT0 interaction energy (kcal/mol) from AP-Net</td>
+<td>Geometric contacts (hydrogen bonds, van der Waals, ...)</td>
+</tr>
+<tr>
+<td>Partners of the ligand</td>
+<td>Protein residues only</td>
+<td>Waters and water sites, plus protein and nucleic-acid residues</td>
+</tr>
+<tr>
+<td>Waters</td>
+<td>Left out</td>
+<td>The main subject</td>
+</tr>
+<tr>
+<td>Trajectory score</td>
+<td>Mean energy over sampled frames, absent = 0</td>
+<td>Occupancy: fraction of frames with the contact</td>
+</tr>
+<tr>
+<td>Speed</td>
+<td>AP-Net on each sampled frame (seconds per frame)</td>
+<td>Every frame, fast</td>
+</tr>
+<tr>
+<td>PyMOL output</td>
+<td><code>result.visualize()</code>: structure colored by energy</td>
+<td><code>watcon.visualize()</code>: contact dashes and site spheres</td>
+</tr>
+</tbody>
+</table>
+<p>For a full picture of a binding site, run both: AP-Net energies for the direct
+protein contacts, and WatCon centered on the ligand
+(<code>active_region="resname LIG"</code>) for the water network around it. See
+<a href="../watcon/#ligands-and-waters">Ligands and waters</a> for that setup.</p>
+<h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../protein-path/#ligand-nodes">PPN</a>: ligands as path nodes</li>
+<li><a href="../visualization/#sapt0-energies">Visualization</a>: SAPT0 coloring of structures and dashes</li>
+<li><a href="../../examples/ptp-analysis/">PTP example</a>: a full ligand workflow</li>
+<li><a href="../../api/ligand/">API reference</a></li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/kamerlinlab/KINSHIP" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

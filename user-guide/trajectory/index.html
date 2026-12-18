@@ -6,24 +6,26 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Unified framework for protein interaction network analysis combining KIN and KIF">
+        <meta name="description" content="Unified molecular interaction-network analysis for KIN, KIF, and WatCon workflows">
       
       
         <meta name="author" content="KINSHIP Developers">
       
       
+        <link rel="canonical" href="https://kamerlinlab.github.io/KINSHIP/user-guide/trajectory/">
+      
       
         <link rel="prev" href="../contacts/">
       
       
-        <link rel="next" href="../shared-network/">
+        <link rel="next" href="../kin/">
       
       
         
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
@@ -31,7 +33,7 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
       
         
         <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
@@ -88,10 +90,6 @@
     <div data-md-component="announce">
       
     </div>
-    
-      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
-        
-      </div>
     
     
       
@@ -294,6 +292,46 @@
     
     
       <li class="md-tabs__item">
+        <a href="../../concepts/interaction-types/" class="md-tabs__link">
+          
+  
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../examples/combined-workflows/" class="md-tabs__link">
+          
+  
+  
+  Examples
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
         <a href="../../api/contacts/" class="md-tabs__link">
           
   
@@ -311,56 +349,18 @@
   
   
   
-    <li class="md-tabs__item">
-      <a href="../../architecture/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Architecture
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
     
     
       <li class="md-tabs__item">
-        <a href="../../examples/ptp-analysis/" class="md-tabs__link">
+        <a href="../../development/architecture/" class="md-tabs__link">
           
   
   
-  Examples
+  Development
 
         </a>
       </li>
     
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="../../contributing/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Contributing
-
-      </a>
-    </li>
   
 
       
@@ -546,6 +546,62 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/preparing-inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preparing Your System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tips and Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -705,10 +761,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#overview" class="md-nav__link">
+  <a href="#fast-and-detailed-analysis" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Overview
+        Fast and detailed analysis
       
     </span>
   </a>
@@ -716,22 +772,33 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#basic-trajectory-analysis" class="md-nav__link">
+  <a href="#frames-parallel-runs-and-scratch-files" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Basic Trajectory Analysis
+        Frames, parallel runs, and scratch files
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Basic Trajectory Analysis">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#occupancy-and-per-frame-scores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Occupancy and per-frame scores
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Occupancy and per-frame scores">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#analyzing-a-trajectory" class="md-nav__link">
+  <a href="#scores-of-one-contact" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Analyzing a Trajectory
+        Scores of one contact
       
     </span>
   </a>
@@ -739,21 +806,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#frame-striding" class="md-nav__link">
+  <a href="#comparing-two-trajectories" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Frame Striding
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#residue-range-selection" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Residue Range Selection
+        Comparing two trajectories
       
     </span>
   </a>
@@ -766,22 +822,22 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#working-with-occupancies" class="md-nav__link">
+  <a href="#waters-in-trajectories" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Working with Occupancies
+        Waters in trajectories
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Working with Occupancies">
+    <nav class="md-nav" aria-label="Waters in trajectories">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#filtering-by-occupancy" class="md-nav__link">
+  <a href="#individual-waters-and-water-sites" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Filtering by Occupancy
+        Individual waters and water sites
       
     </span>
   </a>
@@ -789,10 +845,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#viewing-occupancy-distribution" class="md-nav__link">
+  <a href="#active-region" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Viewing Occupancy Distribution
+        Active region
       
     </span>
   </a>
@@ -800,21 +856,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#time-resolved-analysis" class="md-nav__link">
+  <a href="#the-water-count-limit" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Time-Resolved Analysis
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#per-frame-scores-for-specific-contacts" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Per-Frame Scores for Specific Contacts
+        The water-count limit
       
     </span>
   </a>
@@ -827,138 +872,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#scoring-methods" class="md-nav__link">
+  <a href="#performance" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Scoring Methods
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Scoring Methods">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#binary-scoring" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Binary Scoring
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#sigmoid-scoring" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Sigmoid Scoring
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#fast-mode" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fast Mode
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#comparing-trajectories" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Comparing Trajectories
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Comparing Trajectories">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#multiple-systems" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Multiple Systems
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#saving-trajectory-results" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Saving Trajectory Results
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Saving Trajectory Results">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#hdf5-format-recommended" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        HDF5 Format (Recommended)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#json-format" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        JSON Format
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#csv-export" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        CSV Export
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#integration-with-regression-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Integration with Regression Analysis
+        Performance
       
     </span>
   </a>
@@ -969,7 +886,7 @@
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Next Steps
+        Next steps
       
     </span>
   </a>
@@ -992,14 +909,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../shared-network/" class="md-nav__link">
+      <a href="../kin/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Shared Network Analysis (KIN)
+    Shared Networks (KIN)
   
 
     
@@ -1020,14 +937,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../regression/" class="md-nav__link">
+      <a href="../kif/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Regression Analysis (KIF)
+    Key Interactions (KIF)
   
 
     
@@ -1048,14 +965,70 @@
   
   
     <li class="md-nav__item">
-      <a href="../classification/" class="md-nav__link">
+      <a href="../watcon/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Classification Analysis (KIF)
+    Water Networks (WatCon)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protein Paths (PPN)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ligands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligands
   
 
     
@@ -1104,62 +1077,6 @@
   
   
     <li class="md-nav__item">
-      <a href="../ligand/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Ligand Interactions
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../ligand-integration/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Protein-Ligand Complex Analysis
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="../visualization/" class="md-nav__link">
         
   
@@ -1168,6 +1085,34 @@
     
   
     Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../saving-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saving and Loading
   
 
     
@@ -1220,7 +1165,7 @@
   <span class="md-ellipsis">
     
   
-    API Reference
+    Concepts
   
 
     
@@ -1236,7 +1181,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    API Reference
+    Concepts
   
 
           </label>
@@ -1249,14 +1194,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api/contacts/" class="md-nav__link">
+      <a href="../../concepts/interaction-types/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Contacts Module
+    Interaction Types
   
 
     
@@ -1277,98 +1222,14 @@
   
   
     <li class="md-nav__item">
-      <a href="../../api/analysis/" class="md-nav__link">
+      <a href="../../concepts/conservation/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Analysis Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../api/kin/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    KIN Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../api/ligand/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Ligand Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="../../api/visualization/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Visualization Module
+    Conservation Methods
   
 
     
@@ -1395,33 +1256,6 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../../architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Architecture
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
     
     
     
@@ -1438,10 +1272,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
             
   
   
@@ -1459,8 +1293,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1469,6 +1303,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/combined-workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Combined Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1511,8 +1373,459 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
-      <a href="../../contributing/" class="md-nav__link">
+      <a href="../../api/contacts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/kin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/kif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/watcon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WatCon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PPN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/ligand/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligand
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/visualization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/core/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/chemistry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chemistry and Preparation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/contacts-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts Module
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/contributing/" class="md-nav__link">
         
   
   
@@ -1528,6 +1841,42 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/migration-v0.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide (v0.2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -1559,10 +1908,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#overview" class="md-nav__link">
+  <a href="#fast-and-detailed-analysis" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Overview
+        Fast and detailed analysis
       
     </span>
   </a>
@@ -1570,22 +1919,33 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#basic-trajectory-analysis" class="md-nav__link">
+  <a href="#frames-parallel-runs-and-scratch-files" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Basic Trajectory Analysis
+        Frames, parallel runs, and scratch files
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Basic Trajectory Analysis">
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#occupancy-and-per-frame-scores" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Occupancy and per-frame scores
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Occupancy and per-frame scores">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#analyzing-a-trajectory" class="md-nav__link">
+  <a href="#scores-of-one-contact" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Analyzing a Trajectory
+        Scores of one contact
       
     </span>
   </a>
@@ -1593,21 +1953,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#frame-striding" class="md-nav__link">
+  <a href="#comparing-two-trajectories" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Frame Striding
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#residue-range-selection" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Residue Range Selection
+        Comparing two trajectories
       
     </span>
   </a>
@@ -1620,22 +1969,22 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#working-with-occupancies" class="md-nav__link">
+  <a href="#waters-in-trajectories" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Working with Occupancies
+        Waters in trajectories
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="Working with Occupancies">
+    <nav class="md-nav" aria-label="Waters in trajectories">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#filtering-by-occupancy" class="md-nav__link">
+  <a href="#individual-waters-and-water-sites" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Filtering by Occupancy
+        Individual waters and water sites
       
     </span>
   </a>
@@ -1643,10 +1992,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#viewing-occupancy-distribution" class="md-nav__link">
+  <a href="#active-region" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Viewing Occupancy Distribution
+        Active region
       
     </span>
   </a>
@@ -1654,21 +2003,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#time-resolved-analysis" class="md-nav__link">
+  <a href="#the-water-count-limit" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Time-Resolved Analysis
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#per-frame-scores-for-specific-contacts" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Per-Frame Scores for Specific Contacts
+        The water-count limit
       
     </span>
   </a>
@@ -1681,138 +2019,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#scoring-methods" class="md-nav__link">
+  <a href="#performance" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Scoring Methods
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Scoring Methods">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#binary-scoring" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Binary Scoring
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#sigmoid-scoring" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Sigmoid Scoring
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#fast-mode" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Fast Mode
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#comparing-trajectories" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Comparing Trajectories
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Comparing Trajectories">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#multiple-systems" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Multiple Systems
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#saving-trajectory-results" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Saving Trajectory Results
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Saving Trajectory Results">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#hdf5-format-recommended" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        HDF5 Format (Recommended)
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#json-format" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        JSON Format
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#csv-export" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        CSV Export
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#integration-with-regression-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Integration with Regression Analysis
+        Performance
       
     </span>
   </a>
@@ -1823,7 +2033,7 @@
   <a href="#next-steps" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Next Steps
+        Next steps
       
     </span>
   </a>
@@ -1851,254 +2061,453 @@
 
 
 <h1 id="trajectory-analysis">Trajectory Analysis<a class="headerlink" href="#trajectory-analysis" title="Permanent link">&para;</a></h1>
-<p>Analyze molecular dynamics trajectories to identify dynamic contacts and their occupancies.</p>
-<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
-<p>Trajectory analysis detects contacts across multiple frames, calculating:</p>
-<ul>
-<li><strong>Occupancy</strong>: Fraction of frames where contact exists</li>
-<li><strong>Average distance</strong>: Mean distance when contact is present</li>
-<li><strong>Score</strong>: Continuous score (sigmoid mode) or binary presence</li>
-</ul>
-<h2 id="basic-trajectory-analysis">Basic Trajectory Analysis<a class="headerlink" href="#basic-trajectory-analysis" title="Permanent link">&para;</a></h2>
-<h3 id="analyzing-a-trajectory">Analyzing a Trajectory<a class="headerlink" href="#analyzing-a-trajectory" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactAnalyzer</span>
+<p>Pass a trajectory to <code>ContactAnalyzer.analyze()</code> to find the contacts that form
+during an MD simulation, how often each is present (occupancy), and its score
+on every frame. The per-frame scores are what KIF regression and
+classification use, and the occupancies are what KIN and WatCon compare.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactAnalyzer</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="c1"># Create analyzer (sigmoid recommended for trajectories)</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">(</span><span class="n">scoring</span><span class="o">=</span><span class="s2">&quot;sigmoid&quot;</span><span class="p">)</span>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">(</span><span class="n">scoring</span><span class="o">=</span><span class="s2">"sigmoid"</span><span class="p">)</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"protein.prmtop"</span><span class="p">,</span> <span class="s2">"trajectory.dcd"</span><span class="p">,</span> <span class="n">stride</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
 </span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="c1"># Analyze full trajectory</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>    <span class="s2">&quot;system.prmtop&quot;</span><span class="p">,</span>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>    <span class="s2">&quot;trajectory.dcd&quot;</span><span class="p">,</span>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="p">)</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Frames analyzed: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">n_frames</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Unique contacts: </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">n_interactions</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">n_interactions</span><span class="si">}</span><span class="s2"> contacts over </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">n_frames</span><span class="si">}</span><span class="s2"> frames"</span><span class="p">)</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">stable</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">filter_by_occupancy</span><span class="p">(</span><span class="n">min_occupancy</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">stable</span><span class="o">.</span><span class="n">n_interactions</span><span class="si">}</span><span class="s2"> contacts present in at least half the frames"</span><span class="p">)</span>
 </span></code></pre></div>
-<h3 id="frame-striding">Frame Striding<a class="headerlink" href="#frame-striding" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1"># Analyze every Nth frame for faster processing</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="s2">&quot;system.prmtop&quot;</span><span class="p">,</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="s2">&quot;trajectory.dcd&quot;</span><span class="p">,</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="n">stride</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>         <span class="c1"># Every 5th frame</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a><span class="p">)</span>
+<p>Every molecule must be whole on every analyzed frame. Distances ignore periodic
+images and split molecules are not detected, so a broken trajectory gives
+wrong or missing contacts without an error. See
+<a href="../../getting-started/preparing-inputs/#periodic-boundaries">Preparing your system</a>.
+Everything on <a href="../contacts/">Contact analysis</a> about choosing interaction types,
+the residue range, and working with a <code>ContactResult</code> applies here too.</p>
+<h2 id="fast-and-detailed-analysis">Fast and detailed analysis<a class="headerlink" href="#fast-and-detailed-analysis" title="Permanent link">&para;</a></h2>
+<p><code>analyze()</code> has two trajectory paths:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>Fast (<code>fast=True</code>, default)</th>
+<th>Detailed (<code>fast=False</code>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Topology</td>
+<td>Must carry charges: prmtop, parm7, tpr, psf, pqr, or mol2</td>
+<td>Any topology MDAnalysis reads</td>
+</tr>
+<tr>
+<td>Salt bridges</td>
+<td>Residue pairs with opposite charges</td>
+<td>Salt-bridge detector</td>
+</tr>
+<tr>
+<td>Hydrogen bonds</td>
+<td>MDAnalysis hydrogen-bond analysis, run once over the trajectory</td>
+<td>Hydrogen-bond detector on each frame</td>
+</tr>
+<tr>
+<td>Hydrophobic</td>
+<td>Pairs of hydrophobic residues</td>
+<td>Hydrophobic detector</td>
+</tr>
+<tr>
+<td>π–π, cation–π</td>
+<td>The detailed detectors, on candidate pairs</td>
+<td>The detailed detectors</td>
+</tr>
+<tr>
+<td>Base pairing, base stacking</td>
+<td>Not available</td>
+<td>Detected</td>
+</tr>
+<tr>
+<td>Everything else in contact</td>
+<td><code>vdw</code></td>
+<td><code>vdw</code> (fallback, as for a single structure)</td>
+</tr>
+<tr>
+<td>Contacts per residue pair</td>
+<td>One, of one type</td>
+<td>One per type and pair of parts, as for a single structure</td>
+</tr>
+<tr>
+<td>Parts (<code>mc</code>, <code>sc</code>, <code>wc</code>)</td>
+<td>The parts that formed the contact on any frame; <code>wc</code> when several did</td>
+<td>The parts on each frame, so one residue pair can have <code>mc</code>, <code>sc</code>, and <code>wc</code> contacts</td>
+</tr>
+<tr>
+<td><code>interaction_types</code></td>
+<td>Only removes π–π and cation–π</td>
+<td>Honored for every type</td>
+</tr>
+<tr>
+<td>Scoring</td>
+<td>Binary or sigmoid</td>
+<td>Binary only; a sigmoid scorer is ignored with a warning</td>
+</tr>
+<tr>
+<td>Speed</td>
+<td>Fast; vectorized distances</td>
+<td>Slower; every residue pair on every sampled frame</td>
+</tr>
+</tbody>
+</table>
+<p>A trajectory that contains nucleic acid always uses the detailed path, with a
+warning. A topology without charges (a PDB or GROMACS <code>.gro</code>) on the fast path
+raises an error that tells you to use a charged topology or <code>fast=False</code>.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">detailed</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"protein.prmtop"</span><span class="p">,</span> <span class="s2">"trajectory.dcd"</span><span class="p">,</span> <span class="n">fast</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">stride</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Detailed path: </span><span class="si">{</span><span class="n">detailed</span><span class="o">.</span><span class="n">n_interactions</span><span class="si">}</span><span class="s2"> contacts, scoring </span><span class="si">{</span><span class="n">detailed</span><span class="o">.</span><span class="n">scoring_type</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 </span></code></pre></div>
-<h3 id="residue-range-selection">Residue Range Selection<a class="headerlink" href="#residue-range-selection" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># Analyze only specific residue range</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="s2">&quot;system.prmtop&quot;</span><span class="p">,</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="s2">&quot;trajectory.dcd&quot;</span><span class="p">,</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">first_res</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>     <span class="c1"># Start at residue 10</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="n">last_res</span><span class="o">=</span><span class="mi">200</span><span class="p">,</span>     <span class="c1"># End at residue 200</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="p">)</span>
+<p>The two paths classify contacts differently, so their contact counts and type
+labels are not comparable. Analyze every system you plan to compare with the
+same path, scorer, and stride.</p>
+<p>A fast contact's parts come from the atoms that formed it, as on the
+detailed path: the donor and acceptor of a hydrogen bond; the atoms the
+detector reports for π–π, cation–π, metal coordination, and halogen bonds;
+the side chain (<code>sc</code>, or <code>whole</code> for a ligand) for salt bridges and
+hydrophobic contacts, whose charged and non-polar atoms are side-chain atoms;
+and for <code>vdw</code> every heavy atom within 4.5 Å of the other residue (the van der
+Waals cutoff), or the closest atoms when none are that close. A side has one
+part when only that part formed the contact on every frame, and <code>wc</code>
+otherwise. Where the detailed path has, for example, <code>mc</code>, <code>sc</code>, and <code>wc</code>
+van der Waals contacts of one residue on different frames, the fast path has
+one <code>wc</code> contact. A fast hydrogen bond can have fewer parts than the
+detailed one, since its criteria are stricter.</p>
+<p>The fast path finds hydrogen bonds with MDAnalysis
+<code>HydrogenBondAnalysis</code> (donor–acceptor ≤ 3.0 Å, donor–hydrogen–acceptor
+≥ 150°), stricter than the detailed detector (3.5 Å, within 45° of linear).
+Donors are N, O, and S atoms with a hydrogen; acceptors are oxygens and atoms
+with a charge below −0.5. Massless virtual sites, such as the TIP4P <code>MW</code>
+site, are never donors or acceptors, so water hydrogen bonds are measured
+between oxygens.</p>
+<p>Use the fast path for protein trajectories, especially when the scores feed
+KIF. Use the detailed path for nucleic acids, for topologies without charges,
+when you need <code>interaction_types</code> to apply to every type, or when contact
+types must match single-structure analyses exactly.</p>
+<p>On the fast path a residue pair is scored from its closest heavy atoms on each
+frame. With <code>scoring="sigmoid"</code>, contacts whose mean score over the frames is
+below 0.1 (<code>MIN_MEAN_CONTACT_SCORE</code> in <code>kinship/core/constants.py</code>) are
+dropped. See <a href="../contacts/#scoring">Scoring</a> for the two scorers, and
+<a href="../../development/contacts-module/#fast-trajectory-path">Contacts module</a> for
+how the fast path works.</p>
+<h2 id="frames-parallel-runs-and-scratch-files">Frames, parallel runs, and scratch files<a class="headerlink" href="#frames-parallel-runs-and-scratch-files" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stride</code></td>
+<td>1</td>
+<td>Analyze every Nth frame</td>
+</tr>
+<tr>
+<td><code>n_jobs</code></td>
+<td>1</td>
+<td>Worker processes for frames, on both paths; <code>-1</code> uses every CPU. Needs topology and trajectory files on disk</td>
+</tr>
+<tr>
+<td><code>scratch_dir</code></td>
+<td>Current directory</td>
+<td>Where each run makes its temporary folder (<code>kinship-…</code>) for hit logs and the aligned trajectory of clustered water mode. The folder is removed on success and kept, with its path printed, on failure</td>
+</tr>
+<tr>
+<td><code>first_res</code>, <code>last_res</code></td>
+<td>Whole structure</td>
+<td>Protein and nucleic-acid residues to analyze; see <a href="../contacts/#residue-range">Residue range</a></td>
+</tr>
+</tbody>
+</table>
+<p>Several replicate runs of one system can be passed as a list of trajectory
+files. They are read back to back as one trajectory, including with
+<code>n_jobs &gt; 1</code>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">replicas</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="s2">"protein.prmtop"</span><span class="p">,</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="p">[</span><span class="s2">"run1.dcd"</span><span class="p">,</span> <span class="s2">"run2.dcd"</span><span class="p">],</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">stride</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">n_jobs</span><span class="o">=-</span><span class="mi">1</span><span class="p">,</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="p">)</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a><span class="nb">print</span><span class="p">(</span><span class="n">replicas</span><span class="o">.</span><span class="n">n_frames</span><span class="p">)</span>
 </span></code></pre></div>
-<h2 id="working-with-occupancies">Working with Occupancies<a class="headerlink" href="#working-with-occupancies" title="Permanent link">&para;</a></h2>
-<h3 id="filtering-by-occupancy">Filtering by Occupancy<a class="headerlink" href="#filtering-by-occupancy" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="c1"># Get contacts present in &gt;50% of frames</span>
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">stable_contacts</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">filter_by_occupancy</span><span class="p">(</span><span class="n">min_occupancy</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="c1"># Get highly stable contacts</span>
-</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a><span class="n">very_stable</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">filter_by_occupancy</span><span class="p">(</span><span class="n">min_occupancy</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
-</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>
-</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Contacts with &gt;50% occupancy: </span><span class="si">{</span><span class="n">stable_contacts</span><span class="o">.</span><span class="n">n_interactions</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Contacts with &gt;80% occupancy: </span><span class="si">{</span><span class="n">very_stable</span><span class="o">.</span><span class="n">n_interactions</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+<h2 id="occupancy-and-per-frame-scores">Occupancy and per-frame scores<a class="headerlink" href="#occupancy-and-per-frame-scores" title="Permanent link">&para;</a></h2>
+<p><code>result.scores</code> is a DataFrame with one row per analyzed frame and one column
+per contact, in the same order as <code>result.interactions</code>. Its column names are
+the contacts' <code>interaction_key</code> values from <code>to_dataframe()</code>.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nb">print</span><span class="p">(</span><span class="n">result</span><span class="o">.</span><span class="n">scores</span><span class="o">.</span><span class="n">shape</span><span class="p">)</span>            <span class="c1"># (frames, contacts)</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">mean_scores</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">scores</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>    <span class="c1"># mean score of each contact</span>
 </span></code></pre></div>
-<h3 id="viewing-occupancy-distribution">Viewing Occupancy Distribution<a class="headerlink" href="#viewing-occupancy-distribution" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="c1"># Get occupancies</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">occupancies</span> <span class="o">=</span> <span class="p">[</span><span class="n">i</span><span class="o">.</span><span class="n">occupancy</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">interactions</span><span class="p">]</span>
-</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a>
-</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a><span class="c1"># Plot distribution</span>
-</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">plt</span><span class="o">.</span><span class="n">figure</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>
-</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="n">plt</span><span class="o">.</span><span class="n">hist</span><span class="p">(</span><span class="n">occupancies</span><span class="p">,</span> <span class="n">bins</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">edgecolor</span><span class="o">=</span><span class="s1">&#39;black&#39;</span><span class="p">)</span>
-</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s1">&#39;Occupancy&#39;</span><span class="p">)</span>
-</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s1">&#39;Count&#39;</span><span class="p">)</span>
-</span><span id="__span-4-11"><a id="__codelineno-4-11" name="__codelineno-4-11" href="#__codelineno-4-11"></a><span class="n">plt</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="s1">&#39;Contact Occupancy Distribution&#39;</span><span class="p">)</span>
-</span><span id="__span-4-12"><a id="__codelineno-4-12" name="__codelineno-4-12" href="#__codelineno-4-12"></a><span class="n">plt</span><span class="o">.</span><span class="n">axvline</span><span class="p">(</span><span class="mf">0.5</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="s1">&#39;red&#39;</span><span class="p">,</span> <span class="n">linestyle</span><span class="o">=</span><span class="s1">&#39;--&#39;</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s1">&#39;50% threshold&#39;</span><span class="p">)</span>
-</span><span id="__span-4-13"><a id="__codelineno-4-13" name="__codelineno-4-13" href="#__codelineno-4-13"></a><span class="n">plt</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
-</span><span id="__span-4-14"><a id="__codelineno-4-14" name="__codelineno-4-14" href="#__codelineno-4-14"></a><span class="n">plt</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="s1">&#39;occupancy_distribution.png&#39;</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
-</span><span id="__span-4-15"><a id="__codelineno-4-15" name="__codelineno-4-15" href="#__codelineno-4-15"></a><span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
-</span></code></pre></div>
-<h3 id="time-resolved-analysis">Time-Resolved Analysis<a class="headerlink" href="#time-resolved-analysis" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c1"># Get contact presence per frame</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">df</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="c1"># For a specific contact</span>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">contact_key</span> <span class="o">=</span> <span class="s2">&quot;SER-50-A_GLU-100-A_hbond&quot;</span>
-</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="k">if</span> <span class="n">contact_key</span> <span class="ow">in</span> <span class="n">df</span><span class="p">[</span><span class="s1">&#39;contact_id&#39;</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">:</span>
-</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a>    <span class="n">contact_data</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="n">df</span><span class="p">[</span><span class="s1">&#39;contact_id&#39;</span><span class="p">]</span> <span class="o">==</span> <span class="n">contact_key</span><span class="p">]</span>
-</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Occupancy: </span><span class="si">{</span><span class="n">contact_data</span><span class="p">[</span><span class="s1">&#39;occupancy&#39;</span><span class="p">]</span><span class="o">.</span><span class="n">values</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="si">:</span><span class="s2">.2%</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span></code></pre></div>
-<h3 id="per-frame-scores-for-specific-contacts">Per-Frame Scores for Specific Contacts<a class="headerlink" href="#per-frame-scores-for-specific-contacts" title="Permanent link">&para;</a></h3>
-<p>Use <code>get_scores_for_contact()</code> to retrieve the score time-series for a specific interaction:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="c1"># Get scores by residue numbers</span>
-</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">scores</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">get_scores_for_contact</span><span class="p">(</span><span class="n">res1_num</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span> <span class="n">res2_num</span><span class="o">=</span><span class="mi">100</span><span class="p">)</span>
-</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="k">if</span> <span class="n">scores</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Mean score: </span><span class="si">{</span><span class="n">scores</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Frames present: </span><span class="si">{</span><span class="p">(</span><span class="n">scores</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="si">}</span><span class="s2"> / </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">scores</span><span class="p">)</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a>
-</span><span id="__span-6-8"><a id="__codelineno-6-8" name="__codelineno-6-8" href="#__codelineno-6-8"></a>    <span class="c1"># Plot score over time</span>
-</span><span id="__span-6-9"><a id="__codelineno-6-9" name="__codelineno-6-9" href="#__codelineno-6-9"></a>    <span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
-</span><span id="__span-6-10"><a id="__codelineno-6-10" name="__codelineno-6-10" href="#__codelineno-6-10"></a>    <span class="n">plt</span><span class="o">.</span><span class="n">figure</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">12</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
-</span><span id="__span-6-11"><a id="__codelineno-6-11" name="__codelineno-6-11" href="#__codelineno-6-11"></a>    <span class="n">plt</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">scores</span><span class="o">.</span><span class="n">values</span><span class="p">)</span>
-</span><span id="__span-6-12"><a id="__codelineno-6-12" name="__codelineno-6-12" href="#__codelineno-6-12"></a>    <span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s1">&#39;Frame&#39;</span><span class="p">)</span>
-</span><span id="__span-6-13"><a id="__codelineno-6-13" name="__codelineno-6-13" href="#__codelineno-6-13"></a>    <span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s1">&#39;Contact Score&#39;</span><span class="p">)</span>
-</span><span id="__span-6-14"><a id="__codelineno-6-14" name="__codelineno-6-14" href="#__codelineno-6-14"></a>    <span class="n">plt</span><span class="o">.</span><span class="n">title</span><span class="p">(</span><span class="s1">&#39;Contact SER50-GLU100 Over Trajectory&#39;</span><span class="p">)</span>
-</span><span id="__span-6-15"><a id="__codelineno-6-15" name="__codelineno-6-15" href="#__codelineno-6-15"></a>    <span class="n">plt</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="s1">&#39;contact_timeseries.png&#39;</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
-</span></code></pre></div>
-<p>Search by residue names and interaction type:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="c1"># Get scores by residue names</span>
-</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">scores</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">get_scores_for_contact</span><span class="p">(</span>
-</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    <span class="n">res1_name</span><span class="o">=</span><span class="s1">&#39;SER&#39;</span><span class="p">,</span> <span class="n">res1_num</span><span class="o">=</span><span class="mi">50</span><span class="p">,</span>
-</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="n">res2_name</span><span class="o">=</span><span class="s1">&#39;GLU&#39;</span><span class="p">,</span> <span class="n">res2_num</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>
-</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a>    <span class="n">interaction_type</span><span class="o">=</span><span class="s1">&#39;hbond&#39;</span>
-</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="p">)</span>
-</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a>
-</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="c1"># Works with either residue order</span>
-</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="n">scores</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">get_scores_for_contact</span><span class="p">(</span>
-</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a>    <span class="n">res1_num</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span> <span class="n">res2_num</span><span class="o">=</span><span class="mi">50</span>  <span class="c1"># Order doesn&#39;t matter</span>
-</span><span id="__span-7-11"><a id="__codelineno-7-11" name="__codelineno-7-11" href="#__codelineno-7-11"></a><span class="p">)</span>
-</span></code></pre></div>
-<h2 id="scoring-methods">Scoring Methods<a class="headerlink" href="#scoring-methods" title="Permanent link">&para;</a></h2>
-<h3 id="binary-scoring">Binary Scoring<a class="headerlink" href="#binary-scoring" title="Permanent link">&para;</a></h3>
-<p>Contact is present (1.0) or absent (0.0) based on distance cutoff:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">(</span><span class="n">scoring</span><span class="o">=</span><span class="s2">&quot;binary&quot;</span><span class="p">)</span>
-</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="n">topology</span><span class="p">,</span> <span class="n">trajectory</span><span class="p">)</span>
-</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
-</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="c1"># Occupancy = fraction of frames with contact</span>
-</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="k">for</span> <span class="n">interaction</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">interactions</span><span class="p">[:</span><span class="mi">5</span><span class="p">]:</span>
-</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">interaction</span><span class="si">}</span><span class="s2">: occupancy = </span><span class="si">{</span><span class="n">interaction</span><span class="o">.</span><span class="n">occupancy</span><span class="si">:</span><span class="s2">.2%</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span></code></pre></div>
-<h3 id="sigmoid-scoring">Sigmoid Scoring<a class="headerlink" href="#sigmoid-scoring" title="Permanent link">&para;</a></h3>
-<p>Continuous score based on distance:</p>
-<p><div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">(</span>
-</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>    <span class="n">scoring</span><span class="o">=</span><span class="s2">&quot;sigmoid&quot;</span><span class="p">,</span>
-</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>    <span class="n">midpoint</span><span class="o">=</span><span class="mf">4.0</span><span class="p">,</span>    <span class="c1"># Score = 0.5 at this distance</span>
-</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="n">steepness</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span>   <span class="c1"># Sharpness of transition</span>
-</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a><span class="p">)</span>
-</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>
-</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="n">topology</span><span class="p">,</span> <span class="n">trajectory</span><span class="p">)</span>
-</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>
-</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a><span class="c1"># Score represents average strength across frames</span>
-</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a><span class="k">for</span> <span class="n">interaction</span> <span class="ow">in</span> <span class="n">result</span><span class="o">.</span><span class="n">interactions</span><span class="p">[:</span><span class="mi">5</span><span class="p">]:</span>
-</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">interaction</span><span class="si">}</span><span class="s2">: avg_score = </span><span class="si">{</span><span class="n">interaction</span><span class="o">.</span><span class="n">occupancy</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span></code></pre></div>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>## Memory-Efficient Analysis
-</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>
-</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>### Large Trajectories
-</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>
-</span><span id="__span-10-5"><a id="__codelineno-10-5" name="__codelineno-10-5" href="#__codelineno-10-5"></a>For very large trajectories, use frame striding:
-</span><span id="__span-10-6"><a id="__codelineno-10-6" name="__codelineno-10-6" href="#__codelineno-10-6"></a>
-</span><span id="__span-10-7"><a id="__codelineno-10-7" name="__codelineno-10-7" href="#__codelineno-10-7"></a>```python
-</span><span id="__span-10-8"><a id="__codelineno-10-8" name="__codelineno-10-8" href="#__codelineno-10-8"></a># Analyze with stride to reduce computation
-</span><span id="__span-10-9"><a id="__codelineno-10-9" name="__codelineno-10-9" href="#__codelineno-10-9"></a>result = analyzer.analyze(
-</span><span id="__span-10-10"><a id="__codelineno-10-10" name="__codelineno-10-10" href="#__codelineno-10-10"></a>    &quot;system.prmtop&quot;,
-</span><span id="__span-10-11"><a id="__codelineno-10-11" name="__codelineno-10-11" href="#__codelineno-10-11"></a>    &quot;large_trajectory.dcd&quot;,
-</span><span id="__span-10-12"><a id="__codelineno-10-12" name="__codelineno-10-12" href="#__codelineno-10-12"></a>    stride=10,  # Skip frames to reduce computation
-</span><span id="__span-10-13"><a id="__codelineno-10-13" name="__codelineno-10-13" href="#__codelineno-10-13"></a>)
-</span></code></pre></div></p>
-<h3 id="fast-mode">Fast Mode<a class="headerlink" href="#fast-mode" title="Permanent link">&para;</a></h3>
-<p>Use fast mode for vectorized trajectory analysis:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="c1"># Fast mode (default) uses vectorized distance calculations</span>
-</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span>
-</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>    <span class="s2">&quot;system.prmtop&quot;</span><span class="p">,</span>
-</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>    <span class="s2">&quot;trajectory.dcd&quot;</span><span class="p">,</span>
-</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>    <span class="n">fast</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>  <span class="c1"># Default: faster but simplified detection</span>
-</span><span id="__span-11-6"><a id="__codelineno-11-6" name="__codelineno-11-6" href="#__codelineno-11-6"></a><span class="p">)</span>
-</span><span id="__span-11-7"><a id="__codelineno-11-7" name="__codelineno-11-7" href="#__codelineno-11-7"></a>
-</span><span id="__span-11-8"><a id="__codelineno-11-8" name="__codelineno-11-8" href="#__codelineno-11-8"></a><span class="c1"># Detailed mode detects all interaction types precisely</span>
-</span><span id="__span-11-9"><a id="__codelineno-11-9" name="__codelineno-11-9" href="#__codelineno-11-9"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span>
-</span><span id="__span-11-10"><a id="__codelineno-11-10" name="__codelineno-11-10" href="#__codelineno-11-10"></a>    <span class="s2">&quot;system.prmtop&quot;</span><span class="p">,</span>
-</span><span id="__span-11-11"><a id="__codelineno-11-11" name="__codelineno-11-11" href="#__codelineno-11-11"></a>    <span class="s2">&quot;trajectory.dcd&quot;</span><span class="p">,</span>
-</span><span id="__span-11-12"><a id="__codelineno-11-12" name="__codelineno-11-12" href="#__codelineno-11-12"></a>    <span class="n">fast</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>  <span class="c1"># Slower but more accurate</span>
-</span><span id="__span-11-13"><a id="__codelineno-11-13" name="__codelineno-11-13" href="#__codelineno-11-13"></a><span class="p">)</span>
-</span></code></pre></div>
-<h2 id="comparing-trajectories">Comparing Trajectories<a class="headerlink" href="#comparing-trajectories" title="Permanent link">&para;</a></h2>
-<h3 id="multiple-systems">Multiple Systems<a class="headerlink" href="#multiple-systems" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactAnalyzer</span>
-</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">(</span><span class="n">scoring</span><span class="o">=</span><span class="s2">&quot;sigmoid&quot;</span><span class="p">)</span>
-</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
-</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="c1"># Analyze wild-type</span>
-</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="n">wt_result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span>
-</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a>    <span class="s2">&quot;wt.prmtop&quot;</span><span class="p">,</span> <span class="s2">&quot;wt_trajectory.dcd&quot;</span>
-</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a><span class="p">)</span>
-</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a>
-</span><span id="__span-12-10"><a id="__codelineno-12-10" name="__codelineno-12-10" href="#__codelineno-12-10"></a><span class="c1"># Analyze mutant</span>
-</span><span id="__span-12-11"><a id="__codelineno-12-11" name="__codelineno-12-11" href="#__codelineno-12-11"></a><span class="n">mut_result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span>
-</span><span id="__span-12-12"><a id="__codelineno-12-12" name="__codelineno-12-12" href="#__codelineno-12-12"></a>    <span class="s2">&quot;mut.prmtop&quot;</span><span class="p">,</span> <span class="s2">&quot;mut_trajectory.dcd&quot;</span>
-</span><span id="__span-12-13"><a id="__codelineno-12-13" name="__codelineno-12-13" href="#__codelineno-12-13"></a><span class="p">)</span>
-</span><span id="__span-12-14"><a id="__codelineno-12-14" name="__codelineno-12-14" href="#__codelineno-12-14"></a>
-</span><span id="__span-12-15"><a id="__codelineno-12-15" name="__codelineno-12-15" href="#__codelineno-12-15"></a><span class="c1"># Compare occupancies</span>
-</span><span id="__span-12-16"><a id="__codelineno-12-16" name="__codelineno-12-16" href="#__codelineno-12-16"></a><span class="n">wt_contacts</span> <span class="o">=</span> <span class="p">{</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">i</span><span class="o">.</span><span class="n">res1_num</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">i</span><span class="o">.</span><span class="n">res2_num</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">:</span> <span class="n">i</span><span class="o">.</span><span class="n">occupancy</span> 
-</span><span id="__span-12-17"><a id="__codelineno-12-17" name="__codelineno-12-17" href="#__codelineno-12-17"></a>               <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">wt_result</span><span class="o">.</span><span class="n">interactions</span><span class="p">}</span>
-</span><span id="__span-12-18"><a id="__codelineno-12-18" name="__codelineno-12-18" href="#__codelineno-12-18"></a><span class="n">mut_contacts</span> <span class="o">=</span> <span class="p">{</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">i</span><span class="o">.</span><span class="n">res1_num</span><span class="si">}</span><span class="s2">-</span><span class="si">{</span><span class="n">i</span><span class="o">.</span><span class="n">res2_num</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">:</span> <span class="n">i</span><span class="o">.</span><span class="n">occupancy</span> 
-</span><span id="__span-12-19"><a id="__codelineno-12-19" name="__codelineno-12-19" href="#__codelineno-12-19"></a>                <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">mut_result</span><span class="o">.</span><span class="n">interactions</span><span class="p">}</span>
-</span><span id="__span-12-20"><a id="__codelineno-12-20" name="__codelineno-12-20" href="#__codelineno-12-20"></a>
-</span><span id="__span-12-21"><a id="__codelineno-12-21" name="__codelineno-12-21" href="#__codelineno-12-21"></a><span class="c1"># Find contacts that changed</span>
-</span><span id="__span-12-22"><a id="__codelineno-12-22" name="__codelineno-12-22" href="#__codelineno-12-22"></a><span class="k">for</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">wt_contacts</span><span class="p">:</span>
-</span><span id="__span-12-23"><a id="__codelineno-12-23" name="__codelineno-12-23" href="#__codelineno-12-23"></a>    <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">mut_contacts</span><span class="p">:</span>
-</span><span id="__span-12-24"><a id="__codelineno-12-24" name="__codelineno-12-24" href="#__codelineno-12-24"></a>        <span class="n">diff</span> <span class="o">=</span> <span class="n">mut_contacts</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">-</span> <span class="n">wt_contacts</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
-</span><span id="__span-12-25"><a id="__codelineno-12-25" name="__codelineno-12-25" href="#__codelineno-12-25"></a>        <span class="k">if</span> <span class="nb">abs</span><span class="p">(</span><span class="n">diff</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mf">0.3</span><span class="p">:</span>  <span class="c1"># 30% change threshold</span>
-</span><span id="__span-12-26"><a id="__codelineno-12-26" name="__codelineno-12-26" href="#__codelineno-12-26"></a>            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">key</span><span class="si">}</span><span class="s2">: WT=</span><span class="si">{</span><span class="n">wt_contacts</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="si">:</span><span class="s2">.2%</span><span class="si">}</span><span class="s2">, &quot;</span>
-</span><span id="__span-12-27"><a id="__codelineno-12-27" name="__codelineno-12-27" href="#__codelineno-12-27"></a>                  <span class="sa">f</span><span class="s2">&quot;MUT=</span><span class="si">{</span><span class="n">mut_contacts</span><span class="p">[</span><span class="n">key</span><span class="p">]</span><span class="si">:</span><span class="s2">.2%</span><span class="si">}</span><span class="s2">, Δ=</span><span class="si">{</span><span class="n">diff</span><span class="si">:</span><span class="s2">+.2%</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span></code></pre></div>
-<h2 id="saving-trajectory-results">Saving Trajectory Results<a class="headerlink" href="#saving-trajectory-results" title="Permanent link">&para;</a></h2>
-<h3 id="hdf5-format-recommended">HDF5 Format (Recommended)<a class="headerlink" href="#hdf5-format-recommended" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">serialization</span>
-</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
-</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="c1"># Save (compressed, efficient for large data)</span>
-</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a><span class="n">serialization</span><span class="o">.</span><span class="n">to_hdf5</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="s2">&quot;trajectory_contacts.h5&quot;</span><span class="p">)</span>
-</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a>
-</span><span id="__span-13-6"><a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="c1"># Load</span>
-</span><span id="__span-13-7"><a id="__codelineno-13-7" name="__codelineno-13-7" href="#__codelineno-13-7"></a><span class="n">loaded</span> <span class="o">=</span> <span class="n">serialization</span><span class="o">.</span><span class="n">from_hdf5</span><span class="p">(</span><span class="s2">&quot;trajectory_contacts.h5&quot;</span><span class="p">)</span>
-</span></code></pre></div>
-<h3 id="json-format">JSON Format<a class="headerlink" href="#json-format" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="c1"># Save (human-readable)</span>
-</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="n">serialization</span><span class="o">.</span><span class="n">to_json</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="s2">&quot;trajectory_contacts.json&quot;</span><span class="p">)</span>
-</span><span id="__span-14-3"><a id="__codelineno-14-3" name="__codelineno-14-3" href="#__codelineno-14-3"></a>
-</span><span id="__span-14-4"><a id="__codelineno-14-4" name="__codelineno-14-4" href="#__codelineno-14-4"></a><span class="c1"># Load</span>
-</span><span id="__span-14-5"><a id="__codelineno-14-5" name="__codelineno-14-5" href="#__codelineno-14-5"></a><span class="n">loaded</span> <span class="o">=</span> <span class="n">serialization</span><span class="o">.</span><span class="n">from_json</span><span class="p">(</span><span class="s2">&quot;trajectory_contacts.json&quot;</span><span class="p">)</span>
-</span></code></pre></div>
-<h3 id="csv-export">CSV Export<a class="headerlink" href="#csv-export" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="c1"># Export to CSV for external analysis</span>
-</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a><span class="n">df</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>
-</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="n">df</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">&quot;contacts.csv&quot;</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a>
-</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a><span class="c1"># Export only high-occupancy contacts</span>
-</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="n">stable</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">filter_by_occupancy</span><span class="p">(</span><span class="n">min_occupancy</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
-</span><span id="__span-15-7"><a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="n">stable</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">&quot;stable_contacts.csv&quot;</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-</span></code></pre></div>
-<h2 id="integration-with-regression-analysis">Integration with Regression Analysis<a class="headerlink" href="#integration-with-regression-analysis" title="Permanent link">&para;</a></h2>
-<p>Trajectory results can be used with regression analysis to identify contacts correlated with conformational changes:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactAnalyzer</span>
-</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">RegressionAnalyzer</span>
-</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.analysis.collective_variables</span><span class="w"> </span><span class="kn">import</span> <span class="n">extract_rmsd</span>
-</span><span id="__span-16-4"><a id="__codelineno-16-4" name="__codelineno-16-4" href="#__codelineno-16-4"></a>
-</span><span id="__span-16-5"><a id="__codelineno-16-5" name="__codelineno-16-5" href="#__codelineno-16-5"></a><span class="c1"># 1. Analyze trajectory</span>
-</span><span id="__span-16-6"><a id="__codelineno-16-6" name="__codelineno-16-6" href="#__codelineno-16-6"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">(</span><span class="n">scoring</span><span class="o">=</span><span class="s2">&quot;sigmoid&quot;</span><span class="p">)</span>
-</span><span id="__span-16-7"><a id="__codelineno-16-7" name="__codelineno-16-7" href="#__codelineno-16-7"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">&quot;system.prmtop&quot;</span><span class="p">,</span> <span class="s2">&quot;trajectory.dcd&quot;</span><span class="p">)</span>
-</span><span id="__span-16-8"><a id="__codelineno-16-8" name="__codelineno-16-8" href="#__codelineno-16-8"></a>
-</span><span id="__span-16-9"><a id="__codelineno-16-9" name="__codelineno-16-9" href="#__codelineno-16-9"></a><span class="c1"># 2. Extract collective variable</span>
-</span><span id="__span-16-10"><a id="__codelineno-16-10" name="__codelineno-16-10" href="#__codelineno-16-10"></a><span class="n">rmsd</span> <span class="o">=</span> <span class="n">extract_rmsd</span><span class="p">(</span><span class="n">analyzer</span><span class="o">.</span><span class="n">universe</span><span class="p">,</span> <span class="n">selection</span><span class="o">=</span><span class="s2">&quot;protein and name CA&quot;</span><span class="p">)</span>
-</span><span id="__span-16-11"><a id="__codelineno-16-11" name="__codelineno-16-11" href="#__codelineno-16-11"></a>
-</span><span id="__span-16-12"><a id="__codelineno-16-12" name="__codelineno-16-12" href="#__codelineno-16-12"></a><span class="c1"># 3. Correlate contacts with RMSD</span>
-</span><span id="__span-16-13"><a id="__codelineno-16-13" name="__codelineno-16-13" href="#__codelineno-16-13"></a><span class="n">regression</span> <span class="o">=</span> <span class="n">RegressionAnalyzer</span><span class="p">(</span><span class="n">result</span><span class="p">,</span> <span class="n">target_values</span><span class="o">=</span><span class="n">rmsd</span><span class="p">)</span>
-</span><span id="__span-16-14"><a id="__codelineno-16-14" name="__codelineno-16-14" href="#__codelineno-16-14"></a><span class="n">correlations</span> <span class="o">=</span> <span class="n">regression</span><span class="o">.</span><span class="n">calc_linear_correlation</span><span class="p">()</span>
-</span><span id="__span-16-15"><a id="__codelineno-16-15" name="__codelineno-16-15" href="#__codelineno-16-15"></a>
-</span><span id="__span-16-16"><a id="__codelineno-16-16" name="__codelineno-16-16" href="#__codelineno-16-16"></a><span class="c1"># 4. Get top correlated contacts</span>
-</span><span id="__span-16-17"><a id="__codelineno-16-17" name="__codelineno-16-17" href="#__codelineno-16-17"></a><span class="n">top_contacts</span> <span class="o">=</span> <span class="n">regression</span><span class="o">.</span><span class="n">get_top_interactions</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">method</span><span class="o">=</span><span class="s2">&quot;correlation&quot;</span><span class="p">)</span>
-</span><span id="__span-16-18"><a id="__codelineno-16-18" name="__codelineno-16-18" href="#__codelineno-16-18"></a><span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">r</span> <span class="ow">in</span> <span class="n">top_contacts</span><span class="p">:</span>
-</span><span id="__span-16-19"><a id="__codelineno-16-19" name="__codelineno-16-19" href="#__codelineno-16-19"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">: r = </span><span class="si">{</span><span class="n">r</span><span class="si">:</span><span class="s2">+.4f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
-</span></code></pre></div>
-<p>See <a href="../regression/">Regression Analysis</a> for more details.</p>
-<h2 id="next-steps">Next Steps<a class="headerlink" href="#next-steps" title="Permanent link">&para;</a></h2>
+<p>Occupancy is the fraction of analyzed frames on which a contact's score is
+above 0:</p>
 <ul>
-<li><a href="../regression/">Regression Analysis</a> - Correlate contacts with CVs</li>
-<li><a href="../visualization/">Visualization</a> - Visualize trajectory contacts</li>
-<li><a href="../../examples/ptp-analysis/">PTP Example</a> - Complete workflow example</li>
+<li>Binary scoring: the fraction of frames on which the contact is detected.</li>
+<li>Sigmoid scoring: the fraction of frames with any atom pair within the scorer
+  <code>cutoff</code> (6 Å by default). This is looser than the binary 4.5 Å cutoff, so
+  sigmoid occupancies run higher. Use the mean score
+  (<code>result.scores.mean()</code>) as the measure of contact strength.</li>
+</ul>
+<p>Get occupancies from the DataFrame, or as a dictionary keyed by interaction
+key token (<code>interaction.key.to_token()</code>, the same keys as the score columns):</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">df</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">df</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="s2">"occupancy"</span><span class="p">,</span> <span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">head</span><span class="p">(</span><span class="mi">10</span><span class="p">))</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">occupancies</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">get_occupancies</span><span class="p">()</span>   <span class="c1"># {interaction_key: occupancy}</span>
+</span></code></pre></div>
+<p>Each <code>interaction.occupancy</code> holds the same value, so
+<code>[i for i in result.interactions if i.occupancy &gt; 0.5]</code> works as well.</p>
+<p><code>filter_by_occupancy(min_occupancy)</code> keeps contacts at or above the given
+occupancy, with their score columns.</p>
+<h3 id="scores-of-one-contact">Scores of one contact<a class="headerlink" href="#scores-of-one-contact" title="Permanent link">&para;</a></h3>
+<p><code>get_scores_for_contact()</code> returns the per-frame scores of the contact that
+matches residue numbers, and optionally residue names, interaction type, and
+parts (<code>res1_part</code>, <code>res2_part</code>). The residue order does not matter. A residue
+pair often has several contacts (for example a hydrogen bond and a van der
+Waals contact, or <code>mc</code>, <code>sc</code>, and <code>wc</code> van der Waals contacts of one residue
+with a ligand on different frames), so pass <code>interaction_type</code> and the parts
+to pick one. When several contacts match, the first is returned with a
+warning that lists them.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">first</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">interactions</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">first</span><span class="o">.</span><span class="n">endpoint1</span><span class="p">,</span> <span class="n">first</span><span class="o">.</span><span class="n">endpoint2</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">series</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">get_scores_for_contact</span><span class="p">(</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="n">res1_name</span><span class="o">=</span><span class="n">a</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">res1_num</span><span class="o">=</span><span class="n">a</span><span class="o">.</span><span class="n">number</span><span class="p">,</span> <span class="n">res1_part</span><span class="o">=</span><span class="n">a</span><span class="o">.</span><span class="n">part</span><span class="p">,</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a>    <span class="n">res2_name</span><span class="o">=</span><span class="n">b</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">res2_num</span><span class="o">=</span><span class="n">b</span><span class="o">.</span><span class="n">number</span><span class="p">,</span> <span class="n">res2_part</span><span class="o">=</span><span class="n">b</span><span class="o">.</span><span class="n">part</span><span class="p">,</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a>    <span class="n">interaction_type</span><span class="o">=</span><span class="n">first</span><span class="o">.</span><span class="n">interaction_type</span><span class="o">.</span><span class="n">to_string</span><span class="p">(),</span>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="p">)</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">first</span><span class="o">.</span><span class="n">to_string</span><span class="p">()</span><span class="si">}</span><span class="s2">: mean </span><span class="si">{</span><span class="n">series</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2">, "</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a>      <span class="sa">f</span><span class="s2">"present on </span><span class="si">{</span><span class="p">(</span><span class="n">series</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span><span class="si">}</span><span class="s2"> of </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">series</span><span class="p">)</span><span class="si">}</span><span class="s2"> frames"</span><span class="p">)</span>
+</span></code></pre></div>
+<p>It returns <code>None</code> when no contact matches. To get one contact exactly, index
+the scores by its key:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">key</span> <span class="o">=</span> <span class="n">first</span><span class="o">.</span><span class="n">key</span><span class="o">.</span><span class="n">to_token</span><span class="p">()</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a><span class="n">same_series</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">scores</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+</span></code></pre></div>
+<p>Plot a contact's score over the trajectory:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a><span class="n">matplotlib</span><span class="o">.</span><span class="n">use</span><span class="p">(</span><span class="s2">"Agg"</span><span class="p">)</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a><span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">3</span><span class="p">))</span>
+</span><span id="__span-7-6"><a id="__codelineno-7-6" name="__codelineno-7-6" href="#__codelineno-7-6"></a><span class="n">ax</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">series</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">())</span>
+</span><span id="__span-7-7"><a id="__codelineno-7-7" name="__codelineno-7-7" href="#__codelineno-7-7"></a><span class="n">ax</span><span class="o">.</span><span class="n">set_xlabel</span><span class="p">(</span><span class="s2">"Analyzed frame"</span><span class="p">)</span>
+</span><span id="__span-7-8"><a id="__codelineno-7-8" name="__codelineno-7-8" href="#__codelineno-7-8"></a><span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s2">"Contact score"</span><span class="p">)</span>
+</span><span id="__span-7-9"><a id="__codelineno-7-9" name="__codelineno-7-9" href="#__codelineno-7-9"></a><span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="n">first</span><span class="o">.</span><span class="n">to_string</span><span class="p">())</span>
+</span><span id="__span-7-10"><a id="__codelineno-7-10" name="__codelineno-7-10" href="#__codelineno-7-10"></a><span class="n">fig</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="s2">"contact_timeseries.png"</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
+</span></code></pre></div>
+<h3 id="comparing-two-trajectories">Comparing two trajectories<a class="headerlink" href="#comparing-two-trajectories" title="Permanent link">&para;</a></h3>
+<p>To compare occupancies between two systems, analyze both the same way and join
+their tables on residue names, numbers, and type:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">wt</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"wt.prmtop"</span><span class="p">,</span> <span class="s2">"wt.dcd"</span><span class="p">,</span> <span class="n">stride</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="n">mut</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"mut.prmtop"</span><span class="p">,</span> <span class="s2">"mut.dcd"</span><span class="p">,</span> <span class="n">stride</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a><span class="n">columns</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"res1_name"</span><span class="p">,</span> <span class="s2">"res1_num"</span><span class="p">,</span> <span class="s2">"res2_name"</span><span class="p">,</span> <span class="s2">"res2_num"</span><span class="p">,</span> <span class="s2">"interaction_type"</span><span class="p">,</span>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a>           <span class="s2">"res1_part"</span><span class="p">,</span> <span class="s2">"res2_part"</span><span class="p">]</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="n">both</span> <span class="o">=</span> <span class="n">wt</span><span class="o">.</span><span class="n">merge</span><span class="p">(</span><span class="n">mut</span><span class="p">,</span> <span class="n">on</span><span class="o">=</span><span class="n">columns</span><span class="p">,</span> <span class="n">how</span><span class="o">=</span><span class="s2">"outer"</span><span class="p">,</span> <span class="n">suffixes</span><span class="o">=</span><span class="p">(</span><span class="s2">"_wt"</span><span class="p">,</span> <span class="s2">"_mut"</span><span class="p">))</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="n">both</span><span class="p">[[</span><span class="s2">"occupancy_wt"</span><span class="p">,</span> <span class="s2">"occupancy_mut"</span><span class="p">]]</span> <span class="o">=</span> <span class="n">both</span><span class="p">[[</span><span class="s2">"occupancy_wt"</span><span class="p">,</span> <span class="s2">"occupancy_mut"</span><span class="p">]]</span><span class="o">.</span><span class="n">fillna</span><span class="p">(</span><span class="mf">0.0</span><span class="p">)</span>
+</span><span id="__span-8-8"><a id="__codelineno-8-8" name="__codelineno-8-8" href="#__codelineno-8-8"></a><span class="n">both</span><span class="p">[</span><span class="s2">"change"</span><span class="p">]</span> <span class="o">=</span> <span class="n">both</span><span class="p">[</span><span class="s2">"occupancy_mut"</span><span class="p">]</span> <span class="o">-</span> <span class="n">both</span><span class="p">[</span><span class="s2">"occupancy_wt"</span><span class="p">]</span>
+</span><span id="__span-8-9"><a id="__codelineno-8-9" name="__codelineno-8-9" href="#__codelineno-8-9"></a><span class="n">changed</span> <span class="o">=</span> <span class="n">both</span><span class="p">[</span><span class="n">both</span><span class="p">[</span><span class="s2">"change"</span><span class="p">]</span><span class="o">.</span><span class="n">abs</span><span class="p">()</span> <span class="o">&gt;</span> <span class="mf">0.3</span><span class="p">]</span>
+</span><span id="__span-8-10"><a id="__codelineno-8-10" name="__codelineno-8-10" href="#__codelineno-8-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">changed</span><span class="p">[</span><span class="n">columns</span> <span class="o">+</span> <span class="p">[</span><span class="s2">"occupancy_wt"</span><span class="p">,</span> <span class="s2">"occupancy_mut"</span><span class="p">,</span> <span class="s2">"change"</span><span class="p">]])</span>
+</span></code></pre></div>
+<p>This compares residue numbers directly, so it suits systems with the same
+numbering (for example a point mutant). For homologs, use
+<a href="../kin/">KIN</a>, which matches contacts through a sequence alignment. For
+contacts that separate two states statistically, use
+<a href="../kif/">KIF classification</a>.</p>
+<h2 id="waters-in-trajectories">Waters in trajectories<a class="headerlink" href="#waters-in-trajectories" title="Permanent link">&para;</a></h2>
+<p><code>include_waters=True</code> adds contacts between waters and protein, nucleic acid,
+or named ligands, and between waters. It works on both paths.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>include_waters</code></td>
+<td><code>False</code></td>
+<td>Analyze waters</td>
+</tr>
+<tr>
+<td><code>water_shell_radius</code></td>
+<td>8.0</td>
+<td>Keep waters within this many Å of any protein, nucleic-acid, or named-ligand atom, re-evaluated on every frame. <code>None</code> keeps every water. Ignored when <code>active_region</code> limits the waters</td>
+</tr>
+<tr>
+<td><code>water_mode</code></td>
+<td><code>"individual"</code></td>
+<td><code>"individual"</code>: each water molecule is its own endpoint. <code>"clustered"</code>: waters are replaced by density-grid sites</td>
+</tr>
+<tr>
+<td><code>water_contacts_only</code></td>
+<td><code>False</code></td>
+<td>Skip contacts between non-water residues; keep only contacts that involve a water or water site</td>
+</tr>
+<tr>
+<td><code>water_names</code></td>
+<td>HOH, WAT, SOL, ...</td>
+<td>Residue names treated as water; see <a href="../../getting-started/preparing-inputs/#water-names">Water names</a></td>
+</tr>
+</tbody>
+</table>
+<p>On the fast path, water pairs found by the hydrogen-bond analysis are labelled
+<code>hbond</code> and other close water pairs <code>vdw</code>. The detailed path uses only the
+hydrogen-bond detector for pairs with a water.</p>
+<h3 id="individual-waters-and-water-sites">Individual waters and water sites<a class="headerlink" href="#individual-waters-and-water-sites" title="Permanent link">&para;</a></h3>
+<p>With <code>water_mode="individual"</code>, each water keeps its residue number. A water
+that diffuses away and is replaced by another gives two different contacts, so
+individual-water occupancies are low on long trajectories. Use it for short
+trajectories or when water identity matters.</p>
+<p>With <code>water_mode="clustered"</code>, KINSHIP aligns the sampled frames on the
+protein, builds a water-oxygen density grid, and turns density maxima into
+sites. Each water on each frame is replaced by the site it sits in, so a site
+that is occupied by different waters over time is one contact. Sites are
+endpoints with name <code>WCL</code> and kind <code>water_site</code>, numbered above every residue
+number. <code>result.metadata["water_sites"]</code> maps each site number to its center
+(Å, in the coordinates of the aligned frames).</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>site_density_threshold</code></td>
+<td>1.0</td>
+<td>Minimum density, relative to bulk water, for a density maximum to become a site</td>
+</tr>
+<tr>
+<td><code>site_grid_spacing</code></td>
+<td>0.5</td>
+<td>Density grid spacing in Å</td>
+</tr>
+<tr>
+<td><code>site_cutoff</code></td>
+<td>1.5</td>
+<td>Distance in Å within which a water is assigned to a site</td>
+</tr>
+<tr>
+<td><code>water_model</code></td>
+<td><code>"TIP3P"</code></td>
+<td>Solvent model used to convert density to bulk units: <code>TIP3P</code>, <code>TIP4P</code>, <code>SPC</code>, or <code>water</code>. A warning is printed while it is left at the default</td>
+</tr>
+<tr>
+<td><code>site_output</code></td>
+<td><code>"water_density"</code></td>
+<td>Stem of the files written to the working directory: <code>&lt;stem&gt;.dx</code> (density map, bulk units), <code>&lt;stem&gt;.pdb</code> (one atom per site), and <code>&lt;stem&gt;_aligned.pdb</code> (the first aligned frame, which the sites line up with). <code>None</code> writes no files</td>
+</tr>
+</tbody>
+</table>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="n">sites</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>    <span class="s2">"protein.prmtop"</span><span class="p">,</span>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>    <span class="s2">"trajectory.dcd"</span><span class="p">,</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="n">stride</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>    <span class="n">include_waters</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>    <span class="n">water_mode</span><span class="o">=</span><span class="s2">"clustered"</span><span class="p">,</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>    <span class="n">water_model</span><span class="o">=</span><span class="s2">"TIP3P"</span><span class="p">,</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>    <span class="n">active_region</span><span class="o">=</span><span class="s2">"protein and resid 7-15"</span><span class="p">,</span>   <span class="c1"># P-loop</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>    <span class="n">active_region_radius</span><span class="o">=</span><span class="mf">8.0</span><span class="p">,</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>    <span class="n">water_contacts_only</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="p">)</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="n">site_rows</span> <span class="o">=</span> <span class="n">sites</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">sites</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="s1">'water_sites'</span><span class="p">])</span><span class="si">}</span><span class="s2"> sites, </span><span class="si">{</span><span class="n">sites</span><span class="o">.</span><span class="n">n_interactions</span><span class="si">}</span><span class="s2"> water contacts"</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Load <code>water_density_aligned.pdb</code>, <code>water_density.dx</code>, and <code>water_density.pdb</code>
+in PyMOL or VMD to see where the sites are.</p>
+<h3 id="active-region">Active region<a class="headerlink" href="#active-region" title="Permanent link">&para;</a></h3>
+<p>An active region limits the waters to the neighborhood of a selection, often a
+ligand or a binding site. It limits waters only: contacts between protein,
+nucleic acid, and ligands are still analyzed everywhere unless
+<code>water_contacts_only=True</code>. It applies to trajectories with
+<code>include_waters=True</code>, on both paths.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>active_region</code></td>
+<td><code>None</code></td>
+<td>MDAnalysis selection, for example <code>"resname ATP"</code> or <code>"protein and resid 7-15"</code>. A ligand used here must also be named in <code>ligands=</code> for its own contacts to be kept</td>
+</tr>
+<tr>
+<td><code>active_region_radius</code></td>
+<td>8.0</td>
+<td>Sphere radius in Å. The sphere is centered on the selection's center of geometry</td>
+</tr>
+<tr>
+<td><code>active_region_com</code></td>
+<td><code>False</code></td>
+<td>Center the sphere on the selection's center of mass on frame 0 instead, fixed for the run</td>
+</tr>
+<tr>
+<td><code>active_region_only</code></td>
+<td><code>True</code></td>
+<td>Analyze only waters in the region. When <code>False</code>, the region is not used to limit waters and <code>water_shell_radius</code> applies</td>
+</tr>
+</tbody>
+</table>
+<h3 id="the-water-count-limit">The water-count limit<a class="headerlink" href="#the-water-count-limit" title="Permanent link">&para;</a></h3>
+<p>To stop a run before it spends hours on a full solvent box, KINSHIP counts the
+waters it would analyze on each frame and raises an error above
+<code>MAX_WATER_MOLECULES</code> (8200, in <code>kinship/core/constants.py</code>):</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>RuntimeError: Stopping: 11084 waters would be included in the contact calculation
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>(limit 8200). Pass active_region to restrict the waters, or raise
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>MAX_WATER_MOLECULES in kinship/core/constants.py.
+</span></code></pre></div>
+<p>An 8 Å shell around a 200-residue protein holds about 3000 waters; a full
+solvent box holds tens of thousands. When you hit the limit:</p>
+<ol>
+<li>Pass <code>active_region</code> to analyze only the waters near the site you care
+   about. This is usually the right fix.</li>
+<li>In individual mode, lower <code>water_shell_radius</code>.</li>
+<li>Only if you need every water, raise <code>MAX_WATER_MOLECULES</code> in
+   <code>kinship/core/constants.py</code>. Expect long runs and high memory use.</li>
+</ol>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>In clustered mode, the density grid is built from every water in the box
+unless <code>active_region</code> is set; <code>water_shell_radius</code> does not limit it. A
+solvated box above the limit therefore needs <code>active_region</code> in clustered
+mode even when an 8 Å shell would be small enough.</p>
+</div>
+<p>For water networks, conserved water sites, hydration statistics, and water
+importance scores, use <a href="../watcon/">WatCon</a>, which runs this analysis for you
+and adds those tools.</p>
+<h2 id="performance">Performance<a class="headerlink" href="#performance" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Keep <code>fast=True</code> for protein trajectories. Switch to <code>fast=False</code> only for
+  the cases listed in <a href="#fast-and-detailed-analysis">Fast and detailed analysis</a>.</li>
+<li>Use <code>stride</code> so that analyzed frames are roughly independent. Hundreds to a
+  few thousand frames are usually enough for occupancies and KIF statistics.</li>
+<li>Set <code>n_jobs=-1</code> for long trajectories. The topology and trajectory must be
+  files on disk.</li>
+<li>With waters, set <code>active_region</code> and, when only hydration matters,
+  <code>water_contacts_only=True</code>. Water contacts usually far outnumber protein
+  contacts.</li>
+<li>Use <code>first_res</code>/<code>last_res</code> to limit the analysis to a domain.</li>
+<li>Run long analyses as batch jobs, save the result, and load it later; see
+  <a href="../saving-loading/">Saving and loading</a>.</li>
+</ul>
+<h2 id="next-steps">Next steps<a class="headerlink" href="#next-steps" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../kif/">Key interactions (KIF)</a>: rank contacts by correlation with a
+  collective variable or by how well they separate states</li>
+<li><a href="../watcon/">Water networks (WatCon)</a>: water sites and hydration networks</li>
+<li><a href="../saving-loading/">Saving and loading</a>: HPC workflows</li>
+<li><a href="../visualization/">Visualization</a>: PyMOL scripts sized by occupancy</li>
 </ul>
 
 
@@ -2173,10 +2582,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
       
     
   </body>

@@ -1,0 +1,3189 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Unified molecular interaction-network analysis for KIN, KIF, and WatCon workflows">
+      
+      
+        <meta name="author" content="KINSHIP Developers">
+      
+      
+        <link rel="canonical" href="https://kamerlinlab.github.io/KINSHIP/user-guide/kin/">
+      
+      
+        <link rel="prev" href="../trajectory/">
+      
+      
+        <link rel="next" href="../kif/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Shared Networks (KIN) - KINSHIP Documentation</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/_mkdocstrings.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#shared-networks-kin" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+<header class="md-header" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="KINSHIP Documentation" class="md-header__button md-logo" aria-label="KINSHIP Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            KINSHIP Documentation
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Shared Networks (KIN)
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="default" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="" data-md-color-scheme="slate" data-md-color-primary="indigo" data-md-color-accent="indigo"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/kamerlinlab/KINSHIP" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    KINSHIP
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+            
+<nav class="md-tabs" aria-label="Tabs" data-md-component="tabs">
+  <div class="md-grid">
+    <ul class="md-tabs__list">
+      
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../.." class="md-tabs__link">
+        
+  
+  
+    
+  
+  Home
+
+      </a>
+    </li>
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../getting-started/installation/" class="md-tabs__link">
+          
+  
+  
+  Getting Started
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+    
+  
+  
+    
+    
+      <li class="md-tabs__item md-tabs__item--active">
+        <a href="../contacts/" class="md-tabs__link">
+          
+  
+  
+  User Guide
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../concepts/interaction-types/" class="md-tabs__link">
+          
+  
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../examples/combined-workflows/" class="md-tabs__link">
+          
+  
+  
+  Examples
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../api/contacts/" class="md-tabs__link">
+          
+  
+  
+  API Reference
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="../../development/architecture/" class="md-tabs__link">
+          
+  
+  
+  Development
+
+        </a>
+      </li>
+    
+  
+
+      
+    </ul>
+  </div>
+</nav>
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+  
+
+
+<nav class="md-nav md-nav--primary md-nav--lifted" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="KINSHIP Documentation" class="md-nav__button md-logo" aria-label="KINSHIP Documentation" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    KINSHIP Documentation
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/kamerlinlab/KINSHIP" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+  </div>
+  <div class="md-source__repository">
+    KINSHIP
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Home
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Getting Started
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_2">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Getting Started
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/installation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Installation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/quickstart/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/preparing-inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preparing Your System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../getting-started/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tips and Troubleshooting
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    User Guide
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    User Guide
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../contacts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contact Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../trajectory/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Trajectory Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared Networks (KIN)
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Shared Networks (KIN)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#building-the-network" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building the network
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Building the network">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#from-structure-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From structure files
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="From structure files">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ligands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ligands
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        By hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aligning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aligning
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Aligning">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#nucleic-acids" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nucleic acids
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-precomputed-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A precomputed alignment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choosing-the-residues-to-align" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing the residues to align
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#networks-without-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Networks without alignment
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-contacts-are-matched" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How contacts are matched
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#finding-shared-and-conserved-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finding shared and conserved contacts
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Finding shared and conserved contacts">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#shared-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared contacts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#contacts-in-one-structures-numbering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contacts in one structure's numbering
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#missing-and-unique-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Missing and unique contacts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#conservation-by-interaction-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conservation by interaction type
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#similarity-between-structures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Similarity between structures
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#summary-tables-and-statistics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Summary, tables, and statistics
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#comparing-structures-side-by-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Comparing structures side by side
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Comparing structures side by side">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#compare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        compare()
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subtract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        subtract()
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="subtract()">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#borderline-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Borderline contacts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#visualization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Visualization
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ppn-graphs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PPN graphs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../kif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Key Interactions (KIF)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../watcon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Water Networks (WatCon)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protein Paths (PPN)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../ligands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligands
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../network-operations/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Network Operations
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../visualization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../saving-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saving and Loading
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Concepts
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_4">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Concepts
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/interaction-types/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Interaction Types
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../concepts/conservation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Conservation Methods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
+        
+          
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Examples
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Examples
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/combined-workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Combined Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../examples/ptp-analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PTP Phosphatase Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/contacts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/kin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/kif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/watcon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WatCon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PPN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/ligand/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligand
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/visualization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/core/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/chemistry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chemistry and Preparation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/contacts-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts Module
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/contributing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contributing
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../development/migration-v0.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide (v0.2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#building-the-network" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Building the network
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Building the network">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#from-structure-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        From structure files
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="From structure files">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ligands" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ligands
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#by-hand" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        By hand
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#aligning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Aligning
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Aligning">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#nucleic-acids" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Nucleic acids
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#a-precomputed-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        A precomputed alignment
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#choosing-the-residues-to-align" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Choosing the residues to align
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#networks-without-alignment" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Networks without alignment
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#how-contacts-are-matched" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        How contacts are matched
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#finding-shared-and-conserved-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Finding shared and conserved contacts
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Finding shared and conserved contacts">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#shared-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Shared contacts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#contacts-in-one-structures-numbering" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Contacts in one structure's numbering
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#missing-and-unique-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Missing and unique contacts
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#conservation-by-interaction-type" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Conservation by interaction type
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#similarity-between-structures" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Similarity between structures
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#summary-tables-and-statistics" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Summary, tables, and statistics
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#comparing-structures-side-by-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Comparing structures side by side
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Comparing structures side by side">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#compare" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        compare()
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#subtract" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        subtract()
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="subtract()">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#borderline-contacts" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Borderline contacts
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#visualization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Visualization
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ppn-graphs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        PPN graphs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#see-also" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        See also
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="shared-networks-kin">Shared Networks (KIN)<a class="headerlink" href="#shared-networks-kin" title="Permanent link">&para;</a></h1>
+<p><code>KINNetwork</code> finds the non-covalent contacts that a set of related structures
+have in common, and the ones that differ between them. Use it for homologs,
+point mutants, crystal forms, or simulations of the same protein in different
+states. Contacts are detected in each structure, the sequences are aligned, and
+a contact is matched across structures by the alignment columns of its two
+residues, so structures with different residue numbering can be compared.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.kin</span><span class="w"> </span><span class="kn">import</span> <span class="n">KINNetwork</span>
+</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
+</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="c1"># Analyze each structure, then align their chain A sequences (MUSCLE for three or more)</span>
+</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="n">kin</span> <span class="o">=</span> <span class="n">KINNetwork</span><span class="o">.</span><span class="n">from_structures</span><span class="p">(</span>
+</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a>    <span class="p">[</span><span class="s2">"protein1.pdb"</span><span class="p">,</span> <span class="s2">"protein2.pdb"</span><span class="p">,</span> <span class="s2">"protein3.pdb"</span><span class="p">],</span>
+</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a>    <span class="n">chain</span><span class="o">=</span><span class="s2">"A"</span><span class="p">,</span>
+</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="p">)</span>
+</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a>
+</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="c1"># Contacts on the same alignment columns in at least two structures</span>
+</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="n">shared</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">shared_contacts</span><span class="p">(</span><span class="n">min_structures</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>
+</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="c1"># Contacts in every structure, numbered for protein1</span>
+</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="n">conserved</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">find_conserved_interactions</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="n">structure</span><span class="o">=</span><span class="s2">"protein1"</span><span class="p">)</span>
+</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>
+</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="c1"># Contacts in at least 80% of structures, as PyMOL scripts on protein1</span>
+</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="n">kin</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"conserved.pml"</span><span class="p">,</span> <span class="n">structure</span><span class="o">=</span><span class="s2">"protein1"</span><span class="p">,</span> <span class="n">min_conservation</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
+</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a>
+</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="c1"># Contacts of protein1 that protein2 lacks</span>
+</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="n">only_in_1</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">subtract</span><span class="p">(</span><span class="s2">"protein1"</span><span class="p">,</span> <span class="s2">"protein2"</span><span class="p">)</span>
+</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="n">only_in_1</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"only_in_protein1.pml"</span><span class="p">)</span>
+</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>
+</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="nb">print</span><span class="p">(</span><span class="n">kin</span><span class="o">.</span><span class="n">summary</span><span class="p">(</span><span class="n">min_structures</span><span class="o">=</span><span class="mi">2</span><span class="p">))</span>
+</span></code></pre></div>
+<p>Prepare every structure the same way before comparing them (hydrogens,
+protonation, chain IDs, ligand names); see
+<a href="../../getting-started/preparing-inputs/">Preparing your system</a>.</p>
+<h2 id="building-the-network">Building the network<a class="headerlink" href="#building-the-network" title="Permanent link">&para;</a></h2>
+<h3 id="from-structure-files">From structure files<a class="headerlink" href="#from-structure-files" title="Permanent link">&para;</a></h3>
+<p><code>KINNetwork.from_structures()</code> runs contact analysis on each file and then
+aligns the structures.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship</span><span class="w"> </span><span class="kn">import</span> <span class="n">InteractionType</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">kin</span> <span class="o">=</span> <span class="n">KINNetwork</span><span class="o">.</span><span class="n">from_structures</span><span class="p">(</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="p">[</span><span class="s2">"protein1.pdb"</span><span class="p">,</span> <span class="s2">"protein2.pdb"</span><span class="p">,</span> <span class="s2">"protein3.pdb"</span><span class="p">],</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="n">names</span><span class="o">=</span><span class="p">[</span><span class="s2">"human"</span><span class="p">,</span> <span class="s2">"mouse"</span><span class="p">,</span> <span class="s2">"yeast"</span><span class="p">],</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="n">chain</span><span class="o">=</span><span class="s2">"A"</span><span class="p">,</span>
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">contact_analyzer_config</span><span class="o">=</span><span class="p">{</span>
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>        <span class="s2">"scoring"</span><span class="p">:</span> <span class="s2">"binary"</span><span class="p">,</span>
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>        <span class="s2">"interaction_types"</span><span class="p">:</span> <span class="p">[</span>
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>            <span class="n">InteractionType</span><span class="o">.</span><span class="n">SALT_BRIDGE</span><span class="p">,</span>
+</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>            <span class="n">InteractionType</span><span class="o">.</span><span class="n">HBOND</span><span class="p">,</span>
+</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>            <span class="n">InteractionType</span><span class="o">.</span><span class="n">HYDROPHOBIC</span><span class="p">,</span>
+</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>            <span class="n">InteractionType</span><span class="o">.</span><span class="n">PI_PI</span><span class="p">,</span>
+</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>            <span class="n">InteractionType</span><span class="o">.</span><span class="n">CATION_PI</span><span class="p">,</span>
+</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>        <span class="p">],</span>
+</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>    <span class="p">},</span>
+</span><span id="__span-1-17"><a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a><span class="p">)</span>
+</span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a><span class="nb">print</span><span class="p">(</span><span class="n">kin</span><span class="o">.</span><span class="n">get_structure_ids</span><span class="p">())</span>
+</span></code></pre></div>
+<p>It prints the number of contacts in each structure and the alignment length
+as it goes.</p>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>topologies</code></td>
+<td>required</td>
+<td>One structure or topology file per protein. Any format MDAnalysis reads (PDB, prmtop, psf, tpr, ...).</td>
+</tr>
+<tr>
+<td><code>names</code></td>
+<td>file stems</td>
+<td>Structure IDs, one per file.</td>
+</tr>
+<tr>
+<td><code>chain</code></td>
+<td><code>"A"</code></td>
+<td>Protein chain whose sequence is aligned. A file without that chain uses its first protein chain, with a warning. Nucleic acid is always aligned; see <a href="#nucleic-acids">Nucleic acids</a>.</td>
+</tr>
+<tr>
+<td><code>align</code></td>
+<td><code>True</code></td>
+<td>Align after contact analysis. With <code>False</code> contacts are matched by identity (see <a href="#networks-without-alignment">Networks without alignment</a>).</td>
+</tr>
+<tr>
+<td><code>aligner</code></td>
+<td><code>"auto"</code></td>
+<td><code>"auto"</code>, <code>"pairwise"</code>, <code>"muscle"</code>, or <code>"structure"</code>; see <a href="#aligning">Aligning</a>.</td>
+</tr>
+<tr>
+<td><code>muscle_exe</code></td>
+<td><code>"muscle"</code></td>
+<td>MUSCLE executable name or path.</td>
+</tr>
+<tr>
+<td><code>name</code></td>
+<td><code>"KINNetwork"</code></td>
+<td>Name of the network.</td>
+</tr>
+<tr>
+<td><code>contact_analyzer_config</code></td>
+<td><code>None</code></td>
+<td>Keyword arguments for <code>ContactAnalyzer</code> (<code>scoring</code>, <code>interaction_types</code>, <code>min_sequence_separation</code>, ...). See <a href="../contacts/">Contact analysis</a>.</td>
+</tr>
+<tr>
+<td>other keywords</td>
+<td></td>
+<td>Passed to <code>ContactAnalyzer.analyze()</code> for every structure, for example <code>ligands=</code>, <code>include_waters=True</code>, <code>first_res=</code>, <code>last_res=</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Waters are left out of the contact analysis unless you pass
+<code>include_waters=True</code>. <code>min_structures</code> is not set when the network is built;
+it is an argument of <code>shared_contacts()</code>, <code>summary()</code>, <code>to_dataframe()</code>, and
+<code>project_to_structure()</code>, and defaults to 2. <code>find_conserved_interactions()</code>
+and <code>visualize()</code> take a fraction, <code>min_conservation</code>, which defaults to
+<code>kin.conserved_threshold</code> (0.5).</p>
+<h4 id="ligands">Ligands<a class="headerlink" href="#ligands" title="Permanent link">&para;</a></h4>
+<p>Pass <code>ligands=</code> to analyze ligand contacts in every structure. The ligand
+selection forms are described in
+<a href="../../getting-started/preparing-inputs/#ligands">Preparing your system</a>.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">kin_lig</span> <span class="o">=</span> <span class="n">KINNetwork</span><span class="o">.</span><span class="n">from_structures</span><span class="p">(</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    <span class="p">[</span><span class="s2">"complex_a.pdb"</span><span class="p">,</span> <span class="s2">"complex_b.pdb"</span><span class="p">],</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    <span class="n">chain</span><span class="o">=</span><span class="s2">"A"</span><span class="p">,</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">ligands</span><span class="o">=</span><span class="p">[</span><span class="s2">"ATP"</span><span class="p">],</span>
+</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a><span class="p">)</span>
+</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a><span class="n">ligand_contacts</span> <span class="o">=</span> <span class="p">[</span>
+</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">kin_lig</span><span class="o">.</span><span class="n">shared_contacts</span><span class="p">()</span>
+</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">msa_pos1</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">msa_pos2</span><span class="p">,</span> <span class="nb">tuple</span><span class="p">)</span>
+</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a><span class="p">]</span>
+</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a><span class="nb">print</span><span class="p">(</span><span class="n">ligand_contacts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">msa_pos2</span><span class="p">)</span>   <span class="c1"># ('ligand', 'ATP')</span>
+</span></code></pre></div>
+<p>A ligand is not part of the alignment. It is matched across structures by its
+label, so the same ligand contact is conserved whatever the ligand's residue
+number. The label is the residue name, or the value given in
+<code>ligands={"ATP": "NUC", "ANP": "NUC"}</code> when different ligands should be
+compared as one. See <a href="#how-contacts-are-matched">How contacts are matched</a>.
+<code>kin.without_ligands()</code> returns a copy of the network without ligand contacts,
+so the same analysis can be compared with and without them; see
+<a href="../ligands/">Ligands</a>.</p>
+<h3 id="by-hand">By hand<a class="headerlink" href="#by-hand" title="Permanent link">&para;</a></h3>
+<p>Add structures one at a time with <code>add_structure()</code>, then call <code>align()</code>.
+<code>add_structure()</code> takes the same keyword arguments as
+<code>ContactAnalyzer.analyze()</code>, including <code>trajectory=</code>.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">kin</span> <span class="o">=</span> <span class="n">KINNetwork</span><span class="p">(</span><span class="s2">"homologs"</span><span class="p">)</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a><span class="n">kin</span><span class="o">.</span><span class="n">add_structure</span><span class="p">(</span><span class="s2">"protein1"</span><span class="p">,</span> <span class="n">topology</span><span class="o">=</span><span class="s2">"protein1.pdb"</span><span class="p">)</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">kin</span><span class="o">.</span><span class="n">add_structure</span><span class="p">(</span><span class="s2">"protein2"</span><span class="p">,</span> <span class="n">topology</span><span class="o">=</span><span class="s2">"protein2.pdb"</span><span class="p">)</span>
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">kin</span><span class="o">.</span><span class="n">add_structure</span><span class="p">(</span><span class="s2">"protein3"</span><span class="p">,</span> <span class="n">topology</span><span class="o">=</span><span class="s2">"protein3.pdb"</span><span class="p">)</span>
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a><span class="n">kin</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">chain</span><span class="o">=</span><span class="s2">"A"</span><span class="p">)</span>   <span class="c1"># three structures: MUSCLE</span>
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a><span class="nb">print</span><span class="p">(</span><span class="n">kin</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="s2">"alignment_method"</span><span class="p">])</span>   <span class="c1"># 'muscle'</span>
+</span></code></pre></div>
+<p>To compare results you already have, such as two simulations analyzed with
+<code>ContactAnalyzer</code> or a <code>WatConNetwork</code>, add them with <code>add_result()</code>. Each
+result must come from a file MDAnalysis can read a sequence from.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactAnalyzer</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">()</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a><span class="n">state_a</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"stateA.prmtop"</span><span class="p">,</span> <span class="s2">"trajectory.dcd"</span><span class="p">)</span>
+</span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="n">state_b</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">"stateB.prmtop"</span><span class="p">,</span> <span class="s2">"trajectory.dcd"</span><span class="p">)</span>
+</span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
+</span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="n">states</span> <span class="o">=</span> <span class="n">KINNetwork</span><span class="p">(</span><span class="s2">"stateA_vs_stateB"</span><span class="p">)</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="n">states</span><span class="o">.</span><span class="n">add_result</span><span class="p">(</span><span class="s2">"stateA"</span><span class="p">,</span> <span class="n">state_a</span><span class="p">)</span>
+</span><span id="__span-4-9"><a id="__codelineno-4-9" name="__codelineno-4-9" href="#__codelineno-4-9"></a><span class="n">states</span><span class="o">.</span><span class="n">add_result</span><span class="p">(</span><span class="s2">"stateB"</span><span class="p">,</span> <span class="n">state_b</span><span class="p">)</span>
+</span><span id="__span-4-10"><a id="__codelineno-4-10" name="__codelineno-4-10" href="#__codelineno-4-10"></a><span class="n">states</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">chain</span><span class="o">=</span><span class="s2">"A"</span><span class="p">)</span>   <span class="c1"># two structures: pairwise</span>
+</span></code></pre></div>
+<p>Adding a structure to an aligned network drops the alignment, with a warning,
+until you call <code>align()</code> again. Contacts given directly with
+<code>add_structure(id, interactions=[...])</code> have no structure file to read a
+sequence from, so aligning them needs <code>msa=</code> and <code>residue_maps=</code>.</p>
+<h3 id="aligning">Aligning<a class="headerlink" href="#aligning" title="Permanent link">&para;</a></h3>
+<p><code>align()</code> reads each structure's sequence and residue numbers with MDAnalysis
+from the file its contacts came from, aligns the sequences, and from then on
+matches contacts by alignment column. <code>aligner</code> picks the method:</p>
+<table>
+<thead>
+<tr>
+<th><code>aligner</code></th>
+<th>Two structures</th>
+<th>Three or more</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"auto"</code> (default)</td>
+<td>pairwise BLOSUM62</td>
+<td>MUSCLE</td>
+</tr>
+<tr>
+<td><code>"pairwise"</code></td>
+<td>pairwise BLOSUM62</td>
+<td>error</td>
+</tr>
+<tr>
+<td><code>"muscle"</code></td>
+<td>MUSCLE</td>
+<td>MUSCLE</td>
+</tr>
+<tr>
+<td><code>"structure"</code></td>
+<td>CE structural alignment</td>
+<td>CE structural alignment</td>
+</tr>
+</tbody>
+</table>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">kin</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">chain</span><span class="o">=</span><span class="s2">"A"</span><span class="p">,</span> <span class="n">aligner</span><span class="o">=</span><span class="s2">"muscle"</span><span class="p">)</span>      <span class="c1"># MUSCLE for any number of structures</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="n">kin</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">chain</span><span class="o">=</span><span class="s2">"A"</span><span class="p">,</span> <span class="n">aligner</span><span class="o">=</span><span class="s2">"structure"</span><span class="p">)</span>   <span class="c1"># by structure, for divergent sequences</span>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="nb">print</span><span class="p">(</span><span class="n">kin</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="s2">"alignment_method"</span><span class="p">])</span>     <span class="c1"># 'structure'</span>
+</span></code></pre></div>
+<ul>
+<li><strong>Pairwise</strong> is a global BLOSUM62 alignment with free end gaps, so a shorter
+  protein aligned to a longer homolog leaves the extra residues as one
+  overhang. MUSCLE penalises end gaps and can scatter the shorter protein's
+  ends across the longer one's extra residues, which is why two structures
+  default to the pairwise alignment.</li>
+<li><strong>MUSCLE</strong> is looked up as <code>muscle_exe</code> as given, then on <code>PATH</code>, then in
+  the folder of the running Python (a conda environment's <code>bin</code>, even when the
+  environment is not activated). When it is needed and is missing or fails,
+  <code>align()</code> raises an error; there is no fallback. Install it with
+  <code>conda install bioconda::muscle</code>. A network that is never aligned does not
+  need MUSCLE.</li>
+<li><strong>Structure</strong> aligns each structure to the reference (the first structure,
+  or <code>reference=</code>) with CE (Combinatorial Extension) on its CA atoms. Residues
+  that superpose onto the same reference residue share a column. A residue
+  that pairs with no reference residue gets a column of its own, so it is
+  never counted as conserved. Use it when the sequences are too divergent for
+  a sequence alignment to be trusted. Each structure needs at least 16
+  residues with a CA atom.</li>
+</ul>
+<p><code>kin.metadata["alignment_method"]</code> records what was used: <code>"pairwise"</code>,
+<code>"muscle"</code>, <code>"structure"</code>, or <code>"loaded"</code> for an alignment you supplied. With
+nucleic acid the method of each block is listed, for example
+<code>"pairwise; nucleic acid: pairwise"</code>. The alignment itself is
+<code>kin.alignment.msa</code>.</p>
+<h4 id="nucleic-acids">Nucleic acids<a class="headerlink" href="#nucleic-acids" title="Permanent link">&para;</a></h4>
+<p>DNA and RNA are aligned as their own block, after the protein's columns, so a
+nucleotide never shares a column with an amino acid (their letters A, C, G, T
+overlap). Each structure contributes every nucleic-acid chain, joined in file
+order. Nucleotides are read under any registered name (<code>DA</code>, <code>DA5</code>, <code>A3</code>,
+<code>RA</code>, <code>ADE</code>, ...) as their parent base, so a CHARMM and an AMBER copy of the
+same duplex align.</p>
+<ul>
+<li>The nucleic-acid block is always aligned by sequence: pairwise with the
+  NUC.4.4 matrix and free end gaps for two structures, MUSCLE for more. U
+  scores as T, so DNA and RNA align.</li>
+<li><code>aligner="structure"</code> applies CE to the protein block only; the nucleic-acid
+  block is aligned by sequence. Structures without protein raise an error with
+  <code>aligner="structure"</code>.</li>
+<li>A structure with no nucleic acid gets gaps in that block, so its protein
+  contacts still match.</li>
+<li>Nucleic-acid-only structures align the same way, with only the one block.</li>
+</ul>
+<h4 id="a-precomputed-alignment">A precomputed alignment<a class="headerlink" href="#a-precomputed-alignment" title="Permanent link">&para;</a></h4>
+<p>Pass <code>msa=</code> to use an alignment you already have, such as a curated family
+alignment. Its sequence names must be the structure IDs, and each sequence must
+match the residues read from that structure: the protein residues, then the
+nucleic-acid residues.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.alignment.msa</span><span class="w"> </span><span class="kn">import</span> <span class="n">MSAAligner</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="n">kin</span><span class="o">.</span><span class="n">alignment</span><span class="o">.</span><span class="n">msa</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="s2">"family.fasta"</span><span class="p">)</span>   <span class="c1"># FASTA; format="clustal" also works</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="n">msa</span> <span class="o">=</span> <span class="n">MSAAligner</span><span class="p">()</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"family.fasta"</span><span class="p">)</span>  <span class="c1"># loading needs no MUSCLE</span>
+</span><span id="__span-6-6"><a id="__codelineno-6-6" name="__codelineno-6-6" href="#__codelineno-6-6"></a><span class="n">kin</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">chain</span><span class="o">=</span><span class="s2">"A"</span><span class="p">,</span> <span class="n">msa</span><span class="o">=</span><span class="n">msa</span><span class="p">)</span>
+</span><span id="__span-6-7"><a id="__codelineno-6-7" name="__codelineno-6-7" href="#__codelineno-6-7"></a><span class="nb">print</span><span class="p">(</span><span class="n">kin</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="s2">"alignment_method"</span><span class="p">])</span>   <span class="c1"># 'loaded'</span>
+</span></code></pre></div>
+<h4 id="choosing-the-residues-to-align">Choosing the residues to align<a class="headerlink" href="#choosing-the-residues-to-align" title="Permanent link">&para;</a></h4>
+<p><code>chain</code> picks the protein chain whose sequence is aligned; a file without
+chain IDs uses every protein residue. Every nucleic-acid chain is aligned
+regardless of <code>chain</code>. To align other residues, give <code>selections=</code> an
+MDAnalysis selection per structure ID, or a list of selections joined in that
+order (for example to put a dimer's ligand-bound subunit first). Selected
+protein and nucleic-acid residues each go to their own block, in the order
+selected. Structures not named in <code>selections</code> use <code>chain</code>.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="n">kin</span><span class="o">.</span><span class="n">align</span><span class="p">(</span><span class="n">selections</span><span class="o">=</span><span class="p">{</span>
+</span><span id="__span-7-2"><a id="__codelineno-7-2" name="__codelineno-7-2" href="#__codelineno-7-2"></a>    <span class="s2">"protein1"</span><span class="p">:</span> <span class="s2">"resid 1:120"</span><span class="p">,</span>
+</span><span id="__span-7-3"><a id="__codelineno-7-3" name="__codelineno-7-3" href="#__codelineno-7-3"></a>    <span class="s2">"protein2"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"resid 1:60"</span><span class="p">,</span> <span class="s2">"resid 61:120"</span><span class="p">],</span>
+</span><span id="__span-7-4"><a id="__codelineno-7-4" name="__codelineno-7-4" href="#__codelineno-7-4"></a>    <span class="s2">"protein3"</span><span class="p">:</span> <span class="s2">"resid 1:120"</span><span class="p">,</span>
+</span><span id="__span-7-5"><a id="__codelineno-7-5" name="__codelineno-7-5" href="#__codelineno-7-5"></a><span class="p">})</span>
+</span></code></pre></div>
+<p>Residues are matched to columns by chain and number. A contact with a residue
+in a chain that was not aligned is left out of the comparison, so in a dimer
+aligned on chain A, chain B's contacts are not counted as chain A's. To compare
+both chains, align both: <code>selections={"id": ["chainID A", "chainID B"]}</code> for
+each structure. A topology without chain IDs is labelled the way contact
+analysis labels it: the first residue with each number is chain A, the next B.</p>
+<p><code>residue_maps=</code> (sequence index to <code>(resname, residue number, chain)</code> per
+structure) replaces the residue numbering read from the files, and
+<code>reference=</code> sets the reference structure (default: the first added).</p>
+<h3 id="networks-without-alignment">Networks without alignment<a class="headerlink" href="#networks-without-alignment" title="Permanent link">&para;</a></h3>
+<p>Without <code>align()</code> (or with <code>from_structures(..., align=False)</code>), contacts match
+only when both endpoints (residue name, number, chain, and part, such as main
+chain or side chain) and the interaction type are identical. MUSCLE is not needed. Use this
+for structures that already share one numbering, such as an ensemble or
+replicas of one protein.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="n">ensemble</span> <span class="o">=</span> <span class="n">KINNetwork</span><span class="p">(</span><span class="s2">"ensemble"</span><span class="p">)</span>
+</span><span id="__span-8-2"><a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="n">ensemble</span><span class="o">.</span><span class="n">add_structure</span><span class="p">(</span><span class="s2">"frame1"</span><span class="p">,</span> <span class="n">topology</span><span class="o">=</span><span class="s2">"protein1.pdb"</span><span class="p">)</span>
+</span><span id="__span-8-3"><a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a><span class="n">ensemble</span><span class="o">.</span><span class="n">add_structure</span><span class="p">(</span><span class="s2">"frame2"</span><span class="p">,</span> <span class="n">topology</span><span class="o">=</span><span class="s2">"protein2.pdb"</span><span class="p">)</span>
+</span><span id="__span-8-4"><a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>
+</span><span id="__span-8-5"><a id="__codelineno-8-5" name="__codelineno-8-5" href="#__codelineno-8-5"></a><span class="n">conserved</span> <span class="o">=</span> <span class="n">ensemble</span><span class="o">.</span><span class="n">find_conserved_interactions</span><span class="p">(</span><span class="n">min_conservation</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
+</span><span id="__span-8-6"><a id="__codelineno-8-6" name="__codelineno-8-6" href="#__codelineno-8-6"></a><span class="nb">print</span><span class="p">(</span><span class="n">conserved</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="s2">"structures"</span><span class="p">])</span>
+</span><span id="__span-8-7"><a id="__codelineno-8-7" name="__codelineno-8-7" href="#__codelineno-8-7"></a><span class="n">ensemble</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"ensemble_conserved.pml"</span><span class="p">)</span>
+</span></code></pre></div>
+<p>You can also add contacts you already have:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship</span><span class="w"> </span><span class="kn">import</span> <span class="n">Endpoint</span><span class="p">,</span> <span class="n">Interaction</span>
+</span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>
+</span><span id="__span-9-3"><a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a><span class="k">def</span><span class="w"> </span><span class="nf">contact</span><span class="p">(</span><span class="n">name1</span><span class="p">,</span> <span class="n">num1</span><span class="p">,</span> <span class="n">name2</span><span class="p">,</span> <span class="n">num2</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">distance</span><span class="p">):</span>
+</span><span id="__span-9-4"><a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>    <span class="k">return</span> <span class="n">Interaction</span><span class="p">(</span>
+</span><span id="__span-9-5"><a id="__codelineno-9-5" name="__codelineno-9-5" href="#__codelineno-9-5"></a>        <span class="n">Endpoint</span><span class="o">.</span><span class="n">from_residue</span><span class="p">(</span><span class="n">name1</span><span class="p">,</span> <span class="n">num1</span><span class="p">,</span> <span class="n">chain</span><span class="o">=</span><span class="s2">"A"</span><span class="p">),</span>
+</span><span id="__span-9-6"><a id="__codelineno-9-6" name="__codelineno-9-6" href="#__codelineno-9-6"></a>        <span class="n">Endpoint</span><span class="o">.</span><span class="n">from_residue</span><span class="p">(</span><span class="n">name2</span><span class="p">,</span> <span class="n">num2</span><span class="p">,</span> <span class="n">chain</span><span class="o">=</span><span class="s2">"A"</span><span class="p">),</span>
+</span><span id="__span-9-7"><a id="__codelineno-9-7" name="__codelineno-9-7" href="#__codelineno-9-7"></a>        <span class="n">kind</span><span class="p">,</span>
+</span><span id="__span-9-8"><a id="__codelineno-9-8" name="__codelineno-9-8" href="#__codelineno-9-8"></a>        <span class="n">distance</span><span class="o">=</span><span class="n">distance</span><span class="p">,</span>
+</span><span id="__span-9-9"><a id="__codelineno-9-9" name="__codelineno-9-9" href="#__codelineno-9-9"></a>    <span class="p">)</span>
+</span><span id="__span-9-10"><a id="__codelineno-9-10" name="__codelineno-9-10" href="#__codelineno-9-10"></a>
+</span><span id="__span-9-11"><a id="__codelineno-9-11" name="__codelineno-9-11" href="#__codelineno-9-11"></a><span class="n">toy</span> <span class="o">=</span> <span class="n">KINNetwork</span><span class="p">(</span><span class="s2">"toy"</span><span class="p">)</span>
+</span><span id="__span-9-12"><a id="__codelineno-9-12" name="__codelineno-9-12" href="#__codelineno-9-12"></a><span class="n">toy</span><span class="o">.</span><span class="n">add_structure</span><span class="p">(</span><span class="s2">"1ABC"</span><span class="p">,</span> <span class="p">[</span>
+</span><span id="__span-9-13"><a id="__codelineno-9-13" name="__codelineno-9-13" href="#__codelineno-9-13"></a>    <span class="n">contact</span><span class="p">(</span><span class="s2">"SER"</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="s2">"ASP"</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="n">InteractionType</span><span class="o">.</span><span class="n">HBOND</span><span class="p">,</span> <span class="mf">2.9</span><span class="p">),</span>
+</span><span id="__span-9-14"><a id="__codelineno-9-14" name="__codelineno-9-14" href="#__codelineno-9-14"></a>    <span class="n">contact</span><span class="p">(</span><span class="s2">"LYS"</span><span class="p">,</span> <span class="mi">40</span><span class="p">,</span> <span class="s2">"GLU"</span><span class="p">,</span> <span class="mi">45</span><span class="p">,</span> <span class="n">InteractionType</span><span class="o">.</span><span class="n">SALT_BRIDGE</span><span class="p">,</span> <span class="mf">3.5</span><span class="p">),</span>
+</span><span id="__span-9-15"><a id="__codelineno-9-15" name="__codelineno-9-15" href="#__codelineno-9-15"></a><span class="p">])</span>
+</span><span id="__span-9-16"><a id="__codelineno-9-16" name="__codelineno-9-16" href="#__codelineno-9-16"></a><span class="n">toy</span><span class="o">.</span><span class="n">add_structure</span><span class="p">(</span><span class="s2">"2DEF"</span><span class="p">,</span> <span class="p">[</span>
+</span><span id="__span-9-17"><a id="__codelineno-9-17" name="__codelineno-9-17" href="#__codelineno-9-17"></a>    <span class="n">contact</span><span class="p">(</span><span class="s2">"SER"</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="s2">"ASP"</span><span class="p">,</span> <span class="mi">25</span><span class="p">,</span> <span class="n">InteractionType</span><span class="o">.</span><span class="n">HBOND</span><span class="p">,</span> <span class="mf">3.0</span><span class="p">),</span>
+</span><span id="__span-9-18"><a id="__codelineno-9-18" name="__codelineno-9-18" href="#__codelineno-9-18"></a><span class="p">])</span>
+</span><span id="__span-9-19"><a id="__codelineno-9-19" name="__codelineno-9-19" href="#__codelineno-9-19"></a><span class="nb">print</span><span class="p">(</span><span class="n">toy</span><span class="o">.</span><span class="n">find_missing_interactions</span><span class="p">(</span><span class="s2">"2DEF"</span><span class="p">,</span> <span class="n">min_conservation</span><span class="o">=</span><span class="mf">0.5</span><span class="p">))</span>   <span class="c1"># the LYS40-GLU45 salt bridge</span>
+</span></code></pre></div>
+<p><code>find_conserved_interactions()</code>, <code>find_missing_interactions()</code>, the similarity
+matrix, <code>analyze()</code>, and <code>visualize()</code> (without <code>structure=</code>) work without an
+alignment. <code>shared_contacts()</code>, <code>summary()</code>, <code>compare()</code>, and <code>subtract()</code> need
+one; <code>to_dataframe()</code> returns the per-interaction table instead of shared
+contacts.</p>
+<h2 id="how-contacts-are-matched">How contacts are matched<a class="headerlink" href="#how-contacts-are-matched" title="Permanent link">&para;</a></h2>
+<ul>
+<li><strong>Aligned.</strong> A protein contact is the pair of alignment columns of its two
+  residues, whatever the interaction type. A hydrogen bond in one structure and
+  a van der Waals contact in another on the same columns are one shared
+  contact; each structure's type is kept in <code>SharedContact.interaction_types</code>.
+  Residues on a gap, or in a chain that was not aligned, have no column, and
+  their contacts are left out.</li>
+<li><strong>Ligands</strong> are matched by label (residue name, or the label from
+  <code>ligands={...}</code>), so <code>msa_pos</code> is <code>("ligand", label)</code> on that side. Copies of
+  one ligand in different chains are kept apart: a copy outside the
+  structure's main chain is <code>("ligand", label, chain)</code>.</li>
+<li><strong>Waters</strong> are left out of <code>shared_contacts()</code> and everything built on it.
+  <code>subtract()</code> compares water sites by position (see below). For conserved
+  water sites use <a href="../watcon/"><code>WatConNetwork</code></a>.</li>
+<li><strong>Unaligned.</strong> Contacts match by exact endpoint identity and type.</li>
+</ul>
+<p>See <a href="../../concepts/conservation/">Conservation methods</a> for how this
+compares with identity and spatial-site conservation.</p>
+<h2 id="finding-shared-and-conserved-contacts">Finding shared and conserved contacts<a class="headerlink" href="#finding-shared-and-conserved-contacts" title="Permanent link">&para;</a></h2>
+<h3 id="shared-contacts">Shared contacts<a class="headerlink" href="#shared-contacts" title="Permanent link">&para;</a></h3>
+<p><code>shared_contacts(min_structures=2)</code> returns <code>SharedContact</code> objects in
+alignment space, most conserved first.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="n">shared</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">shared_contacts</span><span class="p">(</span><span class="n">min_structures</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">shared</span><span class="p">[:</span><span class="mi">5</span><span class="p">]:</span>
+</span><span id="__span-10-3"><a id="__codelineno-10-3" name="__codelineno-10-3" href="#__codelineno-10-3"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">c</span><span class="o">.</span><span class="n">msa_pos1</span><span class="p">,</span> <span class="n">c</span><span class="o">.</span><span class="n">msa_pos2</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">c</span><span class="o">.</span><span class="n">conservation_score</span><span class="si">:</span><span class="s2">.0%</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+</span><span id="__span-10-4"><a id="__codelineno-10-4" name="__codelineno-10-4" href="#__codelineno-10-4"></a>          <span class="n">c</span><span class="o">.</span><span class="n">get_dominant_type</span><span class="p">(),</span> <span class="n">c</span><span class="o">.</span><span class="n">interaction_types</span><span class="p">)</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Attribute</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>msa_pos1</code>, <code>msa_pos2</code></td>
+<td>Alignment columns (1-based), or a ligand position <code>("ligand", label[, chain])</code>.</td>
+</tr>
+<tr>
+<td><code>structures</code></td>
+<td>Set of structure IDs with the contact.</td>
+</tr>
+<tr>
+<td><code>n_structures</code></td>
+<td><code>len(structures)</code>.</td>
+</tr>
+<tr>
+<td><code>conservation_score</code></td>
+<td>Fraction of all structures with the contact.</td>
+</tr>
+<tr>
+<td><code>interaction_types</code></td>
+<td>Structure ID → interaction type there.</td>
+</tr>
+<tr>
+<td><code>pdb_positions</code></td>
+<td>Structure ID → <code>(res1, res2)</code> residue numbers there.</td>
+</tr>
+<tr>
+<td><code>pdb_chains</code>, <code>pdb_names</code></td>
+<td>Structure ID → chain IDs and residue names.</td>
+</tr>
+<tr>
+<td><code>occupancies</code></td>
+<td>Structure ID → fraction of frames (1 for a single structure).</td>
+</tr>
+<tr>
+<td><code>get_dominant_type()</code></td>
+<td>The most common type across structures.</td>
+</tr>
+</tbody>
+</table>
+<p>When several contacts in one structure share the same two columns (for example
+a main-chain and a side-chain contact), the most frequent one gives the type,
+residues, and occupancy.</p>
+<h3 id="contacts-in-one-structures-numbering">Contacts in one structure's numbering<a class="headerlink" href="#contacts-in-one-structures-numbering" title="Permanent link">&para;</a></h3>
+<p><code>find_conserved_interactions(min_conservation, structure=...)</code> returns
+<code>Interaction</code> objects numbered for one structure, with <code>occupancy</code> set to the
+conservation fraction. A conserved contact that structure lacks is placed on
+its residues at the same columns (<code>metadata["projected"]</code> is <code>True</code>), and
+dropped when either column is a gap there. Without <code>structure=</code>, each contact
+comes from the first structure that has it.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="n">conserved</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">find_conserved_interactions</span><span class="p">(</span><span class="mf">0.8</span><span class="p">,</span> <span class="n">structure</span><span class="o">=</span><span class="s2">"protein1"</span><span class="p">)</span>
+</span><span id="__span-11-2"><a id="__codelineno-11-2" name="__codelineno-11-2" href="#__codelineno-11-2"></a><span class="k">for</span> <span class="n">interaction</span> <span class="ow">in</span> <span class="n">conserved</span><span class="p">[:</span><span class="mi">5</span><span class="p">]:</span>
+</span><span id="__span-11-3"><a id="__codelineno-11-3" name="__codelineno-11-3" href="#__codelineno-11-3"></a>    <span class="n">meta</span> <span class="o">=</span> <span class="n">interaction</span><span class="o">.</span><span class="n">metadata</span>
+</span><span id="__span-11-4"><a id="__codelineno-11-4" name="__codelineno-11-4" href="#__codelineno-11-4"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">to_string</span><span class="p">(),</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"msa_pos1"</span><span class="p">],</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"msa_pos2"</span><span class="p">],</span>
+</span><span id="__span-11-5"><a id="__codelineno-11-5" name="__codelineno-11-5" href="#__codelineno-11-5"></a>          <span class="n">meta</span><span class="p">[</span><span class="s2">"structures"</span><span class="p">],</span> <span class="n">meta</span><span class="p">[</span><span class="s2">"projected"</span><span class="p">])</span>
+</span></code></pre></div>
+<p><code>structure=</code> takes a structure ID or the path of the file it was analyzed from.</p>
+<h3 id="missing-and-unique-contacts">Missing and unique contacts<a class="headerlink" href="#missing-and-unique-contacts" title="Permanent link">&para;</a></h3>
+<p><code>find_missing_interactions(target, min_conservation)</code> gives the conserved
+contacts that the target lacks, numbered for the target. Contacts on a gap in
+the target are left out.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="n">missing</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">find_missing_interactions</span><span class="p">(</span><span class="s2">"protein3"</span><span class="p">,</span> <span class="n">min_conservation</span><span class="o">=</span><span class="mf">0.6</span><span class="p">)</span>
+</span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a><span class="k">for</span> <span class="n">interaction</span> <span class="ow">in</span> <span class="n">missing</span><span class="p">[:</span><span class="mi">5</span><span class="p">]:</span>
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">to_string</span><span class="p">(),</span> <span class="s2">"present in"</span><span class="p">,</span> <span class="s2">", "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">interaction</span><span class="o">.</span><span class="n">metadata</span><span class="p">[</span><span class="s2">"structures"</span><span class="p">]))</span>
+</span><span id="__span-12-4"><a id="__codelineno-12-4" name="__codelineno-12-4" href="#__codelineno-12-4"></a>
+</span><span id="__span-12-5"><a id="__codelineno-12-5" name="__codelineno-12-5" href="#__codelineno-12-5"></a><span class="c1"># Contacts found in only one structure</span>
+</span><span id="__span-12-6"><a id="__codelineno-12-6" name="__codelineno-12-6" href="#__codelineno-12-6"></a><span class="n">all_contacts</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">shared_contacts</span><span class="p">(</span><span class="n">min_structures</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+</span><span id="__span-12-7"><a id="__codelineno-12-7" name="__codelineno-12-7" href="#__codelineno-12-7"></a><span class="k">for</span> <span class="n">structure_id</span> <span class="ow">in</span> <span class="n">kin</span><span class="o">.</span><span class="n">get_structure_ids</span><span class="p">():</span>
+</span><span id="__span-12-8"><a id="__codelineno-12-8" name="__codelineno-12-8" href="#__codelineno-12-8"></a>    <span class="n">unique</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">all_contacts</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">structures</span> <span class="o">==</span> <span class="p">{</span><span class="n">structure_id</span><span class="p">}]</span>
+</span><span id="__span-12-9"><a id="__codelineno-12-9" name="__codelineno-12-9" href="#__codelineno-12-9"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">structure_id</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">unique</span><span class="p">)</span><span class="si">}</span><span class="s2"> unique contacts"</span><span class="p">)</span>
+</span></code></pre></div>
+<p>The usual categories, and how to get them:</p>
+<table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Contacts</th>
+<th>How</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Conserved</td>
+<td>In every structure</td>
+<td><code>find_conserved_interactions(1.0, structure=...)</code></td>
+</tr>
+<tr>
+<td>Highly conserved</td>
+<td>In at least 80% of structures</td>
+<td><code>find_conserved_interactions(0.8, structure=...)</code></td>
+</tr>
+<tr>
+<td>Shared</td>
+<td>In at least N structures</td>
+<td><code>shared_contacts(min_structures=N)</code></td>
+</tr>
+<tr>
+<td>Unique</td>
+<td>In one structure only</td>
+<td><code>shared_contacts(1)</code>, filter <code>c.structures == {id}</code></td>
+</tr>
+<tr>
+<td>Missing</td>
+<td>Conserved elsewhere, absent from one structure</td>
+<td><code>find_missing_interactions(id, min_conservation)</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="conservation-by-interaction-type">Conservation by interaction type<a class="headerlink" href="#conservation-by-interaction-type" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-13-1"><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span>
+</span><span id="__span-13-2"><a id="__codelineno-13-2" name="__codelineno-13-2" href="#__codelineno-13-2"></a>
+</span><span id="__span-13-3"><a id="__codelineno-13-3" name="__codelineno-13-3" href="#__codelineno-13-3"></a><span class="n">by_type</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">(</span>
+</span><span id="__span-13-4"><a id="__codelineno-13-4" name="__codelineno-13-4" href="#__codelineno-13-4"></a>    <span class="n">c</span><span class="o">.</span><span class="n">get_dominant_type</span><span class="p">()</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">kin</span><span class="o">.</span><span class="n">shared_contacts</span><span class="p">()</span> <span class="k">if</span> <span class="n">c</span><span class="o">.</span><span class="n">conservation_score</span> <span class="o">&gt;=</span> <span class="mf">0.8</span>
+</span><span id="__span-13-5"><a id="__codelineno-13-5" name="__codelineno-13-5" href="#__codelineno-13-5"></a><span class="p">)</span>
+</span><span id="__span-13-6"><a id="__codelineno-13-6" name="__codelineno-13-6" href="#__codelineno-13-6"></a><span class="nb">print</span><span class="p">(</span><span class="n">by_type</span><span class="o">.</span><span class="n">most_common</span><span class="p">())</span>
+</span></code></pre></div>
+<h3 id="similarity-between-structures">Similarity between structures<a class="headerlink" href="#similarity-between-structures" title="Permanent link">&para;</a></h3>
+<p><code>calculate_network_similarity(a, b)</code> is the Jaccard index of two structures'
+contacts (alignment column pairs when aligned, full contact identities
+otherwise). <code>get_similarity_matrix()</code> gives every pair as a DataFrame.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-14-1"><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="nb">print</span><span class="p">(</span><span class="n">kin</span><span class="o">.</span><span class="n">calculate_network_similarity</span><span class="p">(</span><span class="s2">"protein1"</span><span class="p">,</span> <span class="s2">"protein2"</span><span class="p">))</span>
+</span><span id="__span-14-2"><a id="__codelineno-14-2" name="__codelineno-14-2" href="#__codelineno-14-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">kin</span><span class="o">.</span><span class="n">get_similarity_matrix</span><span class="p">()</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">2</span><span class="p">))</span>
+</span></code></pre></div>
+<h3 id="summary-tables-and-statistics">Summary, tables, and statistics<a class="headerlink" href="#summary-tables-and-statistics" title="Permanent link">&para;</a></h3>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-15-1"><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="nb">print</span><span class="p">(</span><span class="n">kin</span><span class="o">.</span><span class="n">summary</span><span class="p">(</span><span class="n">min_structures</span><span class="o">=</span><span class="mi">2</span><span class="p">))</span>
+</span><span id="__span-15-2"><a id="__codelineno-15-2" name="__codelineno-15-2" href="#__codelineno-15-2"></a>
+</span><span id="__span-15-3"><a id="__codelineno-15-3" name="__codelineno-15-3" href="#__codelineno-15-3"></a><span class="n">df</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">(</span><span class="n">min_structures</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+</span><span id="__span-15-4"><a id="__codelineno-15-4" name="__codelineno-15-4" href="#__codelineno-15-4"></a><span class="n">df</span><span class="o">.</span><span class="n">to_csv</span><span class="p">(</span><span class="s2">"shared_contacts.csv"</span><span class="p">,</span> <span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+</span><span id="__span-15-5"><a id="__codelineno-15-5" name="__codelineno-15-5" href="#__codelineno-15-5"></a>
+</span><span id="__span-15-6"><a id="__codelineno-15-6" name="__codelineno-15-6" href="#__codelineno-15-6"></a><span class="c1"># Shared contacts as dicts in one structure's numbering</span>
+</span><span id="__span-15-7"><a id="__codelineno-15-7" name="__codelineno-15-7" href="#__codelineno-15-7"></a><span class="k">for</span> <span class="n">row</span> <span class="ow">in</span> <span class="n">kin</span><span class="o">.</span><span class="n">project_to_structure</span><span class="p">(</span><span class="s2">"protein1"</span><span class="p">,</span> <span class="n">min_structures</span><span class="o">=</span><span class="mi">2</span><span class="p">)[:</span><span class="mi">3</span><span class="p">]:</span>
+</span><span id="__span-15-8"><a id="__codelineno-15-8" name="__codelineno-15-8" href="#__codelineno-15-8"></a>    <span class="nb">print</span><span class="p">(</span><span class="n">row</span><span class="p">)</span>
+</span><span id="__span-15-9"><a id="__codelineno-15-9" name="__codelineno-15-9" href="#__codelineno-15-9"></a>
+</span><span id="__span-15-10"><a id="__codelineno-15-10" name="__codelineno-15-10" href="#__codelineno-15-10"></a><span class="n">stats</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">analyze</span><span class="p">()</span>
+</span><span id="__span-15-11"><a id="__codelineno-15-11" name="__codelineno-15-11" href="#__codelineno-15-11"></a><span class="nb">print</span><span class="p">(</span><span class="n">stats</span><span class="p">[</span><span class="s2">"num_structures"</span><span class="p">],</span> <span class="n">stats</span><span class="p">[</span><span class="s2">"num_conserved"</span><span class="p">],</span> <span class="n">stats</span><span class="p">[</span><span class="s2">"n_shared"</span><span class="p">])</span>
+</span></code></pre></div>
+<p><code>summary()</code> lists the structures and their contact counts, the number of shared
+contacts, how many are in at least 80% and 50% of structures, and the ten most
+conserved, labelled by alignment columns (<code>MSA(45, 120) - hbond (3/3
+structures)</code>).</p>
+<p><code>to_dataframe()</code> columns:</p>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>msa_pos1</code>, <code>msa_pos2</code></td>
+<td>Alignment columns or ligand positions</td>
+</tr>
+<tr>
+<td><code>n_structures</code></td>
+<td>Structures with the contact</td>
+</tr>
+<tr>
+<td><code>conservation_score</code></td>
+<td>Fraction of structures</td>
+</tr>
+<tr>
+<td><code>dominant_type</code></td>
+<td>Most common interaction type</td>
+</tr>
+<tr>
+<td><code>structures</code></td>
+<td>Comma-separated structure IDs</td>
+</tr>
+</tbody>
+</table>
+<p><code>project_to_structure(id)</code> returns the shared contacts that structure has, as
+dicts with <code>res1</code>, <code>res2</code>, <code>type</code> (its own type), <code>conservation_score</code>, and
+<code>n_structures</code>. <code>analyze()</code> returns a dict with network statistics,
+<code>conserved_interactions</code>, <code>num_conserved</code>, <code>num_structures</code>,
+<code>conservation_threshold</code>, <code>aligned</code>, <code>similarity_matrix</code>, and, when aligned,
+<code>n_shared</code>.</p>
+<p>Each structure's own contact table is <code>kin.results[id].to_dataframe()</code>.</p>
+<h2 id="comparing-structures-side-by-side">Comparing structures side by side<a class="headerlink" href="#comparing-structures-side-by-side" title="Permanent link">&para;</a></h2>
+<h3 id="compare"><code>compare()</code><a class="headerlink" href="#compare" title="Permanent link">&para;</a></h3>
+<p><code>compare()</code> returns one row per aligned contact found in any structure, with
+the residues, type, and occupancy in each. It works for MD topologies (prmtop,
+psf, tpr) as well as PDB files.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-16-1"><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="n">table</span> <span class="o">=</span> <span class="n">states</span><span class="o">.</span><span class="n">compare</span><span class="p">(</span><span class="n">min_occupancy</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
+</span><span id="__span-16-2"><a id="__codelineno-16-2" name="__codelineno-16-2" href="#__codelineno-16-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">table</span><span class="p">[</span><span class="s2">"present_in"</span><span class="p">]</span><span class="o">.</span><span class="n">value_counts</span><span class="p">())</span>
+</span><span id="__span-16-3"><a id="__codelineno-16-3" name="__codelineno-16-3" href="#__codelineno-16-3"></a><span class="n">changed</span> <span class="o">=</span> <span class="n">table</span><span class="p">[</span><span class="n">table</span><span class="p">[</span><span class="s2">"type_changed"</span><span class="p">]]</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>present_in</code></td>
+<td><code>"all"</code> (<code>"both"</code> for two structures), <code>"&lt;id&gt; only"</code>, or the comma-separated IDs that have the contact</td>
+</tr>
+<tr>
+<td><code>ligand</code></td>
+<td><code>True</code> when either side is a ligand</td>
+</tr>
+<tr>
+<td><code>msa_pos1</code>, <code>msa_pos2</code></td>
+<td>Alignment columns or ligand positions</td>
+</tr>
+<tr>
+<td><code>&lt;id&gt;</code></td>
+<td>Residues in that structure, e.g. <code>ASN261-ASP299</code>; where the contact is absent, the residues at those columns (<code>-</code> at a gap)</td>
+</tr>
+<tr>
+<td><code>&lt;id&gt;_type</code></td>
+<td>Interaction type there; empty where absent</td>
+</tr>
+<tr>
+<td><code>&lt;id&gt;_occupancy</code></td>
+<td>Fraction of frames there; empty where absent</td>
+</tr>
+<tr>
+<td><code>type_changed</code></td>
+<td>Present in every structure, with more than one type</td>
+</tr>
+</tbody>
+</table>
+<p><code>structures=</code> limits the table to some structure IDs. A contact below
+<code>min_occupancy</code> in a structure counts as absent there.</p>
+<h3 id="subtract"><code>subtract()</code><a class="headerlink" href="#subtract" title="Permanent link">&para;</a></h3>
+<p><code>subtract(a, b)</code> gives the contacts of <code>a</code> that <code>b</code> lacks, as a
+<code>NetworkOperationResult</code> numbered for <code>a</code>. <code>a</code> and <code>b</code> can each be one
+structure ID or a list; with lists, it gives contacts found in any of <code>a</code> and
+none of <code>b</code>.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-17-1"><a id="__codelineno-17-1" name="__codelineno-17-1" href="#__codelineno-17-1"></a><span class="n">only_in_1</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">subtract</span><span class="p">(</span><span class="s2">"protein1"</span><span class="p">,</span> <span class="s2">"protein2"</span><span class="p">)</span>
+</span><span id="__span-17-2"><a id="__codelineno-17-2" name="__codelineno-17-2" href="#__codelineno-17-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">only_in_1</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>
+</span><span id="__span-17-3"><a id="__codelineno-17-3" name="__codelineno-17-3" href="#__codelineno-17-3"></a><span class="n">only_in_1</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"only_in_protein1.pml"</span><span class="p">)</span>   <span class="c1"># load protein1 in PyMOL</span>
+</span><span id="__span-17-4"><a id="__codelineno-17-4" name="__codelineno-17-4" href="#__codelineno-17-4"></a>
+</span><span id="__span-17-5"><a id="__codelineno-17-5" name="__codelineno-17-5" href="#__codelineno-17-5"></a><span class="n">df</span> <span class="o">=</span> <span class="n">only_in_1</span><span class="o">.</span><span class="n">to_dataframe</span><span class="p">()</span>
+</span><span id="__span-17-6"><a id="__codelineno-17-6" name="__codelineno-17-6" href="#__codelineno-17-6"></a><span class="nb">print</span><span class="p">(</span><span class="n">df</span><span class="p">[[</span><span class="s2">"res1_name"</span><span class="p">,</span> <span class="s2">"res1"</span><span class="p">,</span> <span class="s2">"res2_name"</span><span class="p">,</span> <span class="s2">"res2"</span><span class="p">,</span> <span class="s2">"type"</span><span class="p">,</span> <span class="s2">"distance"</span><span class="p">,</span> <span class="s2">"b_distance"</span><span class="p">]]</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
+</span></code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Argument</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>network_a</code>, <code>network_b</code></td>
+<td>required</td>
+<td>Structure ID, or list of IDs.</td>
+</tr>
+<tr>
+<td><code>name_a</code>, <code>name_b</code></td>
+<td>the IDs</td>
+<td>Labels for the result.</td>
+</tr>
+<tr>
+<td><code>match_type</code></td>
+<td><code>True</code></td>
+<td>Also require the same interaction type. A hydrophobic contact and a side-chain–side-chain van der Waals contact on the same columns still count as one. <code>False</code> matches by columns only, as <code>shared_contacts()</code> does.</td>
+</tr>
+<tr>
+<td><code>site_cutoff</code></td>
+<td>1.5</td>
+<td>Distance (Å) at which two waters are the same site.</td>
+</tr>
+<tr>
+<td><code>tolerance</code></td>
+<td><code>None</code></td>
+<td>Drop van der Waals and hydrophobic contacts whose <code>b_distance</code> is within the detector cutoff plus this many Å.</td>
+</tr>
+</tbody>
+</table>
+<p>The table has <code>msa_pos1</code>, <code>msa_pos2</code>, <code>res1</code>, <code>res2</code>, <code>res1_name</code>,
+<code>res2_name</code>, <code>res1_chain</code>, <code>res2_chain</code>, <code>type</code>, <code>distance</code>, <code>res1_part</code>,
+<code>res2_part</code>, <code>structure</code> (which structure of <code>a</code> it came from), <code>b_distance</code>,
+<code>b_structure</code>, and <code>source</code>. Unlike <code>kin.visualize()</code>, <code>visualize()</code> here
+writes the script to the path as given. See
+<a href="../network-operations/">Network operations</a> for other set operations.</p>
+<p>Waters, when the structures were analyzed with <code>include_waters=True</code>, are
+compared by position: the structures are superposed on CA atoms matched by
+alignment column, and a water matches one in the other structure within
+<code>site_cutoff</code>; its protein partner still matches by column. A topology without
+coordinates (prmtop, psf) uses the prepped PDB or PQR that contact analysis
+wrote beside it.</p>
+<h4 id="borderline-contacts">Borderline contacts<a class="headerlink" href="#borderline-contacts" title="Permanent link">&para;</a></h4>
+<p>Contacts are detected with hard cutoffs, so a contact can be "missing" from
+<code>b</code> only because the same residues sit a few hundredths of an Å past the cutoff
+there. Each subtracted protein contact reports <code>b_distance</code>, the closest
+distance between the residues on the same columns in <code>b</code>'s structure file,
+measured over the atoms the detector uses (side-chain carbons for hydrophobic
+contacts, the contact's main-chain or side-chain atoms otherwise).
+<code>b_structure</code> names the structure it came from. Both are <code>None</code> for ligand
+contacts, when there is no structure file, or when a column is a gap.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-18-1"><a id="__codelineno-18-1" name="__codelineno-18-1" href="#__codelineno-18-1"></a><span class="c1"># Drop van der Waals and hydrophobic contacts still within cutoff + 0.5 Å in protein2</span>
+</span><span id="__span-18-2"><a id="__codelineno-18-2" name="__codelineno-18-2" href="#__codelineno-18-2"></a><span class="n">only_in_1</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">subtract</span><span class="p">(</span><span class="s2">"protein1"</span><span class="p">,</span> <span class="s2">"protein2"</span><span class="p">,</span> <span class="n">tolerance</span><span class="o">=</span><span class="mf">0.5</span><span class="p">)</span>
+</span><span id="__span-18-3"><a id="__codelineno-18-3" name="__codelineno-18-3" href="#__codelineno-18-3"></a><span class="nb">print</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">df</span><span class="p">),</span> <span class="s2">"-&gt;"</span><span class="p">,</span> <span class="n">only_in_1</span><span class="o">.</span><span class="n">n_contacts</span><span class="p">)</span>
+</span></code></pre></div>
+<p><code>tolerance</code> never drops hydrogen bonds, salt bridges, or aromatic contacts,
+because those also depend on angles or chemistry.</p>
+<div class="admonition warning">
+<p class="admonition-title">Protonate every structure the same way</p>
+<p>A hydrogen bond depends on where the hydrogens were placed, so structures
+protonated with different tools can label the same contact a hydrogen bond
+in one and a van der Waals contact in the other, and <code>subtract()</code> reports it
+as a difference. See
+<a href="../../getting-started/preparing-inputs/#protonation">Preparing your system</a>.</p>
+</div>
+<h2 id="visualization">Visualization<a class="headerlink" href="#visualization" title="Permanent link">&para;</a></h2>
+<p><code>visualize()</code> writes the conserved contacts as PyMOL dashes and residue
+spheres, sized by conservation.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-19-1"><a id="__codelineno-19-1" name="__codelineno-19-1" href="#__codelineno-19-1"></a><span class="n">paths</span> <span class="o">=</span> <span class="n">kin</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"conserved_contacts.pml"</span><span class="p">,</span> <span class="n">structure</span><span class="o">=</span><span class="s2">"protein1"</span><span class="p">,</span> <span class="n">min_conservation</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
+</span><span id="__span-19-2"><a id="__codelineno-19-2" name="__codelineno-19-2" href="#__codelineno-19-2"></a><span class="nb">print</span><span class="p">(</span><span class="n">paths</span><span class="p">)</span>
+</span><span id="__span-19-3"><a id="__codelineno-19-3" name="__codelineno-19-3" href="#__codelineno-19-3"></a><span class="c1"># visualization/conserved_contacts_kin_conservation_interactions.pml</span>
+</span><span id="__span-19-4"><a id="__codelineno-19-4" name="__codelineno-19-4" href="#__codelineno-19-4"></a><span class="c1"># visualization/conserved_contacts_kin_conservation_residues.pml</span>
+</span><span id="__span-19-5"><a id="__codelineno-19-5" name="__codelineno-19-5" href="#__codelineno-19-5"></a>
+</span><span id="__span-19-6"><a id="__codelineno-19-6" name="__codelineno-19-6" href="#__codelineno-19-6"></a><span class="c1"># Every contact, sized by conservation</span>
+</span><span id="__span-19-7"><a id="__codelineno-19-7" name="__codelineno-19-7" href="#__codelineno-19-7"></a><span class="n">kin</span><span class="o">.</span><span class="n">visualize</span><span class="p">(</span><span class="s2">"full_network.pml"</span><span class="p">,</span> <span class="n">structure</span><span class="o">=</span><span class="s2">"protein1"</span><span class="p">,</span> <span class="n">min_conservation</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+</span></code></pre></div>
+<p>It draws <code>find_conserved_interactions(min_conservation, structure=...)</code> in that
+structure's numbering, so load that structure in PyMOL. Contacts the structure
+lacks are drawn on its residues at the same columns. An aligned network needs
+<code>structure=</code>. <code>min_conservation</code> defaults to <code>kin.conserved_threshold</code> (0.5).
+<code>color_by_type=False</code> draws every dash red, and <code>ligand_color_by</code> is passed to
+<code>export_interactions_to_pymol</code>. See <a href="../visualization/">Visualization</a>.</p>
+<h2 id="ppn-graphs">PPN graphs<a class="headerlink" href="#ppn-graphs" title="Permanent link">&para;</a></h2>
+<p>Conserved contacts alone do not let a path walk the backbone. To rank residues
+by betweenness or compute characteristic path length with peptide bonds
+included, project the network onto one structure as a <a href="../protein-path/">PPN</a>
+(<code>ProteinPathNetwork</code>):</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-20-1"><a id="__codelineno-20-1" name="__codelineno-20-1" href="#__codelineno-20-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProteinPathNetwork</span>
+</span><span id="__span-20-2"><a id="__codelineno-20-2" name="__codelineno-20-2" href="#__codelineno-20-2"></a>
+</span><span id="__span-20-3"><a id="__codelineno-20-3" name="__codelineno-20-3" href="#__codelineno-20-3"></a><span class="n">paths</span> <span class="o">=</span> <span class="n">ProteinPathNetwork</span><span class="o">.</span><span class="n">from_kin</span><span class="p">(</span><span class="n">kin</span><span class="p">,</span> <span class="n">topology</span><span class="o">=</span><span class="s2">"protein1.pdb"</span><span class="p">,</span> <span class="n">min_conservation</span><span class="o">=</span><span class="mf">0.8</span><span class="p">)</span>
+</span><span id="__span-20-4"><a id="__codelineno-20-4" name="__codelineno-20-4" href="#__codelineno-20-4"></a><span class="nb">print</span><span class="p">(</span><span class="n">paths</span><span class="o">.</span><span class="n">rank_nodes</span><span class="p">()</span><span class="o">.</span><span class="n">head</span><span class="p">())</span>
+</span></code></pre></div>
+<p>On an aligned network, <code>topology</code> must be one of the files the network was
+built from, or pass <code>structure="id"</code> to choose the numbering.</p>
+<h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
+<ul>
+<li><a href="../../concepts/conservation/">Conservation methods</a></li>
+<li><a href="../watcon/">Water networks (WatCon)</a> for conserved water sites</li>
+<li><a href="../network-operations/">Network operations</a> for set operations on networks</li>
+<li><a href="../visualization/">Visualization</a></li>
+<li><a href="../../examples/ptp-analysis/">PTP example</a></li>
+</ul>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+  <script>var tabs=__md_get("__tabs");if(Array.isArray(tabs))e:for(var set of document.querySelectorAll(".tabbed-set")){var labels=set.querySelector(".tabbed-labels");for(var tab of tabs)for(var label of labels.getElementsByTagName("label"))if(label.innerText.trim()===tab){var input=document.getElementById(label.htmlFor);input.checked=!0;continue e}}</script>
+
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+        
+<div class="md-social">
+  
+    
+    
+    
+    
+      
+      
+    
+    <a href="https://github.com/kamerlinlab/KINSHIP" target="_blank" rel="noopener" title="github.com" class="md-social__link">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M173.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6m-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3m44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9M252.8 8C114.1 8 8 113.3 8 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C436.2 457.8 504 362.9 504 252 504 113.3 391.5 8 252.8 8M105.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1m-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7m32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1m-11.4-14.7c-1.6 1-1.6 3.6 0 5.9s4.3 3.3 5.6 2.3c1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2"/></svg>
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+    
+  </body>
+</html>

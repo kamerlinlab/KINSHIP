@@ -6,11 +6,13 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="Unified framework for protein interaction network analysis combining KIN and KIF">
+        <meta name="description" content="Unified molecular interaction-network analysis for KIN, KIF, and WatCon workflows">
       
       
         <meta name="author" content="KINSHIP Developers">
       
+      
+        <link rel="canonical" href="https://kamerlinlab.github.io/KINSHIP/">
       
       
       
@@ -21,7 +23,7 @@
       
       
       <link rel="icon" href="assets/images/favicon.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.1">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
     
     
       
@@ -29,7 +31,7 @@
       
     
     
-      <link rel="stylesheet" href="assets/stylesheets/main.484c7ddc.min.css">
+      <link rel="stylesheet" href="assets/stylesheets/main.ec1eaa64.min.css">
       
         
         <link rel="stylesheet" href="assets/stylesheets/palette.ab4e12ef.min.css">
@@ -78,7 +80,7 @@
     <div data-md-component="skip">
       
         
-        <a href="#kinship-unified-protein-interaction-network-analysis" class="md-skip">
+        <a href="#kinship" class="md-skip">
           Skip to content
         </a>
       
@@ -86,10 +88,6 @@
     <div data-md-component="announce">
       
     </div>
-    
-      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
-        
-      </div>
     
     
       
@@ -292,6 +290,46 @@
     
     
       <li class="md-tabs__item">
+        <a href="concepts/interaction-types/" class="md-tabs__link">
+          
+  
+  
+  Concepts
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
+        <a href="examples/combined-workflows/" class="md-tabs__link">
+          
+  
+  
+  Examples
+
+        </a>
+      </li>
+    
+  
+
+      
+        
+  
+  
+  
+  
+    
+    
+      <li class="md-tabs__item">
         <a href="api/contacts/" class="md-tabs__link">
           
   
@@ -309,56 +347,18 @@
   
   
   
-    <li class="md-tabs__item">
-      <a href="architecture/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Architecture
-
-      </a>
-    </li>
-  
-
-      
-        
-  
-  
-  
-  
     
     
       <li class="md-tabs__item">
-        <a href="examples/ptp-analysis/" class="md-tabs__link">
+        <a href="development/architecture/" class="md-tabs__link">
           
   
   
-  Examples
+  Development
 
         </a>
       </li>
     
-  
-
-      
-        
-  
-  
-  
-  
-    <li class="md-tabs__item">
-      <a href="contributing/" class="md-tabs__link">
-        
-  
-  
-    
-  
-  Contributing
-
-      </a>
-    </li>
   
 
       
@@ -474,10 +474,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#overview" class="md-nav__link">
+  <a href="#high-level-usage-guide" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Overview
+        High-level usage guide
       
     </span>
   </a>
@@ -485,121 +485,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#key-features" class="md-nav__link">
+  <a href="#how-it-fits-together" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Key Features
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Key Features">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#comprehensive-contact-detection" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Comprehensive Contact Detection
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#kin-style-conservation-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        KIN-style Conservation Analysis
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#kif-style-statistical-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        KIF-style Statistical Analysis
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="KIF-style Statistical Analysis">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#regression-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Regression Analysis
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#classification-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Classification Analysis
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#network-operations" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Network Operations
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ligand-interaction-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Ligand Interaction Analysis
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#visualization" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Visualization
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#quick-example" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Quick Example
+        How it fits together
       
     </span>
   </a>
@@ -607,10 +496,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#when-to-use-what" class="md-nav__link">
+  <a href="#whats-new" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When to Use What?
+        What's new?
       
     </span>
   </a>
@@ -618,21 +507,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#architecture" class="md-nav__link">
+  <a href="#before-you-start" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Architecture
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#getting-started" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Getting Started
+        Before you start
       
     </span>
   </a>
@@ -755,6 +633,62 @@
     
   
     Quick Start
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="getting-started/preparing-inputs/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Preparing Your System
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="getting-started/troubleshooting/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Tips and Troubleshooting
   
 
     
@@ -892,14 +826,14 @@
   
   
     <li class="md-nav__item">
-      <a href="user-guide/shared-network/" class="md-nav__link">
+      <a href="user-guide/kin/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Shared Network Analysis (KIN)
+    Shared Networks (KIN)
   
 
     
@@ -920,14 +854,14 @@
   
   
     <li class="md-nav__item">
-      <a href="user-guide/regression/" class="md-nav__link">
+      <a href="user-guide/kif/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Regression Analysis (KIF)
+    Key Interactions (KIF)
   
 
     
@@ -948,14 +882,70 @@
   
   
     <li class="md-nav__item">
-      <a href="user-guide/classification/" class="md-nav__link">
+      <a href="user-guide/watcon/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Classification Analysis (KIF)
+    Water Networks (WatCon)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="user-guide/protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Protein Paths (PPN)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="user-guide/ligands/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligands
   
 
     
@@ -1004,62 +994,6 @@
   
   
     <li class="md-nav__item">
-      <a href="user-guide/ligand/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Ligand Interactions
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="user-guide/ligand-integration/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Protein-Ligand Complex Analysis
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
       <a href="user-guide/visualization/" class="md-nav__link">
         
   
@@ -1068,6 +1002,34 @@
     
   
     Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="user-guide/saving-loading/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Saving and Loading
   
 
     
@@ -1120,7 +1082,7 @@
   <span class="md-ellipsis">
     
   
-    API Reference
+    Concepts
   
 
     
@@ -1136,7 +1098,7 @@
             <span class="md-nav__icon md-icon"></span>
             
   
-    API Reference
+    Concepts
   
 
           </label>
@@ -1149,14 +1111,14 @@
   
   
     <li class="md-nav__item">
-      <a href="api/contacts/" class="md-nav__link">
+      <a href="concepts/interaction-types/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Contacts Module
+    Interaction Types
   
 
     
@@ -1177,98 +1139,14 @@
   
   
     <li class="md-nav__item">
-      <a href="api/analysis/" class="md-nav__link">
+      <a href="concepts/conservation/" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Analysis Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="api/kin/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    KIN Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="api/ligand/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Ligand Module
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-              
-            
-              
-                
-  
-  
-  
-  
-    <li class="md-nav__item">
-      <a href="api/visualization/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Visualization Module
+    Conservation Methods
   
 
     
@@ -1295,33 +1173,6 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="architecture/" class="md-nav__link">
-        
-  
-  
-  <span class="md-ellipsis">
-    
-  
-    Architecture
-  
-
-    
-  </span>
-  
-  
-
-      </a>
-    </li>
-  
-
-    
-      
-      
-  
-  
-  
-  
     
     
     
@@ -1338,10 +1189,10 @@
         
           
         
-        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_5" >
         
           
-          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+          <label class="md-nav__link" for="__nav_5" id="__nav_5_label" tabindex="0">
             
   
   
@@ -1359,8 +1210,8 @@
             <span class="md-nav__icon md-icon"></span>
           </label>
         
-        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
-          <label class="md-nav__title" for="__nav_6">
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_5_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_5">
             <span class="md-nav__icon md-icon"></span>
             
   
@@ -1369,6 +1220,34 @@
 
           </label>
           <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="examples/combined-workflows/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Combined Workflows
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
             
               
                 
@@ -1411,8 +1290,459 @@
   
   
   
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_6" >
+        
+          
+          <label class="md-nav__link" for="__nav_6" id="__nav_6_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    API Reference
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_6_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_6">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    API Reference
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
     <li class="md-nav__item">
-      <a href="contributing/" class="md-nav__link">
+      <a href="api/contacts/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="api/analysis/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Analysis
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="api/kin/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="api/kif/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    KIF
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="api/watcon/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    WatCon
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="api/protein-path/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    PPN
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="api/ligand/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Ligand
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="api/visualization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Visualization
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="api/core/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Core
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="api/chemistry/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Chemistry and Preparation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+      
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--nested">
+      
+        
+        
+          
+        
+        <input class="md-nav__toggle md-toggle md-toggle--indeterminate" type="checkbox" id="__nav_7" >
+        
+          
+          <label class="md-nav__link" for="__nav_7" id="__nav_7_label" tabindex="0">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development
+  
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_7_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_7">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Development
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/architecture/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Architecture
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/contacts-module/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Contacts Module
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/contributing/" class="md-nav__link">
         
   
   
@@ -1428,6 +1758,42 @@
   
 
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="development/migration-v0.2/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Migration Guide (v0.2)
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -1459,10 +1825,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#overview" class="md-nav__link">
+  <a href="#high-level-usage-guide" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Overview
+        High-level usage guide
       
     </span>
   </a>
@@ -1470,121 +1836,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#key-features" class="md-nav__link">
+  <a href="#how-it-fits-together" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Key Features
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="Key Features">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#comprehensive-contact-detection" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Comprehensive Contact Detection
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#kin-style-conservation-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        KIN-style Conservation Analysis
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#kif-style-statistical-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        KIF-style Statistical Analysis
-      
-    </span>
-  </a>
-  
-    <nav class="md-nav" aria-label="KIF-style Statistical Analysis">
-      <ul class="md-nav__list">
-        
-          <li class="md-nav__item">
-  <a href="#regression-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Regression Analysis
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#classification-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Classification Analysis
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#network-operations" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Network Operations
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#ligand-interaction-analysis" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Ligand Interaction Analysis
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#visualization" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Visualization
-      
-    </span>
-  </a>
-  
-</li>
-        
-      </ul>
-    </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#quick-example" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Quick Example
+        How it fits together
       
     </span>
   </a>
@@ -1592,10 +1847,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#when-to-use-what" class="md-nav__link">
+  <a href="#whats-new" class="md-nav__link">
     <span class="md-ellipsis">
       
-        When to Use What?
+        What's new?
       
     </span>
   </a>
@@ -1603,21 +1858,10 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#architecture" class="md-nav__link">
+  <a href="#before-you-start" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Architecture
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#getting-started" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Getting Started
+        Before you start
       
     </span>
   </a>
@@ -1655,221 +1899,200 @@
   
 
 
-<h1 id="kinship-unified-protein-interaction-network-analysis">KINSHIP - Unified Protein Interaction Network Analysis<a class="headerlink" href="#kinship-unified-protein-interaction-network-analysis" title="Permanent link">&para;</a></h1>
-<div align="center">
-  <p><strong>Combining KIN and KIF for comprehensive protein interaction network analysis</strong></p>
-</div>
+<h1 id="kinship">KINSHIP<a class="headerlink" href="#kinship" title="Permanent link">&para;</a></h1>
+<p align="center">
+  <img src="images/kinship_toc.png" alt="KINSHIP: a protein surrounded by water molecules, branching into KIF, KIN, WatCon, and PPN" width="400">
+</p>
 
-<hr />
-<p>KINSHIP is a unified Python package that combines the capabilities of <a href="https://github.com/kamerlinlab/KIN">KIN (Key Interaction Networks)</a> and <a href="https://github.com/kamerlinlab/KIF">KIF (Key Interactions Finder)</a> in an object-oriented framework for analyzing protein interaction networks.</p>
-<h2 id="overview">Overview<a class="headerlink" href="#overview" title="Permanent link">&para;</a></h2>
-<p>KINSHIP provides a comprehensive system for analyzing non-covalent interaction networks in proteins:</p>
+<p>KINSHIP analyzes non-covalent interaction networks in macromolecules, including proteins, nucleic acids, including nearby waters and
+ligands. It brings
+<a href="https://github.com/kamerlinlab/KIN">KIN</a> (Key Interaction Networks),
+<a href="https://github.com/kamerlinlab/KIF">KIF</a> (Key Interactions Finder), and
+<a href="https://doi.org/10.1021/jacsau.5c00447">WatCon</a> together into one unified software for comprehensive interaction analysis.</p>
+<p><a class="md-button md-button--primary" href="getting-started/installation/">Install</a>
+<a class="md-button" href="getting-started/quickstart/">Quick start</a></p>
+<h2 id="high-level-usage-guide">High-level usage guide<a class="headerlink" href="#high-level-usage-guide" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
-<th>Analysis Type</th>
-<th>Description</th>
-<th>Origin</th>
+<th>Question</th>
+<th>Analysis</th>
+<th>Page</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>Contact Analysis</strong></td>
-<td>Detect 6 types of molecular interactions with binary or continuous scoring</td>
-<td>Core</td>
+<td>Which noncovalent interactions are present in a structure/trajectory?</td>
+<td>Contact analysis</td>
+<td><a href="user-guide/contacts/">Contacts</a>, <a href="user-guide/trajectory/">Trajectories</a></td>
 </tr>
 <tr>
-<td><strong>Shared Network (KIN)</strong></td>
-<td>Identify evolutionarily conserved interactions across protein families using MSA-based alignment</td>
-<td>KIN</td>
+<td>Which contacts are conserved across homologs, and which differ?</td>
+<td>Shared networks (KIN)</td>
+<td><a href="user-guide/kin/">Shared networks</a></td>
 </tr>
 <tr>
-<td><strong>Regression Analysis (KIF)</strong></td>
-<td>Identify key interactions correlated with continuous collective variables</td>
-<td>KIF</td>
+<td>Which contacts guide a conformational change or separate two states?</td>
+<td>Key interactions (KIF)</td>
+<td><a href="user-guide/kif/">Key interactions</a></td>
 </tr>
 <tr>
-<td><strong>Classification Analysis (KIF)</strong></td>
-<td>Identify interactions that discriminate between conformational states</td>
-<td>KIF</td>
+<td>Where are conserved water locations, and which residues interact most strongly with water molecules?</td>
+<td>Water networks (WatCon)</td>
+<td><a href="user-guide/watcon/">Water networks</a></td>
 </tr>
 <tr>
-<td><strong>Ligand Analysis</strong></td>
-<td>Protein-ligand interactions with AP-Net SAPT0 energy decomposition</td>
-<td>Extended</td>
+<td>Which residues carry communication from distal sites to a functional site?</td>
+<td>Protein paths (PPN)</td>
+<td><a href="user-guide/protein-path/">Protein paths</a></td>
 </tr>
 <tr>
-<td><strong>Network Operations</strong></td>
-<td>Set operations (union, intersection, difference) on contact networks</td>
-<td>Extended</td>
+<td>What interactions occur involving a ligand, and how strongly does a ligand interact each residue?</td>
+<td>Ligand contacts and AP-Net energies</td>
+<td><a href="user-guide/ligands/">Ligands</a></td>
+</tr>
+<tr>
+<td>How do two networks differ?</td>
+<td>Network operations</td>
+<td><a href="user-guide/network-operations/">Network operations</a></td>
 </tr>
 </tbody>
 </table>
-<h2 id="key-features">Key Features<a class="headerlink" href="#key-features" title="Permanent link">&para;</a></h2>
-<h3 id="comprehensive-contact-detection"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M7.27 10 9 7h5.42l1.16-2-.08-.5A1.5 1.5 0 0 1 17 3a1.5 1.5 0 0 1 1.5 1.5c0 .71-.5 1.31-1.17 1.46l-.96 1.67L17.73 10l.86-1.5-.09-.5A1.5 1.5 0 0 1 20 6.5 1.5 1.5 0 0 1 21.5 8c0 .71-.5 1.3-1.15 1.46L18.89 12l1.73 3c.77.07 1.38.71 1.38 1.5a1.5 1.5 0 0 1-1.5 1.5 1.5 1.5 0 0 1-1.5-1.5v-.26L17.73 14l-1.36 2.37.96 1.67a1.5 1.5 0 0 1 1.17 1.46A1.5 1.5 0 0 1 17 21a1.5 1.5 0 0 1-1.5-1.5l.08-.5-1.16-2h-3.84l-1.16 2 .08.5A1.5 1.5 0 0 1 8 21a1.5 1.5 0 0 1-1.5-1.5c0-.71.5-1.31 1.17-1.46l.96-1.67L4.38 9C3.61 8.93 3 8.29 3 7.5A1.5 1.5 0 0 1 4.5 6 1.5 1.5 0 0 1 6 7.5v.26zm2.88-1-1.73 3 1.73 3h4.7l1.73-3-1.73-3z"/></svg></span> Comprehensive Contact Detection<a class="headerlink" href="#comprehensive-contact-detection" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>6 interaction types</strong>: salt bridges, hydrogen bonds, hydrophobic, π-π stacking, cation-π, van der Waals</li>
-<li><strong>Binary scoring</strong>: Presence/absence (KIN-style)</li>
-<li><strong>Sigmoid scoring</strong>: Distance-based continuous (KIF-style)</li>
-<li><strong>Full trajectory support</strong> with MDAnalysis</li>
-</ul>
-<h3 id="kin-style-conservation-analysis"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 2h2v2c0 1.44.68 2.61 1.88 3.78.86.83 2.01 1.63 3.21 2.42l-1.83 1.19C8.27 10.72 7.31 10 6.5 9.21 5.07 7.82 4 6.1 4 4zm14 0h2v2c0 2.1-1.07 3.82-2.5 5.21-1.41 1.38-3.21 2.52-4.96 3.63-1.75 1.12-3.45 2.21-4.66 3.38C6.68 17.39 6 18.56 6 20v2H4v-2c0-2.1 1.07-3.82 2.5-5.21 1.41-1.38 3.21-2.52 4.96-3.63 1.75-1.12 3.45-2.21 4.66-3.38C17.32 6.61 18 5.44 18 4zm-3.26 10.61c.99.67 1.95 1.39 2.76 2.18C18.93 16.18 20 17.9 20 20v2h-2v-2c0-1.44-.68-2.61-1.88-3.78-.86-.83-2.01-1.63-3.21-2.42zM7 3h10v1l-.06.5H7.06L7 4zm.68 3h8.64c-.24.34-.52.69-.9 1.06l-.51.44H9.07l-.49-.44c-.38-.37-.66-.72-.9-1.06m1.41 10.5h5.84l.49.44c.38.37.66.72.9 1.06H7.68c.24-.34.52-.69.9-1.06zm-2.03 3h9.88l.06.5v1H7v-1z"/></svg></span> KIN-style Conservation Analysis<a class="headerlink" href="#kin-style-conservation-analysis" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>MSA-based alignment</strong>: MUSCLE integration for sequence alignment across homologs</li>
-<li><strong>Multi-structure comparison</strong>: Analyze contacts across protein families</li>
-<li><strong>Conservation metrics</strong>: Quantify interaction conservation (0-100%)</li>
-<li><strong>Network categories</strong>:<ul>
-<li><strong>Conserved network</strong>: Contacts present in all/most structures</li>
-<li><strong>Shared contacts</strong>: Contacts in ≥N structures</li>
-<li><strong>Unique contacts</strong>: Structure-specific interactions</li>
-<li><strong>Missing contacts</strong>: Contacts absent from specific structures</li>
-</ul>
-</li>
-</ul>
-<h3 id="kif-style-statistical-analysis"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m16 11.78 4.24-7.33 1.73 1-5.23 9.05-6.51-3.75L5.46 19H22v2H2V3h2v14.54L9.5 8z"/></svg></span> KIF-style Statistical Analysis<a class="headerlink" href="#kif-style-statistical-analysis" title="Permanent link">&para;</a></h3>
-<h4 id="regression-analysis">Regression Analysis<a class="headerlink" href="#regression-analysis" title="Permanent link">&para;</a></h4>
-<p>Identify interactions correlated with conformational changes:</p>
-<ul>
-<li><strong>Linear (Pearson) correlation</strong>: Between contact scores and collective variables</li>
-<li><strong>Mutual information</strong>: Capture non-linear relationships</li>
-<li><strong>Built-in CV extraction</strong>: RMSD, distances, angles, dihedrals, radius of gyration</li>
-</ul>
-<h4 id="classification-analysis">Classification Analysis<a class="headerlink" href="#classification-analysis" title="Permanent link">&para;</a></h4>
-<p>Identify interactions that discriminate between conformational states:</p>
-<ul>
-<li><strong>Jensen-Shannon distance</strong>: Measure distribution divergence between states</li>
-<li><strong>Mutual information</strong>: Quantify state-discriminating power</li>
-<li><strong>Per-class statistics</strong>: Mean, std, occupancy for each state</li>
-</ul>
-<h3 id="network-operations"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 5a7 7 0 0 0-7 7 7 7 0 0 0 7 7c1.04 0 2.06-.24 3-.68.94.44 1.96.68 3 .68a7 7 0 0 0 7-7 7 7 0 0 0-7-7c-1.04 0-2.06.24-3 .68-.94-.44-1.96-.68-3-.68m0 2c.34 0 .67.03 1 .1-1.28 1.31-2 3.07-2 4.9s.72 3.59 2 4.89c-.33.07-.66.11-1 .11a5 5 0 0 1-5-5 5 5 0 0 1 5-5m6 0a5 5 0 0 1 5 5 5 5 0 0 1-5 5c-.34 0-.67-.03-1-.1 1.28-1.31 2-3.07 2-4.9s-.72-3.59-2-4.89c.33-.07.66-.11 1-.11"/></svg></span> Network Operations<a class="headerlink" href="#network-operations" title="Permanent link">&para;</a></h3>
-<p>Perform set-like operations on contact networks:</p>
-<ul>
-<li><strong>Subtraction (A - B)</strong>: Find contacts unique to network A</li>
-<li><strong>Union (A ∪ B)</strong>: Combine all contacts from multiple networks</li>
-<li><strong>Intersection (A ∩ B)</strong>: Find contacts common to all networks</li>
-<li><strong>Symmetric Difference</strong>: Contacts unique to either network</li>
-</ul>
-<h3 id="ligand-interaction-analysis"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 22a3 3 0 0 1-3-3c0-.6.18-1.16.5-1.63L9 7.81V6a1 1 0 0 1-1-1V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1v1.81l5.5 9.56c.32.47.5 1.03.5 1.63a3 3 0 0 1-3 3zm-1-3a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1c0-.21-.07-.41-.18-.57l-2.29-3.96L14 17l-5.07-5.07-3.75 6.5c-.11.16-.18.36-.18.57m8-9a1 1 0 0 0-1 1 1 1 0 0 0 1 1 1 1 0 0 0 1-1 1 1 0 0 0-1-1"/></svg></span> Ligand Interaction Analysis<a class="headerlink" href="#ligand-interaction-analysis" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>AP-Net SAPT0 energy decomposition</strong> for protein-ligand contacts</li>
-<li><strong>Energy components</strong>: Electrostatic, exchange, induction, dispersion</li>
-<li><strong>Automatic classification</strong>: Hydrogen bonds, π-stacking, hydrophobic, etc.</li>
-<li><strong>SAPT-based visualization</strong>: Color contacts by dominant energy component</li>
-</ul>
-<h3 id="visualization"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 9a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3m0 8a5 5 0 0 1-5-5 5 5 0 0 1 5-5 5 5 0 0 1 5 5 5 5 0 0 1-5 5m0-12.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5"/></svg></span> Visualization<a class="headerlink" href="#visualization" title="Permanent link">&para;</a></h3>
-<ul>
-<li><strong>PyMOL script generation</strong> with interaction-type coloring</li>
-<li><strong>Conservation-weighted edges</strong> for shared network visualization</li>
-<li><strong>Customizable representations</strong> for publication-ready figures</li>
-</ul>
-<h2 id="quick-example">Quick Example<a class="headerlink" href="#quick-example" title="Permanent link">&para;</a></h2>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.contacts</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContactAnalyzer</span>
-</span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.kin</span><span class="w"> </span><span class="kn">import</span> <span class="n">SharedNetworkAnalyzer</span>
-</span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a><span class="kn">from</span><span class="w"> </span><span class="nn">kinship.analysis</span><span class="w"> </span><span class="kn">import</span> <span class="n">ClassificationAnalyzer</span>
-</span><span id="__span-0-4"><a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a>
-</span><span id="__span-0-5"><a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="c1"># 1. Basic contact analysis</span>
-</span><span id="__span-0-6"><a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="n">analyzer</span> <span class="o">=</span> <span class="n">ContactAnalyzer</span><span class="p">(</span><span class="n">scoring</span><span class="o">=</span><span class="s2">&quot;binary&quot;</span><span class="p">)</span>
-</span><span id="__span-0-7"><a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="n">result</span> <span class="o">=</span> <span class="n">analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span><span class="s2">&quot;protein.pdb&quot;</span><span class="p">)</span>
-</span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Detected </span><span class="si">{</span><span class="n">result</span><span class="o">.</span><span class="n">n_interactions</span><span class="si">}</span><span class="s2"> interactions&quot;</span><span class="p">)</span>
-</span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a>
-</span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="c1"># 2. Conservation analysis (KIN-style)</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="n">shared_analyzer</span> <span class="o">=</span> <span class="n">SharedNetworkAnalyzer</span><span class="p">()</span>
-</span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="n">shared_result</span> <span class="o">=</span> <span class="n">shared_analyzer</span><span class="o">.</span><span class="n">analyze</span><span class="p">(</span>
-</span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">pdb_files</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;prot1.pdb&quot;</span><span class="p">,</span> <span class="s2">&quot;prot2.pdb&quot;</span><span class="p">,</span> <span class="s2">&quot;prot3.pdb&quot;</span><span class="p">],</span>
-</span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">min_structures</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-</span><span id="__span-0-15"><a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="p">)</span>
-</span><span id="__span-0-16"><a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="n">conserved</span> <span class="o">=</span> <span class="n">shared_result</span><span class="o">.</span><span class="n">get_highly_conserved</span><span class="p">(</span><span class="n">min_fraction</span><span class="o">=</span><span class="mf">1.0</span><span class="p">)</span>
-</span><span id="__span-0-17"><a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Fully conserved: </span><span class="si">{</span><span class="nb">len</span><span class="p">(</span><span class="n">conserved</span><span class="p">)</span><span class="si">}</span><span class="s2"> contacts&quot;</span><span class="p">)</span>
-</span><span id="__span-0-18"><a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>
-</span><span id="__span-0-19"><a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="c1"># 3. Classification analysis (KIF-style)</span>
-</span><span id="__span-0-20"><a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="n">classifier</span> <span class="o">=</span> <span class="n">ClassificationAnalyzer</span><span class="p">(</span>
-</span><span id="__span-0-21"><a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a>    <span class="n">results</span><span class="o">=</span><span class="p">{</span><span class="s2">&quot;StateA&quot;</span><span class="p">:</span> <span class="n">traj_a_result</span><span class="p">,</span> <span class="s2">&quot;StateB&quot;</span><span class="p">:</span> <span class="n">traj_b_result</span><span class="p">},</span>
-</span><span id="__span-0-22"><a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a>    <span class="n">class_names</span><span class="o">=</span><span class="p">[</span><span class="s2">&quot;StateA&quot;</span><span class="p">,</span> <span class="s2">&quot;StateB&quot;</span><span class="p">]</span>
-</span><span id="__span-0-23"><a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="p">)</span>
-</span><span id="__span-0-24"><a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="n">js</span> <span class="o">=</span> <span class="n">classifier</span><span class="o">.</span><span class="n">calc_js_distances</span><span class="p">()</span>
-</span><span id="__span-0-25"><a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="n">top_discriminating</span> <span class="o">=</span> <span class="n">classifier</span><span class="o">.</span><span class="n">get_top_interactions</span><span class="p">(</span><span class="n">n</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
-</span></code></pre></div>
-<h2 id="when-to-use-what">When to Use What?<a class="headerlink" href="#when-to-use-what" title="Permanent link">&para;</a></h2>
+<h2 id="how-it-fits-together">How it fits together<a class="headerlink" href="#how-it-fits-together" title="Permanent link">&para;</a></h2>
+<pre class="mermaid"><code>flowchart LR
+    input["Structure or&lt;br/&gt;Trajectory"] --&gt; analyzer["ContactAnalyzer"]
+    analyzer --&gt; result["ContactResult"]
+    result --&gt; kin["KINNetwork"]
+    result --&gt; kif["KIFNetwork"]
+    result --&gt; watcon["WatConNetwork"]
+    result --&gt; path["ProteinPathNetwork"]
+    kin --&gt; out["Tables, Graph mMtrics,&lt;br/&gt;PyMOL Scripts"]
+    kif --&gt; out
+    watcon --&gt; out
+    path --&gt; out</code></pre>
+<p><code>ContactAnalyzer</code> finds the contacts in a structure or trajectory and returns a
+<code>ContactResult</code>. Every network is built from those results, so a network can
+be created directly from MDAnalysis-readable inputs or from contacts computed and saved earlier. Every network has the same graph metrics and
+writes PyMOL scripts with <code>visualize()</code>.</p>
+<h2 id="whats-new">What's new?<a class="headerlink" href="#whats-new" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
-<th>Analysis Type</th>
-<th>Use Case</th>
+<th></th>
+<th>KIN</th>
+<th>KIF</th>
+<th>WatCon</th>
+<th>KINSHIP</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><strong>Contact Analysis</strong></td>
-<td>Single structure analysis, contact detection</td>
+<td>Contact detection</td>
+<td>MDAnalysis</td>
+<td>PyContact</td>
+<td>Water hydrogen bonds</td>
+<td>Built in, fast or detailed</td>
 </tr>
 <tr>
-<td><strong>Trajectory Analysis</strong></td>
-<td>MD simulations, dynamic contacts, occupancy</td>
+<td>Interaction types</td>
+<td>6</td>
+<td>4</td>
+<td>Water contacts</td>
+<td>6, plus base pairing and base stacking</td>
 </tr>
 <tr>
-<td><strong>Shared Network (KIN)</strong></td>
-<td>Finding conserved contacts across homologs</td>
+<td>Molecules</td>
+<td>Protein</td>
+<td>Protein</td>
+<td>Protein, water</td>
+<td>Protein, DNA/RNA, named ligands, water, water sites</td>
 </tr>
 <tr>
-<td><strong>Regression (KIF)</strong></td>
-<td>Correlating contacts with conformational changes</td>
+<td>Scoring</td>
+<td>Binary</td>
+<td>Continuous</td>
+<td>Continuous</td>
+<td>Binary or continuous</td>
 </tr>
 <tr>
-<td><strong>Classification (KIF)</strong></td>
-<td>Identifying state-discriminating contacts</td>
+<td>Conservation across homologs</td>
+<td>Sequence alignment</td>
+<td>—</td>
+<td>—</td>
+<td>Sequence or structural alignment</td>
 </tr>
 <tr>
-<td><strong>Network Operations</strong></td>
-<td>Comparing networks, finding unique/common contacts</td>
+<td>Conserved water sites</td>
+<td>—</td>
+<td>—</td>
+<td>Yes</td>
+<td>Yes</td>
 </tr>
 <tr>
-<td><strong>Ligand Analysis</strong></td>
-<td>Protein-ligand binding site characterization</td>
+<td>Regression and classification</td>
+<td>—</td>
+<td>Yes</td>
+<td>—</td>
+<td>Yes, for contacts and water sites</td>
+</tr>
+<tr>
+<td>Graph metrics</td>
+<td>—</td>
+<td>—</td>
+<td>Yes</td>
+<td>Every network</td>
+</tr>
+<tr>
+<td>Network set operations</td>
+<td>Manual</td>
+<td>Manual</td>
+<td>—</td>
+<td>Built in, alignment-aware</td>
+</tr>
+<tr>
+<td>PPN communication</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Ligand SAPT0 energies</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>AP-Net</td>
 </tr>
 </tbody>
 </table>
-<h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Permanent link">&para;</a></h2>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>kinship/
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>├── contacts/              # Contact detection and analysis
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>│   ├── ContactAnalyzer    # Main analyzer class
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>│   ├── ContactResult      # Results container
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>│   ├── InteractionType    # 6 interaction types
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>│   ├── Scorers            # BinaryScorer, SigmoidScorer
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>│   └── Detectors          # Specialized detectors
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>│
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>├── analysis/              # Statistical analysis (KIF-style)
-</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>│   ├── RegressionAnalyzer # Correlation with CVs
-</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>│   ├── ClassificationAnalyzer # State discrimination
-</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>│   └── collective_variables # CV extraction
-</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>│
-</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>├── kin/                   # Conservation analysis (KIN-style)
-</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>│   ├── SharedNetworkAnalyzer # MSA-based analysis
-</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>│   └── SharedNetworkResult   # Results with mapping
-</span><span id="__span-1-17"><a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>│
-</span><span id="__span-1-18"><a id="__codelineno-1-18" name="__codelineno-1-18" href="#__codelineno-1-18"></a>├── alignment/             # Sequence alignment
-</span><span id="__span-1-19"><a id="__codelineno-1-19" name="__codelineno-1-19" href="#__codelineno-1-19"></a>│   ├── MSAAligner         # MUSCLE interface
-</span><span id="__span-1-20"><a id="__codelineno-1-20" name="__codelineno-1-20" href="#__codelineno-1-20"></a>│   └── ResidueMapper      # MSA position mapping
-</span><span id="__span-1-21"><a id="__codelineno-1-21" name="__codelineno-1-21" href="#__codelineno-1-21"></a>│
-</span><span id="__span-1-22"><a id="__codelineno-1-22" name="__codelineno-1-22" href="#__codelineno-1-22"></a>├── ligand/                # Ligand interaction analysis
-</span><span id="__span-1-23"><a id="__codelineno-1-23" name="__codelineno-1-23" href="#__codelineno-1-23"></a>│   ├── APNetPredictor     # SAPT0 predictions
-</span><span id="__span-1-24"><a id="__codelineno-1-24" name="__codelineno-1-24" href="#__codelineno-1-24"></a>│   └── LigandInteractionAnalyzer
-</span><span id="__span-1-25"><a id="__codelineno-1-25" name="__codelineno-1-25" href="#__codelineno-1-25"></a>│
-</span><span id="__span-1-26"><a id="__codelineno-1-26" name="__codelineno-1-26" href="#__codelineno-1-26"></a>└── visualization/         # Output generation
-</span><span id="__span-1-27"><a id="__codelineno-1-27" name="__codelineno-1-27" href="#__codelineno-1-27"></a>    ├── pymol_export       # PyMOL scripts
-</span><span id="__span-1-28"><a id="__codelineno-1-28" name="__codelineno-1-28" href="#__codelineno-1-28"></a>    └── network_operations # Set operations
-</span></code></pre></div>
-<h2 id="getting-started">Getting Started<a class="headerlink" href="#getting-started" title="Permanent link">&para;</a></h2>
-<p>Ready to start using KINSHIP? Check out the <a href="getting-started/installation/">Installation Guide</a> and <a href="getting-started/quickstart/">Quick Start Tutorial</a>.</p>
+<p>Contacts are computed directly when a network is built, so no contact file
+needs to be written first (although contacts can be saved for faster analyses later). PyMOL output uses the same format and colors for
+every network.</p>
+<h2 id="before-you-start">Before you start<a class="headerlink" href="#before-you-start" title="Permanent link">&para;</a></h2>
+<p>Read <a href="getting-started/preparing-inputs/">Preparing your system</a>. </p>
+<p>Non-comprehensive specifics to keep in mind:
+* Structures require hydrogens
+* Trajectories need whole molecules (fix periodic
+boundaries first)
+* Ligands are analyzed only when named with <code>ligands=</code>
+* Fast trajectory path requires a topology with charges.</p>
 <h2 id="citation">Citation<a class="headerlink" href="#citation" title="Permanent link">&para;</a></h2>
-<p>If you use KINSHIP in your research, please cite:</p>
-<p><strong>For KIN functionality:</strong></p>
+<p>If you use KINSHIP, please cite the relevant literature.</p>
+<p><strong>KIN</strong></p>
 <blockquote>
-<p>Yehorova, D., Crean, R. M., Kasson, P. M., &amp; Kamerlin, S. C. L. (2024). "Friends and relatives: insight into conformational regulation from orthologues and evolutionary lineages using KIF and KIN." <em>Faraday Discussions</em>, 252, 341-353.</p>
+<p>Yehorova, D., Crean, R. M., Kasson, P. M., &amp; Kamerlin, S. C. L. "Key Interaction Networks: Identifying Evolutionarily Conserved Non-Covalent Interaction Networks Across Protein Families."</p>
+<p>Yehorova, D., Crean, R. M., Kasson, P. M., &amp; Kamerlin, S. C. L. (2024). "Friends and relatives: insight into conformational regulation from orthologues and evolutionary lineages using KIF and KIN." <em>Faraday Discussions</em>, 252, 341–353.</p>
 </blockquote>
-<p><strong>For KIF functionality:</strong></p>
+<p><strong>KIF</strong></p>
 <blockquote>
-<p>Crean, R. M., et al. "Key Interactions Finder (KIF): A program to identify the key molecular interactions that regulate protein conformational changes"</p>
+<p>Crean, R. M., et al. "Key Interactions Finder (KIF): A program to identify the key molecular interactions that regulate protein conformational changes."</p>
 </blockquote>
+<p><strong>WatCon</strong></p>
+<blockquote>
+<p>Brownless, A-L. R., Harrison-Rawn, T., &amp; Kamerlin, S. C. L. "WatCon: A Python Tool for Analysis of Conserved Water Networks Across Protein Families." <a href="https://doi.org/10.1021/jacsau.5c00447">https://doi.org/10.1021/jacsau.5c00447</a></p>
+</blockquote>
+<p>The methods behind PPN are cited on the
+<a href="user-guide/protein-path/#references">Protein paths (PPN)</a> page.</p>
 
 
 
@@ -1943,10 +2166,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": {"provider": "mike"}}</script>
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "search.suggest", "search.highlight", "content.code.copy", "content.tabs.link"], "search": "assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="assets/javascripts/bundle.79ae519e.min.js"></script>
+      <script src="assets/javascripts/bundle.d7400e89.min.js"></script>
       
     
   </body>
