@@ -172,8 +172,9 @@ removes π–π and cation–π on the fast path.
 
 `tests/test_fast_detailed_parity.py` runs both paths on the adk test
 trajectory (binary, every frame, `min_mean_score=0.0`, `merge_types=True`)
-and requires the same residue pairs, presence, per-frame type bits, and
-labels. A change to either path's detection rules must keep it passing.
+and requires the same residue pairs, presence, per-frame type bits, labels,
+and parts, with and without `ignore_vdw_in_label`. A change to either path's
+detection or part rules must keep it passing.
 
 The detailed path builds the same channel: each contact's own type where it
 is present, or, with `merge_types=True`, the OR of a residue pair's contacts
@@ -186,8 +187,16 @@ geometric detection keeps the parts its detector reports, and the H-bond
 index keeps the parts of every donor and acceptor seen. Salt bridges and
 hydrophobic contacts keep the parts of the atoms that formed them
 (`PairTrace.type_parts`), as the detailed detectors report them: side chain,
-or main chain for a charged terminus. `build_fast_result` labels each side with its
-one part, or `wc` when it has several.
+or main chain for a charged terminus. Each hit in the log also carries the
+parts in contact on its frame (`hits.pack_parts`: first residue in the low
+nibble, second in the high), and kept contacts get them per frame
+(`PairTrace.frame_parts`). `build_fast_result` takes each side's parts from
+the labelled type only: the H-bond index, `type_parts`, or the detection's
+parts. For `vdw` it uses the per-frame parts of the frames whose only type is
+`vdw` (`vdw_frame_parts`), the frames where the detailed path records a van
+der Waals contact. It labels each side with its one part, or `wc` when it has
+several. `merge_detailed_by_pair` follows the same rule: it uses the parts of
+the labelled type's detailed rows, or `wc` when they disagree.
 
 With sigmoid scoring, each residue pair's score on a frame is the sum of
 `1 / (1 + exp(steepness * (d - midpoint)))` over atom pairs within the scorer

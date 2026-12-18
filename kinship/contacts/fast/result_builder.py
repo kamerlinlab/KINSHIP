@@ -12,12 +12,14 @@ from kinship.core.constants import MIN_MEAN_CONTACT_SCORE, WATER_CONTACT_ID_BASE
 from kinship.core.contact_result import ContactResult
 from kinship.core.interaction import Interaction
 from kinship.contacts.fast.classification import classify_fast_pair
+from kinship.contacts.fast.hits import unpack_parts
 from kinship.contacts.fast.pairs import PART_BITS, part_label
 from kinship.chemistry.registry import DISULFIDE_CYSTEINES
 from kinship.core.type_bits import (
     TYPE_BITS,
     TYPE_DTYPE,
     TYPES_CHANNEL,
+    VDW_BIT,
     summary_type,
     with_vdw_fallback,
 )
@@ -113,6 +115,25 @@ def detailed_type_bits(interactions: Sequence[Interaction], scores: pd.DataFrame
     return pd.DataFrame(bits, index=scores.index, columns=scores.columns)
 
 
+def vdw_frame_parts(trace, bits):
+    """Part bits of each residue OR-ed over the frames whose only type is ``vdw``.
+
+    The detailed path records a van der Waals contact only on frames with no
+    more specific type, so its parts come from those frames. None when the
+    trace has no per-frame parts or no such frame, so the caller falls back
+    to the parts of every frame.
+    """
+    frame_parts = getattr(trace, "frame_parts", None)
+    if frame_parts is None:
+        return None
+    vdw_only = np.asarray(bits) == VDW_BIT
+    if not vdw_only.any():
+        return None
+    first, second = unpack_parts(np.asarray(frame_parts)[vdw_only])
+    first, second = int(np.bitwise_or.reduce(first)), int(np.bitwise_or.reduce(second))
+    return (first, second) if first or second else None
+
+
 def _merged_part(parts) -> str:
     parts = set(parts)
     return parts.pop() if len(parts) == 1 else "wc"
@@ -127,10 +148,11 @@ def merge_detailed_by_pair(
 
     A pair is present on each frame where any of its rows is. Its
     ``"types"`` bits are the types of the rows present on that frame, with
-    ``vdw`` only when nothing more specific is. Each residue keeps its part
-    when every row agrees and becomes ``wc`` otherwise. The type is
-    ``type_bits.summary_type`` of the bits; the distance is the closest of
-    the rows. Returns ``(interactions, scores, type_bits)``.
+    ``vdw`` only when nothing more specific is. The type is
+    ``type_bits.summary_type`` of the bits. Each residue's part comes from
+    the rows of that type, as on the fast path: their part when they agree,
+    ``wc`` otherwise. The distance is the closest of the rows. Returns
+    ``(interactions, scores, type_bits)``.
     """
     values = scores.to_numpy(dtype=float) > 0
     n_frames = values.shape[0]
@@ -140,9 +162,8 @@ def merge_detailed_by_pair(
         if repr(one.identity) > repr(other.identity):
             one, other = other, one
         key = (one.identity, other.identity)
-        group = groups.setdefault(key, {"endpoints": (one, other), "parts": ([], []), "columns": [], "rows": []})
-        group["parts"][0].append(one.part)
-        group["parts"][1].append(other.part)
+        group = groups.setdefault(key, {"endpoints": (one, other), "parts": [], "columns": [], "rows": []})
+        group["parts"].append((one.part, other.part))
         group["columns"].append(column)
         group["rows"].append(interaction)
 
@@ -155,12 +176,16 @@ def merge_detailed_by_pair(
         bits = with_vdw_fallback(bits, present)
         first, second = group["endpoints"]
         rows = group["rows"]
+        label = summary_type(bits, ignore_vdw) or rows[0].interaction_type
+        # Parts of the labelled type's rows only, as the fast path records them.
+        label_parts = [parts for parts, row in zip(group["parts"], rows) if row.interaction_type == label]
+        label_parts = label_parts or group["parts"]
         distances = [row.distance for row in rows if row.distance]
         merged.append(
             Interaction(
-                dataclass_replace(first, part=_merged_part(group["parts"][0])),
-                dataclass_replace(second, part=_merged_part(group["parts"][1])),
-                summary_type(bits, ignore_vdw) or rows[0].interaction_type,
+                dataclass_replace(first, part=_merged_part(parts[0] for parts in label_parts)),
+                dataclass_replace(second, part=_merged_part(parts[1] for parts in label_parts)),
+                label,
                 distance=min(distances) if distances else 0.0,
                 metadata=dict(rows[0].metadata),
             )
@@ -235,12 +260,16 @@ def build_fast_result(
     to types found on any frame. A water-site contact keeps one type, from
     its waters on any frame.
 
-    Each residue's part is the part that formed the contact on any frame, or
-    ``wc`` when several did: the H-bonding atoms of a hydrogen bond, the
+    Each residue's part is the part that formed the contact's labelled type
+    on any frame, or ``wc`` when several did; the other types keep their
+    frames in the ``"types"`` channel but not their parts. The atoms are
+    the H-bonding atoms of a hydrogen bond, the
     atoms the detector reports for the four geometric types, the side chain
     for a salt bridge or hydrophobic contact (as the detailed detectors
     report them), and for ``vdw`` the atoms within ``pairs.PART_CUTOFF`` of
-    the other residue. A water site has no parts and keeps the default ``sc``.
+    the other residue on frames whose only type is ``vdw``
+    (``vdw_frame_parts``). A water site has no parts and keeps the default
+    ``sc``.
 
     Solute–solute contacts (between residues in ``protein_resids``, the
     analyzed protein, nucleic acid, and named ligands) are kept in both water
@@ -440,6 +469,8 @@ def build_fast_result(
             typed_bits = tuple(recorded[offset:offset + 2])
             if not any(typed_bits):
                 typed_bits = _ROLE_PARTS
+        elif int_type == InteractionType.VDW:
+            typed_bits = vdw_frame_parts(contact_scores, bits)
         else:
             typed = typed_detections.get(int_type, {}).get(pair)
             typed_bits = None if typed is None else typed.parts

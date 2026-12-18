@@ -10,8 +10,10 @@ the cutoff late, and nothing proportional to frames x contacts is held in
 memory until the kept contacts are known.
 
 Each hit also carries the type bits (``type_bits.TYPE_BITS``) found on its
-frame by atom roles (hydrophobic, salt bridge). A kept contact gets them per
-frame next to its scores. A pi-pi, cation-pi, metal, or halogen detection is
+frame by atom roles (hydrophobic, salt bridge) and the parts of each residue
+in contact on that frame. A kept contact gets both per frame next to its
+scores, so a ``vdw`` contact's parts can come from its van der Waals frames
+only, as on the detailed path. A pi-pi, cation-pi, metal, or halogen detection is
 reloaded per frame when it passes the cutoff itself or when its pair is a
 kept contact, so the contact's per-frame types include it.
 """
@@ -41,8 +43,23 @@ HIT_DTYPE = np.dtype([
     ("frame", np.int32),
     ("score", np.float32),
     ("flags", np.uint16),
+    ("parts", np.uint8),
 ])
 FLAG_DTYPE = np.uint16
+PARTS_DTYPE = np.uint8
+# A hit's parts: the first residue's part bits (``pairs.PART_BITS``) in the low
+# nibble, the second's in the high one.
+_PART_SHIFT = 4
+
+
+def pack_parts(parts) -> int:
+    return (int(parts[0]) & 0xF) | ((int(parts[1]) & 0xF) << _PART_SHIFT)
+
+
+def unpack_parts(packed):
+    """Part bits of each residue from packed per-frame parts: ``(first, second)``."""
+    packed = np.asarray(packed, dtype=np.int64)
+    return packed & 0xF, (packed >> _PART_SHIFT) & 0xF
 # Detections whose frames become type bits of the contact on the same pair.
 TYPED_KINDS = (KIND_PIPI, KIND_CATPI, KIND_METAL, KIND_HALOGEN)
 _FLUSH_RECORDS = 20_000
@@ -56,12 +73,13 @@ class PairTrace:
 
     ``parts`` holds the part bits of each residue of the pair, OR-ed over the
     frames on which the contact scored. ``flags`` holds the per-frame type
-    bits found by atom roles, once kept. ``type_parts`` holds the part bits
+    bits found by atom roles, and ``frame_parts`` the packed parts in contact
+    on each frame (``pack_parts``), once kept. ``type_parts`` holds the part bits
     of the atoms that formed its salt bridge (each residue) and hydrophobic
     contact (each residue), OR-ed over frames.
     """
 
-    __slots__ = ("total", "minimum", "scores", "parts", "flags", "type_parts")
+    __slots__ = ("total", "minimum", "scores", "parts", "flags", "type_parts", "frame_parts")
 
     def __init__(
         self,
@@ -78,6 +96,7 @@ class PairTrace:
         self.parts = (int(parts[0]), int(parts[1]))
         self.flags = flags
         self.type_parts = tuple(int(bits) for bits in type_parts)
+        self.frame_parts = None
 
     def add_type_parts(self, type_parts) -> None:
         if type_parts:
@@ -178,7 +197,8 @@ class HitRecorder:
                     trace.minimum = float(minimum)
                 if score:
                     self._buffer.append(
-                        (kind, pair[0], pair[1], frame_position, score, kind_flags.get(pair, 0))
+                        (kind, pair[0], pair[1], frame_position, score, kind_flags.get(pair, 0),
+                         pack_parts(parts))
                     )
         if len(self._buffer) >= _FLUSH_RECORDS:
             self._flush()
@@ -223,7 +243,7 @@ def load_kept_scores(
     n_frames: int,
     min_mean_score: float = MIN_MEAN_CONTACT_SCORE,
 ) -> None:
-    """Give every contact whose mean is at least ``min_mean_score`` its per-frame scores and type bits.
+    """Give every contact whose mean is at least ``min_mean_score`` its per-frame scores, type bits, and parts.
 
     A detection in ``TYPED_KINDS`` is also kept when its pair is a kept contact.
     """
@@ -244,10 +264,12 @@ def load_kept_scores(
         order = np.argsort(codes)
         scores = np.zeros((len(kept), int(n_frames)), dtype=np.float32)
         flags = np.zeros((len(kept), int(n_frames)), dtype=FLAG_DTYPE)
+        parts = np.zeros((len(kept), int(n_frames)), dtype=PARTS_DTYPE)
         for row, pair in enumerate(kept):
             by_pair[pair].scores = scores[row]
             by_pair[pair].flags = flags[row]
-        lookup[kind] = (codes[order], order, scores, flags)
+            by_pair[pair].frame_parts = parts[row]
+        lookup[kind] = (codes[order], order, scores, flags, parts)
     if not lookup:
         return
 
@@ -258,7 +280,7 @@ def load_kept_scores(
         try:
             for start in range(0, len(log), _READ_RECORDS):
                 block = np.asarray(log[start:start + _READ_RECORDS])
-                for kind, (sorted_codes, order, scores, flags) in lookup.items():
+                for kind, (sorted_codes, order, scores, flags, parts) in lookup.items():
                     hits = block[block["kind"] == kind]
                     codes = _pair_codes(hits["res1"], hits["res2"])
                     index = np.minimum(np.searchsorted(sorted_codes, codes), len(sorted_codes) - 1)
@@ -266,5 +288,6 @@ def load_kept_scores(
                     rows, frames = order[index[found]], hits["frame"][found]
                     scores[rows, frames] = hits["score"][found]
                     flags[rows, frames] = hits["flags"][found]
+                    parts[rows, frames] = hits["parts"][found]
         finally:
             del log

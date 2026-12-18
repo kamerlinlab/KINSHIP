@@ -309,7 +309,8 @@ class ContactAnalyzer:
             merge_types: Detailed trajectory analysis only. If True, keep one
                   row per residue pair, present on each frame where any
                   interaction between them is detected, labelled as for
-                  ``ignore_vdw_in_label``, as the fast path does. Default
+                  ``ignore_vdw_in_label``, with the parts of the labelled
+                  type's rows, as the fast path does. Default
                   False keeps one row per type and residue part.
             ca_only: Removed. Passing it raises TypeError. Candidate pairs
                   always use CA/C4'/P for protein and nucleic acid and every
