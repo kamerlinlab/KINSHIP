@@ -197,7 +197,7 @@ cv = extract_distance(universe, "resid 85-96 and name CA", "resid 137-139 150-15
                       use_center_of_mass=True)
                   
 correlations = RegressionAnalyzer(result, target_values=cv).calc_linear_correlation() #CV array must have same number of indices as frames
-plot_contact_correlations(result, correlations, top_n=20, cv_label="CV",
+plot_contact_correlations(result, correlations, top_n=20, cv_label="CV", color_by="interaction",
                           sort_by='r', output_path="plots/contact_CV_correlations.png")
 ```
 
