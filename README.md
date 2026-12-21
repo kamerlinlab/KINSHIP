@@ -48,6 +48,10 @@ ligands. It combines functionality from
 - **Protein path networks (PPN).** Shortest-path betweenness from distal
   residues to a site, with significance against random sites, and hub and
   bottleneck roles.
+- **Dedicated plotting module.** KINSHIP has extra modules for plotting built
+  into kinship.visualization(), allowing for users to perform first-pass analyses
+  on ContactResult objects. Current options are residue-residue contact heatmaps and 
+  contact-CV correlation plots.
 - **Alignment by sequence or structure.** Pairwise, MUSCLE, or CE structural
   alignment for comparing homologs.
 - **Modularity.** KINSHIP is split into modules by task, for readability and
@@ -179,6 +183,24 @@ network.visualize("site", sinks=site, profile=profile, top_n=10)
 
 [Protein paths](https://kamerlinlab.github.io/KINSHIP/user-guide/protein-path/)
 
+### Contact-CV correlation plot
+```python
+from MDAnalysis import Universe
+from kinship.analysis import RegressionAnalyzer
+from kinship.core.contact_result import ContactResult
+from kinship.analysis.collective_variables import extract_distance
+from kinship.visualization import plot_contact_correlations
+
+universe = Universe("protein.pdb", ["trajectory1.xtc", "trajectory2.xtc", "trajectory3.xtc"])
+result = ContactResult.load("contacts.h5")
+cv = extract_distance(universe, "resid 85-96 and name CA", "resid 137-139 150-152 and name C4'",    #Example MDAnalysis-style selections
+                      use_center_of_mass=True)
+                  
+correlations = RegressionAnalyzer(result, target_values=cv).calc_linear_correlation() #CV array must have same number of indices as frames
+plot_contact_correlations(result, correlations, top_n=20, cv_label="CV", color_by="interaction",
+                          sort_by='r', output_path="plots/contact_CV_correlations.png")
+```
+
 ## Documentation
 
 The full guide, concepts, and API reference are at
@@ -194,7 +216,7 @@ mkdocs serve        # http://127.0.0.1:8000
 If you use KINSHIP, please cite the papers for the analyses you use.
 
 **KINSHIP**
-> Brownless, A-L. R., Yehorova, D., Pinto, R., Raj, S. A., Kasson, P. M., & Kamerlin, S. C. L. "Key Interaction Networks for Structural and Hydration Influences in Proteins (KINSHIP): A Unified Graph-Theory Analysis Framework" 
+> Brownless, A-L. R., Yehorova, D., Raj, S. A., Pinto, R., Kasson, P. M., & Kamerlin, S. C. L. "Key Interaction Networks for Structural and Hydration Influences in Proteins (KINSHIP): A Unified Graph-Theory Analysis Framework" 
 
 **KIN**
 
